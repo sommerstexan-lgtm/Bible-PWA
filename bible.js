@@ -1,6 +1,7 @@
-/* bible.js – Book loading, navigation helpers, search. v6.99.19 */
+/* bible.js – Book loading, navigation helpers, search. v7.0.46 */
 
 import { getAllBooks, getBook, putBook } from './storage.js';
+import { createMatcher } from './search-highlight.js';
 
 
 /** Canonical order — all 66 books (WEB/KJV-style ids) */
@@ -230,6 +231,11 @@ export async function loadBundledTestament(testament, loadedBooks) {
 
 // Helpers to insert before wordHit or after it.
 
+/** The Bible-text matcher every screen uses: whole words, "phrases", 40 = forty. */
+export function bibleMatcher(query, extra) {
+  return createMatcher(query, Object.assign({ wholeWord: true, variants: numberVariants }, extra || {}));
+}
+
 function escapeReg(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -295,7 +301,7 @@ function spellNumber(n) {
   return [...new Set(forms)];
 }
 
-function numberVariants(q) {
+export function numberVariants(q) {
   const s = String(q || '').trim();
   const m = s.match(/^(\d+)(st|nd|rd|th)?$/i);
   if (!m) return [];
@@ -342,6 +348,8 @@ function booksInCanonOrder(bookList) {
 export async function searchBooks(query, books, onProgress) {
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
+  const matcher = bibleMatcher(q);
+  if (matcher.isEmpty) return [];
   const results = [];
   const ordered = booksInCanonOrder(books);
   let scanned = 0;
@@ -356,8 +364,8 @@ export async function searchBooks(query, books, onProgress) {
       if (!ch || !Array.isArray(ch.verses)) continue;
       for (const v of ch.verses) {
         const text = v && v.text;
-        if (!text || !matchesQuery(text, q)) continue;
-        const exact = isExactMatch(text, q);
+        if (!text || !matcher.test(text)) continue;
+        const exact = matcher.exact(text);
         results.push({
           key: verseKey(book.id, ch.number, v.number),
           bookId: book.id,

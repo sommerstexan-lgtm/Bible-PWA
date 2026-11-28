@@ -3355,12 +3355,26 @@ textarea.cs-answer {
   background: rgba(79, 195, 247, 0.22);
   border-radius: 4px;
 }
-.verse.search-hit .verse-text mark,
-.verse-text .search-mark {
-  background: #4fc3f7;
-  color: #111;
-  padding: 0 2px;
-  border-radius: 2px;
+/* Search hits — one look on every screen (search-highlight.js) */
+:root { --search-hit-bg: #4fc3f7; --search-hit-text: #111; }
+mark.search-mark,
+.search-mark {
+  background: var(--search-hit-bg);
+  color: var(--search-hit-text);
+  padding: 0;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--search-hit-bg);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* On top of a saved highlight: ring + underline, so the saved colour still shows */
+.hl .search-mark,
+.tap-suggest .search-mark {
+  background: transparent;
+  color: inherit;
+  box-shadow: 0 0 0 2px var(--search-hit-bg);
+  text-decoration: underline 3px var(--search-hit-bg);
+  text-underline-offset: 3px;
 }
 .verse.struct-jump-hit {
   background: rgba(79, 195, 247, 0.28);
@@ -4006,7 +4020,7 @@ textarea.cs-answer {
 .gn-row-meta { font-size: 0.85em; color: var(--text-dim); margin-top: 0.15rem; }
 .gn-badge { display: inline-block; padding: 0 0.45em; border-radius: 6px; background: rgba(79,195,247,0.18); color: var(--text); font-weight: 600; }
 .gn-badge-warn { background: rgba(244,196,48,0.22); }
-mark.gn-hit { background: #f4c430; color: #111; padding: 0 0.1em; border-radius: 3px; }
+mark.gn-hit { background: var(--search-hit-bg); color: var(--search-hit-text); padding: 0 0.1em; border-radius: 3px; }
 .gn-title-warn { margin: 0 0 0.3rem; font-size: 0.85em; color: #f4c430; }
 .gn-nav-row { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.6rem; }
 .gn-nav-row button { min-height: 44px; padding: 0.3rem 0.9rem; border-radius: 8px; }
@@ -4024,4 +4038,49 @@ mark.gn-hit { background: #f4c430; color: #111; padding: 0 0.1em; border-radius:
 @media (max-width: 520px) {
   .gn-row-wrap { flex-direction: column; gap: 0.25rem; }
   .panel .gn-open-reader { max-width: none; align-self: flex-end; min-height: 40px; }
+}
+
+/* ---------- v7.0.46 KJV word list: Words requiring look up (Brown) ---------- */
+:root { --lookup-brown: #8b4513; --lookup-brown-soft: rgba(139, 69, 19, 0.22); }
+.lookup-note { border-left: 4px solid var(--lookup-brown); }
+.lookup-often { font-weight: 700; }
+.lookup-extra { margin-top: 0.35rem; font-size: 0.88em; color: var(--text-dim); line-height: 1.45; }
+.lookup-mine { margin-top: 0.35rem; font-size: 0.82em; font-weight: 700; color: #e0a06a; }
+.lookup-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+.lookup-actions button { min-height: 44px; padding: 0.35rem 0.75rem; border-radius: 8px; border: 1px solid var(--border); background: var(--btn); color: var(--text); font-size: 0.92rem; }
+.lookup-actions .lookup-mark { background: var(--lookup-brown); color: #fff; border-color: var(--lookup-brown); }
+.lookup-actions .lookup-primary { background: var(--accent); color: #111; font-weight: 700; border-color: var(--accent); }
+.lookup-actions .lookup-danger { color: var(--danger); }
+.lookup-editor { max-width: 560px; }
+.lookup-field { display: block; margin: 0.6rem 0; font-size: 0.92rem; color: var(--text-dim); }
+.lookup-field input, .lookup-field textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; box-sizing: border-box; }
+.lookup-msg { min-height: 1.2em; color: var(--danger); margin: 0.4rem 0 0; }
+
+.word-list-panel .wl-intro { margin: 0.2rem 1.1rem 0.4rem; color: var(--text-dim); font-size: 0.9rem; line-height: 1.45; }
+.word-list-panel .wl-intro summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.word-list-panel #wl-status { font-size: 0.9rem; color: var(--text-dim); margin: 0.2rem 1.1rem 0.5rem; }
+.word-list-panel select, .word-list-panel #wl-add { min-height: 44px; padding: 0.3rem 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--btn); color: var(--text); font-size: 0.95rem; }
+.wl-row { margin: 0 1.1rem 0.6rem; padding: 0.65rem 0.8rem; border: 1px solid var(--border); border-left: 4px solid var(--lookup-brown); border-radius: 8px; background: var(--bg-alt); }
+.wl-row.wl-is-hidden { opacity: 0.7; border-left-color: var(--border); }
+.wl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+.wl-term { font-size: 1.08rem; }
+.wl-kind { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--btn); color: var(--text-dim); }
+.wl-kind-mine { background: var(--lookup-brown); color: #fff; }
+.wl-forms { margin-top: 0.2rem; font-size: 0.85rem; color: var(--text-dim); }
+.wl-meaning { margin-top: 0.3rem; line-height: 1.45; }
+.wl-note { margin-top: 0.25rem; font-size: 0.88rem; color: var(--text-dim); }
+.wl-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.wl-actions button, .wl-more, .wl-empty button { min-height: 40px; padding: 0.3rem 0.7rem; border-radius: 8px; border: 1px solid var(--border); background: var(--btn); color: var(--text); font-size: 0.88rem; }
+.wl-more { display: block; margin: 0.4rem auto 1rem; }
+.wl-empty { margin: 1rem 1.1rem; color: var(--text-dim); }
+
+.color-tray-lookup { max-height: 28vh; overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--lookup-brown-soft); border-left: 3px solid var(--lookup-brown); }
+.ctl-head { margin: 0 0 0.25rem; font-size: 0.8rem; color: var(--text-dim); font-weight: 700; }
+.ctl-row { display: flex; gap: 0.45rem; align-items: baseline; padding: 0.12rem 0; font-size: 0.9rem; line-height: 1.35; }
+.ctl-row.ctl-dropped { opacity: 0.5; text-decoration: line-through; }
+.ctl-word { flex: 0 0 auto; padding: 0.1rem 0.45rem; border-radius: 6px; border: 1px solid var(--lookup-brown); background: transparent; color: var(--text); font-weight: 700; font-size: 0.9rem; min-height: 30px; }
+.ctl-meaning { color: var(--text); }
+@media (max-width: 600px) {
+  .wl-row { margin: 0 0.6rem 0.5rem; }
+  .word-list-panel .wl-intro, .word-list-panel #wl-status { margin-left: 0.6rem; margin-right: 0.6rem; }
 }

@@ -156,13 +156,11 @@ export function createFocusedSearch(books, bible) {
       };
     }
 
-    const tokens = tokenize(term);
-    let matches = [];
-    if (tokens.length === 1) {
-      matches = allVerses.filter(v => tokenize(v.text).includes(tokens[0]));
-    } else {
-      matches = allVerses.filter(v => v.text.toLowerCase().includes(termLower));
-    }
+    // One shared matcher (search-highlight.js via bible.bibleMatcher): the list
+    // highlights exactly what was matched. Several words = one phrase unless quoted.
+    const q = /"/.test(termStr) || !/\s/.test(termStr) ? termStr : '"' + termStr + '"';
+    const matcher = bible.bibleMatcher(q, { minLength: 1 });
+    const matches = matcher.isEmpty ? [] : allVerses.filter(v => matcher.test(v.text));
 
     const anchorInfo = resolveAnchor(anchorInput, allVerses);
     const anchor = anchorInfo.verse;

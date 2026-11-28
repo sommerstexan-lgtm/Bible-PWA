@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.45
+/* app.js – Main application controller. KJV Study PWA v7.0.46
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -9,15 +9,16 @@ import * as bible from './bible.js';
 import * as analyze from './analyze.js';
 import { getChapterContext } from './context-data.js';
 import { buildThenKindNow } from './then-kind-now.js';
-import { kjvEnglishSense, phraseUnitAt } from './kjv-english.js';
+import * as gloss from './kjv-glossary.js';
 import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './subject-aliases.js';
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
 import { createFocusedSearch } from './focused-search.js';
+import * as hl from './search-highlight.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.45';
+const APP_VERSION = '7.0.46';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1327,6 +1328,7 @@ function missingBundledBooks() {
 }
 
 function applySettings() {
+  gloss.setUserGlossary(settings && settings.glossary);
   document.documentElement.style.setProperty('--font-size', settings.fontSize + 'rem');
   document.documentElement.style.setProperty('--line-height', settings.lineHeight);
   document.body.classList.toggle('high-contrast', !!settings.highContrast);
@@ -1454,6 +1456,7 @@ const SHELL_ACTIONS = {
     openDictionary(q || lastDictTerm || '');
   },
   'colors': () => openColorIndex(),
+  'word-list': () => openWordList(),
   'review': () => openReviewByColor(),
   'trail': () => {
     if (studyTrail.nodes.length) openStudyTrail();
@@ -1626,6 +1629,7 @@ function renderShell() {
       <details>
         <summary>Word Study</summary>
         <button type="button" data-sb="dict">Dictionary</button>
+        <button type="button" data-sb="word-list">KJV word list</button>
       </details>
       <details>
         <summary>Marks</summary>
@@ -2969,6 +2973,8 @@ async function openSavedChainsList() {
   const filterBox = $('#chain-filter', overlay);
 
   function renderList() {
+    // After the list is drawn (whichever way this returns), mark what the filter matched
+    Promise.resolve().then(() => markFilterHits(el, filterBox && filterBox.value));
     const q = ((filterBox && filterBox.value) || '').trim().toLowerCase();
     const shown = list.filter((c) => chainMatchesFilter(c, q));
     if (!list.length) {
@@ -4468,7 +4474,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
 
   if (currentBookId !== bookId || Number(currentChapter) !== Number(chapterNum)) {
     selectedStructureLabels.clear();
-    chapterSearchState = { term: '', matches: [], lastMatch: 0 };
+    // A search carried from a result (or typed here) stays until Clear
+    const carried = hl.getActiveSearch();
+    chapterSearchState = { term: carried ? carried.query : '', matches: [], lastMatch: 0 };
     chapterSearchScrollTop = null;
   }
   currentBookId = bookId;
@@ -4908,10 +4916,14 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     main.scrollTop = 0;
   }
   // Restore chapter search after re-render so highlighting a match does not clear the box or jump to the top
+  const carriedNow = hl.getActiveSearch();
+  if (carriedNow && chapterSearchState && chapterSearchState.term !== carriedNow.query) {
+    chapterSearchState = { term: carriedNow.query, matches: [], lastMatch: 0 };
+  }
   if (chapterSearchState && chapterSearchState.term) {
     const term = chapterSearchState.term;
     document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = term; });
-    applyChapterSearch(term, { skipJump: true });
+    applyChapterSearch(term, { skipJump: true, quiet: true });
   }
   await storage.saveLastPosition({ bookId, chapter: chapterNum });
   updateChapterButtons();
@@ -5724,7 +5736,8 @@ function refreshColorTrayLabel() {
     const item = verseSuggestPreview.items.find((it) => it.keep && it.start === colorSession.selectedStart);
     if (item) {
       const words = plain.slice(item.start, item.end);
-      el.textContent = "Not saved. This group: \u201c" + words.slice(0, 70) + "\u201d Tap a color, or tap it again to drop.";
+      const meaning = item.lookup ? " = " + item.lookup.meaning + "." : "";
+      el.textContent = "Not saved. This group: \u201c" + words.slice(0, 70) + "\u201d" + meaning + " Tap a color, or tap it again to drop.";
       return;
     }
     el.textContent = "Not saved. Tap a faint group, then a color. Or select words the app missed.";
@@ -5929,12 +5942,23 @@ function mountColorTray(main) {
         <span class="color-tray-meaning">${escapeHtml(c.meaning)}</span>
       </button>`).join("");
     const suggest = colorSession.mode === "suggest";
+    // Words requiring look up: show each meaning right here (tooltips are invisible on a phone)
+    const lookups = suggest && verseSuggestPreview ? verseSuggestPreview.items.filter((it) => it.lookup) : [];
+    const lookupHtml = lookups.length ? `
+      <div class="color-tray-lookup">
+        <p class="ctl-head">Words requiring look up in this verse</p>
+        ${lookups.map((it) => `<div class="ctl-row${it.keep ? "" : " ctl-dropped"}">
+          <button type="button" class="ctl-word" data-q="${attrEsc(it.lookup.term)}">${escapeHtml(it.lookup.term)}</button>
+          <span class="ctl-meaning">${it.lookup.sometimes ? "often: " : ""}${escapeHtml(it.lookup.meaning)}</span>
+        </div>`).join("")}
+      </div>` : "";
     tray.innerHTML = `
       <div class="color-tray-top">
         <p id="color-tray-sel" class="color-tray-sel"></p>
         ${suggest ? "" : '<button type="button" id="color-tray-done">Done</button>'}
       </div>
       <p class="color-tray-ref">${escapeHtml(ref)}${suggest ? " \u00b7 not saved" : " \u00b7 same tray for the next group"}</p>
+      ${lookupHtml}
       <div class="color-tray-chips">${chips}</div>
       <div class="color-tray-extra">
         ${suggest
@@ -5945,6 +5969,9 @@ function mountColorTray(main) {
   document.body.appendChild(tray);
   document.body.classList.add("color-tray-open");
   refreshColorTrayLabel();
+  tray.querySelectorAll(".ctl-word").forEach((btn) => {
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openWordList({ query: btn.dataset.q || "" }); };
+  });
 
   const done = document.getElementById("color-tray-done");
   if (done) done.onclick = () => {
@@ -7198,7 +7225,14 @@ function simpleAbbrev(name) {
   return map[name.toLowerCase()] || name.toLowerCase().replace(/\s+/g, '').slice(0, 3);
 }
 
-async function jumpToRef(targetKey) {
+/**
+ * Open a verse. opts.highlight (a search query) is carried into the reader and
+ * marked there with the same rules as the search that found it. It stays until
+ * Clear in the chapter search box. Any search screen, now or later, only needs
+ * to pass { highlight: query, from: 'Screen name' }.
+ */
+async function jumpToRef(targetKey, opts) {
+  if (opts && opts.highlight) hl.setActiveSearch(opts.highlight, { from: opts.from || '' });
   const currentKey = getNearestVerseKey();
   if (currentKey && currentKey !== targetKey) {
     recordPlace(formatKeyLabel(currentKey), 'verse', { key: currentKey });
@@ -7308,7 +7342,11 @@ async function openSearch() {
         persistSearchSession();
         trailPush(row.dataset.key, 'search');
         closeOverlay(overlay);
-        await jumpToRef(row.dataset.key);
+        if (viewMode === 'verses') {
+          await jumpToRef(row.dataset.key, { highlight: input.value.trim(), from: 'Search' });
+        } else {
+          await jumpToRef(row.dataset.key);
+        }
       };
     });
   }
@@ -7566,10 +7604,11 @@ async function openSearch() {
       renderBookList();
       return;
     }
+    const matcher = bible.bibleMatcher(input.value.trim());
     const verseHtml = group.matches.map(r => `
       <div class="search-result" data-key="${r.key}">
         <span class="ref">${escapeHtml(r.bookName)} ${r.chapter}:${r.verse}</span>
-        ${escapeHtml(r.snippet)}
+        ${hl.snippetHtml(r.text, matcher)}
       </div>
     `).join('');
     resultsEl.innerHTML = `
@@ -7798,7 +7837,7 @@ async function openFocusedSearch() {
     if (selectedIndex >= 0 && list[selectedIndex]) {
       const v = list[selectedIndex];
       const why = (v.reasons && v.reasons.length) ? ` <span class="fs-why">${escapeHtml(v.reasons.join(' · '))}</span>` : '';
-      selectedDisplay.innerHTML = `<strong>${escapeHtml(v.ref)}</strong> ${escapeHtml(v.text)}${why}`;
+      selectedDisplay.innerHTML = `<strong>${escapeHtml(v.ref)}</strong> ${hl.markString(v.text, focusedMatcher())}${why}`;
     } else {
       selectedDisplay.innerHTML = 'Select a result.';
     }
@@ -7863,7 +7902,7 @@ async function openFocusedSearch() {
     resultsEl.innerHTML = slice.map((v, i) => `
       <div class="search-result${i === selectedIndex ? ' fs-selected' : ''}" data-idx="${i}" data-key="${escapeHtml(v.key)}" role="button" tabindex="0">
         <span class="ref">${escapeHtml(v.ref)}</span>
-        <span class="snippet">${escapeHtml(v.text.slice(0, 200))}${v.text.length > 200 ? '…' : ''}</span>
+        <span class="snippet">${hl.snippetHtml(v.text, focusedMatcher(), { before: 70, after: 160, max: 220 })}</span>
       </div>
     `).join('');
 
@@ -7880,7 +7919,7 @@ async function openFocusedSearch() {
           selectedIndex = Number(row.getAttribute('data-idx'));
           trailPush(key, 'focused');
           minimize();
-          await jumpToRef(key);
+          await jumpToRef(key, { highlight: focusedQuery(termInput.value), from: 'Focused Search' });
         }
       };
     });
@@ -7944,10 +7983,15 @@ async function openFocusedSearch() {
       if (v && v.key) {
         trailPush(v.key, 'focused');
         minimize();
-        jumpToRef(v.key);
+        jumpToRef(v.key, { highlight: focusedQuery(termInput.value), from: 'Focused Search' });
       }
     }
   });
+
+  // Same matcher the search used, so the list highlights exactly what matched
+  function focusedMatcher() {
+    return bible.bibleMatcher(focusedQuery((lastResult && lastResult.term) || termInput.value));
+  }
 
   focusedSearchSession = { overlay, restore, clear: clearSearch, termInput, hasResults: false };
   updateChip();
@@ -7964,8 +8008,32 @@ function notesReadingPlain(blocks) {
   }).join('\n\n').trim() + '\n';
 }
 
+/**
+ * Filter boxes (Verse notes, Summary notes, Chains, Find in this note): letters inside
+ * words count, and the typed text is one phrase, as these filters always matched.
+ */
+function filterMatcher(q) {
+  const t = hl.normalizeQuery(q).replace(/"/g, '');
+  return hl.createMatcher(/\s/.test(t) ? '"' + t + '"' : t, { wholeWord: false, minLength: 1 });
+}
+
+/** Mark filter hits inside an already-drawn list. Any new list screen can call this. */
+function markFilterHits(container, q) {
+  if (!container) return 0;
+  hl.unmarkElement(container);
+  const m = filterMatcher(q || '');
+  return m.isEmpty ? 0 : hl.markElement(container, m, { any: true });
+}
+
+/** Focused Search: several words are one phrase unless the user quoted parts. */
+function focusedQuery(term) {
+  const t = hl.normalizeQuery(term);
+  if (!t || t.includes('"') || !/\s/.test(t)) return t;
+  return '"' + t + '"';
+}
+
 function attrEsc(str) {
-  return String(str == null ? '' : str).replace(/&/g, '&').replace(/"/g, '"').replace(/</g, '<');
+  return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function notesReadingHtml(blocks) {
@@ -8415,6 +8483,8 @@ async function openNotesList(resume) {
   let reading = false;
 
   function renderList() {
+    // After the list is drawn (whichever way this returns), mark what the filter matched
+    Promise.resolve().then(() => markFilterHits(el, filterBox && filterBox.value));
     const q = ((filterBox && filterBox.value) || '').trim().toLowerCase();
     const shown = items.filter(it => matches(it, q));
     if (!items.length) {
@@ -10076,6 +10146,8 @@ async function openSummaryNotesList(resume) {
   let reading = false;
 
   function renderList() {
+    // After the list is drawn (whichever way this returns), mark what the filter matched
+    Promise.resolve().then(() => markFilterHits(el, filterBox && filterBox.value));
     const shown = shownNotes();
     if (!list.length) {
       el.innerHTML = '<p style="color:var(--text-dim)">None yet. A chapter note uses the four questions. The book note is written when those are done.</p>';
@@ -11203,34 +11275,22 @@ function gnParseQuery(q) {
   return terms;
 }
 
-function gnMark(text, terms) {
-  const s = String(text || '');
-  if (!terms || !terms.length) return escapeHtml(s);
-  const re = new RegExp(terms.slice().sort((a, b) => b.length - a.length)
-    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
-  let out = '', last = 0, m;
-  while ((m = re.exec(s))) {
-    if (!m[0]) { re.lastIndex++; continue; }
-    out += escapeHtml(s.slice(last, m.index)) + '<mark class="gn-hit">' + escapeHtml(m[0]) + '</mark>';
-    last = m.index + m[0].length;
-  }
-  return out + escapeHtml(s.slice(last));
+/** One matcher for the General notes search box (letters inside words count, as before). */
+function gnMatcher(terms) {
+  const q = (terms || []).map((t) => (/\s/.test(t) ? '"' + t + '"' : t)).join(' ');
+  return hl.createMatcher(q, { wholeWord: false, minLength: 1 });
 }
 
-/** Preview text: around the first match in the note body, else its opening. */
+function gnMark(text, terms) {
+  if (!terms || !terms.length) return escapeHtml(String(text || ''));
+  return hl.markString(text, gnMatcher(terms), { any: true });
+}
+
+/** Preview text: around the first match in the note body, else its opening (already marked). */
 function gnSnippet(text, terms) {
   const one = String(text || '').replace(/\s+/g, ' ').trim();
   if (!one) return '';
-  let idx = -1;
-  const lower = one.toLowerCase();
-  for (const t of (terms || [])) {
-    const i = lower.indexOf(t);
-    if (i >= 0 && (idx < 0 || i < idx)) idx = i;
-  }
-  if (idx < 0) return one.length <= 140 ? one : one.slice(0, 137) + '…';
-  const start = Math.max(0, idx - 50);
-  const end = Math.min(one.length, idx + 120);
-  return (start > 0 ? '…' : '') + one.slice(start, end) + (end < one.length ? '…' : '');
+  return hl.snippetHtml(one, gnMatcher(terms || []), { before: 50, after: 120, max: 140 });
 }
 
 function gnShortDate(iso) {
@@ -11380,7 +11440,7 @@ async function openGeneralNotesList() {
       const hay = (scope === 'title' ? (n.title || '')
         : scope === 'body' ? (n.text || '')
         : (n.title || '') + '\n' + (n.text || '')).toLowerCase();
-      return terms.every(t => hay.includes(t));
+      return gnMatcher(terms).test(hay);
     });
     const sort = sortSel.value;
     const byTitle = (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
@@ -11419,7 +11479,7 @@ async function openGeneralNotesList() {
         <button type="button" class="xref-item gn-row" data-id="${escapeHtml(n.id)}">
           <strong>${gnMark(n.title || 'Untitled note', titleTerms)}</strong>
           <div class="gn-row-meta">${meta.join(' · ')}</div>
-          ${snip ? `<div class="trail-src">${gnMark(snip, bodyTerms)}</div>` : ''}
+          ${snip ? `<div class="trail-src">${snip}</div>` : ''}
         </button>
         ${p ? `<button type="button" class="gn-open-reader" data-id="${escapeHtml(n.id)}" title="Open ${escapeHtml(p.label)} in the reader">Open in reader</button>` : ''}
       </div>`;
@@ -11720,29 +11780,13 @@ async function openChapterStudySearch() {
   const idToName = new Map(canon.map(b => [b.id, b.name]));
   const nameToId = new Map(canon.map(b => [String(b.name || '').toLowerCase(), b.id]));
 
+  // Shared matcher with word endings (Egypt finds Egyptians); a typed phrase stays one phrase
+  function csMatcher(phrase) {
+    const q = String(phrase || '').trim();
+    return hl.createMatcher(/\s/.test(q) && !q.includes('"') ? '"' + q + '"' : q, { stems: true, minLength: 1 });
+  }
   function stemMatch(text, phrase) {
-    const q = String(phrase || '').trim();
-    if (!q) return false;
-    const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp('(^|[^A-Za-z])' + esc + '(n|ns|s|es|ian|ians)?([^A-Za-z]|$)', 'i').test(text || '');
-  }
-  function snippet(text, phrase) {
-    const one = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!one) return '';
-    const idx = one.toLowerCase().indexOf(String(phrase || '').toLowerCase());
-    const start = idx < 0 ? 0 : Math.max(0, idx - 40);
-    const end = idx < 0 ? Math.min(one.length, 160) : Math.min(one.length, idx + phrase.length + 70);
-    let s = one.slice(start, end);
-    if (start > 0) s = '…' + s;
-    if (end < one.length) s = s + '…';
-    return s;
-  }
-  function marked(text, phrase) {
-    const safe = escapeHtml(text);
-    const q = String(phrase || '').trim();
-    if (!q) return safe;
-    const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return safe.replace(new RegExp('(' + esc + ')', 'ig'), '<mark style="background:#f4c430;color:#111;padding:0 0.15em;border-radius:3px">$1</mark>');
+    return csMatcher(phrase).test(text || '');
   }
 
   let notes = [], summaries = [], structures = [];
@@ -11831,7 +11875,7 @@ async function openChapterStudySearch() {
       <button type="button" class="xref-item gn-row csq-hit" data-i="${i}" style="width:100%;text-align:left">
         <div class="gn-src">${escapeHtml(h.part)}</div>
         <div class="gn-title">${escapeHtml(h.title)}</div>
-        <div class="gn-snip">${marked(snippet(h.text, phrase), phrase)}</div>
+        <div class="gn-snip">${hl.snippetHtml(h.text, csMatcher(phrase), { before: 40, after: 110, max: 160 })}</div>
       </button>`).join('');
     $$('.csq-hit', overlay).forEach(btn => {
       btn.onclick = async () => {
@@ -14241,6 +14285,7 @@ function openMenu() {
       <button type="button" id="menu-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">Verse notes</button>
       <button type="button" id="menu-chapter-study" style="width:100%;margin-bottom:0.5rem;min-height:52px">Chapter study</button>
       <button type="button" id="menu-general-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">General notes</button>
+      <button type="button" id="menu-word-list" style="width:100%;margin-bottom:0.5rem;min-height:52px">KJV word list (words requiring look up)</button>
       <button type="button" id="menu-measures" style="width:100%;margin-bottom:0.5rem;min-height:52px">Biblical measures</button>
       <button type="button" id="menu-summary-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">Summary notes</button>
       <button type="button" id="menu-book-summary" style="width:100%;margin-bottom:0.5rem;min-height:52px">Book summary</button>
@@ -14266,7 +14311,7 @@ function openMenu() {
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   [
     ['menu-notes', 'verse-notes'], ['menu-chapter-study', 'chapter-study'],
-    ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'],
+    ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'], ['menu-word-list', 'word-list'],
     ['menu-summary-notes', 'summary-notes'], ['menu-book-summary', 'book-summary'],
     ['menu-print-copy', 'print-copy'], ['menu-chains', 'chains'],
     ['menu-help', 'help'], ['menu-export', 'export']
@@ -15074,7 +15119,7 @@ function openImportLexicon() {
 
 function occButtons(list) {
   return list.map(r => `
-    <button type="button" class="strong-occ" data-key="${escapeHtml(r.key)}">
+    <button type="button" class="strong-occ" data-key="${escapeHtml(r.key)}" data-hl="${attrEsc(r.hlWord || r.snippet || '')}">
       <div class="ref">${escapeHtml(r.bookName)} ${r.chapter}:${r.verse}</div>
       <div class="snip">${escapeHtml(r.snippet || r.text.slice(0, 90))}</div>
     </button>
@@ -15100,7 +15145,8 @@ function bindOccClicks(overlay) {
         updateNavBackButton();
       }
       closeOverlay(overlay);
-      await jumpToRef(key);
+      const word = btn.dataset.hl || '';
+      await jumpToRef(key, word ? { highlight: word, from: 'Word study' } : undefined);
     };
   });
 }
@@ -15193,6 +15239,300 @@ function tagsAt(spec, index) {
   return [];
 }
 
+// ---------- KJV word list: "Words requiring look up" (kjv-glossary.js) ----------
+
+/** Open Search already filled in (results then carry the word into the reader). */
+async function openSearchFor(query) {
+  const q = String(query || '').trim();
+  if (!q) return;
+  searchSession.query = q;
+  searchSession.viewMode = 'books';
+  searchSession.selectedBookId = null;
+  searchSession.selectedSubjectId = null;
+  persistSearchSession();
+  await openSearch();
+}
+
+function glossaryPrefs() {
+  if (!settings.glossary || typeof settings.glossary !== 'object') settings.glossary = { entries: [], hidden: [] };
+  if (!Array.isArray(settings.glossary.entries)) settings.glossary.entries = [];
+  if (!Array.isArray(settings.glossary.hidden)) settings.glossary.hidden = [];
+  return settings.glossary;
+}
+
+async function saveGlossaryPrefs() {
+  gloss.setUserGlossary(glossaryPrefs());
+  await storage.saveSettings(settings);
+}
+
+/** Your meaning for a word (new, or replacing the built-in one for you). */
+function findMyEntry(term) {
+  const t = String(term || '').trim().toLowerCase();
+  return glossaryPrefs().entries.find((e) => String(e.term || '').trim().toLowerCase() === t) || null;
+}
+
+function lookupMeaningHtml(entry, surface) {
+  const note = entry.note ? `<div class="lookup-extra">${escapeHtml(entry.note)}</div>` : '';
+  const forms = gloss.plainForms(entry).filter((f) => f.toLowerCase() !== String(surface || '').toLowerCase());
+  return `
+    <div class="kjv-english-sense">${entry.sometimes ? '<span class="lookup-often">Often means:</span> ' : ''}${escapeHtml(entry.meaning)}</div>
+    ${note}
+    ${entry.sometimes ? '<div class="lookup-extra">In some verses this word has its everyday meaning; read the verse around it.</div>' : ''}
+    ${entry.kind === 'mine' ? '<div class="lookup-mine">Your own meaning</div>' : ''}
+    ${forms.length ? `<div class="lookup-extra">Also: ${escapeHtml(forms.slice(0, 8).join(', '))}</div>` : ''}`;
+}
+
+/** The look-up box at the top of a tapped word. */
+function lookupBlockHtml(hit, word, canMark) {
+  if (!hit) {
+    return `<div class="kjv-english-note lookup-note lookup-none">
+      <div class="kjv-english-label">Words requiring look up</div>
+      <div class="lookup-extra">“${escapeHtml(word)}” is not in the KJV word list.</div>
+      <div class="lookup-actions">
+        <button type="button" class="lookup-edit" data-term="${attrEsc(word)}">Add my meaning</button>
+        ${canMark ? '<button type="button" class="lookup-mark">Mark Brown</button>' : ''}
+        <button type="button" class="lookup-list" data-q="">Word list</button>
+      </div>
+    </div>`;
+  }
+  const e = hit.entry;
+  return `<div class="kjv-english-note lookup-note">
+    <div class="kjv-english-label">Words requiring look up · ${escapeHtml(gloss.kindLabel(e.kind))}</div>
+    <div class="kjv-english-word">“${escapeHtml(hit.text)}”</div>
+    ${lookupMeaningHtml(e, hit.text)}
+    <div class="lookup-actions">
+      <button type="button" class="lookup-find" data-q="${attrEsc(gloss.searchQueryFor(e, /^pattern:/.test(e.id) ? e.term : hit.text))}">Find every use</button>
+      ${canMark ? '<button type="button" class="lookup-mark">Mark Brown</button>' : ''}
+      <button type="button" class="lookup-edit" data-term="${attrEsc(e.kind === 'mine' ? e.term : hit.text)}" data-meaning="${attrEsc(e.kind === 'mine' ? e.meaning : '')}">${e.kind === 'mine' ? 'Edit my meaning' : 'My meaning'}</button>
+      <button type="button" class="lookup-list" data-q="${attrEsc(e.term || hit.text)}">Word list</button>
+    </div>
+  </div>`;
+}
+
+/** Paint one span Brown and keep it (same store as Keep in the colour tray). */
+async function markLookupBrown(verseKey, start, end) {
+  const parsed = bible.parseKey(verseKey);
+  const text = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '';
+  if (!(end > start) || end > text.length) return false;
+  const existing = normalizeRanges(await storage.getHighlights(verseKey), text.length);
+  const next = existing.filter((r) => r.end <= start || r.start >= end);
+  next.push({ color: 'brown', start, end });
+  await storage.setHighlights(verseKey, next);
+  return true;
+}
+
+function bindLookupButtons(overlay, ctx) {
+  ctx = ctx || {};
+  $$('.lookup-find', overlay).forEach((btn) => {
+    btn.onclick = async () => { closeOverlay(overlay); await openSearchFor(btn.dataset.q); };
+  });
+  $$('.lookup-list', overlay).forEach((btn) => {
+    btn.onclick = () => { closeOverlay(overlay); openWordList({ query: btn.dataset.q || '' }); };
+  });
+  $$('.lookup-edit', overlay).forEach((btn) => {
+    btn.onclick = () => openLookupEditor({ term: btn.dataset.term || '', meaning: btn.dataset.meaning || '' }, () => {
+      if (ctx.reopen) { closeOverlay(overlay); ctx.reopen(); }
+    });
+  });
+  $$('.lookup-mark', overlay).forEach((btn) => {
+    btn.onclick = async () => {
+      if (!ctx.verseKey || !(ctx.end > ctx.start)) return;
+      const ok = await markLookupBrown(ctx.verseKey, ctx.start, ctx.end);
+      closeOverlay(overlay);
+      if (ok) {
+        const main = document.getElementById('main');
+        await renderChapter(currentBookId, currentChapter, { preserveScroll: main ? main.scrollTop : 0 });
+        showAppStatus('Marked Brown (Words requiring look up).', 'ok');
+      }
+    };
+  });
+}
+
+/** Add or change your own meaning. onDone runs after Save or Delete. */
+function openLookupEditor(seed, onDone) {
+  const term0 = String(seed && seed.term || '').trim();
+  const mine = term0 ? findMyEntry(term0) : null;
+  const built = term0 ? gloss.lookupAt('', -1, term0) : null;
+  const overlay = showOverlay(`
+    <div class="panel lookup-editor">
+      <div class="gn-head">
+        <h2 class="search-title" style="margin:0">${mine ? 'Edit my meaning' : 'Add my meaning'}</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <label class="lookup-field">Word or phrase
+        <input id="lk-term" type="text" autocomplete="off" value="${attrEsc(mine ? mine.term : term0)}" placeholder="for example: wist">
+      </label>
+      <label class="lookup-field">Other spellings (optional, separated by commas)
+        <input id="lk-forms" type="text" autocomplete="off" value="${attrEsc(mine ? (mine.forms || '') : '')}" placeholder="for example: wisteth, wisted">
+      </label>
+      <label class="lookup-field">Meaning
+        <textarea id="lk-meaning" rows="3" placeholder="Plain meaning in your own words">${escapeHtml(mine ? mine.meaning : (seed && seed.meaning) || '')}</textarea>
+      </label>
+      <label class="lookup-field">Note (optional: where you found it, a verse, a source)
+        <textarea id="lk-note" rows="2">${escapeHtml(mine ? (mine.note || '') : '')}</textarea>
+      </label>
+      ${built && !mine ? `<p class="lookup-extra">Built-in meaning: ${escapeHtml(built.entry.meaning)}. Yours will be shown instead.</p>` : ''}
+      <p class="lookup-extra">Your words are painted Brown by the verse-number tap, shown when you tap the word, and saved in Export study data.</p>
+      <div class="lookup-actions">
+        <button type="button" id="lk-save" class="lookup-primary">Save</button>
+        ${mine ? '<button type="button" id="lk-delete" class="lookup-danger">Delete my meaning</button>' : ''}
+        <button type="button" id="lk-cancel">Cancel</button>
+      </div>
+      <p id="lk-msg" class="lookup-msg" role="status"></p>
+    </div>`, { center: true });
+  const close = () => closeOverlay(overlay);
+  $('.close', overlay).onclick = close;
+  $('#lk-cancel', overlay).onclick = close;
+  $('#lk-save', overlay).onclick = async () => {
+    const term = ($('#lk-term', overlay).value || '').trim();
+    const meaning = ($('#lk-meaning', overlay).value || '').trim();
+    const msg = $('#lk-msg', overlay);
+    if (!term) { msg.textContent = 'Type the word or phrase.'; return; }
+    if (!meaning) { msg.textContent = 'Type a meaning.'; return; }
+    const prefs = glossaryPrefs();
+    const old = mine || findMyEntry(term);
+    const row = {
+      term,
+      forms: ($('#lk-forms', overlay).value || '').trim(),
+      meaning,
+      note: ($('#lk-note', overlay).value || '').trim(),
+      updated: new Date().toISOString()
+    };
+    prefs.entries = prefs.entries.filter((e) => e !== old && String(e.term).trim().toLowerCase() !== term.toLowerCase());
+    prefs.entries.push(row);
+    await saveGlossaryPrefs();
+    close();
+    showAppStatus('Saved “' + term + '” in your word list.', 'ok');
+    if (typeof onDone === 'function') onDone(row);
+  };
+  const del = $('#lk-delete', overlay);
+  if (del) del.onclick = async () => {
+    if (!confirm('Delete your meaning for “' + mine.term + '”?')) return;
+    const prefs = glossaryPrefs();
+    prefs.entries = prefs.entries.filter((e) => e !== mine);
+    await saveGlossaryPrefs();
+    close();
+    showAppStatus('Deleted your meaning for “' + mine.term + '”.', 'ok');
+    if (typeof onDone === 'function') onDone(null);
+  };
+  setTimeout(() => { try { $(mine || !term0 ? '#lk-term' : '#lk-meaning', overlay).focus(); } catch (_) {} }, 60);
+}
+
+let wordListState = { query: '', kind: '', shown: 60, scrollTop: 0 };
+
+/** Menu → KJV word list: browse, search, find in the Bible, add your own. */
+function openWordList(opts) {
+  opts = opts || {};
+  recordPlace('KJV word list', 'word-list', {});
+  if (opts.query != null) wordListState = { query: opts.query, kind: '', shown: 60, scrollTop: 0 };
+  const kinds = gloss.kindList();
+  const overlay = showOverlay(`
+    <div class="panel gn-work-panel word-list-panel">
+      <div class="gn-head">
+        <h2 class="search-title" style="margin:0">KJV word list</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <div class="gn-bar">
+        <input id="wl-q" class="search-box" type="search" placeholder="Find a word or a meaning" autocomplete="off" style="flex:1;min-width:160px">
+        <select id="wl-kind" aria-label="Kind of word"><option value="">All kinds</option>${kinds.map((k) => `<option value="${k.id}">${escapeHtml(k.label)}</option>`).join('')}<option value="__hidden__">Not suggested</option></select>
+        <button type="button" id="wl-add">Add a word</button>
+      </div>
+      <details class="wl-intro"><summary>How this list works</summary>
+        Tap a verse number and the words in this list are offered in Brown (Words requiring look up) with their meaning. Tap any word in the text to see its meaning, mark it Brown, or add your own meaning. “Don’t suggest” stops a word being offered; it is still explained when tapped. Your words are saved in Export study data.
+      </details>
+      <div class="gn-status" id="wl-status" role="status"></div>
+      <div id="wl-list"></div>
+    </div>`, { center: true });
+  overlay.classList.add('gn-work');
+  const qEl = $('#wl-q', overlay);
+  const kindEl = $('#wl-kind', overlay);
+  const listEl = $('#wl-list', overlay);
+  const statusEl = $('#wl-status', overlay);
+  const panel = overlay.querySelector('.panel');
+  qEl.value = wordListState.query || '';
+  kindEl.value = wordListState.kind || '';
+  $('.close', overlay).onclick = () => { wordListState.scrollTop = panel ? panel.scrollTop : 0; closeOverlay(overlay); };
+
+  function rowHtml(e) {
+    const q = qEl.value.trim();
+    const m = q ? hl.createMatcher(q, { wholeWord: false, minLength: 1 }) : null;
+    const show = (t) => (m ? hl.markString(t, m, { any: true }) : escapeHtml(t));
+    const hidden = gloss.isHidden(e);
+    const forms = gloss.plainForms(e).slice(1, 9);
+    return `<div class="wl-row${hidden ? ' wl-is-hidden' : ''}" data-id="${attrEsc(e.id)}">
+      <div class="wl-head">
+        <strong class="wl-term">${show(e.term)}</strong>
+        <span class="wl-kind wl-kind-${e.kind}">${escapeHtml(gloss.kindLabel(e.kind))}</span>
+        ${hidden ? '<span class="wl-kind">Not suggested</span>' : ''}
+        ${e.quiet && e.builtIn ? '<span class="wl-kind" title="Explained when tapped; not painted by the verse-number tap">Tap only</span>' : ''}
+      </div>
+      ${forms.length ? `<div class="wl-forms">${show(forms.join(', '))}</div>` : ''}
+      <div class="wl-meaning">${e.sometimes ? '<span class="lookup-often">Often:</span> ' : ''}${show(e.meaning)}</div>
+      ${e.note ? `<div class="wl-note">${show(e.note)}</div>` : ''}
+      <div class="wl-actions">
+        <button type="button" data-wl="find">Find in Bible</button>
+        <button type="button" data-wl="edit">${e.kind === 'mine' ? 'Edit' : 'My meaning'}</button>
+        ${e.kind === 'mine' ? '' : `<button type="button" data-wl="hide">${hidden ? 'Suggest again' : 'Don’t suggest'}</button>`}
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    wordListState.query = qEl.value;
+    wordListState.kind = kindEl.value;
+    let list = gloss.searchEntries(qEl.value);
+    const k = kindEl.value;
+    if (k === '__hidden__') list = list.filter((e) => gloss.isHidden(e));
+    else if (k) list = list.filter((e) => e.kind === k);
+    const mineCount = glossaryPrefs().entries.length;
+    statusEl.textContent = list.length + ' of ' + gloss.allEntries().length + ' words' + (mineCount ? ' · ' + mineCount + ' of them yours' : '');
+    if (!list.length) {
+      listEl.innerHTML = `<p class="wl-empty">Not in the list. <button type="button" id="wl-add-this">Add “${escapeHtml(qEl.value.trim())}” with my meaning</button></p>`;
+      const b = $('#wl-add-this', overlay);
+      if (b) b.onclick = () => openLookupEditor({ term: qEl.value.trim() }, () => render());
+      return;
+    }
+    const slice = list.slice(0, wordListState.shown);
+    listEl.innerHTML = slice.map(rowHtml).join('') +
+      (list.length > slice.length ? `<button type="button" id="wl-more" class="wl-more">Show more (${list.length - slice.length} left)</button>` : '');
+    const more = $('#wl-more', overlay);
+    if (more) more.onclick = () => { wordListState.shown += 120; render(); };
+    const byId = new Map(list.map((e) => [e.id, e]));
+    $$('.wl-row', listEl).forEach((row) => {
+      const e = byId.get(row.dataset.id);
+      if (!e) return;
+      row.querySelectorAll('[data-wl]').forEach((btn) => {
+        btn.onclick = async () => {
+          const act = btn.dataset.wl;
+          if (act === 'find') {
+            wordListState.scrollTop = panel ? panel.scrollTop : 0;
+            closeOverlay(overlay);
+            await openSearchFor(gloss.searchQueryFor(e));
+          } else if (act === 'edit') {
+            openLookupEditor({ term: e.term, meaning: e.kind === 'mine' ? e.meaning : '' }, () => render());
+          } else if (act === 'hide') {
+            const prefs = glossaryPrefs();
+            const set = new Set(prefs.hidden.map((x) => String(x).toLowerCase()));
+            if (set.has(e.id)) set.delete(e.id); else set.add(e.id);
+            prefs.hidden = Array.from(set);
+            await saveGlossaryPrefs();
+            showAppStatus(set.has(e.id) ? '“' + e.term + '” will not be suggested (still explained when tapped).' : '“' + e.term + '” will be suggested again.', 'ok');
+            render();
+          }
+        };
+      });
+    });
+  }
+
+  let t = null;
+  qEl.oninput = () => { clearTimeout(t); t = setTimeout(() => { wordListState.shown = 60; render(); }, 150); };
+  kindEl.onchange = () => { wordListState.shown = 60; render(); };
+  $('#wl-add', overlay).onclick = () => openLookupEditor({ term: qEl.value.trim() }, () => render());
+  render();
+  if (panel && wordListState.scrollTop && opts.query == null) panel.scrollTop = wordListState.scrollTop;
+  setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
+}
+
 async function openWordStudy(word, verseKey, startOffset) {
   const clean = (word || '').trim();
   if (!clean) return;
@@ -15202,28 +15542,18 @@ async function openWordStudy(word, verseKey, startOffset) {
     const parsed = bible.parseKey(verseKey);
     verseText = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '';
   }
-  const eng = kjvEnglishSense(clean, verseText, startOffset);
-  const unit = phraseUnitAt(verseText, startOffset, clean);
+  // Words requiring look up: the phrase the tap sits in, else the word itself
+  const look = gloss.lookupAt(verseText, startOffset, clean);
+  const hasStartOffset = Number.isFinite(startOffset) && startOffset >= 0 && !!verseKey;
+  const markStart = look && hasStartOffset && verseText.slice(look.start, look.end) === look.text ? look.start : (hasStartOffset ? startOffset : -1);
+  const markEnd = look && markStart === look.start ? look.end : (hasStartOffset ? startOffset + clean.length : -1);
 
   const bookMeta = currentBookId ? books.find(b => b.id === currentBookId) : null;
   const bookName = bookMeta ? bookMeta.name : (currentBookId || 'this book');
 
-  let englishBlock = '';
   let title = clean;
-  if (unit) {
-    title = unit.phrase;
-    englishBlock = `<div class="kjv-english-note">
-         <div class="kjv-english-label">Phrase as one unit</div>
-         <div class="kjv-english-word">“${escapeHtml(unit.phrase)}”</div>
-         <div class="kjv-english-sense">${escapeHtml(unit.sense)}</div>
-       </div>`;
-  } else if (eng) {
-    englishBlock = `<div class="kjv-english-note">
-         <div class="kjv-english-label">KJV English</div>
-         <div class="kjv-english-word">“${escapeHtml(clean)}”</div>
-         <div class="kjv-english-sense">${escapeHtml(eng.sense)}</div>
-       </div>`;
-  }
+  if (look && /\s/.test(look.text)) title = look.text;
+  const englishBlock = lookupBlockHtml(look, clean, markEnd > markStart && markStart >= 0);
 
   const packs = await loadStrongsPacks();
   const wordIndex = wordIndexAt(verseText, startOffset);
@@ -15351,6 +15681,7 @@ async function openWordStudy(word, verseKey, startOffset) {
     </div>
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
+  bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset) });
 
   const importBtn = $('#strong-import-now', overlay);
   if (importBtn) importBtn.onclick = () => { closeOverlay(overlay); openImportLexicon(); };
@@ -16455,12 +16786,14 @@ async function openResearch() {
         const q = (findInput.value || '').trim().toLowerCase();
         const notes = $$('.research-note, .research-intro', bodyEl);
         let hits = 0;
+        let first = null;
         notes.forEach((el) => {
-          const hay = (el.textContent || '').toLowerCase();
-          const on = q.length >= 2 && hay.includes(q);
+          const n = q.length >= 2 ? markFilterHits(el, q) : (hl.unmarkElement(el), 0);
+          const on = n > 0;
           el.classList.toggle('research-find-hit', on);
-          if (on) hits++;
+          if (on) { hits++; if (!first) first = el.querySelector('mark.search-mark'); }
         });
+        if (first) { try { first.scrollIntoView({ block: 'center' }); } catch (_) {} }
         const countEl = $('#research-find-count', overlay);
         if (countEl) countEl.textContent = q.length >= 2 ? (hits + ' hit' + (hits === 1 ? '' : 's')) : '';
       };
@@ -16573,17 +16906,23 @@ function openHelp() {
         Open Books. Tap <strong>Import missing Old Testament</strong> or <strong>Import missing New Testament</strong>. The app reads the bundled KJV files on this site (<code>kjv-ot.json</code> / <code>kjv-nt.json</code>) and stores only books that are not already loaded. Green when done. Red <strong>Not completed</strong> plus <strong>Try again</strong> if a pack file is missing. Per-book Import still accepts your own JSON.</p>
 
         <p style="margin-bottom:1rem"><strong>Search</strong><br>
-        Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.</p>
+        Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
+        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. Matches are highlighted in the results.<br>
+        Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
         <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
         Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.
         Place <code>topics-torrey.json</code> in the repo root (same folder as index.html), same pattern as the TSK pack. The app still works if that file is missing.</p>
 
         <p style="margin-bottom:1rem"><strong>Tap-a-word</strong><br>
-        Tap a word: KJV 1611 English sense first when modern English is the trap, then this word in this book, then this word in the loaded KJV. Strong’s stays second if the dictionary is installed.<br>
+        Tap a word: its meaning from the <strong>KJV word list</strong> first (Words requiring look up), then this word in this book, then in the loaded KJV. Strong’s stays second if the dictionary is installed.<br>
+        In the meaning box: <strong>Find every use</strong> opens Search, <strong>Mark Brown</strong> saves it as Words requiring look up, <strong>My meaning</strong> adds or changes your own meaning.<br>
         Use <strong>Mark this word</strong> inside the panel to put a thin outline on that occurrence only.<br>
         <strong>Remove mark</strong> clears it. Long-press + drag still selects text for Color as before.</p>
         <p style="margin-bottom:1rem"><strong>Verse number</strong><br>
-        Tap a verse number. Faint groups open on the same color tray. Nothing is saved. Tap a group, then a color, to recolor it. Tap that group again to drop it. Select words the app missed, then tap a color, to add them. Keep writes the set once. Clear throws the preview away. If nothing qualifies, the note quotes the verse and says why it was left alone.</p>
+        Tap a verse number. Faint groups open on the same color tray. Nothing is saved. Tap a group, then a color, to recolor it. Tap that group again to drop it. Select words the app missed, then tap a color, to add them. Keep writes the set once. Clear throws the preview away. If nothing qualifies, the note quotes the verse and says why it was left alone.<br>
+        Brown (Words requiring look up) offers every word and phrase in the KJV word list, and the tray lists each one with its meaning.</p>
+        <p style="margin-bottom:1rem"><strong>KJV word list</strong><br>
+        Menu → <strong>KJV word list</strong> (or Word Study in the sidebar). About 460 old words, words whose meaning has changed (meat, conversation, prevent), measures and money (cubit, talent, penny), worship words (ephod, heave offering) and sayings (gird up thy loins). Search a word or a meaning, filter by kind, <strong>Find in Bible</strong>, add <strong>My meaning</strong>, or <strong>Don’t suggest</strong> a word you already know. Your words are saved with Export study data.</p>
         <p style="margin-bottom:1rem"><strong>Phrase as a unit</strong><br>
         If you tap a word that belongs to a known phrase (meal offering, burnt offering, holy convocation), the phrase is treated first: one sense, then that phrase in this book, then in the loaded KJV.</p>
         <p style="margin-bottom:1rem"><strong>Then · Kind · Now</strong><br>
@@ -16698,8 +17037,10 @@ function setupVerseNavDelegation() {
       const term = input ? input.value.trim() : '';
       // Sync all inputs
       document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = term; });
+      hl.setActiveSearch(term, { from: 'Search in this chapter' });
       applyChapterSearch(term);
     } else if (btn.classList.contains('search-clear')) {
+      hl.clearActiveSearch();
       document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = ''; });
       selectedStructureLabels.clear();
       updateStructureSidebar();
@@ -16713,6 +17054,7 @@ function setupVerseNavDelegation() {
       e.preventDefault();
       const term = e.target.value.trim();
       document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = term; });
+      hl.setActiveSearch(term, { from: 'Search in this chapter' });
       applyChapterSearch(term);
     }
   });
@@ -16801,17 +17143,12 @@ function applyChapterSearch(term, opts) {
   // Clear previous highlights and marks
   document.querySelectorAll('.verse.search-hit').forEach(el => el.classList.remove('search-hit'));
   document.querySelectorAll('.verse.struct-jump-hit').forEach(el => el.classList.remove('struct-jump-hit'));
-  document.querySelectorAll('.search-mark').forEach(m => {
-    const parent = m.parentNode;
-    if (parent) {
-      parent.replaceChild(document.createTextNode(m.textContent), m);
-      if (parent.normalize) parent.normalize();
-    }
-  });
+  document.querySelectorAll('.verse-text').forEach((el) => hl.unmarkElement(el));
 
   const prevTerm = chapterSearchState.term || '';
   const prevMatch = chapterSearchState.lastMatch || 0;
-  chapterSearchState = { term: term || '', matches: [], lastMatch: prevTerm === term ? prevMatch : 0 };
+  const prevAnnounced = chapterSearchState.announced || '';
+  chapterSearchState = { term: term || '', matches: [], lastMatch: prevTerm === term ? prevMatch : 0, announced: prevAnnounced };
 
   const allVerses = getChapterVerses().map(v => Number(v.number));
 
@@ -16823,17 +17160,16 @@ function applyChapterSearch(term, opts) {
     return;
   }
 
-  const lower = term.toLowerCase();
+  // Same rules as Search: whole words, any order, "quotes" for a phrase, 40 = forty
+  const matcher = bible.bibleMatcher(term);
   const matches = [];
   document.querySelectorAll('.verse').forEach((verse) => {
     const textEl = verse.querySelector('.verse-text');
     if (!textEl) return;
     const num = Number((verse.dataset.key || '').split('.').pop());
     if (num && !verseInSelectedSections(num)) return;
-    const plain = textEl.textContent || '';
-    if (plain.toLowerCase().includes(lower)) {
+    if (hl.markElement(textEl, matcher) > 0) {
       verse.classList.add('search-hit');
-      markInElement(textEl, term);
       if (num) matches.push(num);
     }
   });
@@ -16866,9 +17202,14 @@ function applyChapterSearch(term, opts) {
     const scopeLabel = selectedStructureLabels.size
       ? ' in ' + Array.from(selectedStructureLabels).join(', ')
       : '';
-    showAppStatus(matches.length + ' match' + (matches.length === 1 ? '' : 'es') + scopeLabel + ' — select lists only matches', 'ok');
+    if (opts.quiet && chapterSearchState.announced === term + '|' + currentBookId + '.' + currentChapter) return;
+    chapterSearchState.announced = term + '|' + currentBookId + '.' + currentChapter;
+    const carried = hl.getActiveSearch();
+    const fromLabel = carried && carried.from && carried.from !== 'Search in this chapter' ? ' · from ' + carried.from : '';
+    showAppStatus('“' + term + '” · ' + matches.length + ' here' + scopeLabel + fromLabel, 'ok');
   } else {
     updateVerseSelect([]);
+    if (opts.quiet) return; // carried into a chapter without it: no nagging message
     const scope = selectedStructureLabels.size
       ? 'section ' + Array.from(selectedStructureLabels).join(', ')
       : 'this chapter';
@@ -16878,7 +17219,7 @@ function applyChapterSearch(term, opts) {
       document.querySelectorAll('.verse').forEach((verse) => {
         const textEl = verse.querySelector('.verse-text');
         if (!textEl) return;
-        if ((textEl.textContent || '').toLowerCase().includes(lower)) fullCount++;
+        if (matcher.test(textEl.textContent || '')) fullCount++;
       });
     }
     if (fullCount > 0) {
@@ -16889,35 +17230,4 @@ function applyChapterSearch(term, opts) {
   }
 }
 
-function markInElement(el, term) {
-  const lower = term.toLowerCase();
-  const len = term.length;
-  // Collect matches first so DOM changes do not confuse the walker
-  const hits = [];
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
-  let node;
-  while ((node = walker.nextNode())) {
-    const text = node.textContent || '';
-    const low = text.toLowerCase();
-    let from = 0;
-    while (from <= low.length - len) {
-      const idx = low.indexOf(lower, from);
-      if (idx < 0) break;
-      hits.push({ node, idx });
-      from = idx + len;
-    }
-  }
-  // Apply from the end of each node so earlier offsets stay valid
-  for (let i = hits.length - 1; i >= 0; i--) {
-    const h = hits[i];
-    try {
-      const range = document.createRange();
-      range.setStart(h.node, h.idx);
-      range.setEnd(h.node, h.idx + len);
-      const mark = document.createElement('span');
-      mark.className = 'search-mark';
-      range.surroundContents(mark);
-    } catch (_) {}
-  }
-}
 

@@ -1,3 +1,26 @@
+## New in 7.0.46
+**Words requiring look up (Brown): a real KJV word list**
+- **KJV word list** (Menu, or Word Study in the sidebar): about 460 entries with plain meanings. It covers old words (wist, wot, froward, kine), words whose meaning has changed (meat = food, conversation = conduct, prevent = go before, suffer = allow), measures, money and hours (cubit, shekel, talent, penny, the sixth hour = noon), worship and law (ephod, heave offering, mercy seat, grove = Asherah pole), plants and animals (coney, hart, tares), and sayings (gird up thy loins, gave up the ghost, God forbid, children of Belial). Search by word or by meaning, and filter by kind.
+- **Verse-number tap:** Brown now offers every word and phrase in the list (before, only 9 words). The colour tray lists each one with its meaning. Tap a word there to open it in the word list.
+- **Tap a word:** its meaning is shown first, with **Find every use**, **Mark Brown** (saves it as Words requiring look up), **My meaning** and **Word list**. A phrase is shown as one unit ("knew Eve his wife", "bare Cain").
+- **Your own words:** add a word or phrase with your meaning (and other spellings or a note). It is painted Brown by the verse-number tap and shown when tapped. Your meaning replaces the built-in one for you. **Don't suggest** stops a word you already know being offered; it is still explained when tapped. Your words and choices are saved in Export study data.
+- Words that are only sometimes old-fashioned (let, suffer, mean, room, tempt) are explained when tapped, marked "Often means", and never painted automatically. "Lie with my fathers" (be buried with) is not treated as the idiom.
+
+**One search highlight for every screen**
+- A new shared module (`search-highlight.js`) decides both what matches and what is highlighted, so a hit always shows its highlight and a highlight is always a hit. New screens use the same two calls.
+- **Same rules everywhere:** whole words in any order; "quotes" for an exact phrase; punctuation inside a phrase does not matter ("Lord God" finds "Lord, God"); ’ and ' are the same; 40 also finds forty. When unquoted words appear together, the phrase is highlighted, not every "the" and "of".
+- **Search in this chapter:** phrases are now highlighted (before, "the beginning" counted the verse but marked nothing), and "his" no longer lights up inside "this".
+- **The highlight follows you:** open a result from Search, Focused Search, a word study or the KJV word list, and the word stays highlighted in the reading area, including the next chapter. The chapter search box shows it; Clear stops it.
+- **Results are highlighted** in Search and Focused Search. The preview is built around the match (before, an all-words or number match could show the start of the verse without the word, and Focused Search cut long verses at 200 characters).
+- **Notes screens:** Verse notes, Summary notes and Chains filters now highlight what they matched. Research "Find in this note" highlights the words and scrolls to the first one. General notes and Chapter study search use the same highlighter, in one colour.
+
+**Fixes**
+- Chapter study search: searching "amp", "lt" or "gt" broke "&", "<" and ">" in notes.
+- Text inside some buttons (note and chain links) was not escaped, so a quote mark in it could break the button.
+- `focused-search.js` was missing from the offline file list.
+- A search hit on a word you have already coloured shows as a ring and underline, so your colour stays visible.
+- `kjv-english.js` is replaced by `kjv-glossary.js` (every word it had is in the new list).
+
 ## New in 7.0.45
 **General notes: sort, search, coverage grid**
 - **Sort:** Last edited, Date created, Title A–Z, Canon order (English Bible), or Canon order (Hebrew Bible: Torah, Prophets, Writings, with Chronicles last). Canon order reads the book and chapter from the start of the title ("1 Chronicles 25 …") and puts a heading over each book. Notes whose title has no passage go last, under "No passage in title".

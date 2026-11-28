@@ -1,9 +1,10 @@
-/* analyze.js – Rule-based color suggestion engine + local learning. v6.59.0
+/* analyze.js – Rule-based color suggestion engine + local learning. v7.0.46
    All learning stays in IndexedDB. User corrections improve future suggestions.
    Highlight text color is ALWAYS computed for max contrast (pure black or pure white).
 */
 
 import { getLearningModel, saveLearningModel } from './storage.js';
+import { findLookupTerms } from './kjv-glossary.js';
 
 /**
  * Convert #rrggbb (or #rgb) to [r,g,b] 0–255.
@@ -116,8 +117,7 @@ const BASE_RULES = {
     { re: /\bday\s+of\s+(wrath|the\s+lord)\b/i, w: 3, reason: 'Day of wrath / the Lord' }
   ],
   brown: [
-    { re: /\b(firmament|begat|selah|ephod|teraphim|shibboleth)\b/i, w: 4, reason: 'Uncommon / look-up word' },
-    { re: /\b(sheol|hades|gehenna)\b/i, w: 3, reason: 'Technical term' }
+    { test: (t) => findLookupTerms(t).length > 0, w: 4, reason: 'Word in the KJV word list' }
   ],
   lblue: [
     { re: /\b(prophecy|prophesy|prophet|prophesied)\b/i, w: 4, reason: 'Prophecy / prophet' },
@@ -164,7 +164,7 @@ export async function analyzeVerse(text) {
     let score = 0;
     const reasons = [];
     for (const rule of rules) {
-      if (rule.re.test(text)) {
+      if (rule.test ? rule.test(text) : rule.re.test(text)) {
         let w = rule.w;
         // Apply learning
         const key = `${colorId}::${rule.reason}`;
@@ -318,7 +318,6 @@ export function suggestWordSpans(text, bookId) {
     { id: 'yellow', re: /\bspirit\s+of\s+(?:god|the\s+lord|the\s+living\s+god)\b/gi, why: 'Spirit named with God / the LORD' },
     { id: 'yg', re: /\bparable\b/gi, why: 'the verse names a parable' },
     { id: 'yg', re: /\blike\s+unto\b/gi, why: 'figure marker only; image words stay unpainted' },
-    { id: 'brown', re: /\b(firmament|begat|selah|ephod|teraphim|shibboleth)\b/gi, why: 'uncommon KJV word — look-up color' },
     { id: 'tan', re: /\bgreat\s+tribulation\b/gi, why: 'named great tribulation' },
     { id: 'tan', re: /\btribulation\b/gi, why: 'the word tribulation is in this verse' },
     { id: 'lblue', re: /\b(prophesy|prophecy|prophet|prophesied)\b/gi, why: 'prophecy word named here' },
@@ -336,6 +335,16 @@ export function suggestWordSpans(text, bookId) {
   for (const rule of named) {
     for (const hit of findAll(rule.re)) {
       addSpan(hit.start, hit.end, rule.id, paintReason(rule.id, hit.text, rule.why));
+    }
+  }
+
+  // Brown: every word or phrase in the KJV word list (kjv-glossary.js), with its meaning
+  for (const hit of findLookupTerms(text)) {
+    const before = spans.length;
+    addSpan(hit.start, hit.end, 'brown', paintReason('brown', hit.text, hit.entry.meaning));
+    if (spans.length > before) {
+      const sp = spans[spans.length - 1];
+      sp.lookup = { id: hit.entry.id, term: hit.text, meaning: hit.entry.meaning, note: hit.entry.note || '', sometimes: !!hit.entry.sometimes };
     }
   }
 
