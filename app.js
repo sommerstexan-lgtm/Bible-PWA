@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.46
+/* app.js – Main application controller. KJV Study PWA v7.0.47
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -10,6 +10,7 @@ import * as analyze from './analyze.js';
 import { getChapterContext } from './context-data.js';
 import { buildThenKindNow } from './then-kind-now.js';
 import * as gloss from './kjv-glossary.js';
+import * as subj from './subject-lists.js';
 import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './subject-aliases.js';
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
@@ -18,7 +19,7 @@ import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.46';
+const APP_VERSION = '7.0.47';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1329,6 +1330,7 @@ function missingBundledBooks() {
 
 function applySettings() {
   gloss.setUserGlossary(settings && settings.glossary);
+  subj.setUserSubjects(settings && settings.subjects);
   document.documentElement.style.setProperty('--font-size', settings.fontSize + 'rem');
   document.documentElement.style.setProperty('--line-height', settings.lineHeight);
   document.body.classList.toggle('high-contrast', !!settings.highContrast);
@@ -1457,6 +1459,7 @@ const SHELL_ACTIONS = {
   },
   'colors': () => openColorIndex(),
   'word-list': () => openWordList(),
+  'subjects': () => openSubjectList(),
   'review': () => openReviewByColor(),
   'trail': () => {
     if (studyTrail.nodes.length) openStudyTrail();
@@ -1630,6 +1633,7 @@ function renderShell() {
         <summary>Word Study</summary>
         <button type="button" data-sb="dict">Dictionary</button>
         <button type="button" data-sb="word-list">KJV word list</button>
+        <button type="button" data-sb="subjects">Study subjects</button>
       </details>
       <details>
         <summary>Marks</summary>
@@ -5585,7 +5589,7 @@ async function openAnalyze(key) {
   const text = bible.getVerseText(books, bookId, chapter, verse);
   if (!text) return;
 
-  const suggestions = await analyze.analyzeVerse(text);
+  const suggestions = await analyze.analyzeVerse(text, { bookId, chapter, verse });
   const ranges = normalizeRanges(await storage.getHighlights(key), text.length);
   const currentColors = uniqueColors(ranges);
 
@@ -5736,7 +5740,7 @@ function refreshColorTrayLabel() {
     const item = verseSuggestPreview.items.find((it) => it.keep && it.start === colorSession.selectedStart);
     if (item) {
       const words = plain.slice(item.start, item.end);
-      const meaning = item.lookup ? " = " + item.lookup.meaning + "." : "";
+      const meaning = item.lookup ? " = " + item.lookup.meaning + "." : (item.subject ? " = " + item.subject.meaning + "." : "");
       el.textContent = "Not saved. This group: \u201c" + words.slice(0, 70) + "\u201d" + meaning + " Tap a color, or tap it again to drop.";
       return;
     }
@@ -5952,12 +5956,16 @@ function mountColorTray(main) {
           <span class="ctl-meaning">${it.lookup.sometimes ? "often: " : ""}${escapeHtml(it.lookup.meaning)}</span>
         </div>`).join("")}
       </div>` : "";
+    // Study subjects: each word with its meaning, and the passages this verse sits in
+    const subjects = suggest && verseSuggestPreview ? verseSuggestPreview.items.filter((it) => it.subject) : [];
+    const subjectHtml = suggest ? subjectTrayHtml(subjects, parsed) : "";
     tray.innerHTML = `
       <div class="color-tray-top">
         <p id="color-tray-sel" class="color-tray-sel"></p>
         ${suggest ? "" : '<button type="button" id="color-tray-done">Done</button>'}
       </div>
       <p class="color-tray-ref">${escapeHtml(ref)}${suggest ? " \u00b7 not saved" : " \u00b7 same tray for the next group"}</p>
+      ${subjectHtml}
       ${lookupHtml}
       <div class="color-tray-chips">${chips}</div>
       <div class="color-tray-extra">
@@ -5969,9 +5977,10 @@ function mountColorTray(main) {
   document.body.appendChild(tray);
   document.body.classList.add("color-tray-open");
   refreshColorTrayLabel();
-  tray.querySelectorAll(".ctl-word").forEach((btn) => {
+  tray.querySelectorAll(".ctl-word:not([data-subject])").forEach((btn) => {
     btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openWordList({ query: btn.dataset.q || "" }); };
   });
+  bindSubjectTrayButtons(tray);
 
   const done = document.getElementById("color-tray-done");
   if (done) done.onclick = () => {
@@ -14286,6 +14295,7 @@ function openMenu() {
       <button type="button" id="menu-chapter-study" style="width:100%;margin-bottom:0.5rem;min-height:52px">Chapter study</button>
       <button type="button" id="menu-general-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">General notes</button>
       <button type="button" id="menu-word-list" style="width:100%;margin-bottom:0.5rem;min-height:52px">KJV word list (words requiring look up)</button>
+      <button type="button" id="menu-subjects" style="width:100%;margin-bottom:0.5rem;min-height:52px">Study subjects (figures, prophecy, end times, Satan)</button>
       <button type="button" id="menu-measures" style="width:100%;margin-bottom:0.5rem;min-height:52px">Biblical measures</button>
       <button type="button" id="menu-summary-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">Summary notes</button>
       <button type="button" id="menu-book-summary" style="width:100%;margin-bottom:0.5rem;min-height:52px">Book summary</button>
@@ -14311,7 +14321,7 @@ function openMenu() {
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   [
     ['menu-notes', 'verse-notes'], ['menu-chapter-study', 'chapter-study'],
-    ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'], ['menu-word-list', 'word-list'],
+    ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'], ['menu-word-list', 'word-list'], ['menu-subjects', 'subjects'],
     ['menu-summary-notes', 'summary-notes'], ['menu-book-summary', 'book-summary'],
     ['menu-print-copy', 'print-copy'], ['menu-chains', 'chains'],
     ['menu-help', 'help'], ['menu-export', 'export']
@@ -15533,6 +15543,369 @@ function openWordList(opts) {
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 
+// ---------- Study subjects (subject-lists.js): six colours ----------
+// Figures of speech & parables, Tribulation, Prophecy, Rapture, Antichrist, Satan.
+
+function subjectPrefs() {
+  if (!settings.subjects || typeof settings.subjects !== 'object') settings.subjects = { entries: [], hidden: [] };
+  if (!Array.isArray(settings.subjects.entries)) settings.subjects.entries = [];
+  if (!Array.isArray(settings.subjects.hidden)) settings.subjects.hidden = [];
+  return settings.subjects;
+}
+
+async function saveSubjectPrefs() {
+  subj.setUserSubjects(subjectPrefs());
+  await storage.saveSettings(settings);
+}
+
+function subjectSwatch(color) {
+  const meta = analyze.getColorMeta(color);
+  return `<span class="subj-swatch" style="background:${meta ? meta.hex : '#888'}" aria-hidden="true"></span>`;
+}
+
+function subjectColorLabel(color) {
+  const meta = analyze.getColorMeta(color);
+  return (meta ? meta.label + ' · ' : '') + subj.subjectName(color);
+}
+
+/** Passage buttons: "Matthew 1:22–23" opens that verse. */
+function subjectRefButtons(ranges, cls) {
+  return (ranges || []).map((r) => `<button type="button" class="${cls || 'subj-ref'}" data-key="${attrEsc(subj.rangeStartKey(r))}">${escapeHtml(subj.formatRange(r))}</button>`).join('');
+}
+
+/** The passages this verse is in, and prophecies it fulfils. */
+function subjectPassagesHtml(ref) {
+  const inside = subj.passagesAt(ref);
+  const fulfils = subj.fulfilmentsAt(ref);
+  if (!inside.length && !fulfils.length) return '';
+  const rows = inside.map((p) => `
+      <div class="subj-pass-row" style="--subj:${(analyze.getColorMeta(p.color) || {}).hex || '#888'}">
+        <div class="subj-pass-title">${subjectSwatch(p.color)}<strong>${escapeHtml(p.title)}</strong>
+          <span class="subj-pass-refs">${escapeHtml(subj.formatRanges(p.ranges))}</span></div>
+        ${p.note ? `<div class="subj-pass-note">${escapeHtml(p.note)}</div>` : ''}
+        ${p.fulfilled && p.fulfilled.length ? `<div class="subj-pass-links"><span>Fulfilled in:</span> ${subjectRefButtons(p.fulfilled)}</div>` : ''}
+        ${p.future ? '<div class="subj-pass-note"><em>Still to be fulfilled.</em></div>' : ''}
+      </div>`);
+  for (const p of fulfils) {
+    rows.push(`
+      <div class="subj-pass-row" style="--subj:${(analyze.getColorMeta(p.color) || {}).hex || '#888'}">
+        <div class="subj-pass-title">${subjectSwatch(p.color)}<strong>Fulfils: ${escapeHtml(p.title)}</strong></div>
+        <div class="subj-pass-links"><span>Prophecy:</span> ${subjectRefButtons(p.ranges)}</div>
+      </div>`);
+  }
+  return `<div class="subj-passages"><p class="ctl-head">In this passage</p>${rows.join('')}</div>`;
+}
+
+function subjectTrayHtml(items, ref) {
+  const words = items.length ? `
+      <div class="subj-words">
+        <p class="ctl-head">Study subjects in this verse</p>
+        ${items.map((it) => `<div class="ctl-row${it.keep ? '' : ' ctl-dropped'}">
+          ${subjectSwatch(it.subject.color)}
+          <button type="button" class="ctl-word subj-word" data-subject="${attrEsc(it.subject.color)}" data-q="${attrEsc(it.subject.term)}" style="border-color:${(analyze.getColorMeta(it.subject.color) || {}).hex || '#888'}">${escapeHtml(it.subject.term)}</button>
+          <span class="ctl-meaning">${escapeHtml(it.subject.meaning)}</span>
+        </div>`).join('')}
+      </div>` : '';
+  const pass = subjectPassagesHtml(ref);
+  return words || pass ? `<div class="color-tray-subjects">${words}${pass}</div>` : '';
+}
+
+function bindSubjectTrayButtons(root) {
+  root.querySelectorAll('.subj-word').forEach((btn) => {
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openSubjectList({ query: btn.dataset.q || '', color: btn.dataset.subject || '' }); };
+  });
+  root.querySelectorAll('.subj-ref').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = btn.dataset.key;
+      if (verseSuggestPreview || colorSession) { verseSuggestPreview = null; closeColorSession(); }
+      await jumpToRef(key);
+    };
+  });
+}
+
+/** The study-subject box at the top of a tapped word. */
+function subjectBlockHtml(hit, canMark) {
+  if (!hit) return '';
+  const e = hit.entry;
+  const hex = (analyze.getColorMeta(e.color) || {}).hex || '#888';
+  const meaning = hit.outside ? (e.elseMeaning || 'Usually not ' + subj.subjectName(e.color) + ' here.') : e.meaning;
+  const where = e.where ? subj.formatRanges(e.where) : '';
+  return `<div class="kjv-english-note subj-note" style="border-left-color:${hex}">
+    <div class="kjv-english-label">${subjectSwatch(e.color)}${escapeHtml(subjectColorLabel(e.color))}${e.builtIn ? '' : ' · yours'}</div>
+    <div class="kjv-english-word">“${escapeHtml(hit.text)}”</div>
+    <div class="kjv-english-sense">${hit.outside ? '<span class="lookup-often">In this verse:</span> ' : ''}${escapeHtml(meaning)}</div>
+    ${hit.outside ? `<div class="lookup-extra">As ${escapeHtml(subj.subjectName(e.color))}: ${escapeHtml(e.meaning)}</div>` : ''}
+    ${where ? `<div class="lookup-extra">Painted ${escapeHtml(subj.subjectName(e.color))} only in: ${escapeHtml(where)}</div>` : ''}
+    ${e.quiet ? `<div class="lookup-extra">Explained when tapped; not painted by the verse-number tap.</div>` : ''}
+    ${e.note ? `<div class="lookup-extra">${escapeHtml(e.note)}</div>` : ''}
+    <div class="lookup-actions">
+      <button type="button" class="subj-find" data-q="${attrEsc(subj.searchQueryFor(e, /^re\[/.test(e.forms[0] || '') ? '' : hit.text))}">Find every use</button>
+      ${canMark ? `<button type="button" class="subj-mark" data-color="${attrEsc(e.color)}" style="background:${hex};color:${analyze.contrastTextColor(hex)};border-color:${hex}">Mark ${escapeHtml((analyze.getColorMeta(e.color) || {}).label || '')}</button>` : ''}
+      <button type="button" class="subj-list" data-q="${attrEsc(e.term || hit.text)}" data-color="${attrEsc(e.color)}">Subject list</button>
+    </div>
+  </div>`;
+}
+
+function bindSubjectButtons(overlay, ctx) {
+  ctx = ctx || {};
+  $$('.subj-find', overlay).forEach((btn) => {
+    btn.onclick = async () => { closeOverlay(overlay); await openSearchFor(btn.dataset.q); };
+  });
+  $$('.subj-list', overlay).forEach((btn) => {
+    btn.onclick = () => { closeOverlay(overlay); openSubjectList({ query: btn.dataset.q || '', color: btn.dataset.color || '' }); };
+  });
+  $$('.subj-mark', overlay).forEach((btn) => {
+    btn.onclick = async () => {
+      const h = ctx.hit;
+      if (!ctx.verseKey || !h) return;
+      const parsed = bible.parseKey(ctx.verseKey);
+      const text = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '';
+      if (!(h.end > h.start) || h.end > text.length) return;
+      const existing = normalizeRanges(await storage.getHighlights(ctx.verseKey), text.length);
+      const next = existing.filter((r) => r.end <= h.start || r.start >= h.end);
+      next.push({ color: btn.dataset.color, start: h.start, end: h.end });
+      await storage.setHighlights(ctx.verseKey, next);
+      closeOverlay(overlay);
+      const main = document.getElementById('main');
+      await renderChapter(currentBookId, currentChapter, { preserveScroll: main ? main.scrollTop : 0 });
+      showAppStatus('Marked ' + subjectColorLabel(btn.dataset.color) + '.', 'ok');
+    };
+  });
+}
+
+/** Add or change your own subject word or passage. */
+function openSubjectEditor(seed, onDone) {
+  seed = seed || {};
+  const prefs = subjectPrefs();
+  const mine = seed.row || null;
+  const color0 = (mine && mine.color) || seed.color || 'grey';
+  const overlay = showOverlay(`
+    <div class="panel lookup-editor">
+      <div class="gn-head">
+        <h2 class="search-title" style="margin:0">${mine ? 'Edit my entry' : 'Add to a study subject'}</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <label class="lookup-field">Subject
+        <select id="se-color">${subj.SUBJECT_COLORS.map((c) => `<option value="${c}"${c === color0 ? ' selected' : ''}>${escapeHtml(subjectColorLabel(c))}</option>`).join('')}</select>
+      </label>
+      <label class="lookup-field">Word or phrase (leave empty to add a whole passage)
+        <input id="se-term" type="text" autocomplete="off" value="${attrEsc(mine ? (mine.term || '') : (seed.term || ''))}" placeholder="for example: the god of this world">
+      </label>
+      <label class="lookup-field">Other spellings (optional, separated by commas)
+        <input id="se-forms" type="text" autocomplete="off" value="${attrEsc(mine ? (mine.forms || '') : '')}">
+      </label>
+      <label class="lookup-field">Passage (optional with a word: paint it only here)
+        <input id="se-passage" type="text" autocomplete="off" value="${attrEsc(mine ? (mine.passage || '') : (seed.passage || ''))}" placeholder="for example: Rev 13; Dan 7:7-27; 2 Thess 2:3-12">
+      </label>
+      <label class="lookup-field">Meaning (for a passage: its title)
+        <textarea id="se-meaning" rows="2">${escapeHtml(mine ? (mine.meaning || '') : '')}</textarea>
+      </label>
+      <label class="lookup-field">Note (optional)
+        <textarea id="se-note" rows="2">${escapeHtml(mine ? (mine.note || '') : '')}</textarea>
+      </label>
+      <p class="lookup-extra">A word is painted in its colour by the verse-number tap (only inside the passage, if you give one). A passage with no word shows in the colour tray for every verse in it. Saved in Export study data.</p>
+      <div class="lookup-actions">
+        <button type="button" id="se-save" class="lookup-primary">Save</button>
+        ${mine ? '<button type="button" id="se-delete" class="lookup-danger">Delete</button>' : ''}
+        <button type="button" id="se-cancel">Cancel</button>
+      </div>
+      <p id="se-msg" class="lookup-msg" role="status"></p>
+    </div>`, { center: true });
+  const close = () => closeOverlay(overlay);
+  $('.close', overlay).onclick = close;
+  $('#se-cancel', overlay).onclick = close;
+  $('#se-save', overlay).onclick = async () => {
+    const msg = $('#se-msg', overlay);
+    const row = {
+      color: $('#se-color', overlay).value,
+      term: ($('#se-term', overlay).value || '').trim(),
+      forms: ($('#se-forms', overlay).value || '').trim(),
+      passage: ($('#se-passage', overlay).value || '').trim(),
+      meaning: ($('#se-meaning', overlay).value || '').trim(),
+      note: ($('#se-note', overlay).value || '').trim(),
+      updated: new Date().toISOString()
+    };
+    if (!row.term && !row.passage) { msg.textContent = 'Type a word or phrase, or a passage.'; return; }
+    if (row.passage && !subj.parseRefs(row.passage).length) { msg.textContent = 'The passage was not understood. Try: Rev 13:1-10; Dan 7'; return; }
+    if (!row.term && !row.meaning) { msg.textContent = 'Give the passage a title.'; return; }
+    const id = subj.userRowId(row);
+    prefs.entries = prefs.entries.filter((e) => e !== mine && subj.userRowId(e) !== id);
+    prefs.entries.push(row);
+    await saveSubjectPrefs();
+    close();
+    showAppStatus('Saved in ' + subj.subjectName(row.color) + '.', 'ok');
+    if (typeof onDone === 'function') onDone(row);
+  };
+  const del = $('#se-delete', overlay);
+  if (del) del.onclick = async () => {
+    if (!confirm('Delete this entry?')) return;
+    prefs.entries = prefs.entries.filter((e) => e !== mine);
+    await saveSubjectPrefs();
+    close();
+    showAppStatus('Deleted.', 'ok');
+    if (typeof onDone === 'function') onDone(null);
+  };
+}
+
+let subjectListState = { query: '', color: '', type: '', shown: 60, scrollTop: 0 };
+
+/** Menu → Study subjects: browse the words and key passages for six colours. */
+function openSubjectList(opts) {
+  opts = opts || {};
+  recordPlace('Study subjects', 'subjects', {});
+  if (opts.query != null || opts.color != null) {
+    subjectListState = { query: opts.query || '', color: opts.color || '', type: '', shown: 60, scrollTop: 0 };
+  }
+  const overlay = showOverlay(`
+    <div class="panel gn-work-panel word-list-panel subj-list-panel">
+      <div class="gn-head">
+        <h2 class="search-title" style="margin:0">Study subjects</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <div class="gn-bar">
+        <input id="sl-q" class="search-box" type="search" placeholder="Find a word, passage or meaning" autocomplete="off" style="flex:1;min-width:160px">
+        <select id="sl-color" aria-label="Subject"><option value="">All six subjects</option>${subj.SUBJECT_COLORS.map((c) => `<option value="${c}">${escapeHtml(subjectColorLabel(c))}</option>`).join('')}</select>
+        <select id="sl-type" aria-label="Show">
+          <option value="">Words and passages</option>
+          <option value="term">Words and phrases</option>
+          <option value="passage">Key passages</option>
+          <option value="parable">Parables</option>
+          <option value="fulfilled">Prophecies and fulfilment</option>
+          <option value="mine">Mine</option>
+          <option value="hidden">Not suggested</option>
+        </select>
+        <button type="button" id="sl-add">Add</button>
+      </div>
+      <details class="wl-intro"><summary>How this list works</summary>
+        Tap a verse number and words from these lists are offered in their colour, with their meaning in the colour tray. Some words are painted only in the passages where they mean the subject: “beast” is the Antichrist in Daniel 7 and Revelation 11–20, but an animal elsewhere; “serpent” is Satan in Genesis 3 and Revelation 12. Tap any such word to see both meanings.
+        The tray also shows the key passage a verse sits in (a parable, the Olivet Discourse, the Rapture in 1 Thessalonians 4) and, for a prophecy, where it is fulfilled.
+        End-times notes follow the pre-tribulation reading: the Church is caught up before the seven-year Tribulation, and Christ returns to the earth with his saints at its end.
+        “Don’t suggest” stops an entry being offered; it is still explained when tapped. Your own entries are saved in Export study data.
+      </details>
+      <div class="gn-status" id="sl-status" role="status"></div>
+      <div id="sl-list"></div>
+    </div>`, { center: true });
+  overlay.classList.add('gn-work');
+  const qEl = $('#sl-q', overlay);
+  const colorEl = $('#sl-color', overlay);
+  const typeEl = $('#sl-type', overlay);
+  const listEl = $('#sl-list', overlay);
+  const statusEl = $('#sl-status', overlay);
+  const panel = overlay.querySelector('.panel');
+  qEl.value = subjectListState.query || '';
+  colorEl.value = subjectListState.color || '';
+  typeEl.value = subjectListState.type || '';
+  $('.close', overlay).onclick = () => { subjectListState.scrollTop = panel ? panel.scrollTop : 0; closeOverlay(overlay); };
+
+  function rowHtml(e) {
+    const q = qEl.value.trim();
+    const m = q ? hl.createMatcher(q, { wholeWord: false, minLength: 1 }) : null;
+    const show = (t) => (m ? hl.markString(t, m, { any: true }) : escapeHtml(t));
+    const hidden = subj.isHidden(e);
+    const hex = (analyze.getColorMeta(e.color) || {}).hex || '#888';
+    const pill = `<span class="wl-kind subj-pill">${subjectSwatch(e.color)}${escapeHtml(subj.subjectName(e.color))}</span>`;
+    const flags = (hidden ? '<span class="wl-kind">Not suggested</span>' : '') + (e.builtIn ? '' : '<span class="wl-kind wl-kind-mine">Mine</span>');
+    if (e.type === 'term') {
+      const forms = subj.plainForms(e).slice(1, 9);
+      return `<div class="wl-row${hidden ? ' wl-is-hidden' : ''}" data-id="${attrEsc(e.id)}" style="border-left-color:${hex}">
+        <div class="wl-head"><strong class="wl-term">${show(e.term)}</strong>${pill}${flags}
+          ${e.quiet ? '<span class="wl-kind" title="Explained when tapped; not painted by the verse-number tap">Tap only</span>' : ''}</div>
+        ${forms.length ? `<div class="wl-forms">${show(forms.join(', '))}</div>` : ''}
+        <div class="wl-meaning">${show(e.meaning)}</div>
+        ${e.where ? `<div class="wl-note">Painted only in: ${show(subj.formatRanges(e.where))}</div>` : ''}
+        ${e.elseMeaning ? `<div class="wl-note">Elsewhere: ${show(e.elseMeaning)}</div>` : ''}
+        ${e.note ? `<div class="wl-note">${show(e.note)}</div>` : ''}
+        <div class="wl-actions">
+          <button type="button" data-sl="find">Find in Bible</button>
+          ${e.where ? subjectRefButtons(e.where.slice(0, 4), 'subj-ref') : ''}
+          ${e.builtIn ? `<button type="button" data-sl="hide">${hidden ? 'Suggest again' : 'Don’t suggest'}</button>` : '<button type="button" data-sl="edit">Edit</button>'}
+        </div>
+      </div>`;
+    }
+    return `<div class="wl-row${hidden ? ' wl-is-hidden' : ''}" data-id="${attrEsc(e.id)}" style="border-left-color:${hex}">
+      <div class="wl-head"><strong class="wl-term">${show(e.title)}</strong>${pill}${flags}
+        <span class="wl-kind">${escapeHtml({ parable: 'Parable', figure: 'Figure', prophecy: 'Prophecy', key: 'Key passage', mine: 'Passage' }[e.kind] || 'Passage')}</span></div>
+      ${e.note ? `<div class="wl-meaning">${show(e.note)}</div>` : ''}
+      <div class="wl-actions">${subjectRefButtons(e.ranges, 'subj-ref')}</div>
+      ${e.fulfilled && e.fulfilled.length ? `<div class="wl-actions subj-fulfil"><span>Fulfilled in:</span>${subjectRefButtons(e.fulfilled, 'subj-ref')}</div>` : ''}
+      ${e.future ? '<div class="wl-note"><em>Still to be fulfilled.</em></div>' : ''}
+      <div class="wl-actions">
+        ${e.builtIn ? `<button type="button" data-sl="hide">${hidden ? 'Show in tray again' : 'Don’t show in tray'}</button>` : '<button type="button" data-sl="edit">Edit</button>'}
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    subjectListState.query = qEl.value;
+    subjectListState.color = colorEl.value;
+    subjectListState.type = typeEl.value;
+    let list = subj.searchSubjects(qEl.value, colorEl.value);
+    const t = typeEl.value;
+    if (t === 'term' || t === 'passage') list = list.filter((e) => e.type === t);
+    else if (t === 'parable') list = list.filter((e) => e.type === 'passage' && e.kind === 'parable');
+    else if (t === 'fulfilled') list = list.filter((e) => e.type === 'passage' && e.color === 'lblue' && ((e.fulfilled && e.fulfilled.length) || e.future));
+    else if (t === 'mine') list = list.filter((e) => !e.builtIn);
+    else if (t === 'hidden') list = list.filter((e) => subj.isHidden(e));
+    const words = list.filter((e) => e.type === 'term').length;
+    statusEl.textContent = words + ' words · ' + (list.length - words) + ' passages' + (colorEl.value ? ' · ' + subj.subjectName(colorEl.value) : '');
+    if (!list.length) {
+      listEl.innerHTML = `<p class="wl-empty">Nothing found. <button type="button" id="sl-add-this">Add “${escapeHtml(qEl.value.trim())}”</button></p>`;
+      const b = $('#sl-add-this', overlay);
+      if (b) b.onclick = () => openSubjectEditor({ term: qEl.value.trim(), color: colorEl.value || 'grey' }, () => render());
+      return;
+    }
+    const slice = list.slice(0, subjectListState.shown);
+    listEl.innerHTML = slice.map(rowHtml).join('') +
+      (list.length > slice.length ? `<button type="button" id="sl-more" class="wl-more">Show more (${list.length - slice.length} left)</button>` : '');
+    const more = $('#sl-more', overlay);
+    if (more) more.onclick = () => { subjectListState.shown += 120; render(); };
+    const byId = new Map(list.map((e) => [e.id, e]));
+    $$('.wl-row', listEl).forEach((row) => {
+      const e = byId.get(row.dataset.id);
+      if (!e) return;
+      row.querySelectorAll('.subj-ref').forEach((btn) => {
+        btn.onclick = async () => {
+          subjectListState.scrollTop = panel ? panel.scrollTop : 0;
+          closeOverlay(overlay);
+          await jumpToRef(btn.dataset.key);
+        };
+      });
+      row.querySelectorAll('[data-sl]').forEach((btn) => {
+        btn.onclick = async () => {
+          const act = btn.dataset.sl;
+          if (act === 'find') {
+            subjectListState.scrollTop = panel ? panel.scrollTop : 0;
+            closeOverlay(overlay);
+            await openSearchFor(subj.searchQueryFor(e));
+          } else if (act === 'edit') {
+            openSubjectEditor({ row: e.row }, () => render());
+          } else if (act === 'hide') {
+            const prefs = subjectPrefs();
+            const set = new Set(prefs.hidden.map(String));
+            if (set.has(e.id)) set.delete(e.id); else set.add(e.id);
+            prefs.hidden = Array.from(set);
+            await saveSubjectPrefs();
+            const name = subj.entryTitle(e);
+            showAppStatus(set.has(e.id) ? '“' + name + '” will not be suggested (still explained when tapped).' : '“' + name + '” will be suggested again.', 'ok');
+            render();
+          }
+        };
+      });
+    });
+  }
+
+  let timer = null;
+  qEl.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { subjectListState.shown = 60; render(); }, 150); };
+  colorEl.onchange = () => { subjectListState.shown = 60; render(); };
+  typeEl.onchange = () => { subjectListState.shown = 60; render(); };
+  $('#sl-add', overlay).onclick = () => openSubjectEditor({ term: qEl.value.trim(), color: colorEl.value || 'grey' }, () => render());
+  render();
+  if (panel && subjectListState.scrollTop && opts.query == null) panel.scrollTop = subjectListState.scrollTop;
+  setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
+}
+
 async function openWordStudy(word, verseKey, startOffset) {
   const clean = (word || '').trim();
   if (!clean) return;
@@ -15554,6 +15927,11 @@ async function openWordStudy(word, verseKey, startOffset) {
   let title = clean;
   if (look && /\s/.test(look.text)) title = look.text;
   const englishBlock = lookupBlockHtml(look, clean, markEnd > markStart && markStart >= 0);
+  // Study subjects: the subject phrase the tap sits in (Satan, Antichrist, figures…)
+  const tapRef = verseKey ? bible.parseKey(verseKey) : null;
+  const subjHit = subj.subjectAt(verseText, tapRef, startOffset, clean);
+  const subjOnText = !!(subjHit && hasStartOffset && verseText.slice(subjHit.start, subjHit.end) === subjHit.text);
+  const subjectBlock = subjectBlockHtml(subjHit, subjOnText);
 
   const packs = await loadStrongsPacks();
   const wordIndex = wordIndexAt(verseText, startOffset);
@@ -15673,6 +16051,7 @@ async function openWordStudy(word, verseKey, startOffset) {
         <h2 style="margin:0;border:none;padding:0">${escapeHtml(title)}</h2>
         <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
       </div>
+      ${subjectBlock}
       ${englishBlock}
       ${listsBlock}
       ${strongsBlock}
@@ -15682,6 +16061,7 @@ async function openWordStudy(word, verseKey, startOffset) {
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset) });
+  bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset) });
 
   const importBtn = $('#strong-import-now', overlay);
   if (importBtn) importBtn.onclick = () => { closeOverlay(overlay); openImportLexicon(); };
@@ -15711,7 +16091,7 @@ async function openVerseSuggestions(key) {
   const parsed = bible.parseKey(key);
   const text = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse);
   if (!text) return;
-  const spans = analyze.suggestWordSpans(text, parsed.bookId);
+  const spans = analyze.suggestWordSpans(text, parsed);
 
   document.querySelectorAll('.suggest-empty-note').forEach(n => n.remove());
 
@@ -15724,7 +16104,18 @@ async function openVerseSuggestions(key) {
       const note = document.createElement('div');
       note.className = 'suggest-empty-note';
       note.textContent = analyze.explainNoSuggestion(bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '');
+      const passHtml = subjectPassagesHtml(parsed);
+      if (passHtml) {
+        const box = document.createElement('div');
+        box.innerHTML = passHtml;
+        note.appendChild(box);
+        bindSubjectTrayButtons(note);
+      }
       verseEl.appendChild(note);
+      // The note sits under the verse; on a long verse (often verse 1) it can land
+      // below the screen and the tap looks dead. Bring it into view and say so.
+      try { note.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+      showAppStatus('Verse ' + parsed.verse + ': nothing to paint' + (passHtml ? ' (see the passage note under the verse).' : '. Note shown under the verse.'), 'ok');
     }
     return;
   }

@@ -1,10 +1,11 @@
-/* analyze.js – Rule-based color suggestion engine + local learning. v7.0.46
+/* analyze.js – Rule-based color suggestion engine + local learning. v7.0.47
    All learning stays in IndexedDB. User corrections improve future suggestions.
    Highlight text color is ALWAYS computed for max contrast (pure black or pure white).
 */
 
 import { getLearningModel, saveLearningModel } from './storage.js';
 import { findLookupTerms } from './kjv-glossary.js';
+import { findSubjectTerms, passagesAt } from './subject-lists.js';
 
 /**
  * Convert #rrggbb (or #rgb) to [r,g,b] 0–255.
@@ -76,6 +77,13 @@ export const COLORS = [
 
 const COLOR_MAP = Object.fromEntries(COLORS.map(c => [c.id, c]));
 
+function hasSubject(text, ref, color) {
+  return findSubjectTerms(text, ref).some((h) => h.entry.color === color);
+}
+function inPassage(ref, color) {
+  return !!ref && passagesAt(ref).some((p) => p.color === color);
+}
+
 // Base keyword / pattern rules (case-insensitive)
 const BASE_RULES = {
   red: [
@@ -92,10 +100,8 @@ const BASE_RULES = {
     { re: /\bspirit\s+moved\b/i, w: 4, reason: 'Spirit moved' }
   ],
   yg: [
-    { re: /\bparable\b/i, w: 5, reason: 'Parable' },
-    { re: /\blike\s+(a|unto)\b/i, w: 2, reason: 'Simile / “like a”' },
-    { re: /\bas\s+a\b.+\bso\b/i, w: 2, reason: 'As … so figure' },
-    { re: /\bkingdom\s+of\s+(heaven|god)\s+is\s+like\b/i, w: 5, reason: 'Kingdom is like…' }
+    { test: (t, ref) => hasSubject(t, ref, 'yg'), w: 5, reason: 'Figure of speech or parable (study list)' },
+    { test: (t, ref) => inPassage(ref, 'yg'), w: 2, reason: 'Inside a parable or figure passage' }
   ],
   orange: [
     { re: /\b(observed|noticed|saw\s+that|behold)\b/i, w: 2, reason: 'Observation language' },
@@ -112,33 +118,27 @@ const BASE_RULES = {
     { re: /\band\s+god\s+(said|spoke|called)\b/i, w: 4, reason: 'And God said / spoke' }
   ],
   tan: [
-    { re: /\btribulation\b/i, w: 6, reason: 'Tribulation' },
-    { re: /\bgreat\s+distress\b/i, w: 4, reason: 'Great distress' },
-    { re: /\bday\s+of\s+(wrath|the\s+lord)\b/i, w: 3, reason: 'Day of wrath / the Lord' }
+    { test: (t, ref) => hasSubject(t, ref, 'tan'), w: 5, reason: 'Tribulation word (study list)' },
+    { test: (t, ref) => inPassage(ref, 'tan'), w: 2, reason: 'Inside a Tribulation passage' }
   ],
   brown: [
     { test: (t) => findLookupTerms(t).length > 0, w: 4, reason: 'Word in the KJV word list' }
   ],
   lblue: [
-    { re: /\b(prophecy|prophesy|prophet|prophesied)\b/i, w: 4, reason: 'Prophecy / prophet' },
-    { re: /\bin\s+that\s+day\b/i, w: 2, reason: 'In that day (prophetic)' },
-    { re: /\bthe\s+days\s+are\s+coming\b/i, w: 4, reason: 'The days are coming' },
-    { re: /\b(shall|will)\s+(come|come\s+to\s+pass|be\s+fulfilled)\b/i, w: 3, reason: 'Future fulfillment language' },
-    { re: /\b(anointed|messiah|branch|seed\s+of)\b/i, w: 3, reason: 'Messianic title / seed' },
-    { re: /\bthus\s+saith\s+the\s+lord\b/i, w: 3, reason: 'Thus saith the LORD' }
+    { test: (t, ref) => hasSubject(t, ref, 'lblue'), w: 5, reason: 'Prophecy word (study list)' },
+    { test: (t, ref) => inPassage(ref, 'lblue'), w: 2, reason: 'Inside a prophecy passage' }
   ],
   aqua: [
-    { re: /\b(rapture|caught\s+up|caught\s+away)\b/i, w: 6, reason: 'Rapture language' },
-    { re: /\bmeet\s+the\s+lord\s+in\s+the\s+air\b/i, w: 6, reason: 'Meet the Lord in the air' },
-    { re: /\bchanged\s+in\s+a\s+moment\b/i, w: 4, reason: 'Changed in a moment' }
+    { test: (t, ref) => hasSubject(t, ref, 'aqua'), w: 5, reason: 'Rapture word (study list)' },
+    { test: (t, ref) => inPassage(ref, 'aqua'), w: 2, reason: 'Inside a Rapture passage' }
   ],
   pink: [
-    { re: /\b(antichrist|man\s+of\s+sin|son\s+of\s+perdition|beast)\b/i, w: 5, reason: 'Antichrist / beast language' },
-    { re: /\bfalse\s+prophet\b/i, w: 4, reason: 'False prophet' }
+    { test: (t, ref) => hasSubject(t, ref, 'pink'), w: 5, reason: 'Antichrist word (study list)' },
+    { test: (t, ref) => inPassage(ref, 'pink'), w: 2, reason: 'Inside an Antichrist passage' }
   ],
   grey: [
-    { re: /\b(satan|devil|the\s+evil\s+one|serpent|dragon)\b/i, w: 5, reason: 'Satan / devil / serpent' },
-    { re: /\btempter\b/i, w: 3, reason: 'Tempter' }
+    { test: (t, ref) => hasSubject(t, ref, 'grey'), w: 5, reason: 'Satan word (study list)' },
+    { test: (t, ref) => inPassage(ref, 'grey'), w: 2, reason: 'Inside a passage about Satan' }
   ],
   violet: [
     { re: /\?$/, w: 3, reason: 'Ends with question mark' },
@@ -151,7 +151,7 @@ const BASE_RULES = {
  * Score a verse text against all color rules, applying learned boosts/demotes.
  * Returns sorted array of { colorId, score, reasons[] }
  */
-export async function analyzeVerse(text) {
+export async function analyzeVerse(text, ref) {
   if (!text || typeof text !== 'string') return [];
 
   const model = await getLearningModel();
@@ -164,7 +164,7 @@ export async function analyzeVerse(text) {
     let score = 0;
     const reasons = [];
     for (const rule of rules) {
-      if (rule.test ? rule.test(text) : rule.re.test(text)) {
+      if (rule.test ? rule.test(text, ref || null) : rule.re.test(text)) {
         let w = rule.w;
         // Apply learning
         const key = `${colorId}::${rule.reason}`;
@@ -256,11 +256,13 @@ function paintReason(colorId, quoted, why) {
  * Every span has a reason that quotes this verse. No reason → no span.
  * Does not write highlights.
  */
-export function suggestWordSpans(text, bookId) {
+export function suggestWordSpans(text, bookOrRef, chapter, verse) {
   if (!text || typeof text !== 'string') return [];
-  const bid = String(bookId || '').toLowerCase();
+  const ref = bookOrRef && typeof bookOrRef === 'object'
+    ? bookOrRef
+    : { bookId: String(bookOrRef || '').toLowerCase(), chapter: +chapter || 0, verse: +verse || 0 };
+  const bid = String(ref.bookId || '').toLowerCase();
   const gospel = bid === 'mat' || bid === 'mrk' || bid === 'luk' || bid === 'jhn';
-  const beastOk = bid === 'rev' || bid === '1jn' || bid === '2th';
   const spans = [];
   const used = new Array(text.length).fill(false);
 
@@ -315,26 +317,21 @@ export function suggestWordSpans(text, bookId) {
     ...(gospel ? [{ id: 'red', re: /\bI\s+say\s+unto\s+you\b/gi, why: 'Gospel speech marker; frame only' }] : []),
     { id: 'yellow', re: /\bholy\s+ghost\b/gi, why: 'named Holy Ghost in this verse' },
     { id: 'yellow', re: /\bholy\s+spirit\b/gi, why: 'named Holy Spirit in this verse' },
-    { id: 'yellow', re: /\bspirit\s+of\s+(?:god|the\s+lord|the\s+living\s+god)\b/gi, why: 'Spirit named with God / the LORD' },
-    { id: 'yg', re: /\bparable\b/gi, why: 'the verse names a parable' },
-    { id: 'yg', re: /\blike\s+unto\b/gi, why: 'figure marker only; image words stay unpainted' },
-    { id: 'tan', re: /\bgreat\s+tribulation\b/gi, why: 'named great tribulation' },
-    { id: 'tan', re: /\btribulation\b/gi, why: 'the word tribulation is in this verse' },
-    { id: 'lblue', re: /\b(prophesy|prophecy|prophet|prophesied)\b/gi, why: 'prophecy word named here' },
-    { id: 'lblue', re: /\bin\s+that\s+day\b/gi, why: 'in that day — prophetic marker' },
-    { id: 'lblue', re: /\bthe\s+days\s+are\s+coming\b/gi, why: 'the days are coming' },
-    { id: 'lblue', re: /\bthus\s+saith\s+the\s+lord\b/gi, why: 'thus saith the LORD' },
-    { id: 'aqua', re: /\bcaught\s+up\b/gi, why: 'caught up — rapture-color token only' },
-    { id: 'aqua', re: /\bmeet\s+the\s+lord\s+in\s+the\s+air\b/gi, why: 'meet the Lord in the air named here' },
-    { id: 'pink', re: /\bantichrist\b/gi, why: 'antichrist named here' },
-    { id: 'pink', re: /\bman\s+of\s+sin\b/gi, why: 'man of sin named here' },
-    { id: 'pink', re: /\bson\s+of\s+perdition\b/gi, why: 'son of perdition named here' },
-    ...(beastOk ? [{ id: 'pink', re: /\bbeast\b/gi, why: 'beast in an apocalyptic book — still a token, not the whole verse' }] : []),
-    { id: 'grey', re: /\b(satan|devil|the\s+tempter)\b/gi, why: 'the adversary named here' }
+    { id: 'yellow', re: /\bspirit\s+of\s+(?:god|the\s+lord|the\s+living\s+god)\b/gi, why: 'Spirit named with God / the LORD' }
   ];
   for (const rule of named) {
     for (const hit of findAll(rule.re)) {
       addSpan(hit.start, hit.end, rule.id, paintReason(rule.id, hit.text, rule.why));
+    }
+  }
+
+  // Six study subjects (subject-lists.js): words that mean the subject in this passage
+  for (const hit of findSubjectTerms(text, ref)) {
+    const before = spans.length;
+    addSpan(hit.start, hit.end, hit.entry.color, paintReason(hit.entry.color, hit.text, hit.entry.meaning));
+    if (spans.length > before) {
+      const sp = spans[spans.length - 1];
+      sp.subject = { id: hit.entry.id, color: hit.entry.color, term: hit.text, meaning: hit.entry.meaning, note: hit.entry.note || '' };
     }
   }
 
@@ -362,7 +359,7 @@ export function suggestWordSpans(text, bookId) {
  * One-line reason when tap finds no paintable span. Quotes this verse. Not a lesson.
  */
 export function explainNoSuggestion(text) {
-  const clip = clipQuote(text, 56);
+  const clip = clipQuote(text, 56).replace(/[.,;:]+$/, '');
   if (!clip) return 'No word-level suggestions. Nothing to keep.';
   if (/\bsaying\b/i.test(text) && !/\b(said|saith|spake|LORD|God)\b/i.test(text)) {
     return `No span in “${clip}” — “saying” here is not a speech-frame hinge.`;
@@ -370,8 +367,8 @@ export function explainNoSuggestion(text) {
   if (/\bspirit\b/i.test(text) && !/\bholy\s+(ghost|spirit)\b/i.test(text) && !/\bspirit\s+of\s+(god|the\s+lord)\b/i.test(text)) {
     return `No span in “${clip}” — “spirit” is not marked unless Holy Ghost / Spirit of God.`;
   }
-  if (/\bbeast\b/i.test(text) && !/\bantichrist\b/i.test(text)) {
-    return `No span in “${clip}” — “beast” alone is not painted (dual use).`;
+  if (/\bbeast\b/i.test(text)) {
+    return `No span in “${clip}” — “beast” is painted only in Daniel 7 and Revelation 11–20.`;
   }
   return `No named subject token or speech frame in “${clip}”. Highlights unchanged.`;
 }

@@ -1,3 +1,21 @@
+## New in 7.0.47
+**Study subjects: six colours now work like Words requiring look up**
+Figures of speech & parables (Yellow/Green), Tribulation (Tan), Prophecy (Light Blue), Rapture (Aqua Green), Antichrist (Pink) and Satan (Grey) each have a real list (new file `subject-lists.js`): about 155 words and phrases and 155 key passages.
+- **Words that mean the subject only in some passages are painted only there.** "Beast" is the Antichrist in Daniel 7 and Revelation 11–20, but an animal in Genesis. "Serpent" is Satan in Genesis 3 and Revelation 12, but not the brass serpent of Numbers 21. "Caught up" is the Rapture in 1 Thessalonians 4, but not Paul's vision in 2 Corinthians 12. "Tribulation" is the Tribulation in Matthew 24, but ordinary trouble in John 16:33. Tap the word anywhere to see both meanings.
+- **Names that always mean the subject** are painted wherever they appear: Satan, Lucifer, Beelzebub, the prince of this world, the accuser of our brethren; antichrist, man of sin, little horn, the prince that shall come; the day of the LORD, the time of Jacob's trouble, the 42 months and 1,260 days; meet the Lord in the air, the last trump, that blessed hope.
+- **Prophecy:** "prophet" naming a person is no longer painted (it is explained when tapped). About 40 prophecies are listed with their fulfilment (Isaiah 7:14 → Matthew 1:22–23, Micah 5:2 → Matthew 2:4–6). The tray shows "Fulfilled in…" on the prophecy and "Fulfils…" on the fulfilment, each a button that opens the verse. Prophecies still to be fulfilled say so.
+- **Figures and parables:** about 40 parables of Jesus and 10 from the Old Testament, with their references. Figures are named by type: simile, metaphor, hyperbole, personification, anthropomorphism.
+- **Verse-number tap:** the colour tray lists each subject word with its meaning, and an **In this passage** box: the parable, key passage or prophecy the verse sits in. A verse with no word to paint still shows its passage.
+- **Tap a word:** a subject word shows its subject first, with **Find every use**, **Mark** (in its colour) and **Subject list**.
+- **Study subjects** (Menu, or Word Study in the sidebar): browse and search by subject, or show only words, key passages, parables, or prophecies with their fulfilment. Each passage opens with one tap. **Don't suggest** works as in the word list.
+- **Your own entries:** add a word (optionally limited to a passage, e.g. "Rev 13; Dan 7") or a whole passage with a title. Saved in Export study data.
+- End-times notes follow the pre-tribulation reading: the Church is caught up before the seven-year Tribulation (Daniel's seventieth week), and Christ returns to the earth with his saints at its end. Matthew 24:40 ("one shall be taken") is explained as judgment at the Second Coming, not the Rapture.
+- Analyze now uses the same lists and knows which passage the verse is in.
+
+**Fix: tapping a verse number (often verse 1) seemed to do nothing**
+- When a verse has nothing to paint, the app adds a note under the verse instead of opening the colour tray. On a long verse such as 1 Chronicles 28:1 that note landed below the bottom of the screen, so the tap looked dead. The note now scrolls into view, and the message line says "Verse 1: nothing to paint".
+- That note no longer ends in a double full stop.
+
 ## New in 7.0.46
 **Words requiring look up (Brown): a real KJV word list**
 - **KJV word list** (Menu, or Word Study in the sidebar): about 460 entries with plain meanings. It covers old words (wist, wot, froward, kine), words whose meaning has changed (meat = food, conversation = conduct, prevent = go before, suffer = allow), measures, money and hours (cubit, shekel, talent, penny, the sixth hour = noon), worship and law (ephod, heave offering, mercy seat, grove = Asherah pole), plants and animals (coney, hart, tares), and sayings (gird up thy loins, gave up the ghost, God forbid, children of Belial). Search by word or by meaning, and filter by kind.
