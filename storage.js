@@ -221,6 +221,17 @@ export async function getAllNotes() {
   });
 }
 
+// Private verse notes of one chapter (keys "bookId.chapter.verse"), v7.0.51.
+export async function getNotesForChapter(bookId, chapter) {
+  await openDB();
+  const prefix = bookId + '.' + chapter + '.';
+  return new Promise((res, rej) => {
+    const r = tx('notes').getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    r.onsuccess = () => res((r.result || []).filter((n) => n && /^\d+$/.test(String(n.key || '').slice(prefix.length))));
+    r.onerror = () => rej(r.error);
+  });
+}
+
 /* Cross-refs: { key, refs: [{ target: "mat.5.3", label?: "" }] } */
 export async function getCrossRefs(key) {
   await openDB();

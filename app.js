@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.50
+/* app.js – Main application controller. KJV Study PWA v7.0.51
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -20,7 +20,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.50';
+const APP_VERSION = '7.0.51';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4142,6 +4142,64 @@ const splitStructByChapter = new Map();
 function rememberSplitStructure(chapterKey, structure) {
   if (chapterKey && structure && Array.isArray(structure.elements)) splitStructByChapter.set(String(chapterKey), structure);
 }
+// Verse notes as clues (v7.0.51): a note whose range starts at 13b is about the second part of 13;
+// one whose range is 13a, or ends at 13a, is about the first part. Kept per chapter:
+// 'bookId.c' -> { at: time loaded, byVerse: Map(n -> { a: [texts], b: [texts] }) }.
+const splitNoteHints = new Map();
+function noteSpanInChapter(range, c) {
+  const parts = normalizeRangeText(range).split('-').filter(Boolean);
+  if (!parts.length) return null;
+  const chOf = (p, dflt) => (p.includes(':') ? Number(p.split(':')[0]) : dflt);
+  const ch0 = chOf(parts[0], c);
+  const ch1 = parts.length > 1 ? chOf(parts[parts.length - 1], ch0) : ch0;
+  const p0 = parseVersePoint(parts[0]);
+  const p1 = parts.length > 1 ? parseVersePoint(parts[parts.length - 1]) : p0;
+  return { start: ch0 === c && p0.v ? p0 : null, end: ch1 === c && p1.v ? p1 : null };
+}
+// The range a note covers: its Range field, else "A′ 13b–14 …" or "13b-14 …" at the start of its text.
+function noteRangeText(note) {
+  if (note.range && String(note.range).trim()) return String(note.range);
+  const t = String(note.text || note.body || note.note || '').trim();
+  const m = t.match(/^(?:[A-Za-z][A-Za-z0-9]*[′″'’]*(?:\/[A-Za-z][A-Za-z0-9]*[′″'’]*)?\s+)?((?:\d+\s*:\s*)?\d+[ab]?(?:\s*[-–]\s*(?:\d+\s*:\s*)?\d+[ab]?)?)(?=[\s,.;:—-]|$)/);
+  return m && /[ab]/.test(m[1]) ? m[1] : '';
+}
+async function loadSplitNoteHints(bookId, c) {
+  const ck = bookId + '.' + c;
+  const have = splitNoteHints.get(ck);
+  if (have && Date.now() - have.at < 3000) return have;
+  const byVerse = new Map();
+  const add = (n, side, text) => {
+    if (!String(text || '').trim()) return;
+    const h = byVerse.get(n) || { a: [], b: [] };
+    h[side].push(String(text));
+    byVerse.set(n, h);
+  };
+  const take = (note) => {
+    const r = noteRangeText(note);
+    if (!r) return;
+    const sp = noteSpanInChapter(r, Number(c));
+    if (!sp) return;
+    const text = note.text || note.body || note.note || '';
+    if (sp.start && sp.start.part === 'b') add(sp.start.v, 'b', text);
+    if (sp.start && sp.start.part === 'a' && (!sp.end || sp.end.v === sp.start.v)) add(sp.start.v, 'a', text);
+    if (sp.end && sp.end.part === 'a' && !(sp.start && sp.start.v === sp.end.v)) add(sp.end.v, 'a', text);
+  };
+  const priv = await storage.getNotesForChapter(bookId, c).catch(() => []);
+  priv.forEach(take);
+  const shared = await storage.getAllSharedNotes().catch(() => []);
+  (shared || []).forEach((n) => {
+    const keys = (n && (n.verseKeys || n.keys)) || [];
+    if (keys.some((k) => String(k).indexOf(ck + '.') === 0)) take(n);
+  });
+  const rec = { at: Date.now(), byVerse };
+  splitNoteHints.set(ck, rec);
+  return rec;
+}
+function splitNoteHintFor(chapterKey, n, side) {
+  const rec = chapterKey ? splitNoteHints.get(String(chapterKey)) : null;
+  const h = rec && rec.byVerse.get(Number(n));
+  return h ? h[side].join(' ') : '';
+}
 function splitHintText(el) {
   if (!el) return '';
   return [el.note || ''].concat(Array.isArray(el.answers) ? el.answers : []).join(' ');
@@ -4181,15 +4239,17 @@ function splitPartsAt(text, c) {
 }
 // { at, halves, sure, how }. structure: an object, a chapter key ('2ch.5'), or null. n: verse number.
 function verseSplitInfo(text, structure, n) {
+  let ck = typeof structure === 'string' ? structure : '';
   const st = typeof structure === 'string' ? splitStructByChapter.get(structure) : structure;
+  if (!ck && st) splitStructByChapter.forEach((v, k) => { if (v === st) ck = k; });
   const list = st ? sectionsForVerse(st, n) : [];
   const ab = list.length === 2 && list[0].part === 'a' && list[1].part === 'b';
   if (!ab) {
     const c = splitByMiddle(text);
     return c ? { at: c.at, halves: splitPartsAt(text, c), sure: true, how: 'middle' } : null;
   }
-  const A = splitStems(splitHintText(list[0].el));
-  const B = splitStems(splitHintText(list[1].el));
+  const A = splitStems(splitHintText(list[0].el) + ' ' + splitNoteHintFor(ck, n, 'a'));
+  const B = splitStems(splitHintText(list[1].el) + ' ' + splitNoteHintFor(ck, n, 'b'));
   Array.from(A).forEach((w) => { if (B.has(w)) { A.delete(w); B.delete(w); } });
   const cands = splitCandidates(text);
   if (!cands.length || (!A.size && !B.size)) return { at: 0, halves: null, sure: false, how: 'no-notes' };
@@ -4374,7 +4434,11 @@ function upgradeStructure(oldS, outlineText) {
 }
 async function getStructureRec(key) {
   const rec = await storage.getLiteraryStructureUser(key);
-  if (rec && rec.structure) rememberSplitStructure(key, rec.structure);
+  if (rec && rec.structure) {
+    rememberSplitStructure(key, rec.structure);
+    const kp = String(key).split('.');
+    if (kp.length === 2) await loadSplitNoteHints(kp[0], kp[1]).catch(() => null);
+  }
   if (!rec || !rec.structure || !String(rec.outlineText || '').trim()) return rec;
   if (Number(rec.structure.v || 0) >= STRUCT_PARSE_VERSION) return rec;
   const cleanText = normalizeOutlineLabels(rec.outlineText);
@@ -4500,7 +4564,10 @@ async function resolveChapterStructure(bookId, chapterNum) {
     }
   }
   const ok = (structure && Array.isArray(structure.elements) && structure.elements.length) ? structure : null;
-  if (ok) rememberSplitStructure(userKey, ok);
+  if (ok) {
+    rememberSplitStructure(userKey, ok);
+    await loadSplitNoteHints(bookId, chapterNum).catch(() => null);
+  }
   return ok;
 }
 

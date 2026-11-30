@@ -1,3 +1,10 @@
+## New in 7.0.51
+**Verse notes help find where a split verse breaks**
+- A verse note whose **Range** starts at the second part (for example **5:13b–14**) is now read as a description of 13b. A note whose range is **13a**, or ends at 13a (**12–13a**), describes 13a. Their words are used together with the outline line and the Chapter study answers to find where 13b begins.
+- A note with no Range counts too, if its text starts with the range, such as "A′ 13b–14 Cloud of glory fills the house of God…" or "13b-14 …".
+- Shared notes (one note linked to several verses) count the same way.
+- As before, when the clues cannot tell where the break is, the verse is read whole, once, and no part letters are drawn.
+
 ## New in 7.0.50
 **Split verses are read and marked by the right half**
 - **Where 13b starts is found from your outline.** The app compares the words of each section's note (and the answers you typed in Chapter study) with the verse. Example, 2 Chronicles 5:13: B′ "Singers and trumpeters as one voice: For he is good; his mercy endureth for ever" and A′ "Cloud of glory fills the house" → 13b begins at "that then the house was filled". Before, the app cut at the ; nearest the middle ("…thanking the LORD;"), so the narrator read the wrong words as 13a.
