@@ -3921,6 +3921,9 @@ textarea.cs-answer {
 .gn-work-panel .gn-bar button { min-height: 40px; }
 .gn-work-panel .gn-status { flex: 0 0 auto; padding: 0.1rem 1.1rem 0.45rem; color: var(--accent); font-weight: 600; }
 .gn-work-panel #gn-list, .gn-work-panel #csq-list { flex: 1 1 auto; overflow: auto; padding: 0.2rem 1.1rem 1.2rem; min-height: 0; }
+/* v7.0.52: KJV word list and Subject list scroll (the panel itself does not, so they were clipped). */
+.gn-work-panel #wl-list, .gn-work-panel #sl-list { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 0.2rem 0 1.2rem; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.word-list-panel .wl-intro[open] { max-height: 35vh; overflow-y: auto; flex: 0 0 auto; }
 .gn-work-panel .gn-row { padding: 0.85rem 1rem; margin-bottom: 0.55rem; }
 .gn-work-panel .gn-src { font-size: 0.8rem; color: var(--accent); font-weight: 700; }
 .gn-work-panel .gn-title { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 0.15rem 0; }
@@ -4245,4 +4248,19 @@ body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h,
   .narr-ctrls button { min-width: 40px; padding: 0.2rem 0.4rem; font-size: 0.9rem; }
   .narr-ctrls .narr-main { min-width: 46px; }
   .narr-ctrls .narr-txt { font-size: 0.78rem; }
+}
+
+/* v7.0.52: Chapter study on phones and short screens. The fixed top (title, buttons, letters,
+   message) could fill the whole panel, leaving the study body below the edge where it could not
+   be reached, and the title row ran off the right side (the × was hidden). Now the rows wrap,
+   the message is capped, and the panel scrolls so the body is always reachable. */
+@media (max-width: 640px), (max-height: 560px) {
+  .cs-panel { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .cs-panel .cs-scroll { flex: 0 0 auto; min-height: 75vh; min-height: 75dvh; max-height: 92vh; max-height: 92dvh; }
+  .cs-panel .search-header-top { flex-wrap: wrap; }
+  .cs-panel .search-header-top .search-title { flex: 1 1 100%; order: -1; }
+  .cs-panel .search-header-top #cs-min { margin-left: auto; }
+  .cs-panel .cs-step { flex-wrap: wrap; }
+  .cs-panel .cs-float { padding: 0.6rem 0.8rem 0.4rem; }
+  .cs-panel #cs-status-msg { max-height: 6.5em; overflow-y: auto; flex-shrink: 0; }
 }

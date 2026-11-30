@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.51
+/* app.js – Main application controller. KJV Study PWA v7.0.52
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -20,7 +20,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.51';
+const APP_VERSION = '7.0.52';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16657,7 +16657,7 @@ function openWordList(opts) {
   const panel = overlay.querySelector('.panel');
   qEl.value = wordListState.query || '';
   kindEl.value = wordListState.kind || '';
-  $('.close', overlay).onclick = () => { wordListState.scrollTop = panel ? panel.scrollTop : 0; closeOverlay(overlay); };
+  $('.close', overlay).onclick = () => { wordListState.scrollTop = listEl ? listEl.scrollTop : 0; closeOverlay(overlay); };
 
   function rowHtml(e) {
     const q = qEl.value.trim();
@@ -16711,7 +16711,7 @@ function openWordList(opts) {
         btn.onclick = async () => {
           const act = btn.dataset.wl;
           if (act === 'find') {
-            wordListState.scrollTop = panel ? panel.scrollTop : 0;
+            wordListState.scrollTop = listEl ? listEl.scrollTop : 0;
             closeOverlay(overlay);
             await openSearchFor(gloss.searchQueryFor(e));
           } else if (act === 'edit') {
@@ -16735,7 +16735,7 @@ function openWordList(opts) {
   kindEl.onchange = () => { wordListState.shown = 60; render(); };
   $('#wl-add', overlay).onclick = () => openLookupEditor({ term: qEl.value.trim() }, () => render());
   render();
-  if (panel && wordListState.scrollTop && opts.query == null) panel.scrollTop = wordListState.scrollTop;
+  if (listEl && wordListState.scrollTop && opts.query == null) listEl.scrollTop = wordListState.scrollTop;
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 
@@ -16993,7 +16993,7 @@ function openSubjectList(opts) {
   qEl.value = subjectListState.query || '';
   colorEl.value = subjectListState.color || '';
   typeEl.value = subjectListState.type || '';
-  $('.close', overlay).onclick = () => { subjectListState.scrollTop = panel ? panel.scrollTop : 0; closeOverlay(overlay); };
+  $('.close', overlay).onclick = () => { subjectListState.scrollTop = listEl ? listEl.scrollTop : 0; closeOverlay(overlay); };
 
   function rowHtml(e) {
     const q = qEl.value.trim();
@@ -17063,7 +17063,7 @@ function openSubjectList(opts) {
       if (!e) return;
       row.querySelectorAll('.subj-ref').forEach((btn) => {
         btn.onclick = async () => {
-          subjectListState.scrollTop = panel ? panel.scrollTop : 0;
+          subjectListState.scrollTop = listEl ? listEl.scrollTop : 0;
           closeOverlay(overlay);
           await jumpToRef(btn.dataset.key);
         };
@@ -17072,7 +17072,7 @@ function openSubjectList(opts) {
         btn.onclick = async () => {
           const act = btn.dataset.sl;
           if (act === 'find') {
-            subjectListState.scrollTop = panel ? panel.scrollTop : 0;
+            subjectListState.scrollTop = listEl ? listEl.scrollTop : 0;
             closeOverlay(overlay);
             await openSearchFor(subj.searchQueryFor(e));
           } else if (act === 'edit') {
@@ -17098,7 +17098,7 @@ function openSubjectList(opts) {
   typeEl.onchange = () => { subjectListState.shown = 60; render(); };
   $('#sl-add', overlay).onclick = () => openSubjectEditor({ term: qEl.value.trim(), color: colorEl.value || 'grey' }, () => render());
   render();
-  if (panel && subjectListState.scrollTop && opts.query == null) panel.scrollTop = subjectListState.scrollTop;
+  if (listEl && subjectListState.scrollTop && opts.query == null) listEl.scrollTop = subjectListState.scrollTop;
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 

@@ -1,3 +1,9 @@
+## New in 7.0.52
+**Screens that would not scroll now scroll**
+- **KJV word list** and **Study subjects**: the list now scrolls under the search bar. Before, only the first screenful could be seen. Where you were in the list is kept when you close and reopen it.
+- **Chapter study on a phone or short screen:** the title, buttons, letters and message could fill the whole panel and leave the study itself out of reach, and the title row ran off the right side so × was hidden. The rows now wrap, the message is kept short, and the panel scrolls so everything can be reached.
+- Every screen that opens from the sidebar, the toolbar and the Menu (68 of them) was opened and checked at a Chromebook size (1366×620) and a phone size (390×700) for anything cut off with no way to scroll to it. No others were found.
+
 ## New in 7.0.51
 **Verse notes help find where a split verse breaks**
 - A verse note whose **Range** starts at the second part (for example **5:13b–14**) is now read as a description of 13b. A note whose range is **13a**, or ends at 13a (**12–13a**), describes 13a. Their words are used together with the outline line and the Chapter study answers to find where 13b begins.
