@@ -4264,3 +4264,58 @@ body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h,
   .cs-panel .cs-float { padding: 0.6rem 0.8rem 0.4rem; }
   .cs-panel #cs-status-msg { max-height: 6.5em; overflow-y: auto; flex-shrink: 0; }
 }
+
+/* v7.0.53: Chapter study gives the study body the room. The panel fills the screen (above the
+   narrator bar), the top rows are compact, the letters fit one row on wide screens, the message
+   line is capped at two lines (tap to open), and Hide tools folds the menus row away. */
+.overlay.center:has(> .cs-panel) { padding: 0.25rem; }
+.cs-panel {
+  width: min(1280px, 99vw);
+  max-width: 99vw;
+  height: calc(100vh - 0.5rem);
+  height: calc(100dvh - 0.5rem);
+  max-height: calc(100vh - 0.5rem);
+  max-height: calc(100dvh - 0.5rem);
+}
+body.narr-on .cs-panel {
+  height: calc(100dvh - var(--narr-h, 0px) - 0.5rem);
+  max-height: calc(100dvh - var(--narr-h, 0px) - 0.5rem);
+}
+.cs-panel .cs-float { padding: 0.4rem 0.8rem 0.3rem; }
+.cs-panel .search-header-top { margin-bottom: 0.2rem; gap: 0.35rem; }
+.cs-panel .search-header-top .search-title {
+  font-size: 1.05rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-panel .search-header-top button {
+  min-height: 38px !important;
+  padding: 0.2rem 0.7rem;
+  margin-right: 0 !important;
+}
+.cs-panel .search-header-top .search-close { min-width: 40px !important; }
+.cs-panel .cs-top-controls { margin: 0.15rem 0 0 !important; gap: 0.3rem !important; }
+.cs-panel .cs-top-controls button { min-height: 36px; padding: 0.15rem 0.7rem; }
+.cs-panel .cs-step { margin-top: 0.25rem; }
+.cs-panel .cs-step button, .cs-panel .cs-step select { min-height: 36px; padding-top: 0.15rem; padding-bottom: 0.15rem; }
+.cs-panel.cs-tools-hidden .cs-top-controls,
+.cs-panel.cs-tools-hidden .cs-step { display: none !important; }
+.cs-panel.cs-tools-hidden .search-header-top { margin-bottom: 0; }
+.cs-panel .cs-section-bar { padding: 0.25rem 0.6rem; gap: 0.25rem; }
+.cs-panel .cs-sect { min-height: 34px; min-width: 40px; padding: 0.1rem 0.5rem; }
+.cs-panel #cs-status-msg {
+  max-height: 3.4em;
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  min-height: 0;
+  cursor: pointer;
+}
+.cs-panel #cs-status-msg.cs-msg-open { max-height: 40vh; }
+@media (min-width: 641px) and (min-height: 561px) {
+  .cs-panel .cs-scroll { flex: 1 1 auto; min-height: 0; padding-bottom: 1.5rem; }
+  .cs-panel .cs-msg-act { flex-direction: row; }
+}

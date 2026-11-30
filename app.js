@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.52
+/* app.js – Main application controller. KJV Study PWA v7.0.53
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -20,7 +20,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.52';
+const APP_VERSION = '7.0.53';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -14876,7 +14876,7 @@ function setupChapterStudyNarrator(overlay) {
     }
     return {
       kind: 'todo',
-      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>. Tap an item again to take it out. <b>Save this order</b> makes Listen read this chapter this way.' + (N.voiceMissing || !vn ? voiceBit : ''),
+      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>; tap an item again to take it out.' + (N.voiceMissing || !vn ? voiceBit : ''),
       actions: [undoAct, clearAct, saveOrderAct]
     };
   };
@@ -15295,6 +15295,7 @@ async function openChapterStudy(startKey, initialView) {
           '<button type="button" id="cs-show-map" style="min-height:36px;margin-right:0.3rem;">Open map</button>' +
           '<button type="button" id="cs-switch-chapter" style="min-height:36px;margin-right:0.3rem;">Switch Chapter</button>' +
           '<button type="button" id="cs-save-btn" class="cs-save-tab" style="min-height:36px;margin-right:0.4rem;">Save</button>' +
+          '<button type="button" id="cs-tools-toggle" class="cs-tools-toggle" aria-expanded="true" title="Hide or show the tool rows to give the study more room">Hide tools</button>' +
           '<button type="button" class="close search-close" id="cs-min" aria-label="Minimize" title="Minimize">–</button>' +
           '<button type="button" class="close search-close" id="cs-close" aria-label="Close">×</button>' +
         '</div>' +
@@ -15342,6 +15343,30 @@ async function openChapterStudy(startKey, initialView) {
   }, true);
   $('#cs-close', overlay).onclick = () => leaveChapterStudy(overlay);
   $('#cs-min', overlay).onclick = () => minimizeChapterStudy(overlay);
+  // v7.0.53: Hide tools folds the menus row away so the study body gets the room. Remembered.
+  const csPanelEl = overlay.querySelector('.cs-panel');
+  const csToolsBtn = $('#cs-tools-toggle', overlay);
+  const setCsTools = (hidden) => {
+    if (csPanelEl) csPanelEl.classList.toggle('cs-tools-hidden', hidden);
+    if (csToolsBtn) {
+      csToolsBtn.textContent = hidden ? 'Show tools' : 'Hide tools';
+      csToolsBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    }
+  };
+  let csToolsHidden = false;
+  try { csToolsHidden = localStorage.getItem('kjv-cs-tools-hidden') === 'yes'; } catch (_) {}
+  setCsTools(csToolsHidden);
+  if (csToolsBtn) csToolsBtn.onclick = () => {
+    const hidden = !(csPanelEl && csPanelEl.classList.contains('cs-tools-hidden'));
+    setCsTools(hidden);
+    try { localStorage.setItem('kjv-cs-tools-hidden', hidden ? 'yes' : 'no'); } catch (_) {}
+  };
+  // The message line is capped to two lines; tap it to see all of it.
+  const csMsgEl = overlay.querySelector('#cs-status-msg');
+  if (csMsgEl) csMsgEl.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, select')) return;
+    csMsgEl.classList.toggle('cs-msg-open');
+  });
   const csMapBtn = $('#cs-show-map', overlay);
   if (csMapBtn) csMapBtn.onclick = () => restoreActiveMap();
   const csSwitchBtn = $('#cs-switch-chapter', overlay);
