@@ -1,3 +1,11 @@
+## New in 7.0.49
+**Split verses open the right section**
+- A verse shared by two sections (for example 2 Chronicles 5:13, with **B′ 13a** and **A′ 13b–14**) now shows **one yellow badge for each part**: **13a · B′ 13a** and **13b · A′ 13b–14**. Before, only the first part's section was shown, so tapping it opened B′ and what you typed went into B′'s fields.
+- The yellow badge now opens the exact section by its place in the outline, checked against its label and range. It no longer matches by the start of the heading, which could pick the wrong section.
+- Chapter study → verses: a split verse has a **Section** button for each part.
+- Notes list: a note with a range such as **5:13b–14** shows the section of 13b (**A′**), and its button opens Literary structure at that section.
+- The verse dropdown labels a split verse with both sections (**B′/A′ — 13**).
+
 ## New in 7.0.48
 **Narrator everywhere: listen to a chapter, a verse, a book, any list of passages, or a chain**
 One narrator now reads for the whole app (new file `narrator.js`). Chapter study's Narrator uses it too, so pause, skip, voice and speed work the same everywhere.

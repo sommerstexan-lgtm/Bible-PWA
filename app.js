@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.48
+/* app.js – Main application controller. KJV Study PWA v7.0.49
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -20,7 +20,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.48';
+const APP_VERSION = '7.0.49';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4300,6 +4300,65 @@ function sectionForVerse(structure, verseNum) {
   return best;
 }
 
+// Every section that owns a part of verse n, in text order (v7.0.49).
+// A split verse (B′ 12–13a, A′ 13b–14) returns both: [{ el: B′, part: 'a' }, { el: A′, part: 'b' }].
+// A whole verse returns one entry with part ''. In each part the most specific section wins,
+// as in sectionForVerse. Each entry carries idx, the element's index (Chapter study id 'el-' + idx).
+function sectionsForVerse(structure, verseNum) {
+  if (!structure || !Array.isArray(structure.elements)) return [];
+  const n = Number(verseNum);
+  if (!n) return [];
+  const els = structure.elements;
+  // Which parts of verse n do the ranges name? (a, b, c, d)
+  const parts = new Set();
+  els.forEach((el) => {
+    const sp = parseVerseSpan(el.range);
+    if (!sp) return;
+    if (sp.start.v === n && sp.start.part) parts.add(sp.start.part);
+    if (sp.end.v === n && sp.end.part) parts.add(sp.end.part);
+  });
+  const ownerAt = (ord) => {
+    let best = -1;
+    let bestW = Infinity;
+    els.forEach((el, i) => {
+      const o = spanOrds(el.range);
+      if (!o || ord < o.a || ord > o.b) return;
+      const w = o.b - o.a;
+      if (w < bestW) { best = i; bestW = w; }
+    });
+    return best;
+  };
+  if (!parts.size) {
+    const i = ownerAt(n * 10 + 1);
+    return i >= 0 ? [{ el: els[i], idx: i, part: '', letters: [] }] : [];
+  }
+  // Fill the letters between: a range "13c" implies a and b exist too.
+  const max = Math.max(...Array.from(parts).map(rangePartIndex), 2);
+  const out = [];
+  for (let k = 1; k <= max; k++) {
+    const i = ownerAt(n * 10 + k);
+    if (i < 0) continue;
+    const letter = String.fromCharCode(96 + k);
+    const prev = out[out.length - 1];
+    if (prev && prev.idx === i) { prev.parts.push(letter); continue; }
+    out.push({ el: els[i], idx: i, parts: [letter] });
+  }
+  if (out.length === 1) return [{ el: out[0].el, idx: out[0].idx, part: '', letters: [] }];
+  return out.map((o) => ({ el: o.el, idx: o.idx, letters: o.parts, part: o.parts.length === 1 ? o.parts[0] : o.parts[0] + '–' + o.parts[o.parts.length - 1] }));
+}
+// The section a note or passage belongs to: the one that holds the first part of its range
+// ("13b-14" -> the section of 13b). Falls back to the verse's first section.
+function sectionForRangeStart(structure, range, verseNum) {
+  const list = sectionsForVerse(structure, verseNum);
+  if (!list.length) return null;
+  const sp = range ? parseVerseSpan(range) : null;
+  if (sp && sp.start.v === Number(verseNum) && sp.start.part) {
+    const hit = list.find((x) => x.letters.indexOf(sp.start.part) >= 0);
+    if (hit) return hit;
+  }
+  return list[0];
+}
+
 async function resolveChapterStructure(bookId, chapterNum) {
   const book = books.find(b => b.id === bookId);
   if (!book) return null;
@@ -4648,8 +4707,16 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       chainCountMap[key] ? `<button type="button" class="verse-dot chain" data-act="chains" data-key="${key}" title="Chains">Chain</button>` : ''
     ].join('');
 
-    const sect = sectionForVerse(currentChapterStructure, v.number);
-    const sectLabel = sect ? `<button type="button" class="sect-jump" data-act="sect-jump" data-key="${key}" data-sect-label="${escapeHtml(sect.label)}" title="Open Chapter study at this section">${escapeHtml(sect.label)} ${escapeHtml(sect.range)}</button>` : '';
+    // v7.0.49: a split verse gets one badge per part (B′ 13a and A′ 13b–14), each opening its own section.
+    const sects = sectionsForVerse(currentChapterStructure, v.number);
+    const isSplit = sects.length > 1;
+    const sectLabel = sects.map((x) => {
+      const partTxt = x.part ? v.number + x.part : '';
+      const title = isSplit
+        ? 'Verse ' + partTxt + ' is in section ' + x.el.label + ' (' + x.el.range + '). Open Chapter study at ' + x.el.label + '.'
+        : 'Open Chapter study at this section';
+      return `<button type="button" class="sect-jump${isSplit ? ' sect-jump-part' : ''}" data-act="sect-jump" data-key="${key}" data-sect-idx="${x.idx}" data-sect-label="${escapeHtml(x.el.label)}" data-sect-range="${escapeHtml(x.el.range)}" title="${escapeHtml(title)}">${isSplit ? '<span class="sect-part">' + escapeHtml(partTxt) + '</span> ' : ''}${escapeHtml(x.el.label)} ${escapeHtml(x.el.range)}</button>`;
+    }).join('');
     verseEl.innerHTML = `
       <span class="verse-num" data-act-verse="${key}" title="Word-level color suggestions">${v.number}</span>
       <span class="verse-text">${coloredText}</span>
@@ -4905,16 +4972,23 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     else if (act === 'sect-jump') {
       // HARD GUARD: yellow section/range box must open Chapter study on Literary structure.
       // Do not remove the 'structure' argument or the force below. This has broken repeatedly.
+      // v7.0.49: go by the section's index, checked against its exact label and range. Matching the
+      // heading text by prefix sent a split verse (and labels such as A vs A′) to the wrong section.
       const lab = btn.dataset.sectLabel;
+      const rng = btn.dataset.sectRange || '';
+      const idx = btn.dataset.sectIdx;
       openChapterStudyFromVerse(key, 'structure').then(() => {
         setTimeout(() => {
           const panel = document.querySelector('.overlay .cs-panel');
           const overlay = panel ? panel.closest('.overlay') : null;
           if (!overlay || !lab || !chapterStudy) return;
-          const target = Array.from(overlay.querySelectorAll('[data-sect]')).find(el => {
-            const h = el.querySelector('h3');
-            return h && h.textContent.indexOf(lab) === 0;
-          });
+          const head = lab + ' (' + rng + ')';
+          const isIt = (el) => {
+            const h = el && el.querySelector('h3');
+            return !!h && h.textContent.indexOf(head) === 0;
+          };
+          let target = idx != null && idx !== '' ? overlay.querySelector('.struct-el[data-sect="el-' + idx + '"]') : null;
+          if (!isIt(target)) target = Array.from(overlay.querySelectorAll('.struct-el[data-sect]')).find(isIt) || null;
           if (target) {
             const id = target.dataset.sect;
             rememberLastSection(currentBookId, currentChapter, id);
@@ -8587,7 +8661,7 @@ async function openNotesList(resume) {
     el.innerHTML = shown.map((it, i) => `
       <button type="button" class="xref-item note-list-row" data-idx="${i}" data-focus="${attrEsc(it.id)}" style="width:100%;text-align:left;margin-bottom:0.45rem;min-height:52px">
         <strong>${escapeHtml(it.labels.join(', ') || 'Note')}</strong>
-        <span class="note-sect" data-key="${attrEsc(it.openKey || '')}"></span>
+        <span class="note-sect" data-key="${attrEsc(it.openKey || '')}" data-range="${attrEsc(it.range || '')}"></span>
         ${it.kind === 'shared' ? '<div class="trail-src">Shared note</div>' : ''}
         <div class="trail-src">${escapeHtml(snippet(it.text) || '(empty)')}</div>
       </button>
@@ -8603,16 +8677,26 @@ async function openNotesList(resume) {
       if (!p) return;
       const rec = await getStructureRec(p.bookId + '.' + p.chapter).catch(() => null);
       const s = rec && rec.structure;
-      const el = sectionForVerse(s, p.verse);
-      if (el) {
-        span.innerHTML = ' <button type="button" class="note-sect-jump" data-key="' + attrEsc(key) + '" style="margin-left:0.4rem;font-size:0.85rem;padding:0.15rem 0.4rem">' + escapeHtml(el.label) + '</button>';
+      // v7.0.49: a note with a range (5:13b-14) belongs to the section of the range's first part,
+      // not to whichever section holds the start of verse 13; the button opens that exact section.
+      const hit = sectionForRangeStart(s, span.dataset.range || '', p.verse);
+      if (hit) {
+        const el = hit.el;
+        span.innerHTML = ' <button type="button" class="note-sect-jump" data-key="' + attrEsc(key) + '" title="Open Chapter study at ' + attrEsc(el.label + ' (' + el.range + ')') + '" style="margin-left:0.4rem;font-size:0.85rem;padding:0.15rem 0.4rem">' + escapeHtml(el.label) + '</button>';
         const jb = span.querySelector('.note-sect-jump');
         if (jb) jb.onclick = async (e) => {
           e.stopPropagation();
           closeOverlay(overlay);
           await jumpToRef(key);
-          setTimeout(() => {
-            openChapterStudyFromVerse(key);
+          const id = 'el-' + hit.idx;
+          rememberLastSection(p.bookId, p.chapter, id);
+          setTimeout(async () => {
+            await openChapterStudyFromVerse(key, 'structure');
+            setTimeout(() => {
+              const panel = document.querySelector('.overlay .cs-panel');
+              const ov = panel ? panel.closest('.overlay') : null;
+              if (ov) { updateSectionBar(ov); scrollToStructSection(ov, id); }
+            }, 120);
           }, 200);
         };
       }
@@ -12602,21 +12686,25 @@ async function paintChapterStudyBody(overlay) {
     getStructureRec(chapterStudy.bookId + '.' + chapterStudy.chapter).then((rec) => {
       const s = rec && rec.structure;
       if (!s) return;
+      // v7.0.49: a split verse gets one Section button per part (13a → B′, 13b → A′).
       body.querySelectorAll('.cs-sect-note').forEach((btn) => {
         const vnum = Number(btn.dataset.verse);
-        const el = sectionForVerse(s, vnum);
-        if (el) {
-          btn.textContent = el.label + ' ' + el.range;
-          btn.onclick = () => {
-            const idx = s.elements.indexOf(el);
-            const id = 'el-' + idx;
-            rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
-            switchChapterStudyView(overlay, 'structure');
-            setTimeout(() => scrollToStructSection(overlay, id), 150);
-          };
-        } else {
-          btn.hidden = true;
-        }
+        const list = sectionsForVerse(s, vnum);
+        if (!list.length) { btn.hidden = true; return; }
+        const go = (x) => () => {
+          const id = 'el-' + x.idx;
+          rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
+          switchChapterStudyView(overlay, 'structure');
+          setTimeout(() => scrollToStructSection(overlay, id), 150);
+        };
+        list.forEach((x, i) => {
+          const b = i === 0 ? btn : btn.cloneNode(false);
+          b.textContent = (x.part ? vnum + x.part + ' · ' : '') + x.el.label + ' ' + x.el.range;
+          b.title = 'Open the literary structure at ' + x.el.label + ' (' + x.el.range + ')';
+          b.onclick = go(x);
+          if (i > 0) btn.parentNode.insertBefore(b, list[i - 1]._btn.nextSibling);
+          x._btn = b;
+        });
       });
     }).catch(() => {});
     body.querySelectorAll('.cs-copy-note').forEach((btn) => {
@@ -18348,10 +18436,12 @@ function updateVerseSelect(optionsNums) {
   const groups = [];
   let lastLabel = null;
   for (const n of optionsNums) {
-    const sect = currentChapterStructure ? sectionForVerse(currentChapterStructure, n) : null;
-    const label = sect ? sect.label : '';
-    groups.push({ n, label, showLabel: label && label !== lastLabel });
-    lastLabel = label;
+    // v7.0.49: a split verse shows both of its sections (B′/A′ — 13).
+    const list = currentChapterStructure ? sectionsForVerse(currentChapterStructure, n) : [];
+    const label = list.map((x) => x.el.label).join('/');
+    const first = list.length ? list[0].el.label : '';
+    groups.push({ n, label, showLabel: label && (list.length > 1 || first !== lastLabel) });
+    lastLabel = list.length ? list[list.length - 1].el.label : '';
   }
   const html = groups.map(g => {
     const prefix = g.showLabel ? (g.label + ' — ') : '    ';

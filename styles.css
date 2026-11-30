@@ -2851,6 +2851,16 @@ textarea.cs-struct-answer {
   border: none;
   cursor: pointer;
 }
+/* v7.0.49: a split verse shows one badge per part; the part (13a, 13b) leads each badge. */
+.sect-jump .sect-part {
+  display: inline-block;
+  padding: 0 0.3rem;
+  margin-right: 0.15rem;
+  border-radius: 3px;
+  background: #111;
+  color: #f4c430;
+  font-weight: 800;
+}
 .cs-tab-on { background: #f4c430; color: #111; font-weight: 800; }
 .cs-view-label {
   margin: 0 0 0.4rem;
