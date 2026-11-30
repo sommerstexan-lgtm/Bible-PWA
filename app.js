@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.47
+/* app.js – Main application controller. KJV Study PWA v7.0.48
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -17,9 +17,10 @@ import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
+import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.47';
+const APP_VERSION = '7.0.48';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1416,7 +1417,11 @@ let sidebarSection = null; // { key: 'bookId.chapter', label } last section lett
 
 const SHELL_ACTIONS = {
   'chapter-study': () => { if (minimizedChapterStudyOverlay) restoreChapterStudy(); else openChapterStudy(); },
-  'listen': () => openChapterStudyNarrator(),
+  'listen': () => narrListenChapter(currentBookId, currentChapter),
+  'listen-to': () => openListenTo(),
+  'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
+  'cs-narrator': () => openChapterStudyNarrator(),
+  'narr-settings': () => openNarratorSettings(),
   'notes': () => { if (minimizedSummary) reopenMinimizedSummary(); else openChapterStudy(undefined, 'summary'); },
   'verse-notes': () => openNotesList(),
   'summary-notes': () => openSummaryNotesList(),
@@ -1587,6 +1592,7 @@ function renderShell() {
         <button type="button" id="btn-menu" title="Menu" aria-label="Menu">Menu</button>
       </header>
       <div class="toolbar" id="toolbar">
+        <button type="button" id="btn-listen" class="btn-listen" title="Listen to this chapter (Narrator)">▶ Listen</button>
         <button type="button" id="btn-font-down" aria-label="Smaller text">A−</button>
         <button type="button" id="btn-font-up" aria-label="Larger text">A+</button>
         <button type="button" id="btn-colors" title="Color Index">Colors</button>
@@ -1607,7 +1613,11 @@ function renderShell() {
       <details open>
         <summary>Chapter Tools</summary>
         <button type="button" data-sb="chapter-study">Chapter study</button>
-        <button type="button" data-sb="listen" title="Open Chapter study with the Narrator on">Listen (Narrator)</button>
+        <button type="button" data-sb="listen" title="Read this chapter aloud">▶ Listen to this chapter</button>
+        <button type="button" data-sb="listen-book" title="Read this whole book aloud">▶ Listen to this book</button>
+        <button type="button" data-sb="listen-to" title="Type books, chapters or verses to hear">▶ Listen to…</button>
+        <button type="button" data-sb="cs-narrator" title="Open Chapter study with the Narrator on, to pick your own order">Narrator: pick the order</button>
+        <button type="button" data-sb="narr-settings" title="Voices, speed and what is read">Narrator settings</button>
         <button type="button" data-sb="notes" title="Chapter study, Key verse and summary">Chapter summary</button>
         <button type="button" data-sb="verse-notes">Verse notes</button>
         <button type="button" data-sb="summary-notes">Summary notes</button>
@@ -1683,6 +1693,7 @@ function renderShell() {
       <button type="button" id="chain-bar-list">List</button>
       <span id="chain-bar-label">Chain</span>
       <button type="button" id="chain-bar-next">Next</button>
+      <button type="button" id="chain-bar-listen" aria-label="Listen to this chain" title="Listen to this chain">▶</button>
       <button type="button" id="chain-bar-x" aria-label="Close chain">×</button>
     </div>
     <div id="notes-return-bar" class="notes-return-bar" hidden>
@@ -1707,7 +1718,7 @@ function renderShell() {
     ['btn-colors', 'colors'], ['btn-review', 'review'], ['btn-help', 'help'],
     ['btn-summary', 'chapter-study'], ['btn-dict', 'dict'],
     ['btn-research', 'research'], ['btn-context', 'context'],
-    ['btn-prev-ch', 'prev'], ['btn-next-ch', 'next']
+    ['btn-prev-ch', 'prev'], ['btn-next-ch', 'next'], ['btn-listen', 'listen']
   ].forEach(([id, act]) => {
     const btn = document.getElementById(id);
     if (btn) btn.onclick = () => runShellAction(act);
@@ -1770,6 +1781,8 @@ function renderShell() {
   if (listBtn) listBtn.onclick = () => { if (chainRead.id) openSavedChainReader(chainRead.id); };
   if (nextBtn) nextBtn.onclick = () => goChainNext();
   if (xBtn) xBtn.onclick = () => dismissChainRead();
+  const listenChainBtn = document.getElementById('chain-bar-listen');
+  if (listenChainBtn) listenChainBtn.onclick = () => { if (chainRead.id) narrListenChain(chainRead.id); };
 
   installChromeAutoHide();
   updateNavBackButton();
@@ -2446,6 +2459,7 @@ function openStudyTrail() {
         Today&rsquo;s workbench. Save a named copy to keep your explanation and share it. Opening a saved chain to read does not replace this list.
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin:0 0 0.9rem">
+        <button type="button" id="trail-listen" class="btn-listen" title="Listen to the verses in this trail">▶ Listen</button>
         <button type="button" id="trail-add-here">Add current verse</button>
         <button type="button" id="trail-save">Save as chain…</button>
         <button type="button" id="trail-saved">Saved chains</button>
@@ -2505,6 +2519,7 @@ function openStudyTrail() {
   }
   renderList();
 
+  $('#trail-listen', overlay).onclick = () => narrListenTrail();
   $('#trail-add-here', overlay).onclick = () => {
     const key = getNearestVerseKey();
     if (!key) {
@@ -2998,6 +3013,7 @@ async function openSavedChainsList() {
           <div class="trail-src">${(c.nodes || []).length} verse${(c.nodes || []).length === 1 ? '' : 's'}</div>
         </button>
         <div class="saved-chain-actions">
+          <button type="button" class="saved-chain-listen btn-listen" data-id="${escapeHtml(c.id)}" title="Listen to this chain">▶</button>
           <button type="button" class="saved-chain-edit" data-id="${escapeHtml(c.id)}">Edit</button>
           <button type="button" class="saved-chain-work" data-id="${escapeHtml(c.id)}">Work on this</button>
         </div>
@@ -3017,6 +3033,9 @@ async function openSavedChainsList() {
     });
     $$('.saved-chain-work', overlay).forEach((btn) => {
       btn.onclick = () => workOnSavedChain(btn.dataset.id, overlay);
+    });
+    $$('.saved-chain-listen', overlay).forEach((btn) => {
+      btn.onclick = () => narrListenChain(btn.dataset.id);
     });
   }
   if (filterBox) filterBox.oninput = () => renderList();
@@ -3057,7 +3076,7 @@ async function openSavedChainReader(id) {
   }
 
   const overlay = showOverlay(`
-    <div class="panel search-panel chain-reader">
+    <div class="panel search-panel chain-reader" data-chain-id="${escapeHtml(chain.id)}">
       <div class="search-header">
         <div class="search-header-top">
           <h2 class="search-title">${escapeHtml(chain.title || 'Untitled chain')}</h2>
@@ -3067,6 +3086,7 @@ async function openSavedChainReader(id) {
           <button type="button" id="chain-prev">Previous</button>
           <span class="chain-pos">${nodes.length ? ((chainRead.index || 0) + 1) + ' of ' + nodes.length : '0'}</span>
           <button type="button" id="chain-next">Next</button>
+          <button type="button" id="chain-listen" class="btn-listen" title="Listen to this chain">▶ Listen</button>
         </div>
       </div>
       <div class="search-body" id="chain-read-list"></div>
@@ -3079,6 +3099,7 @@ async function openSavedChainReader(id) {
     </div>
   `);
   $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  $('#chain-listen', overlay).onclick = () => narrListenChain(chain.id);
   const list = $('#chain-read-list', overlay);
   const expl = chain.note
     ? `<details class="chain-expl-box"><summary>Explanation</summary><p class="chain-expl">${escapeHtml(chain.note)}</p></details>`
@@ -4655,6 +4676,8 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
           <button type="button" class="search-go" title="Search">Search</button>
           <select class="nav-verse-select" aria-label="Select verse">${verseOptionsHtml}</select>
         </div>
+        <button type="button" data-act="listen-verse" data-key="${key}" class="btn-listen" title="Read this verse aloud">▶ This verse</button>
+        <button type="button" data-act="listen-from" data-key="${key}" class="btn-listen" title="Read from this verse to the end of the chapter">▶ From here</button>
         <button type="button" data-act="analyze" data-key="${key}">Analyze</button>
         <button type="button" data-act="anchor" data-key="${key}">Set Anchor</button>
         <button type="button" data-act="color" data-key="${key}">Color</button>
@@ -4705,6 +4728,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
 
   mountSuggestBar(main);
   mountColorTray(main);
+  narrRemark();
 
 
   // Structure button — shows literary outline for this chapter if present
@@ -4867,6 +4891,8 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     }
     else if (act === 'chip') openColorSpanInfo(key, btn.dataset.color);
     else if (act === 'analyze') openAnalyze(key);
+    else if (act === 'listen-verse') narrListenVerse(key, false);
+    else if (act === 'listen-from') narrListenVerse(key, true);
     else if (act === 'anchor') setAnchorFromVerse(key);
     else if (act === 'color') openColorSession(key);
     else if (act === 'note') openNote(key);
@@ -5198,6 +5224,16 @@ async function openBookNav(opts = {}) {
     grid.innerHTML = chapters.map(c =>
       `<button type="button" data-ch="${c.number}">${c.number}</button>`
     ).join('');
+    let listenBook = $('#ch-listen-book', overlay);
+    if (!listenBook) {
+      listenBook = document.createElement('button');
+      listenBook.type = 'button';
+      listenBook.id = 'ch-listen-book';
+      listenBook.className = 'btn-listen ch-listen-book';
+      grid.parentNode.insertBefore(listenBook, grid);
+    }
+    listenBook.textContent = '▶ Listen to all of ' + book.name;
+    listenBook.onclick = () => { closeOverlay(overlay); narrListenBook(book.id); };
     $$('button[data-ch]', grid).forEach(btn => {
       btn.onclick = async () => {
         closeOverlay(overlay);
@@ -13587,6 +13623,762 @@ function chapterStudyRefreshMsg(overlay) {
   if (m) csSay(overlay, m.kind, m.html, m.actions, true);
 }
 
+// ---------- Shared narrator: player bar, reading order, what to read (v7.0.48) ----------
+// One narrator (narrator.js) reads for the whole app. The places that start it only build a
+// list of segments: a chapter, a verse, from a verse, a book, a typed list, a chain, the trail,
+// or the Chapter study order. The player bar at the bottom stays while you move around.
+const narr = createNarrator();
+let narrReq = null;        // what is being read: { kind, title, pieces | chain, notes, structureCapable, continueTo }
+let narrBarOpen = false;
+let narrMarked = [];       // elements outlined in the reading area
+
+function narrBookObj(bookId) { return books.find((b) => b.id === bookId) || null; }
+function narrChapterObj(bookId, c) {
+  const b = narrBookObj(bookId);
+  return b ? (b.chapters || []).find((x) => Number(x.number) === Number(c)) || null : null;
+}
+function narrLastVerse(chObj) {
+  const vs = (chObj && chObj.verses) || [];
+  return vs.length ? Number(vs[vs.length - 1].number) : 0;
+}
+function narrBookName(bookId) {
+  const b = narrBookObj(bookId);
+  if (b) return b.name;
+  const m = bible.CANONICAL_BOOKS.find((x) => x.id === bookId);
+  return m ? m.name : bookId;
+}
+
+// ----- Reading order by literary structure -----
+// Outside in, center last: A, A′, B, B′ … X. A section with no partner keeps its place.
+// Verses no section covers are read where they fall in the text (after the section before them).
+// A verse two sections claim is read once, with the first. A half verse with no clear break is
+// read whole, once. A saved order (Chapter study → Save this order) replaces the automatic one.
+function narrSectionItems(el, have, max) {
+  const a = parseRangeStart(el.range);
+  let b = parseRangeEnd(el.range);
+  if (!a) return [];
+  if (b < a) b = max; // range runs into the next chapter
+  const out = [];
+  for (let n = a; n <= b; n++) {
+    if (have.includes(n)) out.push({ n, slice: verseSliceFor(el.range, n) });
+  }
+  return out;
+}
+
+function structureReadingPlan(structure, verses, saved) {
+  const have = verses.map((v) => Number(v.number));
+  const max = have.length ? have[have.length - 1] : 0;
+  const textOf = (n) => { const v = verses.find((x) => Number(x.number) === n); return v ? v.text : ''; };
+  const els = (structure && structure.elements) || [];
+  let sections = [];
+  const fromSaved = !!(saved && saved.length);
+  const gapNums = [];
+
+  if (fromSaved) {
+    saved.forEach((it) => {
+      if (!it) return;
+      if (it.type === 'verse') {
+        if (have.includes(Number(it.n))) sections.push({ label: '', single: true, items: [{ n: Number(it.n), slice: '' }] });
+        return;
+      }
+      const labs = it.type === 'grp' ? (it.labels || []) : [it.label];
+      const parts = labs.map((l) => findElByLabel(structure, l)).filter(Boolean);
+      if (!parts.length) return;
+      const items = [];
+      parts.forEach((el) => narrSectionItems(el, have, max).forEach((x) => {
+        if (!items.some((y) => y.n === x.n && y.slice === x.slice)) items.push(x);
+      }));
+      items.sort((p, q) => p.n - q.n);
+      const ctr = structure.center || '';
+      const isCtr = !!ctr && parts.length === 1 && labelParts(parts[0].label).some((p) => primeNorm(p) === primeNorm(ctr));
+      sections.push({ label: labs.join('/'), range: parts.length === 1 ? parts[0].range : '', center: isCtr, items });
+    });
+  } else {
+    const center = structure.center || '';
+    const isCenter = (el) => !!center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(center));
+    const bases = (el) => labelParts(el.label).map((p) => labelBase(primeNorm(p)));
+    const placed = new Set();
+    const order = [];
+    const late = [];
+    els.forEach((el, i) => {
+      if (placed.has(i)) return;
+      placed.add(i);
+      if (isCenter(el)) { late.push(el); return; }
+      order.push(el);
+      const mine = bases(el);
+      els.forEach((o, j) => {
+        if (j <= i || placed.has(j) || isCenter(o)) return;
+        if (bases(o).some((b) => mine.includes(b))) { placed.add(j); order.push(o); }
+      });
+    });
+    sections = order.concat(late).map((el) => ({ label: el.label, range: el.range, center: isCenter(el), items: narrSectionItems(el, have, max) }));
+    // Verses outside every section: read where they fall in the text.
+    const covered = new Set();
+    sections.forEach((s) => s.items.forEach((x) => covered.add(x.n)));
+    const runs = [];
+    have.filter((n) => !covered.has(n)).forEach((n) => {
+      gapNums.push(n);
+      const r = runs[runs.length - 1];
+      if (r && n === r[r.length - 1] + 1) r.push(n);
+      else runs.push([n]);
+    });
+    runs.forEach((run) => {
+      const first = run[0];
+      let host = null;
+      let hostStart = -1;
+      sections.forEach((s) => {
+        if (s.gap) return;
+        const st = parseRangeStart(s.range);
+        if (st && st < first && st > hostStart) { host = s; hostStart = st; }
+      });
+      const gapSec = { label: '', gap: true, items: run.map((n) => ({ n, slice: '' })) };
+      let at = host ? sections.indexOf(host) + 1 : 0;
+      while (sections[at] && sections[at].gap && sections[at].items[0].n < first) at++;
+      sections.splice(at, 0, gapSec);
+    });
+  }
+
+  // Read each verse (or each half) once.
+  const claimed = new Map();
+  const overlaps = [];
+  const noSplit = [];
+  sections.forEach((s) => {
+    s.items = s.items.filter((x) => {
+      let slice = x.slice === '?' ? '' : x.slice;
+      if ((slice === 'a' || slice === 'b') && !splitVerseHalves(textOf(x.n))) {
+        slice = '';
+        if (!noSplit.includes(x.n)) noSplit.push(x.n);
+      }
+      const got = claimed.get(x.n) || new Set();
+      if (got.has('') || (slice === '' && got.size) || got.has(slice)) {
+        if (!overlaps.includes(x.n) && !noSplit.includes(x.n)) overlaps.push(x.n);
+        return false;
+      }
+      got.add(slice);
+      claimed.set(x.n, got);
+      x.slice = slice;
+      return true;
+    });
+  });
+  sections = sections.filter((s) => s.items.length);
+  return { sections, fromSaved, gaps: gapNums, overlaps, noSplit };
+}
+
+function narrSavedOrder(bookId, c) {
+  const all = (settings && settings.narratorOrders) || {};
+  const o = all[bookId + '.' + c];
+  return Array.isArray(o) && o.length ? o : null;
+}
+async function narrSaveOrder(bookId, c, items) {
+  if (!settings.narratorOrders || typeof settings.narratorOrders !== 'object') settings.narratorOrders = {};
+  if (items && items.length) settings.narratorOrders[bookId + '.' + c] = items;
+  else delete settings.narratorOrders[bookId + '.' + c];
+  try { await storage.saveSettings(settings); } catch (_) {}
+}
+
+function narrSpokenSpan(nums) {
+  if (!nums.length) return '';
+  const a = nums[0];
+  const b = nums[nums.length - 1];
+  return a === b ? 'verse ' + a : 'verses ' + a + ' to ' + b;
+}
+function narrShortRange(nums) {
+  if (!nums.length) return '';
+  const a = nums[0];
+  const b = nums[nums.length - 1];
+  return a === b ? String(a) : a + '–' + b;
+}
+
+// ----- Building what is read -----
+function narrVerseSeg(book, c, v, slice, unit, extra) {
+  let text = v.text;
+  let shown = '';
+  if (slice === 'a' || slice === 'b') {
+    const halves = splitVerseHalves(v.text);
+    if (halves) { text = halves[slice === 'a' ? 0 : 1]; shown = slice; }
+  }
+  return Object.assign({
+    text,
+    voice: 'main',
+    unit,
+    verseKey: bible.verseKey(book.id, c, v.number),
+    label: book.name + ' ' + c + ':' + v.number + shown,
+    meta: { bookId: book.id, chapter: c, n: Number(v.number) }
+  }, extra || {});
+}
+
+// One piece of a chapter: { bookId, c, from, to }. Returns { segs, unit, structured, fromSaved, notes }.
+async function narrPieceSegments(piece, unit, useStructure) {
+  const book = narrBookObj(piece.bookId);
+  const chObj = narrChapterObj(piece.bookId, piece.c);
+  const out = { segs: [], unit, structured: false, fromSaved: false, notes: [] };
+  if (!book || !chObj) return out;
+  const last = narrLastVerse(chObj);
+  const from = Math.max(1, piece.from || 1);
+  const to = Math.min(last, piece.to || last);
+  const verses = (chObj.verses || []).filter((v) => Number(v.number) >= from && Number(v.number) <= to);
+  if (!verses.length) return out;
+  const whole = from <= 1 && to >= last;
+  const names = narrOn('chapterNames');
+  const say = (text, u) => out.segs.push({ text, voice: 'main', unit: u, label: book.name + ' ' + piece.c, meta: { marker: true } });
+
+  let plan = null;
+  if (whole && useStructure) {
+    const structure = await resolveChapterStructure(book.id, piece.c).catch(() => null);
+    if (structure) {
+      out.structureExists = true;
+      plan = structureReadingPlan(structure, chObj.verses, narrSavedOrder(book.id, piece.c));
+      if (!plan.sections.length) plan = null;
+    }
+  }
+
+  if (names) {
+    if (whole) say(spokenChapter(book.name, piece.c) + (plan ? (plan.fromSaved ? ' In your saved order.' : ' In structure order.') : ''), out.unit);
+    else if (from === to) say(spokenVerseRef(book.name, piece.c, from), out.unit);
+    else say(spokenChapter(book.name, piece.c).replace(/\.$/, '') + ', verses ' + from + ' to ' + to + '.', out.unit);
+  }
+
+  if (!plan) {
+    verses.forEach((v) => { out.segs.push(narrVerseSeg(book, piece.c, v, '', out.unit++)); });
+    return out;
+  }
+
+  out.structured = true;
+  out.fromSaved = plan.fromSaved;
+  const marks = narrOn('sectionMarks');
+  plan.sections.forEach((s) => {
+    const nums = s.items.map((x) => x.n);
+    const tag = s.gap ? 'outside the sections' : (s.label ? 'Section ' + s.label + ' (' + narrShortRange(nums) + ')' : '');
+    if (marks) {
+      let t;
+      if (s.gap) t = (nums.length === 1 ? 'Verse ' + nums[0] : 'Verses ' + nums[0] + ' to ' + nums[nums.length - 1]) + ', outside the sections.';
+      else if (s.label) t = (s.center ? 'The center, ' : 'Section ') + spokenLabel(s.label) + ', ' + narrSpokenSpan(nums) + '.';
+      else t = '';
+      if (t) say(t, out.unit);
+    }
+    s.items.forEach((x) => {
+      const v = chObj.verses.find((y) => Number(y.number) === x.n);
+      if (!v) return;
+      const seg = narrVerseSeg(book, piece.c, v, x.slice, out.unit++);
+      if (tag) seg.label += ' · ' + tag;
+      out.segs.push(seg);
+    });
+  });
+  const ref = book.name + ' ' + piece.c;
+  if (plan.gaps.length && !plan.fromSaved) out.notes.push(ref + ': verse' + (plan.gaps.length === 1 ? ' ' : 's ') + plan.gaps.join(', ') + ' ' + (plan.gaps.length === 1 ? 'is' : 'are') + ' in no section, so ' + (plan.gaps.length === 1 ? 'it is' : 'they are') + ' read where ' + (plan.gaps.length === 1 ? 'it falls' : 'they fall') + ' in the text.');
+  if (plan.overlaps.length) out.notes.push(ref + ': verse' + (plan.overlaps.length === 1 ? ' ' : 's ') + plan.overlaps.join(', ') + ' ' + (plan.overlaps.length === 1 ? 'is' : 'are') + ' in two sections and read once, with the first.');
+  if (plan.noSplit.length) out.notes.push(ref + ': no clear break in verse' + (plan.noSplit.length === 1 ? ' ' : 's ') + plan.noSplit.join(', ') + ', so ' + (plan.noSplit.length === 1 ? 'it is' : 'they are') + ' read whole, once.');
+  return out;
+}
+
+// Ranges from subject-lists parseRefs ({ book, c1, v1, c2, v2 }) to chapter pieces.
+function narrPiecesFromRanges(ranges) {
+  const pieces = [];
+  const missing = [];
+  (ranges || []).forEach((r) => {
+    const book = narrBookObj(r.book);
+    if (!book) { const nm = narrBookName(r.book); if (!missing.includes(nm)) missing.push(nm); return; }
+    const chs = (book.chapters || []).map((c) => Number(c.number)).sort((a, b) => a - b);
+    chs.forEach((c) => {
+      if (c < r.c1 || c > r.c2) return;
+      const last = narrLastVerse(narrChapterObj(book.id, c));
+      const from = c === r.c1 ? (r.v1 || 1) : 1;
+      const to = c === r.c2 ? Math.min(r.v2 || 999, last) : last;
+      if (from > last || to < from) return;
+      pieces.push({ bookId: book.id, c, from, to });
+    });
+  });
+  return { pieces, missing };
+}
+
+function narrNextAfter(piece) {
+  const chObj = narrChapterObj(piece.bookId, piece.c);
+  const last = narrLastVerse(chObj);
+  if (piece.to < last) {
+    return { label: narrBookName(piece.bookId) + ' ' + piece.c + ':' + (piece.to + 1) + '–' + last, piece: { bookId: piece.bookId, c: piece.c, from: piece.to + 1, to: last } };
+  }
+  const book = narrBookObj(piece.bookId);
+  const chs = book ? (book.chapters || []).map((c) => Number(c.number)).sort((a, b) => a - b) : [];
+  const nextC = chs.find((c) => c > piece.c);
+  if (nextC) return { label: book.name + ' ' + nextC, piece: { bookId: book.id, c: nextC, from: 1, to: 999 } };
+  const ids = bible.CANONICAL_BOOKS.map((b) => b.id);
+  for (let i = ids.indexOf(piece.bookId) + 1; i < ids.length; i++) {
+    const nb = narrBookObj(ids[i]);
+    if (nb && nb.chapters && nb.chapters.length) {
+      const first = Math.min(...nb.chapters.map((c) => Number(c.number)));
+      return { label: nb.name + ' ' + first, piece: { bookId: nb.id, c: first, from: 1, to: 999 } };
+    }
+  }
+  return null;
+}
+
+// A chain (or the trail): title, explanation, and for each hop the reference, the verse or the
+// whole structure section it sits in, and your hop note (in the notes voice).
+async function narrChainSegments(chain) {
+  const segs = [];
+  const skipped = [];
+  const nodes = (chain.nodes || []).filter((n) => n && /^[a-z0-9]+\.\d+\.\d+$/i.test(String(n.key || '')));
+  const title = chain.title || 'Untitled chain';
+  if (narrOn('chainTitle')) segs.push({ text: (chain.isTrail ? '' : 'Chain: ') + title + '.', voice: 'note', unit: 0, label: title, meta: { hop: -1 } });
+  if (narrOn('chainExpl') && String(chain.note || '').trim()) segs.push({ text: String(chain.note).trim(), voice: 'note', unit: 0, label: 'Explanation', meta: { hop: -1 } });
+  const structCache = new Map();
+  const useSection = narrGet('hopContext') === 'section';
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const unit = i + 1;
+    const { bookId, chapter, verse } = bible.parseKey(node.key);
+    const book = narrBookObj(bookId);
+    const chObj = narrChapterObj(bookId, chapter);
+    const vObj = chObj && (chObj.verses || []).find((v) => Number(v.number) === Number(verse));
+    if (!book || !vObj) {
+      skipped.push((node.label || formatKeyLabel(node.key)) + (book ? ' (verse not found)' : ' (book not loaded)'));
+      continue;
+    }
+    const hopTag = 'hop ' + (i + 1) + ' of ' + nodes.length;
+    let el = null;
+    let items = null;
+    if (useSection) {
+      const sk = bookId + '.' + chapter;
+      if (!structCache.has(sk)) structCache.set(sk, await resolveChapterStructure(bookId, chapter).catch(() => null));
+      const st = structCache.get(sk);
+      el = st ? sectionForVerse(st, verse) : null;
+      if (el) {
+        const have = (chObj.verses || []).map((v) => Number(v.number));
+        items = narrSectionItems(el, have, have.length ? have[have.length - 1] : 0)
+          .map((x) => (x.slice === '?' ? Object.assign(x, { slice: '' }) : x));
+        if (!items.some((x) => x.n === Number(verse))) items = null;
+        if (!items) el = null;
+      }
+    }
+    const ref = spokenVerseRef(book.name, chapter, verse);
+    const nums = items ? items.map((x) => x.n) : [];
+    segs.push({
+      text: el ? ref.replace(/\.$/, '') + ', in section ' + spokenLabel(el.label) + ', ' + narrSpokenSpan(nums) + '.' : ref,
+      voice: 'main', unit, label: (node.label || formatKeyLabel(node.key)) + ' · ' + hopTag, meta: { hop: i }
+    });
+    if (items) {
+      items.forEach((x) => {
+        const v = chObj.verses.find((y) => Number(y.number) === x.n);
+        if (!v) return;
+        const seg = narrVerseSeg(book, chapter, v, x.slice, unit, { hopVerse: x.n === Number(verse) });
+        seg.label += ' · section ' + el.label + ' (' + narrShortRange(nums) + ') · ' + hopTag;
+        seg.meta.hop = i;
+        segs.push(seg);
+      });
+    } else {
+      const seg = narrVerseSeg(book, chapter, vObj, '', unit, { hopVerse: true });
+      seg.label += ' · ' + hopTag;
+      seg.meta.hop = i;
+      segs.push(seg);
+    }
+    if (narrOn('hopNotes') && String(node.note || '').trim()) {
+      segs.push({ text: String(node.note).trim(), voice: 'note', unit, label: 'Your note · ' + hopTag, meta: { hop: i, note: true } });
+    }
+  }
+  return { segs, skipped, hops: nodes.length };
+}
+
+// ----- Starting and restarting -----
+async function narrStart(req, how) {
+  how = how || {};
+  ensureNarrBar();
+  narrReq = req;
+  req.notes = [];
+  let segs = [];
+  if (req.kind === 'pieces') {
+    const useStructure = narrGet('order') === 'structure';
+    let unit = 0;
+    req.structureCapable = false;
+    for (const p of req.pieces) {
+      const r = await narrPieceSegments(p, unit, useStructure);
+      unit = r.unit;
+      segs = segs.concat(r.segs);
+      if (r.structured || r.structureExists) req.structureCapable = true;
+      if (r.fromSaved) req.usedSaved = true;
+      req.notes = req.notes.concat(r.notes);
+    }
+    if (!req.structureCapable) {
+      // The Order switch shows only when a whole chapter in this request has a structure.
+      for (const p of req.pieces) {
+        const chObj = narrChapterObj(p.bookId, p.c);
+        if (p.from <= 1 && p.to >= narrLastVerse(chObj) && await resolveChapterStructure(p.bookId, p.c).catch(() => null)) { req.structureCapable = true; break; }
+      }
+    }
+    const lastP = req.pieces[req.pieces.length - 1];
+    req.continueTo = lastP ? narrNextAfter(lastP) : null;
+    if (req.missing && req.missing.length) req.notes.unshift('Not loaded, so skipped: ' + req.missing.join(', ') + '.');
+  } else if (req.kind === 'chain') {
+    const r = await narrChainSegments(req.chain);
+    segs = r.segs;
+    req.hops = r.hops;
+    if (r.skipped.length) req.notes.push('Skipped: ' + r.skipped.join('; ') + '.');
+    req.continueTo = null;
+  }
+  if (narrReq !== req) return; // a newer request started while this one was being built
+  if (!segs.some((s) => s.verseKey)) {
+    narrBarOpen = true;
+    narr.stop('replaced');
+    narr.message = 'Nothing to read here' + (req.notes.length ? ': ' + req.notes.join(' ') : '.');
+    narrRenderBar();
+    return;
+  }
+  let startIdx = 0;
+  if (how.resumeKey) {
+    const i = segs.findIndex((s) => s.verseKey === how.resumeKey);
+    if (i >= 0) {
+      startIdx = i;
+      while (startIdx > 0 && segs[startIdx - 1].unit === segs[i].unit) startIdx--;
+    }
+  }
+  narrBarOpen = true;
+  const problem = narr.play(segs, {
+    source: req.kind,
+    startIdx,
+    startPaused: !!how.paused,
+    onSegment: narrOnSegment,
+    onEnd: () => { narrUnmark(); narrRenderBar(); },
+    onStop: () => {}
+  });
+  narrRenderBar();
+  if (problem && /voice/i.test(problem) && narr.hasSpeech()) openNarratorSettings();
+}
+
+function narrListenPieces(pieces, title, missing) {
+  if (!pieces.length) {
+    showAppStatus(missing && missing.length ? 'Not loaded on this device: ' + missing.join(', ') + '.' : 'Nothing to read.', 'fail');
+    return;
+  }
+  narrStart({ kind: 'pieces', pieces, title, missing: missing || [] });
+}
+function narrListenChapter(bookId, c) {
+  if (!bookId || !c) { showAppStatus('Open a chapter first.', 'fail'); return; }
+  narrListenPieces([{ bookId, c: Number(c), from: 1, to: 999 }], narrBookName(bookId) + ' ' + c);
+}
+function narrListenVerse(key, onward) {
+  const { bookId, chapter, verse } = bible.parseKey(key);
+  const name = narrBookName(bookId);
+  narrListenPieces([{ bookId, c: chapter, from: verse, to: onward ? 999 : verse }],
+    name + ' ' + chapter + ':' + verse + (onward ? ' to the end of the chapter' : ''));
+}
+function narrListenBook(bookId) {
+  const r = narrPiecesFromRanges([{ book: bookId, c1: 1, v1: 1, c2: 999, v2: 999 }]);
+  narrListenPieces(r.pieces, 'All of ' + narrBookName(bookId), r.missing);
+}
+async function narrListenChain(id) {
+  const chain = await storage.getChain(id);
+  if (!chain) { showAppStatus('That chain is no longer saved.', 'fail'); return; }
+  narrStart({ kind: 'chain', chain, chainId: chain.id, title: 'Chain: ' + (chain.title || 'Untitled chain') });
+}
+function narrListenTrail() {
+  const nodes = (studyTrail.nodes || []).filter((n) => n && /^[a-z0-9]+\.\d+\.\d+$/i.test(String(n.key || '')));
+  if (!nodes.length) { showAppStatus('The study trail has no verses to read.', 'info'); return; }
+  narrStart({ kind: 'chain', chain: { title: 'Study trail', note: '', nodes, isTrail: true }, title: 'Study trail' });
+}
+
+// ----- The reading area outline -----
+function narrUnmark() {
+  narrMarked.forEach((el) => el.classList.remove('narr-reading', 'narr-hop', 'narr-now'));
+  narrMarked = [];
+}
+function narrMark(seg, scroll) {
+  narrUnmark();
+  if (!seg) return;
+  if (seg.verseKey) {
+    const el = document.getElementById('v-' + seg.verseKey.replace(/\./g, '-'));
+    if (el) {
+      el.classList.add('narr-reading');
+      if (seg.hopVerse && narrReq && narrReq.kind === 'chain') el.classList.add('narr-hop');
+      narrMarked.push(el);
+      if (scroll) {
+        const main = document.getElementById('main');
+        const r = el.getBoundingClientRect();
+        const mr = main ? main.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+        const barH = narrBarHeight();
+        if (r.top < mr.top + 40 || r.bottom > Math.min(mr.bottom, window.innerHeight - barH) - 20) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }
+  }
+  if (narrReq && narrReq.kind === 'chain' && seg.meta && typeof seg.meta.hop === 'number' && seg.meta.hop >= 0) {
+    document.querySelectorAll('.chain-reader .chain-hop[data-i="' + seg.meta.hop + '"]').forEach((b) => {
+      if (narrReq.chainId && b.closest('.chain-reader') && b.closest('.chain-reader').dataset.chainId !== narrReq.chainId) return;
+      b.classList.add('narr-now');
+      narrMarked.push(b);
+    });
+  }
+}
+function narrOnSegment(seg) {
+  narrMark(seg, true);
+  narrRenderBar();
+}
+// After a chapter is drawn again, outline the verse being read (no scrolling).
+function narrRemark() {
+  if (narr.state === 'idle') return;
+  const seg = narr.current();
+  if (seg && narr.opts && narr.opts.source !== 'cs') narrMark(seg, false);
+}
+
+// ----- Player bar -----
+function narrBarHeight() {
+  const bar = document.getElementById('narr-bar');
+  return bar && !bar.hidden ? bar.offsetHeight : 0;
+}
+function ensureNarrBar() {
+  let bar = document.getElementById('narr-bar');
+  if (bar) return bar;
+  bar = document.createElement('div');
+  bar.id = 'narr-bar';
+  bar.className = 'narr-bar';
+  bar.hidden = true;
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Narrator');
+  bar.innerHTML =
+    '<div class="narr-info">' +
+      '<div class="narr-title" id="narr-title"></div>' +
+      '<div class="narr-where" id="narr-where" aria-live="polite"></div>' +
+      '<div class="narr-msg" id="narr-msg" hidden></div>' +
+    '</div>' +
+    '<div class="narr-ctrls">' +
+      '<button type="button" id="narr-prev" aria-label="Back" title="Back: start of this verse or hop; tap twice for the one before">◀◀</button>' +
+      '<button type="button" id="narr-play" class="narr-main" aria-label="Pause">❚❚</button>' +
+      '<button type="button" id="narr-next" aria-label="Next" title="Next verse or hop">▶▶</button>' +
+      '<button type="button" id="narr-stop" aria-label="Stop" title="Stop and close the player">■</button>' +
+      '<button type="button" id="narr-order" class="narr-txt" hidden title="Read whole chapters in structure order or in text order">Order: Structure</button>' +
+      '<button type="button" id="narr-continue" class="narr-txt narr-go" hidden>Continue</button>' +
+      '<button type="button" id="narr-goto" class="narr-txt" title="Open the verse being read">Go to</button>' +
+      '<button type="button" id="narr-settings" aria-label="Narrator settings" title="Voices, speed and what is read">⚙</button>' +
+    '</div>';
+  document.body.appendChild(bar);
+  $('#narr-prev', bar).onclick = () => narr.prev();
+  $('#narr-next', bar).onclick = () => narr.next();
+  $('#narr-play', bar).onclick = () => {
+    if (narr.state === 'idle' && narrReq) { narrStart(narrReq); return; }
+    narr.toggle();
+  };
+  $('#narr-stop', bar).onclick = () => narrClose();
+  $('#narr-settings', bar).onclick = () => openNarratorSettings();
+  $('#narr-goto', bar).onclick = () => {
+    const seg = narr.current();
+    const key = seg && (seg.verseKey || null);
+    const target = key || (narrReq && narrReq.kind === 'pieces' && narrReq.pieces[0]
+      ? bible.verseKey(narrReq.pieces[0].bookId, narrReq.pieces[0].c, narrReq.pieces[0].from) : null);
+    if (!target) return;
+    const csOpen = narr.opts && narr.opts.source === 'cs';
+    if (csOpen) { showAppStatus('This is the Chapter study order. Its verse is outlined in Chapter study.', 'info'); return; }
+    jumpToRef(target).then(() => narrRemark());
+  };
+  $('#narr-order', bar).onclick = () => {
+    if (!narrReq || narrReq.kind !== 'pieces') return;
+    const next = narrGet('order') === 'structure' ? 'text' : 'structure';
+    narrSet('order', next);
+    const seg = narr.state === 'done' ? null : narr.current();
+    const playing = narr.state === 'playing';
+    narrStart(narrReq, { resumeKey: seg && seg.verseKey, paused: !playing });
+  };
+  $('#narr-continue', bar).onclick = () => {
+    const c = narrReq && narrReq.continueTo;
+    if (!c) return;
+    narrListenPieces([c.piece], c.label);
+  };
+  narr.onChange(() => narrRenderBar());
+  if (window.ResizeObserver) new ResizeObserver(() => narrSyncBodyPad()).observe(bar);
+  return bar;
+}
+function narrSyncBodyPad() {
+  const h = narrBarHeight();
+  document.body.classList.toggle('narr-on', h > 0);
+  document.documentElement.style.setProperty('--narr-h', h + 'px');
+}
+function narrClose() {
+  narr.stop('user');
+  narrBarOpen = false;
+  narrReq = null;
+  narrUnmark();
+  narrRenderBar();
+}
+function narrRenderBar() {
+  const bar = ensureNarrBar();
+  const show = narrBarOpen && (narr.state !== 'idle' || !!narr.message);
+  bar.hidden = !show;
+  narrSyncBodyPad();
+  if (!show) return;
+  const seg = narr.current();
+  const cs = narr.opts && narr.opts.source === 'cs';
+  let title = cs ? (narr.opts.title || 'Chapter study') : (narrReq ? narrReq.title : 'Narrator');
+  if (!cs && narrReq && narrReq.kind === 'pieces' && narrReq.structureCapable) {
+    title += narrGet('order') === 'structure' ? (narrReq.usedSaved ? ' · your saved order' : ' · structure order') : ' · text order';
+  }
+  $('#narr-title', bar).textContent = title;
+  let where = '';
+  if (narr.state === 'done') where = 'Finished.';
+  else if (seg) {
+    where = (narr.state === 'paused' ? 'Paused · ' : '') + (seg.label || '');
+    const n = narr.unitCount();
+    if (n > 1 && !(narrReq && narrReq.kind === 'chain')) where += ' · ' + narr.unitIndex() + ' of ' + n;
+  }
+  $('#narr-where', bar).textContent = where;
+  const msgs = [];
+  if (narr.message) msgs.push(narr.message);
+  if (!cs && narrReq && narrReq.notes && narrReq.notes.length && narr.state !== 'idle') msgs.push(narrReq.notes.join(' '));
+  if (narr.state !== 'idle' && narrGet('noteVoice') === '' && narrReq && narrReq.kind === 'chain' && !cs) {
+    msgs.push('Your notes are read in the reading voice until you pick a Notes voice in ⚙.');
+  }
+  const msgEl = $('#narr-msg', bar);
+  msgEl.hidden = !msgs.length;
+  msgEl.textContent = msgs.join(' ');
+  const play = $('#narr-play', bar);
+  play.textContent = narr.state === 'playing' ? '❚❚' : '▶';
+  play.setAttribute('aria-label', narr.state === 'playing' ? 'Pause' : (narr.state === 'done' ? 'Read again from the start' : 'Play'));
+  const idle = narr.state === 'idle';
+  $('#narr-prev', bar).disabled = idle;
+  $('#narr-next', bar).disabled = idle || narr.state === 'done';
+  const order = $('#narr-order', bar);
+  order.hidden = cs || !(narrReq && narrReq.kind === 'pieces' && narrReq.structureCapable);
+  order.textContent = 'Order: ' + (narrGet('order') === 'structure' ? 'Structure' : 'Text');
+  const cont = $('#narr-continue', bar);
+  const c = !cs && narrReq && narrReq.continueTo;
+  cont.hidden = !(narr.state === 'done' && c);
+  if (c) cont.textContent = 'Continue: ' + c.label;
+  $('#narr-goto', bar).hidden = cs;
+}
+
+// ----- Narrator settings -----
+function narrVoiceOptions(saved, allowNone) {
+  const voices = narr.voices().slice().sort((a, b) => {
+    const ea = /^en/i.test(a.lang) ? 0 : 1;
+    const eb = /^en/i.test(b.lang) ? 0 : 1;
+    return ea - eb || a.name.localeCompare(b.name);
+  });
+  let html = '<option value="">' + (allowNone ? 'Same as reading voice' : (voices.length ? 'Choose a voice' : 'No voices yet')) + '</option>';
+  voices.forEach((v) => {
+    html += '<option value="' + escapeHtml(v.name) + '"' + (v.name === saved ? ' selected' : '') + '>' +
+      escapeHtml(v.name + (v.lang ? ' (' + v.lang + ')' : '') + (v.name === saved ? ' ★' : '')) + '</option>';
+  });
+  if (saved && !voices.some((v) => v.name === saved)) {
+    html += '<option value="" selected>“' + escapeHtml(saved) + '” is not on this device</option>';
+  }
+  return html;
+}
+function openNarratorSettings() {
+  document.querySelectorAll('.narr-settings').forEach((p) => { const ov = p.closest('.overlay'); if (ov) closeOverlay(ov); });
+  const chk = (name, label, hint) =>
+    '<label class="narr-chk"><input type="checkbox" data-narr-flag="' + name + '"' + (narrOn(name) ? ' checked' : '') + '> <span>' + label +
+    (hint ? '<small>' + hint + '</small>' : '') + '</span></label>';
+  const rate = narrGet('rate');
+  const rates = ['0.75', '0.85', '1', '1.1', '1.25', '1.5'];
+  const overlay = showOverlay(
+    '<div class="modal narr-settings">' +
+      '<div class="search-header-top"><h2 class="search-title" style="margin:0">Narrator</h2>' +
+      '<button type="button" class="close search-close" aria-label="Close">×</button></div>' +
+      (narr.hasSpeech() ? '' : '<p class="narr-warn">This device has no speech voices, so the narrator cannot read.</p>') +
+      '<label class="narr-field">Reading voice <small>Scripture, references and section names. Saved as your default (★).</small>' +
+        '<select id="narr-voice">' + narrVoiceOptions(narrGet('voice'), false) + '</select></label>' +
+      '<label class="narr-field">Notes voice <small>Your chain explanations and hop notes, so you always know which words are yours.</small>' +
+        '<select id="narr-note-voice">' + narrVoiceOptions(narrGet('noteVoice'), true) + '</select></label>' +
+      '<div class="narr-row">' +
+        '<label class="narr-field">Speed <select id="narr-rate">' + rates.map((r) => '<option value="' + r + '"' + (r === rate ? ' selected' : '') + '>' + r + '×</option>').join('') + '</select></label>' +
+        '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
+      '</div>' +
+      '<button type="button" id="narr-test">Test the voices</button>' +
+      '<h3 class="narr-h">Chapters</h3>' +
+      '<label class="narr-chk"><input type="checkbox" id="narr-structure"' + (narrGet('order') === 'structure' ? ' checked' : '') + '> <span>Read whole chapters in structure order<small>Outside in, center last (A, A′, B, B′ … X) when the chapter has a saved literary structure. Your saved order from Chapter study comes first.</small></span></label>' +
+      chk('chapterNames', 'Say the chapter name', '“John, chapter 4.” at the start of each chapter or passage.') +
+      chk('sectionMarks', 'Say section names', '“Section A prime, verses 39 to 50.” before each section in structure order.') +
+      '<h3 class="narr-h">Chains</h3>' +
+      chk('chainTitle', 'Say the chain title') +
+      chk('chainExpl', 'Read the explanation', 'In the notes voice.') +
+      chk('hopNotes', 'Read your hop notes', 'In the notes voice, after each hop.') +
+      '<label class="narr-chk"><input type="checkbox" id="narr-hop-section"' + (narrGet('hopContext') === 'section' ? ' checked' : '') + '> <span>Read each hop in its whole section<small>When the hop’s chapter has a saved structure. Otherwise just the verse. ▶▶ skips to the next hop.</small></span></label>' +
+      '<p class="narr-foot">The screen stays on while the narrator reads. Locking the phone yourself pauses it; tap ▶ to go on.</p>' +
+    '</div>', { center: true });
+  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  const voiceSel = $('#narr-voice', overlay);
+  const noteSel = $('#narr-note-voice', overlay);
+  const refreshVoices = () => {
+    voiceSel.innerHTML = narrVoiceOptions(narrGet('voice'), false);
+    noteSel.innerHTML = narrVoiceOptions(narrGet('noteVoice'), true);
+  };
+  if (!narr.voices().length) {
+    let tries = 0;
+    const iv = setInterval(() => {
+      tries++;
+      if (narr.voices().length || tries > 30 || !document.body.contains(overlay)) { clearInterval(iv); if (document.body.contains(overlay)) refreshVoices(); }
+    }, 200);
+  }
+  voiceSel.onchange = () => {
+    if (!voiceSel.value) return;
+    narrSet('voice', voiceSel.value);
+    refreshVoices();
+    if (narr.message && /voice/i.test(narr.message)) narr.message = '';
+    narrRenderBar();
+  };
+  noteSel.onchange = () => { narrSet('noteVoice', noteSel.value); refreshVoices(); narrRenderBar(); };
+  $('#narr-rate', overlay).onchange = (e) => narrSet('rate', e.target.value);
+  $('#narr-volume', overlay).oninput = (e) => narrSet('volume', e.target.value);
+  $('#narr-structure', overlay).onchange = (e) => { narrSet('order', e.target.checked ? 'structure' : 'text'); narrRenderBar(); };
+  $('#narr-hop-section', overlay).onchange = (e) => narrSet('hopContext', e.target.checked ? 'section' : 'verse');
+  overlay.querySelectorAll('[data-narr-flag]').forEach((box) => {
+    box.onchange = () => narrSet(box.dataset.narrFlag, box.checked ? '1' : '0');
+  });
+  $('#narr-test', overlay).onclick = () => {
+    if (narr.state === 'playing') narr.pause();
+    if (!narr.readingVoice()) { showAppStatus('Pick a reading voice first.', 'fail'); return; }
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const mk = (text, v) => {
+      const u = new SpeechSynthesisUtterance(text);
+      if (v) { u.voice = v; if (v.lang) u.lang = v.lang; }
+      const rt = parseFloat(narrGet('rate')); u.rate = isNaN(rt) ? 1 : rt;
+      const vl = parseFloat(narrGet('volume')); u.volume = isNaN(vl) ? 1 : vl;
+      return u;
+    };
+    synth.speak(mk('In the beginning was the Word.', narr.readingVoice()));
+    synth.speak(mk('This is how your notes will sound.', narr.noteVoice() || narr.readingVoice()));
+  };
+}
+
+// ----- "Listen to…": type any references -----
+function openListenTo() {
+  const here = currentBookId && currentChapter ? narrBookName(currentBookId) + ' ' + currentChapter : '';
+  let last = '';
+  try { last = localStorage.getItem('kjv-listen-to-last') || ''; } catch (_) {}
+  const overlay = showOverlay(
+    '<div class="modal narr-listen-to">' +
+      '<div class="search-header-top"><h2 class="search-title" style="margin:0">Listen to…</h2>' +
+      '<button type="button" class="close search-close" aria-label="Close">×</button></div>' +
+      '<p class="narr-hint">Books, chapters or verses, in the order you want them read. Separate them with ; or ,</p>' +
+      '<input type="text" id="lt-input" class="search-box" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Ps 23; John 3:16-21; Rom 8" value="' + escapeHtml(last || here) + '">' +
+      '<p class="narr-hint">Examples: <b>Ruth</b> (whole book) · <b>Ps 23</b> · <b>John 3:16-21</b> · <b>Mat 5-7</b> · <b>Rom 8:28, 31-39</b>. Whole chapters follow the Order setting (structure or text).</p>' +
+      '<div id="lt-preview" class="narr-hint" aria-live="polite"></div>' +
+      '<div class="narr-actions"><button type="button" id="lt-go" class="narr-go">▶ Listen</button></div>' +
+    '</div>', { center: true });
+  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  const input = $('#lt-input', overlay);
+  const prev = $('#lt-preview', overlay);
+  const preview = () => {
+    const ranges = subj.parseRefs(input.value);
+    if (!input.value.trim()) { prev.textContent = ''; return null; }
+    if (!ranges.length) { prev.innerHTML = '<span class="narr-bad">No reference recognised yet.</span>'; return null; }
+    const r = narrPiecesFromRanges(ranges);
+    prev.innerHTML = 'Reads: <b>' + escapeHtml(subj.formatRanges(ranges)) + '</b>' +
+      (r.missing.length ? ' <span class="narr-bad">Not loaded: ' + escapeHtml(r.missing.join(', ')) + '</span>' : '');
+    return { ranges, r };
+  };
+  input.oninput = preview;
+  preview();
+  const go = () => {
+    const p = preview();
+    if (!p || !p.r.pieces.length) { input.focus(); return; }
+    try { localStorage.setItem('kjv-listen-to-last', input.value.trim()); } catch (_) {}
+    closeOverlay(overlay);
+    narrListenPieces(p.r.pieces, subj.formatRanges(p.ranges), p.r.missing);
+  };
+  $('#lt-go', overlay).onclick = go;
+  input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+  setTimeout(() => { try { input.focus(); input.select(); } catch (_) {} }, 50);
+}
+
 // ---------- Chapter study Narrator (v7.0.39) ----------
 // Reads sections (letters) and single verses in the order the user taps them.
 // The chosen voice is saved and stays the default until the user picks another.
@@ -13659,6 +14451,72 @@ function setupChapterStudyNarrator(overlay) {
   const undoAct = { label: 'Undo', fn: () => { if (N.playing) return; N.queue.pop(); N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
   const clearAct = { label: 'Clear', fn: () => { if (N.playing) return; N.queue = []; N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
 
+  // ----- Structure order and saved orders (v7.0.48) -----
+  const hasStruct = () => !!(overlay._csStruct && Array.isArray(overlay._csStruct.elements) && overlay._csStruct.elements.length);
+  const savedHere = () => (chapterStudy ? narrSavedOrder(chapterStudy.bookId, chapterStudy.chapter) : null);
+  function queueSection(id, label) {
+    const info = sectionInfo(id);
+    if (!info.nums.length) return;
+    const s = overlay._csStruct;
+    const el = id.indexOf('el-') === 0 && s ? s.elements[Number(id.slice(3))] : null;
+    N.queue.push({ type: 'sect', id, label, nums: info.nums, parts: info.parts, range: el ? el.range : '' });
+  }
+  function fillFromPlan(plan) {
+    const s = overlay._csStruct;
+    N.queue = [];
+    plan.sections.forEach((sec) => {
+      if (!sec.label) { sec.items.forEach((x) => N.queue.push({ type: 'verse', n: x.n })); return; }
+      const i = s.elements.findIndex((e) => e.label === sec.label);
+      if (i >= 0) { queueSection('el-' + i, sec.label); return; }
+      const gi = (s.groups || []).findIndex((g) => g.labels.join('/') === sec.label);
+      if (gi >= 0) { queueSection('grp-' + gi, sec.label); return; }
+      sec.items.forEach((x) => N.queue.push({ type: 'verse', n: x.n }));
+    });
+    N.lastDone = null;
+    paintBadges();
+  }
+  const structAct = { label: 'Structure order', fn: () => {
+    if (N.playing || !hasStruct()) return;
+    const plan = structureReadingPlan(overlay._csStruct, chapterStudyVerses(), null);
+    fillFromPlan(plan);
+    chapterStudyRefreshMsg(overlay);
+  } };
+  const useSavedAct = { label: 'Use saved order', fn: () => {
+    const saved = savedHere();
+    if (N.playing || !saved || !hasStruct()) return;
+    const s = overlay._csStruct;
+    N.queue = [];
+    saved.forEach((it) => {
+      if (it.type === 'verse') { N.queue.push({ type: 'verse', n: Number(it.n) }); return; }
+      if (it.type === 'grp') {
+        const gi = (s.groups || []).findIndex((g) => g.labels.join('/') === (it.labels || []).join('/'));
+        if (gi >= 0) queueSection('grp-' + gi, (it.labels || []).join('/'));
+        return;
+      }
+      const el = findElByLabel(s, it.label);
+      const i = el ? s.elements.indexOf(el) : -1;
+      if (i >= 0) queueSection('el-' + i, el.label);
+    });
+    N.lastDone = null;
+    paintBadges();
+    chapterStudyRefreshMsg(overlay);
+  } };
+  const saveOrderAct = { label: 'Save this order', fn: async () => {
+    if (!N.queue.length || !chapterStudy) return;
+    const items = N.queue.map((it) => {
+      if (it.type === 'verse') return { type: 'verse', n: it.n };
+      if (String(it.id).indexOf('grp-') === 0) return { type: 'grp', labels: String(it.label).split('/') };
+      return { type: 'sect', label: it.label };
+    });
+    await narrSaveOrder(chapterStudy.bookId, chapterStudy.chapter, items);
+    say('done', '<b>Order saved for ' + escapeHtml(bookName() + ' ' + chap()) + '.</b> Listen on this chapter now reads it in this order (when Order is Structure).', [undoAct, clearAct]);
+  } };
+  const forgetOrderAct = { label: 'Forget saved order', fn: async () => {
+    if (!chapterStudy) return;
+    await narrSaveOrder(chapterStudy.bookId, chapterStudy.chapter, null);
+    say('done', '<b>Saved order removed.</b> Listen on this chapter reads in the automatic structure order again (outside in, center last).');
+  } };
+
   N.status = () => {
     if (!synth) return { kind: 'error', html: '<b>This device has no speech voices,</b> so the narrator cannot read. Switch back to Reader.' };
     if (N.playing && N.pos) return playMsg();
@@ -13683,12 +14541,19 @@ function setupChapterStudyNarrator(overlay) {
       else if (noStruct) how = 'This chapter has no structure. Choose Verses in the first menu, then tap verse buttons in the order you want them read.';
       else if (hasVerseBtns) how = 'Tap letters (whole sections) or verse buttons, in the order you want them read.';
       else how = 'Tap letters in the order you want them read. Verse buttons are on the Verses and Verse notes views.';
-      return { kind: N.voiceMissing || !vn ? 'todo' : 'info', html: '<b>Narrator.</b> ' + how + voiceBit };
+      const acts = [];
+      let extra = '';
+      if (!noStruct && hasStruct()) {
+        acts.push(structAct);
+        extra = ' <b>Structure order</b> fills in A, A′, B, B′ … center last.';
+        if (savedHere()) { acts.push(useSavedAct, forgetOrderAct); extra += ' This chapter has a <b>saved order</b>.'; }
+      }
+      return { kind: N.voiceMissing || !vn ? 'todo' : 'info', html: '<b>Narrator.</b> ' + how + extra + voiceBit, actions: acts };
     }
     return {
       kind: 'todo',
-      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>. Tap an item again to take it out.' + (N.voiceMissing || !vn ? voiceBit : ''),
-      actions: [undoAct, clearAct]
+      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>. Tap an item again to take it out. <b>Save this order</b> makes Listen read this chapter this way.' + (N.voiceMissing || !vn ? voiceBit : ''),
+      actions: [undoAct, clearAct, saveOrderAct]
     };
   };
 
@@ -13905,51 +14770,16 @@ function setupChapterStudyNarrator(overlay) {
     volume.addEventListener('input', () => narratorStoreSet(NARRATOR_VOLUME_KEY, volume.value));
   }
 
-  // ----- reading -----
-  function speakOne(text, voice) {
-    return new Promise((resolve) => {
-      let finished = false;
-      let keep = null;
-      const fin = (ok) => {
-        if (finished) return;
-        finished = true;
-        if (keep) clearInterval(keep);
-        resolve(ok);
-      };
-      const u = new SpeechSynthesisUtterance(String(text || '').replace(/[¶]/g, '').trim());
-      u.voice = voice;
-      if (voice.lang) u.lang = voice.lang;
-      const vol = parseFloat(volume ? volume.value : narratorStoreGet(NARRATOR_VOLUME_KEY) || '1');
-      u.volume = isNaN(vol) ? 1 : vol;
-      u.rate = 1;
-      u.onend = () => fin(true);
-      u.onerror = (e) => fin(!!(e && (e.error === 'interrupted' || e.error === 'canceled')));
-      synth.speak(u);
-      // Desktop Chrome goes silent on speech longer than about 15 seconds; a pause/resume keeps it going.
-      if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
-        keep = setInterval(() => {
-          if (!synth.speaking) return;
-          synth.pause();
-          synth.resume();
-        }, 10000);
-      }
-    });
-  }
-
-  async function run(voice) {
-    const id = ++N.runId;
-    synth.cancel();
-    N.playing = true;
-    N.lastDone = null;
-    let count = 0;
+  // ----- reading (v7.0.48: through the shared narrator, so the player bar shows it too) -----
+  function run() {
     const verses = chapterStudyVerses();
-    for (let qi = 0; qi < N.queue.length; qi++) {
-      const it = N.queue[qi];
+    const segs = [];
+    let unit = 0;
+    N.queue.forEach((it, qi) => {
       const nums = it.type === 'verse' ? [it.n] : it.nums;
-      for (const n of nums) {
-        if (id !== N.runId) return;
+      nums.forEach((n) => {
         const v = verses.find((x) => Number(x.number) === n);
-        if (!v || !v.text) continue;
+        if (!v || !v.text) return;
         let text = v.text;
         let half = '';
         const slice = it.parts ? it.parts[n] : '';
@@ -13960,37 +14790,69 @@ function setupChapterStudyNarrator(overlay) {
         } else if (slice === '?') {
           half = 'whole';
         }
-        N.pos = { qi, n, half };
-        markReading(n, true);
+        segs.push({
+          text,
+          voice: 'main',
+          unit: unit++,
+          verseKey: chapterStudyKey(n),
+          label: bookName() + ' ' + chap() + ':' + n + (half === 'a' || half === 'b' ? half : '') +
+            (it.type === 'sect' ? ' · ' + it.label : ''),
+          meta: { qi, n, half }
+        });
+      });
+    });
+    const opts = {
+      source: 'cs',
+      title: 'Chapter study · ' + bookName() + ' ' + chap(),
+      onSegment: (seg) => {
+        N.playing = true;
+        N.pos = seg.meta;
+        markReading(seg.meta.n, true);
         const m = playMsg();
         say(m.kind, m.html);
-        const ok = await speakOne(text, voice);
-        if (id !== N.runId) return;
-        if (!ok) {
-          N.playing = false;
-          N.pos = null;
-          markReading(0);
-          say('error', '<b>The voice stopped with an error at ' + escapeHtml(bookName() + ' ' + chap() + ':' + n) + '.</b> Tap Start to try again, or pick another voice.');
-          return;
+      },
+      onEnd: () => {
+        N.playing = false;
+        N.pos = null;
+        markReading(0);
+        N.lastDone = { items: N.queue.length, verses: segs.length };
+        chapterStudyRefreshMsg(overlay);
+      },
+      onStop: (why, seg) => {
+        const where = seg && seg.meta ? bookName() + ' ' + chap() + ':' + seg.meta.n : '';
+        N.playing = false;
+        N.pos = null;
+        markReading(0);
+        if (why === 'error') {
+          say('error', '<b>The voice stopped with an error' + (where ? ' at ' + escapeHtml(where) : '') + '.</b> Tap ▶ on the player to try again, or pick another voice.');
+        } else if (document.body.contains(overlay)) {
+          chapterStudyRefreshMsg(overlay);
         }
-        count++;
       }
+    };
+    N.opts = opts;
+    N.playing = true;
+    N.lastDone = null;
+    narrBarOpen = true;
+    const problem = narr.play(segs, opts);
+    narrRenderBar();
+    if (problem) {
+      N.playing = false;
+      N.opts = null;
+      say('error', '<b>' + escapeHtml(problem) + '</b>');
     }
-    if (id !== N.runId) return;
-    N.playing = false;
-    N.pos = null;
-    markReading(0);
-    N.lastDone = { items: N.queue.length, verses: count };
-    chapterStudyRefreshMsg(overlay);
   }
 
   N.stop = (silent) => {
     if (!N.playing) return false;
     const where = N.pos ? bookName() + ' ' + chap() + ':' + N.pos.n : '';
-    N.runId++;
     N.playing = false;
     N.pos = null;
-    if (synth) synth.cancel();
+    if (N.opts && narr.opts === N.opts) {
+      N.opts.onStop = null;
+      narr.stop('cs');
+    }
+    N.opts = null;
     markReading(0);
     if (!silent) say('info', '<b>Stopped' + (where ? ' at ' + escapeHtml(where) : '') + '.</b> Start reads your order again from the beginning.', [clearAct]);
     return true;
@@ -14012,7 +14874,7 @@ function setupChapterStudyNarrator(overlay) {
         : '<b>No voice chosen.</b> Pick one in the Voice menu next to Stop. It becomes your default until you change it.');
       return;
     }
-    run(voice);
+    run();
   };
   stopBtn.onclick = () => {
     if (!N.stop(false)) {

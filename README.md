@@ -1,3 +1,29 @@
+## New in 7.0.48
+**Narrator everywhere: listen to a chapter, a verse, a book, any list of passages, or a chain**
+One narrator now reads for the whole app (new file `narrator.js`). Chapter study's Narrator uses it too, so pause, skip, voice and speed work the same everywhere.
+- **▶ Listen** is the first button in the toolbar. It reads the chapter on screen, then stops and offers **Continue: next chapter** (one tap; it never goes on by itself).
+- **Verse Tools:** **▶ This verse** and **▶ From here** (to the end of the chapter). Afterwards Continue offers the rest of the chapter.
+- **A whole book:** Books → pick a book → **▶ Listen to all of …** above the chapter numbers. Also in the sidebar: **▶ Listen to this book**.
+- **Listen to…** (sidebar): type what you want in the order you want it: `Ps 23; John 3:16-21; Rom 8`, `Mat 5-7`, `Ruth`. It shows what it will read before you start.
+- **Player bar** at the bottom while reading: ◀◀ back (tap twice for the verse before), ❚❚ / ▶, ▶▶ next, ■ stop, **Go to** (opens the verse being read), **⚙** settings. It stays while you move around the app; the verse being read is outlined in green in the text and the page follows it. Reading keeps going if you open another chapter.
+- **Chapter names are spoken:** “John, chapter 4.”, “Psalm 23.”, “First Kings, chapter 22.”. Words in capitals (LORD, GOD) are read as words.
+- **The screen stays on** while the narrator reads. If you lock the phone yourself, reading pauses at that verse; ▶ goes on from there.
+- **Settings (⚙ or sidebar → Narrator settings):** reading voice, notes voice, speed (0.75× to 1.5×), volume, and switches for each item below. Voices are never changed for you: if your voice is missing on a device, the player says so and opens the settings.
+
+**Whole chapters read in literary-structure order**
+- A chapter with a saved literary structure is read **outside in, center last**: A, A′, B, B′, C, C′, then the center X. A section with no partner keeps its place. Before each section the narrator says “Section A prime, verses 39 to 50.” or “The center, X, verses 10 to 28.” (switch off in settings).
+- **Order: Structure / Text** on the player switches at any time and carries on from the same verse. It applies only to whole chapters; a passage such as John 3:16–21 is always read in verse order.
+- Verses no section covers are read where they fall in the text (after the section before them), and the player names them. A verse two sections claim is read once, with the first. A half verse with no clear break is read whole, once.
+- **Chapter study → Narrator:** **Structure order** fills in that order for you (you can still change it). **Save this order** keeps your own order for the chapter; Listen then reads the chapter your way (“In your saved order.”). **Use saved order** and **Forget saved order** appear when one is saved. Saved orders are part of Export study data.
+
+**Chains read aloud**
+- **▶** on each row of Menu → Chains, **▶ Listen** in the chain reader, and **▶** on the teal open-chain bar. The study trail has **▶ Listen** too.
+- You hear the chain title, then for each hop the reference, the verse, and your hop note. Your notes and the explanation (off unless you switch it on) are read in the **notes voice**, so you always know which words are yours.
+- **Each hop in its whole section:** when the hop’s chapter has a saved structure, the narrator reads the whole section the verse sits in (“Hebrews, chapter 11, verse 17, in section C, verses 17 to 19.”) and outlines the hop verse in gold. Otherwise just the verse. ▶▶ skips to the next hop.
+- The chain reader outlines the hop being read. A hop whose book is not loaded is skipped and named on the player.
+
+**Note:** Chapter study’s section letters still use only structures you have saved yourself. The one built-in outline (1 Kings 22) is read in structure order by Listen, but to save your own order for it in Chapter study, save the outline once in Literary structure.
+
 ## New in 7.0.47
 **Study subjects: six colours now work like Words requiring look up**
 Figures of speech & parables (Yellow/Green), Tribulation (Tan), Prophecy (Light Blue), Rapture (Aqua Green), Antichrist (Pink) and Satan (Grey) each have a real list (new file `subject-lists.js`): about 155 words and phrases and 155 key passages.
