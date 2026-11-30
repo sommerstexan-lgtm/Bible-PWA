@@ -1,4 +1,4 @@
-/* narrator.js – One narrator for the whole app. KJV Study PWA v7.0.49
+/* narrator.js – One narrator for the whole app. KJV Study PWA v7.0.50
    Plays a list of segments (verses and short spoken markers) with the device's speech voices.
    Every place that reads aloud (the toolbar Listen button, a verse, a book, a typed list,
    chains, Chapter study) builds a list and hands it here, so pause, skip, voice, speed and

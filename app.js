@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.0.49
+/* app.js – Main application controller. KJV Study PWA v7.0.50
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -20,7 +20,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.0.49';
+const APP_VERSION = '7.0.50';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4118,24 +4118,142 @@ function verseSliceFor(range, n) {
   if (from === 'b' && !to) return 'b';
   return '';
 }
-// Split KJV verse text into two parts at the main mid-verse ; or : (the one nearest the middle).
-// Returns [first, second] or null when there is no clear break.
-function splitVerseHalves(text) {
-  const t = String(text || '').replace(/[¶]/g, '').trim();
-  const body = t.replace(/[;:,.]\s*$/, '');
-  const mid = body.length / 2;
-  let best = -1;
-  let bestD = Infinity;
-  const re = /[;:]/g;
+// ---------- Where a split verse breaks (v7.0.50) ----------
+// A verse two sections share (B′ 12–13a, A′ 13b–14) is broken where the words of each section's
+// outline note and typed answers fall on their own side. Example, 2 Chronicles 5:13: B′ "singers …
+// one voice … For he is good; his mercy endureth for ever", A′ "cloud … fills the house" → the
+// break is after "for ever:", not at the ; nearest the middle. When the notes cannot tell two
+// places apart, the split is not sure: the narrator then reads the verse whole, once, and says so,
+// and no part letters are drawn. It never guesses a half.
+const SPLIT_STOP = new Set(('the and for that his her him they them their was were unto with which shall all not but this ' +
+  'thou thee thy you said from are have had into upon also then when there what who whom even out his its our ' +
+  'she hath doth did shalt wilt will would should may might let ' +
+  'section verse verses part first second').split(' '));
+function splitStems(text) {
+  const out = new Set();
+  (String(text || '').toLowerCase().match(/[a-z]+/g) || []).forEach((w) => {
+    if (w.length < 3 || SPLIT_STOP.has(w)) return;
+    out.add(w.slice(0, 4));
+  });
+  return out;
+}
+// Structures seen this session by chapter ('gen.1'), so every reader of a split verse agrees.
+const splitStructByChapter = new Map();
+function rememberSplitStructure(chapterKey, structure) {
+  if (chapterKey && structure && Array.isArray(structure.elements)) splitStructByChapter.set(String(chapterKey), structure);
+}
+function splitHintText(el) {
+  if (!el) return '';
+  return [el.note || ''].concat(Array.isArray(el.answers) ? el.answers : []).join(' ');
+}
+// Break candidates in the verse: { at: index where part two starts, cut: index of the mark, strong }.
+function splitCandidates(text) {
+  const t = String(text || '');
+  const out = [];
+  const re = /[;:,.?!]/g;
   let m;
-  while ((m = re.exec(body))) {
+  while ((m = re.exec(t))) {
     const i = m.index;
-    if (body.slice(0, i).trim().length < 8 || body.slice(i + 1).trim().length < 8) continue;
-    const d = Math.abs(i - mid);
-    if (d < bestD) { bestD = d; best = i; }
+    const before = t.slice(0, i).replace(/[¶]/g, '').trim();
+    const after = t.slice(i + 1).replace(/[¶]/g, '').trim();
+    if (before.length < 8 || after.replace(/[;:,.]\s*$/, '').trim().length < 8) continue;
+    let at = i + 1;
+    while (at < t.length && /\s/.test(t[at])) at++;
+    out.push({ cut: i, at, strong: m[0] !== ',' });
   }
-  if (best < 0) return null;
-  return [body.slice(0, best).trim(), body.slice(best + 1).trim()];
+  return out;
+}
+// The old rule: the strong mark nearest the middle (used when no structure guides the split).
+function splitByMiddle(text) {
+  const t = String(text || '');
+  const len = t.replace(/[;:,.]\s*$/, '').length;
+  let best = null;
+  splitCandidates(t).filter((c) => c.strong && /[;:]/.test(t[c.cut])).forEach((c) => {
+    if (!best || Math.abs(c.cut - len / 2) < Math.abs(best.cut - len / 2)) best = c;
+  });
+  return best;
+}
+function splitPartsAt(text, c) {
+  const t = String(text || '').replace(/[¶]/g, ' ');
+  const one = t.slice(0, c.cut).trim();
+  const two = t.slice(c.cut + 1).replace(/[;:,.]\s*$/, '').trim();
+  return [one, two];
+}
+// { at, halves, sure, how }. structure: an object, a chapter key ('2ch.5'), or null. n: verse number.
+function verseSplitInfo(text, structure, n) {
+  const st = typeof structure === 'string' ? splitStructByChapter.get(structure) : structure;
+  const list = st ? sectionsForVerse(st, n) : [];
+  const ab = list.length === 2 && list[0].part === 'a' && list[1].part === 'b';
+  if (!ab) {
+    const c = splitByMiddle(text);
+    return c ? { at: c.at, halves: splitPartsAt(text, c), sure: true, how: 'middle' } : null;
+  }
+  const A = splitStems(splitHintText(list[0].el));
+  const B = splitStems(splitHintText(list[1].el));
+  Array.from(A).forEach((w) => { if (B.has(w)) { A.delete(w); B.delete(w); } });
+  const cands = splitCandidates(text);
+  if (!cands.length || (!A.size && !B.size)) return { at: 0, halves: null, sure: false, how: 'no-notes' };
+  const scored = cands.map((c) => {
+    const [one, two] = splitPartsAt(text, c);
+    const s1 = splitStems(one);
+    const s2 = splitStems(two);
+    let score = 0;
+    s1.forEach((w) => { if (A.has(w)) score++; if (B.has(w)) score--; });
+    s2.forEach((w) => { if (B.has(w)) score++; if (A.has(w)) score--; });
+    return Object.assign({ score }, c);
+  });
+  let best = null;
+  scored.forEach((c) => {
+    if (!best || c.score > best.score || (c.score === best.score && c.strong && !best.strong)) best = c;
+  });
+  // Sure only when no other break at least as strong scores as well.
+  const rival = scored.some((c) => c !== best && c.score >= best.score && (c.strong || !best.strong));
+  const sure = best.score > 0 && !rival;
+  return { at: best.at, halves: sure ? splitPartsAt(text, best) : null, sure, how: 'notes', score: best.score };
+}
+// [first, second] or null when the verse has no sure break. See verseSplitInfo.
+function splitVerseHalves(text, structure, n) {
+  const r = verseSplitInfo(text, structure, n);
+  return r && r.sure ? r.halves : null;
+}
+// Raised part letters in the text of a split verse (v7.0.50): ᵃ at the start, a thin divider and ᵇ
+// where the second part begins. The marks are empty elements drawn by CSS, so they add no characters
+// and word taps, coloring and selection offsets are unchanged. Drawn only when the break is sure.
+function markVerseParts(textEl, text, structure, n) {
+  if (!textEl) return false;
+  const info = verseSplitInfo(text, structure, n);
+  if (!info || !info.sure || !info.at) return false;
+  const mark = (part) => {
+    const m = document.createElement('span');
+    m.className = 'vpart vpart-' + part;
+    m.setAttribute('data-part', part);
+    m.setAttribute('aria-hidden', 'true');
+    m.title = 'Verse ' + n + part;
+    return m;
+  };
+  const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
+  let acc = 0;
+  let placed = false;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const len = node.nodeValue.length;
+    if (acc + len > info.at) {
+      const off = info.at - acc;
+      let before = node;
+      if (off > 0) before = node.splitText(off);
+      // Put the mark outside a word span that starts here, so a tap on the word still works.
+      let el = before;
+      while (el.parentNode && el.parentNode !== textEl && el.parentNode.firstChild === el) el = el.parentNode;
+      el.parentNode.insertBefore(mark('b'), el);
+      placed = true;
+      break;
+    }
+    acc += len;
+  }
+  if (!placed) return false;
+  textEl.insertBefore(mark('a'), textEl.firstChild);
+  textEl.classList.add('has-vparts');
+  return true;
 }
 function labelParts(label) {
   return String(label || '').split('/').map((p) => p.trim()).filter(Boolean);
@@ -4256,12 +4374,14 @@ function upgradeStructure(oldS, outlineText) {
 }
 async function getStructureRec(key) {
   const rec = await storage.getLiteraryStructureUser(key);
+  if (rec && rec.structure) rememberSplitStructure(key, rec.structure);
   if (!rec || !rec.structure || !String(rec.outlineText || '').trim()) return rec;
   if (Number(rec.structure.v || 0) >= STRUCT_PARSE_VERSION) return rec;
   const cleanText = normalizeOutlineLabels(rec.outlineText);
   const up = upgradeStructure(rec.structure, cleanText);
   if (!up) return rec;
   try { await storage.saveLiteraryStructure(key, cleanText, up); } catch (_) {}
+  rememberSplitStructure(key, up);
   return Object.assign({}, rec, { structure: up, outlineText: cleanText });
 }
 
@@ -4379,7 +4499,9 @@ async function resolveChapterStructure(bookId, chapterNum) {
       structure = parseStructureFromOutline(outlineText);
     }
   }
-  return (structure && Array.isArray(structure.elements) && structure.elements.length) ? structure : null;
+  const ok = (structure && Array.isArray(structure.elements) && structure.elements.length) ? structure : null;
+  if (ok) rememberSplitStructure(userKey, ok);
+  return ok;
 }
 
 function firstVerseOfSection(el) {
@@ -4758,6 +4880,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
         <button type="button" data-act="chapter-summary" data-key="${key}">Chapter study</button>
       </div>
     `;
+    if (isSplit) markVerseParts(verseEl.querySelector('.verse-text'), v.text, currentChapterStructure, v.number);
     const rangeInfo = bracketByVerse.get(v.number);
     if (rangeInfo && v.number === rangeInfo.start) {
       const group = document.createElement('div');
@@ -12691,6 +12814,12 @@ async function paintChapterStudyBody(overlay) {
         const vnum = Number(btn.dataset.verse);
         const list = sectionsForVerse(s, vnum);
         if (!list.length) { btn.hidden = true; return; }
+        if (list.length > 1) {
+          const art = btn.closest('article');
+          const pEl = art && art.querySelector('.cs-verse-text');
+          const vv = chapterStudyVerses().find((x) => Number(x.number) === vnum);
+          if (pEl && vv && !pEl.querySelector('.vpart')) markVerseParts(pEl, vv.text, s, vnum);
+        }
         const go = (x) => () => {
           const id = 'el-' + x.idx;
           rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
@@ -13833,7 +13962,7 @@ function structureReadingPlan(structure, verses, saved) {
   sections.forEach((s) => {
     s.items = s.items.filter((x) => {
       let slice = x.slice === '?' ? '' : x.slice;
-      if ((slice === 'a' || slice === 'b') && !splitVerseHalves(textOf(x.n))) {
+      if ((slice === 'a' || slice === 'b') && !splitVerseHalves(textOf(x.n), structure, x.n)) {
         slice = '';
         if (!noSplit.includes(x.n)) noSplit.push(x.n);
       }
@@ -13870,6 +13999,19 @@ function narrSpokenSpan(nums) {
   const b = nums[nums.length - 1];
   return a === b ? 'verse ' + a : 'verses ' + a + ' to ' + b;
 }
+// Spoken span that names verse parts: "verse 13, first part", "verses 13, second part, to 14".
+function narrSpokenItems(items) {
+  if (!items || !items.length) return '';
+  const pt = (x) => x.n + (x.slice === 'a' ? ', first part' : x.slice === 'b' ? ', second part' : '');
+  const a = items[0];
+  const b = items[items.length - 1];
+  return items.length === 1 ? 'verse ' + pt(a) : 'verses ' + pt(a) + (b.slice ? ', to ' : ' to ') + pt(b);
+}
+function narrShortItems(items) {
+  if (!items || !items.length) return '';
+  const pt = (x) => x.n + (x.slice === 'a' || x.slice === 'b' ? x.slice : '');
+  return items.length === 1 ? pt(items[0]) : pt(items[0]) + '–' + pt(items[items.length - 1]);
+}
 function narrShortRange(nums) {
   if (!nums.length) return '';
   const a = nums[0];
@@ -13882,7 +14024,7 @@ function narrVerseSeg(book, c, v, slice, unit, extra) {
   let text = v.text;
   let shown = '';
   if (slice === 'a' || slice === 'b') {
-    const halves = splitVerseHalves(v.text);
+    const halves = splitVerseHalves(v.text, book.id + '.' + c, Number(v.number));
     if (halves) { text = halves[slice === 'a' ? 0 : 1]; shown = slice; }
   }
   return Object.assign({
@@ -13936,11 +14078,11 @@ async function narrPieceSegments(piece, unit, useStructure) {
   const marks = narrOn('sectionMarks');
   plan.sections.forEach((s) => {
     const nums = s.items.map((x) => x.n);
-    const tag = s.gap ? 'outside the sections' : (s.label ? 'Section ' + s.label + ' (' + narrShortRange(nums) + ')' : '');
+    const tag = s.gap ? 'outside the sections' : (s.label ? 'Section ' + s.label + ' (' + narrShortItems(s.items) + ')' : '');
     if (marks) {
       let t;
       if (s.gap) t = (nums.length === 1 ? 'Verse ' + nums[0] : 'Verses ' + nums[0] + ' to ' + nums[nums.length - 1]) + ', outside the sections.';
-      else if (s.label) t = (s.center ? 'The center, ' : 'Section ') + spokenLabel(s.label) + ', ' + narrSpokenSpan(nums) + '.';
+      else if (s.label) t = (s.center ? 'The center, ' : 'Section ') + spokenLabel(s.label) + ', ' + narrSpokenItems(s.items) + '.';
       else t = '';
       if (t) say(t, out.unit);
     }
@@ -14023,35 +14165,62 @@ async function narrChainSegments(chain) {
       continue;
     }
     const hopTag = 'hop ' + (i + 1) + ' of ' + nodes.length;
-    let el = null;
-    let items = null;
+    // v7.0.50: a hop on a split verse (13 = B′ 13a + A′ 13b–14) reads every section the verse is in,
+    // each announced, each part once. Reading only the first section dropped the second half.
+    let groups = [];
+    let unsure = false;
     if (useSection) {
       const sk = bookId + '.' + chapter;
       if (!structCache.has(sk)) structCache.set(sk, await resolveChapterStructure(bookId, chapter).catch(() => null));
       const st = structCache.get(sk);
-      el = st ? sectionForVerse(st, verse) : null;
-      if (el) {
-        const have = (chObj.verses || []).map((v) => Number(v.number));
-        items = narrSectionItems(el, have, have.length ? have[have.length - 1] : 0)
-          .map((x) => (x.slice === '?' ? Object.assign(x, { slice: '' }) : x));
-        if (!items.some((x) => x.n === Number(verse))) items = null;
-        if (!items) el = null;
-      }
+      const list = st ? sectionsForVerse(st, verse) : [];
+      const have = (chObj.verses || []).map((v) => Number(v.number));
+      const max = have.length ? have[have.length - 1] : 0;
+      const textOf = (n) => { const v = chObj.verses.find((y) => Number(y.number) === n); return v ? v.text : ''; };
+      const claimed = new Map();
+      list.forEach((x) => {
+        const items = narrSectionItems(x.el, have, max).map((y) => {
+          let sl = y.slice === '?' ? '' : y.slice;
+          if ((sl === 'a' || sl === 'b') && !splitVerseHalves(textOf(y.n), st, y.n)) { sl = ''; if (y.n === Number(verse)) unsure = true; }
+          return { n: y.n, slice: sl };
+        }).filter((y) => {
+          const got = claimed.get(y.n) || new Set();
+          if (got.has('') || (y.slice === '' && got.size) || got.has(y.slice)) return false;
+          got.add(y.slice);
+          claimed.set(y.n, got);
+          return true;
+        });
+        if (items.length) groups.push({ el: x.el, items });
+      });
+      if (!groups.some((g) => g.items.some((y) => y.n === Number(verse)))) groups = [];
     }
     const ref = spokenVerseRef(book.name, chapter, verse);
-    const nums = items ? items.map((x) => x.n) : [];
+    let intro = ref;
+    if (groups.length === 1) {
+      intro = ref.replace(/\.$/, '') + ', in section ' + spokenLabel(groups[0].el.label) + ', ' + narrSpokenItems(groups[0].items) + '.';
+    } else if (groups.length > 1) {
+      intro = ref.replace(/\.$/, '') + '. This verse is shared: ' +
+        groups.map((g, gi) => (gi === 0 ? 'the first part is in section ' : 'the second part is in section ') + spokenLabel(g.el.label)).join(', and ') + '.';
+    }
+    if (unsure) intro += ' No clear break in verse ' + verse + ', so it is read whole, once.';
     segs.push({
-      text: el ? ref.replace(/\.$/, '') + ', in section ' + spokenLabel(el.label) + ', ' + narrSpokenSpan(nums) + '.' : ref,
+      text: intro,
       voice: 'main', unit, label: (node.label || formatKeyLabel(node.key)) + ' · ' + hopTag, meta: { hop: i }
     });
-    if (items) {
-      items.forEach((x) => {
-        const v = chObj.verses.find((y) => Number(y.number) === x.n);
-        if (!v) return;
-        const seg = narrVerseSeg(book, chapter, v, x.slice, unit, { hopVerse: x.n === Number(verse) });
-        seg.label += ' · section ' + el.label + ' (' + narrShortRange(nums) + ') · ' + hopTag;
-        seg.meta.hop = i;
-        segs.push(seg);
+    if (groups.length) {
+      groups.forEach((g) => {
+        if (groups.length > 1 && narrOn('sectionMarks')) {
+          segs.push({ text: 'Section ' + spokenLabel(g.el.label) + ', ' + narrSpokenItems(g.items) + '.', voice: 'main', unit,
+            label: 'Section ' + g.el.label + ' · ' + hopTag, meta: { hop: i } });
+        }
+        g.items.forEach((x) => {
+          const v = chObj.verses.find((y) => Number(y.number) === x.n);
+          if (!v) return;
+          const seg = narrVerseSeg(book, chapter, v, x.slice, unit, { hopVerse: x.n === Number(verse) });
+          seg.label += ' · section ' + g.el.label + ' (' + narrShortItems(g.items) + ') · ' + hopTag;
+          seg.meta.hop = i;
+          segs.push(seg);
+        });
       });
     } else {
       const seg = narrVerseSeg(book, chapter, vObj, '', unit, { hopVerse: true });
@@ -14863,16 +15032,26 @@ function setupChapterStudyNarrator(overlay) {
     const verses = chapterStudyVerses();
     const segs = [];
     let unit = 0;
+    const readParts = new Map(); // v7.0.50: each verse, or each part, is read once
     N.queue.forEach((it, qi) => {
       const nums = it.type === 'verse' ? [it.n] : it.nums;
       nums.forEach((n) => {
         const v = verses.find((x) => Number(x.number) === n);
         if (!v || !v.text) return;
+        {
+          const sl = it.parts ? it.parts[n] : '';
+          const sure = (sl === 'a' || sl === 'b') && splitVerseHalves(v.text, chapterStudy.bookId + '.' + chapterStudy.chapter, n);
+          const k = sure ? sl : '';
+          const got = readParts.get(n) || new Set();
+          if (got.has('') || (k === '' && got.size) || got.has(k)) return;
+          got.add(k);
+          readParts.set(n, got);
+        }
         let text = v.text;
         let half = '';
         const slice = it.parts ? it.parts[n] : '';
         if (slice === 'a' || slice === 'b') {
-          const halves = splitVerseHalves(v.text);
+          const halves = splitVerseHalves(v.text, chapterStudy.bookId + '.' + chapterStudy.chapter, n);
           if (halves) { text = halves[slice === 'a' ? 0 : 1]; half = slice; }
           else half = 'whole';
         } else if (slice === '?') {

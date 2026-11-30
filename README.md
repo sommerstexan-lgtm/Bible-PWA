@@ -1,3 +1,11 @@
+## New in 7.0.50
+**Split verses are read and marked by the right half**
+- **Where 13b starts is found from your outline.** The app compares the words of each section's note (and the answers you typed in Chapter study) with the verse. Example, 2 Chronicles 5:13: B′ "Singers and trumpeters as one voice: For he is good; his mercy endureth for ever" and A′ "Cloud of glory fills the house" → 13b begins at "that then the house was filled". Before, the app cut at the ; nearest the middle ("…thanking the LORD;"), so the narrator read the wrong words as 13a.
+- **It never guesses.** If the notes cannot tell where the break is, the verse is read whole, once, and the narrator says "No clear break in verse 13, so it is read whole, once." No part letters are drawn then. To fix it, put a few words from each half in that section's note.
+- **Raised part letters in the text:** a small ᵃ at the start of the verse and a thin divider with ᵇ where the second part begins, in the reader and in Chapter study. They add no characters, so tapping words and colors work as before.
+- **Chains read aloud:** a hop on a split verse now reads every section the verse is in, each announced ("This verse is shared: the first part is in section B prime, and the second part is in section A prime."). Before, only the first section was read and the second half was dropped.
+- **The narrator names the part:** "Section B prime, verse 13, first part." Chapter study's narrator reads each verse or part once, even when two queued sections share a verse.
+
 ## New in 7.0.49
 **Split verses open the right section**
 - A verse shared by two sections (for example 2 Chronicles 5:13, with **B′ 13a** and **A′ 13b–14**) now shows **one yellow badge for each part**: **13a · B′ 13a** and **13b · A′ 13b–14**. Before, only the first part's section was shown, so tapping it opened B′ and what you typed went into B′'s fields.
