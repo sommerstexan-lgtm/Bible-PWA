@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.5.0';
+const APP_VERSION = '7.5.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2001,6 +2001,7 @@ function updateSidebarActive() {
   setActive('search', !!(searchSession && (searchSession.query || '').trim()));
   setActive('focused', !!(focusedSearchSession && focusedSearchSession.hasResults));
   setActive('general-notes', !!(gnResultsSession && gnResultsSession.overlay));
+  setActive('study-index', studyIndexWaiting());
   setActive('dict', !!lastDictTerm);
   setActive('books', true); // always available
   // Minimized Chapter study returns via the sidebar button
@@ -5658,7 +5659,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   if (chapterBar) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
     chapterBar.innerHTML = '<span class="chapter-bar-title">' + escapeHtml(barTitle) + '</span>' +
-      '<span class="chapter-struct-chips"><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
+      '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
       '<button type="button" id="btn-chapter-structure" class="chapter-struct-chip">Structure</button></span>';
   }
 
@@ -5892,6 +5893,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   const shapeChip = document.getElementById('btn-chapter-shape');
   if (shapeChip) shapeChip.onclick = () => openStructureShape(book, chapterNum);
+  const indexChip = document.getElementById('btn-back-index');
+  if (indexChip) indexChip.onclick = () => restoreStudyIndex();
+  refreshStudyIndexReturn();
 
   // Wire "Load Cross-References for this book" — clear permanent states only
   const loadBtn = document.getElementById('btn-load-book-xrefs');
@@ -11381,7 +11385,63 @@ async function studyIndexStrongs(spellings, hits) {
   return { numbers, related };
 }
 
+// v7.5.1: leaving for a result hides the index instead of closing it, so it comes back exactly as it was.
+let studyIndexSession = null; // { overlay, scroll: [{ el, top }] }
+
+function studyIndexWaiting() {
+  return !!(studyIndexSession && studyIndexSession.overlay && studyIndexSession.overlay.isConnected);
+}
+
+function refreshStudyIndexReturn() {
+  if (studyIndexSession && !studyIndexWaiting()) studyIndexSession = null;
+  const chip = document.getElementById('btn-back-index');
+  if (chip) chip.hidden = !studyIndexWaiting();
+  try { updateSidebarActive(); } catch (_) {}
+}
+
+function hideStudyIndex(overlay) {
+  const scroll = [overlay].concat($$('.panel, .si-card-scroll', overlay))
+    .filter((el) => el.scrollTop > 0).map((el) => ({ el, top: el.scrollTop }));
+  overlay.style.display = 'none';
+  studyIndexSession = { overlay, scroll };
+  refreshStudyIndexReturn();
+}
+
+// from: the screen the gold button was on. Chapter study is minimized (nothing lost; the
+// sidebar brings it back); a read-only screen is closed; an editor stays open under the index.
+function restoreStudyIndex(from) {
+  if (!studyIndexWaiting()) { openStudyIndex(); return; }
+  if (from && from.isConnected) {
+    if (from.querySelector('.cs-panel')) minimizeChapterStudy(from);
+    else if (!from.querySelector('textarea, [contenteditable="true"]')) closeOverlay(from);
+  }
+  const ov = studyIndexSession.overlay;
+  document.body.appendChild(ov); // on top of anything opened since
+  ov.style.display = '';
+  ov.classList.remove('is-minimized');
+  (studyIndexSession.scroll || []).forEach((s) => { try { s.el.scrollTop = s.top; } catch (_) {} });
+  studyIndexSession = null;
+  refreshStudyIndexReturn();
+}
+
+// A gold "← Study Index" at the top of whatever a result opened.
+function addStudyIndexBack(indexOverlay) {
+  const target = $$('.overlay').filter((o) => o !== indexOverlay && o.style.display !== 'none' && !o.classList.contains('is-minimized')).pop();
+  if (!target || target.querySelector('.si-back-btn')) return;
+  const host = target.querySelector('.cs-float') || target.querySelector('.panel') || target.firstElementChild;
+  if (!host) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'si-back-btn';
+  btn.textContent = '← Study Index';
+  btn.title = 'Back to your Study Index search, just as you left it';
+  btn.onclick = () => restoreStudyIndex(target);
+  host.insertBefore(btn, host.firstChild);
+}
+
 async function openStudyIndex(prefill) {
+  if (studyIndexWaiting() && !prefill) { restoreStudyIndex(); return; }
+  if (studyIndexWaiting()) { closeOverlay(studyIndexSession.overlay); studyIndexSession = null; }
   recordPlace('Study Index', 'study-index', {});
   const overlay = showOverlay(`
     <div class="panel si-panel">
@@ -11405,8 +11465,8 @@ async function openStudyIndex(prefill) {
   const qBox = $('#si-q', overlay);
   const out = $('#si-out', overlay);
   const recentEl = $('#si-recent', overlay);
-  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
-  $('#si-summary-list', overlay).onclick = () => { closeOverlay(overlay); openSummaryNotesList(); };
+  $('.search-close', overlay).onclick = () => { closeOverlay(overlay); studyIndexSession = null; refreshStudyIndexReturn(); };
+  $('#si-summary-list', overlay).onclick = () => { leave(); openSummaryNotesList(); setTimeout(() => addStudyIndexBack(overlay), 60); };
 
   let extra = []; // spellings the reader added for this search
   let kindFilter = 'all';
@@ -11422,7 +11482,29 @@ async function openStudyIndex(prefill) {
   function leave() {
     try { sessionStorage.setItem('kjv-study-index-q', qBox.value.trim()); } catch (_) {}
     studyIndexLast = qBox.value.trim();
-    closeOverlay(overlay);
+    hideStudyIndex(overlay);
+  }
+
+  // Open Chapter study on this verse and view, even when a minimized session of the same chapter is resumed.
+  async function openInChapterStudy(key, view) {
+    const p = bible.parseKey(key) || {};
+    const liveEl = document.querySelector('.overlay .cs-panel');
+    const live = minimizedChapterStudyOverlay || (liveEl && liveEl.closest('.overlay'));
+    if (live && chapterStudy) {
+      const same = chapterStudy.bookId === p.bookId && Number(chapterStudy.chapter) === Number(p.chapter);
+      if (same) {
+        if (minimizedChapterStudyOverlay === live) restoreChapterStudy();
+        else { live.style.display = ''; document.body.appendChild(live); }
+      } else {
+        await leaveChapterStudy(live); // saves its edits, then closes it
+      }
+    }
+    if (!document.querySelector('.overlay .cs-panel')) await openChapterStudyFromVerse(key, view);
+    const cs = document.querySelector('.overlay .cs-panel');
+    const csOv = cs && cs.closest('.overlay');
+    if (!csOv || !chapterStudy) return;
+    if (view && chapterStudy.view !== view) await switchChapterStudyView(csOv, view);
+    if (p.verse && (view === 'verses' || view === 'notes') && Number(chapterStudy.verse) !== Number(p.verse)) setChapterStudyVerse(csOv, Number(p.verse));
   }
 
   async function gatherStudy(matchers) {
@@ -11516,25 +11598,30 @@ async function openStudyIndex(prefill) {
     leave();
     if (o.type === 'structure') {
       if (o.sect) rememberLastSection(o.bid, o.ch, o.sect);
-      await openChapterStudyFromVerse(o.bid + '.' + o.ch + '.' + (o.v || 1), 'structure');
+      await openInChapterStudy(o.bid + '.' + o.ch + '.' + (o.v || 1), 'structure');
     } else if (o.type === 'book-structure') {
       const book = books.find((b) => b.id === o.bid);
-      if (book) openBookStructure(book); else showAppStatus('That book is not loaded.', 'fail');
+      if (book) await openBookStructure(book); else showAppStatus('That book is not loaded.', 'fail');
     } else if (o.type === 'verse-note') {
-      await openChapterStudyFromVerse(o.key, 'notes');
+      await openInChapterStudy(o.key, 'notes');
     } else if (o.type === 'summary') {
       openSummaryNoteEditor(o.rec);
     } else if (o.type === 'book-summary') {
-      openBookSummary(o.rec);
+      await openBookSummary(o.rec);
     } else if (o.type === 'general') {
       openGeneralNoteEditor(o.rec);
     } else if (o.type === 'chain') {
-      openChainWorkshop(o.id);
+      await openChainWorkshop(o.id);
     } else if (o.type === 'chapter') {
-      await openChapterStudyFromVerse(o.key, o.view || 'verses');
+      await openInChapterStudy(o.key, o.view || 'verses');
     } else if (o.type === 'verse') {
       await jumpToRef(o.key, { highlight: o.word, from: 'Study Index' });
+    } else if (o.type === 'dict') {
+      await openDictionary(o.id);
+    } else if (o.type === 'search') {
+      await openSearchFor(o.q);
     }
+    setTimeout(() => { addStudyIndexBack(overlay); refreshStudyIndexReturn(); }, 60);
   }
 
   async function run() {
@@ -11682,8 +11769,8 @@ async function openStudyIndex(prefill) {
           (chapterRows.length > 200 ? '<p class="si-dim">First 200 chapters shown.</p>' : '') : '<p class="si-dim">No verses found in the loaded KJV.</p>') +
       '</details>' +
       '<details class="si-sec-box" open><summary>In the Bible <span class="si-n">' + verseHits.length + '</span></summary>' +
-        (first ? '<p class="si-firstlast"><b>First:</b> <button type="button" class="si-vlink" data-k="' + attrEsc(first.key) + '">' + escapeHtml(formatNoteRefLabel(first.key)) + '</button>' +
-          (last && last !== first ? ' · <b>Last:</b> <button type="button" class="si-vlink" data-k="' + attrEsc(last.key) + '">' + escapeHtml(formatNoteRefLabel(last.key)) + '</button>' : '') + '</p>' : '') +
+        (first ? '<p class="si-firstlast"><b>First:</b> <button type="button" class="si-vlink" data-w="' + attrEsc(first.spelling || q) + '" data-k="' + attrEsc(first.key) + '">' + escapeHtml(formatNoteRefLabel(first.key)) + '</button>' +
+          (last && last !== first ? ' · <b>Last:</b> <button type="button" class="si-vlink" data-w="' + attrEsc(last.spelling || q) + '" data-k="' + attrEsc(last.key) + '">' + escapeHtml(formatNoteRefLabel(last.key)) + '</button>' : '') + '</p>' : '') +
         (byBook.length ? '<p class="si-dim">Tap a book to see its verses.</p>' + bookRows : '<p class="si-dim">No verses found in the loaded KJV.</p>') +
         '<button type="button" id="si-open-search" class="quiet" style="width:100%;margin-top:0.4rem">Open in Search</button>' +
       '</details>' +
@@ -11699,25 +11786,25 @@ async function openStudyIndex(prefill) {
         if (c) openHit({ open: { type: 'chapter', key: c.first, view: c.outlined ? 'structure' : 'verses' } });
       };
     });
-    $$('.si-vlink', out).forEach((b) => { b.onclick = () => openHit({ open: { type: 'verse', key: b.dataset.k, word: q } }); });
+    $$('.si-vlink', out).forEach((b) => { b.onclick = () => openHit({ open: { type: 'verse', key: b.dataset.k, word: b.dataset.w || q } }); });
     $$('.si-book-btn', out).forEach((btn) => {
       btn.onclick = () => {
         const box = btn.parentNode.querySelector('.si-verses');
         if (!box) return;
         if (!box.hidden) { box.hidden = true; return; }
         const b = byBook.find((x) => x.bookId === btn.dataset.b);
-        box.innerHTML = b.hits.slice(0, 300).map((h) => '<button type="button" class="si-verse" data-k="' + attrEsc(h.key) + '"><span class="si-vref">' + escapeHtml(h.chapter + ':' + h.verse) + '</span> ' + hl.markString(h.text, vm(h.text), { any: true }) + '</button>').join('') +
+        box.innerHTML = b.hits.slice(0, 300).map((h) => '<button type="button" class="si-verse" data-w="' + attrEsc(h.spelling || q) + '" data-k="' + attrEsc(h.key) + '"><span class="si-vref">' + escapeHtml(h.chapter + ':' + h.verse) + '</span> ' + hl.markString(h.text, vm(h.text), { any: true }) + '</button>').join('') +
           (b.hits.length > 300 ? '<p class="si-dim">First 300 shown.</p>' : '');
         box.hidden = false;
-        $$('.si-verse', box).forEach((v) => { v.onclick = () => openHit({ open: { type: 'verse', key: v.dataset.k, word: q } }); });
+        $$('.si-verse', box).forEach((v) => { v.onclick = () => openHit({ open: { type: 'verse', key: v.dataset.k, word: v.dataset.w || q } }); });
       };
     });
     $$('.si-addspell', out).forEach((b) => { b.onclick = () => { extra.push(b.dataset.w); run(); }; });
     $$('.si-unspell', out).forEach((b) => { b.onclick = () => { extra = extra.filter((x) => x !== b.dataset.w); run(); }; });
-    $$('.si-dict', out).forEach((b) => { b.onclick = () => { leave(); openDictionary(b.dataset.id); }; });
-    $$('.si-topic', out).forEach((b) => { b.onclick = () => { leave(); openSearchFor(b.dataset.q); }; });
+    $$('.si-dict', out).forEach((b) => { b.onclick = () => openHit({ open: { type: 'dict', id: b.dataset.id } }); });
+    $$('.si-topic', out).forEach((b) => { b.onclick = () => openHit({ open: { type: 'search', q: b.dataset.q } }); });
     const os = $('#si-open-search', out);
-    if (os) os.onclick = () => { leave(); openSearchFor(q); };
+    if (os) os.onclick = () => openHit({ open: { type: 'search', q } });
   }
 
   $('#si-go', overlay).onclick = () => { extra = []; kindFilter = 'all'; run(); };

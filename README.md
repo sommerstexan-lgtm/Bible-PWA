@@ -1,3 +1,14 @@
+## New in 7.5.1
+**Back to Study Index, exactly where you were**
+- Opening a result no longer closes Study Index; it waits with your search, added spellings, filter, open books and scroll position.
+- A gold **← Study Index** brings it back:
+  - at the top of whatever the result opened (Chapter study, a note, Dictionary, Search);
+  - on the chapter bar, beside Shape and Structure, after going to a verse;
+  - the **Study Index** button in the sidebar is lit while a search is waiting.
+- Going back from Chapter study minimizes it, so nothing you typed is lost. Opening a result in a different chapter saves and closes that Chapter study first; a result in the same chapter reopens it on the right view and verse.
+- A verse found through another spelling (Hiram, while searching Huram) is highlighted with the spelling it uses.
+- × on Study Index ends the search; the sidebar button then starts a fresh one.
+
 ## New in 7.5.0
 **Study Index: one search for a name, place, word or subject**
 - **Study Index** replaces Summary notes in the sidebar and Menu (Summary notes are still at the bottom of Study Index).
