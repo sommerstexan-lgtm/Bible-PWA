@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.4.0';
+const APP_VERSION = '7.5.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1426,6 +1426,7 @@ const SHELL_ACTIONS = {
   'notes': () => { if (minimizedSummary) reopenMinimizedSummary(); else openChapterStudy(undefined, 'summary'); },
   'verse-notes': () => openNotesList(),
   'summary-notes': () => openSummaryNotesList(),
+  'study-index': () => openStudyIndex(),
   'book-summary': () => openBookSummary(),
   'context': () => openContext(),
   'research': () => openResearch(),
@@ -1633,7 +1634,7 @@ function renderShell() {
         <button type="button" data-sb="narr-settings" title="Voices, speed and what is read">Narrator settings</button>
         <button type="button" data-sb="notes" title="Chapter study, Key verse and summary">Chapter summary</button>
         <button type="button" data-sb="verse-notes">Verse notes</button>
-        <button type="button" data-sb="summary-notes">Summary notes</button>
+        <button type="button" data-sb="study-index" title="One search: your study, the Bible book by book and chapter by chapter, and the meaning">Study Index</button>
         <button type="button" data-sb="book-summary">Book summary</button>
         <button type="button" data-sb="context">Context</button>
         <button type="button" data-sb="research">Research</button>
@@ -11299,6 +11300,445 @@ function openBookSummaryEditor(book, existing, allNotes) {
   }, 60);
 }
 
+// ---------- Study Index (v7.5.0) ----------
+// One search for a name, place, word or subject: your own study (literary structure first),
+// the Bible text book by book, chapter by chapter with your outline letters, and its meaning.
+let studyIndexLast = '';
+try { studyIndexLast = sessionStorage.getItem('kjv-study-index-q') || ''; } catch (_) {}
+
+function studyIndexRecent() {
+  try { const a = JSON.parse(localStorage.getItem('kjv-study-index-recent') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+}
+function studyIndexRemember(q) {
+  const list = [q].concat(studyIndexRecent().filter((x) => x.toLowerCase() !== q.toLowerCase())).slice(0, 10);
+  try { localStorage.setItem('kjv-study-index-recent', JSON.stringify(list)); } catch (_) {}
+}
+
+let studyIndexVerseMap = null;
+function studyIndexVerseText(key) {
+  if (!studyIndexVerseMap || studyIndexVerseMap.books !== books) {
+    const map = new Map();
+    (books || []).forEach((b) => (b.chapters || []).forEach((c) => (c.verses || []).forEach((v) => {
+      map.set(b.id + '.' + c.number + '.' + v.number, v.text || '');
+    })));
+    studyIndexVerseMap = { books, map };
+  }
+  return studyIndexVerseMap.map.get(key) || '';
+}
+
+// Strong's numbers tagged under the searched word, and other KJV words tagged with the same
+// (or a "Compare «…»" related) number: Huram finds H2361 and H2438, which the KJV also gives as Hiram.
+async function studyIndexStrongs(spellings, hits) {
+  const pack = await loadStrongsPacks();
+  if (!pack || !pack.ok) return { numbers: [], related: [] };
+  const want = new Set(spellings.map((s) => s.toLowerCase()));
+  const wantStems = new Set(spellings.map((s) => wordStem(s)));
+  const tally = new Map();
+  hits.slice(0, 400).forEach((h) => {
+    const spec = pack.verses[h.key];
+    if (!spec) return;
+    const re = /[A-Za-z][A-Za-z']*/g;
+    let m;
+    let i = 0;
+    while ((m = re.exec(h.text || ''))) {
+      const w = m[0].toLowerCase();
+      if (want.has(w) || (w.length > 3 && wantStems.has(wordStem(w)))) {
+        tagsAt(spec, i).forEach((id) => tally.set(id, (tally.get(id) || 0) + 1));
+      }
+      i++;
+    }
+  });
+  const top = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  const total = top.reduce((s, x) => s + x[1], 0);
+  // Keep the numbers that carry the word, not ones that happen to share a verse phrase.
+  const numbers = top.filter((x, idx) => idx === 0 || x[1] >= Math.max(2, total * 0.08)).slice(0, 4)
+    .map(([id, count]) => ({ id, count, entry: pack.gloss[id] || null }));
+  const ids = new Set(numbers.map((n) => n.id));
+  numbers.forEach((n) => {
+    // "Compare «2438»" and "another form of «2361»" are the same name; "from «2353»" is only its root.
+    const g = (n.entry && n.entry.gloss ? n.entry.gloss : '').replace(/\bfrom\s+«\d+»/gi, '');
+    (g.match(/«0*(\d+)»/g) || []).forEach((ref) => {
+      const num = ref.replace(/[^\d]/g, '').replace(/^0+/, '');
+      if (num) ids.add(n.id.charAt(0) + num);
+    });
+  });
+  const words = new Map();
+  ids.forEach((id) => {
+    (pack.byNum.get(id) || []).slice(0, 3000).forEach(({ key, index }) => {
+      const w = wordAtIndex(studyIndexVerseText(key), index);
+      if (!w) return;
+      const lw = w.toLowerCase();
+      if (want.has(lw) || wantStems.has(wordStem(lw))) return;
+      const k = wordStem(lw);
+      const cur = words.get(k) || { word: /^[A-Z]/.test(w) ? w : lw, count: 0, ids: new Set() };
+      cur.count++;
+      cur.ids.add(id);
+      words.set(k, cur);
+    });
+  });
+  const related = [...words.values()].filter((x) => x.count >= 2).sort((a, b) => b.count - a.count).slice(0, 8)
+    .map((x) => ({ word: x.word, count: x.count, ids: [...x.ids] }));
+  return { numbers, related };
+}
+
+async function openStudyIndex(prefill) {
+  recordPlace('Study Index', 'study-index', {});
+  const overlay = showOverlay(`
+    <div class="panel si-panel">
+      <div class="search-header-top">
+        <h2 class="search-title" style="margin:0">Study Index</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <p class="si-lead">A name, place, word or subject. One search shows your study, the Bible book by book, chapter by chapter with your outline letters, and what it means.</p>
+      <div class="si-searchrow">
+        <input id="si-q" class="search-box" type="search" placeholder="e.g. Huram, Tyre, covenant" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" id="si-go">Find</button>
+      </div>
+      <div id="si-recent" class="si-recent"></div>
+      <div id="si-out"></div>
+      <div class="si-foot">
+        <button type="button" id="si-summary-list" class="quiet">Summary notes list</button>
+      </div>
+    </div>
+  `);
+  overlay.classList.add('gn-work');
+  const qBox = $('#si-q', overlay);
+  const out = $('#si-out', overlay);
+  const recentEl = $('#si-recent', overlay);
+  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  $('#si-summary-list', overlay).onclick = () => { closeOverlay(overlay); openSummaryNotesList(); };
+
+  let extra = []; // spellings the reader added for this search
+  let kindFilter = 'all';
+
+  function drawRecent() {
+    const list = studyIndexRecent();
+    recentEl.innerHTML = list.length ? '<span class="si-dim">Recent:</span> ' +
+      list.map((q) => '<button type="button" class="si-recent-chip" data-q="' + attrEsc(q) + '">' + escapeHtml(q) + '</button>').join(' ') : '';
+    $$('.si-recent-chip', recentEl).forEach((b) => { b.onclick = () => { qBox.value = b.dataset.q; extra = []; run(); }; });
+  }
+
+  // Leave the index for a result, and come back to the same search next time.
+  function leave() {
+    try { sessionStorage.setItem('kjv-study-index-q', qBox.value.trim()); } catch (_) {}
+    studyIndexLast = qBox.value.trim();
+    closeOverlay(overlay);
+  }
+
+  async function gatherStudy(matchers) {
+    const test = (t) => matchers.some((m) => m.test(String(t || '')));
+    const pickM = (t) => matchers.find((m) => m.test(String(t || ''))) || matchers[0];
+    const nameToId = new Map((bible.CANONICAL_BOOKS || []).map((b) => [b.name.toLowerCase(), b.id]));
+    const idToName = new Map((bible.CANONICAL_BOOKS || []).map((b) => [b.id, b.name]));
+    const rank = (bid, ch, v) => {
+      const i = (bible.CANONICAL_BOOKS || []).findIndex((b) => b.id === bid);
+      return (i < 0 ? 999 : i) * 1000000 + (Number(ch) || 0) * 1000 + (Number(v) || 0);
+    };
+    const hits = [];
+    const add = (h) => { h.m = pickM(h.text); hits.push(h); };
+    let structures = [], notes = [], shared = [], summaries = [], general = [], chains = [];
+    try { structures = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+    try { notes = await storage.getAllNotes() || []; } catch (_) {}
+    try { shared = await storage.getAllSharedNotes() || []; } catch (_) {}
+    try { summaries = await storage.getAllSummaryNotes() || []; } catch (_) {}
+    try { general = await storage.getAllGeneralNotes() || []; } catch (_) {}
+    try { chains = await storage.getAllChains() || []; } catch (_) {}
+
+    structures.forEach((rec) => {
+      const [bid, chs] = String(rec.key || '').split('.');
+      const isBook = chs === 'book';
+      const ch = isBook ? 0 : Number(chs);
+      if (!bid || (!isBook && !Number.isFinite(ch))) return;
+      const place = (idToName.get(bid) || bid) + (isBook ? ' (book outline)' : ' ' + ch);
+      const st = rec.structure || (rec.outlineText ? parseStructureFromOutline(rec.outlineText) : null);
+      String(rec.outlineText || '').split('\n').forEach((line) => {
+        if (!line.trim() || line.trim() === '---' || !test(line)) return;
+        add({ kind: 'structure', label: 'Outline', title: place, text: line.trim(), rank: rank(bid, ch, 0), open: { type: isBook ? 'book-structure' : 'structure', bid, ch } });
+      });
+      if (!st) return;
+      (st.elements || []).forEach((el, ei) => {
+        (Array.isArray(el.answers) ? el.answers : []).forEach((a, ai) => {
+          if (!String(a || '').trim() || !test(a)) return;
+          const sp = parseVerseSpan(el.range);
+          add({ kind: 'structure', label: 'Section ' + el.label + ' · ' + (INDIVIDUAL_PROMPTS[ai] || 'Answer'), title: place + (el.range ? ':' + String(el.range).replace(/-/g, '–') : ''), text: a, rank: rank(bid, ch, sp ? sp.start.v : 0), open: { type: 'structure', bid, ch, sect: 'el-' + ei, v: sp ? sp.start.v : 1 } });
+        });
+      });
+      (st.groups || []).forEach((g, gi) => {
+        (Array.isArray(g.answers) ? g.answers : []).forEach((a, ai) => {
+          if (!String(a || '').trim() || !test(a)) return;
+          add({ kind: 'structure', label: 'Pair ' + (g.labels || []).join('/') + ' · ' + (COMBINED_PROMPTS[ai] || 'Answer'), title: place, text: a, rank: rank(bid, ch, 0), open: { type: 'structure', bid, ch, sect: 'grp-' + gi } });
+        });
+      });
+    });
+
+    const sharedKeys = new Set();
+    shared.forEach((n) => (n.verseKeys || []).forEach((k) => sharedKeys.add(k)));
+    notes.forEach((n) => {
+      const text = String(n.text || '').trim();
+      if (!text || !n.key || !test(text)) return;
+      const p = bible.parseKey(n.key) || {};
+      add({ kind: 'notes', label: 'Verse note', title: formatNoteRefLabel(n.key), text, rank: rank(p.bookId, p.chapter, p.verse), open: { type: 'verse-note', key: n.key } });
+    });
+    shared.forEach((n) => {
+      const text = String(n.text || '').trim();
+      const keys = (n.verseKeys || []).filter(Boolean).sort((a, b) => noteCanonRank(a) - noteCanonRank(b));
+      if (!text || !keys.length || !test(text)) return;
+      const p = bible.parseKey(keys[0]) || {};
+      add({ kind: 'notes', label: 'Shared note', title: keys.map(formatNoteRefLabel).join('; '), text, rank: rank(p.bookId, p.chapter, p.verse), open: { type: 'verse-note', key: keys[0] } });
+    });
+    summaries.forEach((n) => {
+      const parts = (Array.isArray(n.answers) ? n.answers : []).concat([n.legacyText || '', Array.isArray(n.answers) ? '' : (n.text || ''), n.keyChapter || '']);
+      const text = parts.map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
+      if (!text || !test(text)) return;
+      const title = String(n.title || '').trim();
+      const m = title.match(/^((?:[123]\s+)?[A-Za-z]+(?:\s+[A-Za-z]+)*?)\s*(\d+)?$/);
+      const bid = m ? nameToId.get(m[1].toLowerCase()) : '';
+      add({ kind: 'summary', label: n.kind === 'book' ? 'Book summary' : 'Chapter summary', title: title || 'Summary', text, rank: bid ? rank(bid, m[2] || 0, 0) : 9e9, open: { type: n.kind === 'book' ? 'book-summary' : 'summary', rec: n } });
+    });
+    general.forEach((n) => {
+      const text = String(n.text || '').trim();
+      const title = String(n.title || '').trim();
+      if (!test(title + ' ' + text)) return;
+      add({ kind: 'general', label: 'General note' + (n.category ? ' · ' + n.category : ''), title: title || 'Untitled', text: text || title, rank: 9e9 + 1, open: { type: 'general', rec: n } });
+    });
+    chains.forEach((c) => {
+      const parts = [c.title || '', c.note || ''].concat((c.nodes || []).map((x) => x && x.note ? x.note : ''));
+      const text = parts.filter((x) => String(x).trim()).join(' · ');
+      if (!test(text)) return;
+      add({ kind: 'chains', label: 'Chain', title: c.title || 'Untitled chain', text, rank: 9e9 + 2, open: { type: 'chain', id: c.id } });
+    });
+    hits.sort((a, b) => a.rank - b.rank);
+    return { hits, structures };
+  }
+
+  async function openHit(h) {
+    const o = h.open || {};
+    leave();
+    if (o.type === 'structure') {
+      if (o.sect) rememberLastSection(o.bid, o.ch, o.sect);
+      await openChapterStudyFromVerse(o.bid + '.' + o.ch + '.' + (o.v || 1), 'structure');
+    } else if (o.type === 'book-structure') {
+      const book = books.find((b) => b.id === o.bid);
+      if (book) openBookStructure(book); else showAppStatus('That book is not loaded.', 'fail');
+    } else if (o.type === 'verse-note') {
+      await openChapterStudyFromVerse(o.key, 'notes');
+    } else if (o.type === 'summary') {
+      openSummaryNoteEditor(o.rec);
+    } else if (o.type === 'book-summary') {
+      openBookSummary(o.rec);
+    } else if (o.type === 'general') {
+      openGeneralNoteEditor(o.rec);
+    } else if (o.type === 'chain') {
+      openChainWorkshop(o.id);
+    } else if (o.type === 'chapter') {
+      await openChapterStudyFromVerse(o.key, o.view || 'verses');
+    } else if (o.type === 'verse') {
+      await jumpToRef(o.key, { highlight: o.word, from: 'Study Index' });
+    }
+  }
+
+  async function run() {
+    const q = (qBox.value || '').trim();
+    if (q.length < 2) {
+      out.innerHTML = '<p class="si-dim">Type at least two letters, then Find.</p>';
+      return;
+    }
+    studyIndexRemember(q);
+    drawRecent();
+    try { sessionStorage.setItem('kjv-study-index-q', q); } catch (_) {}
+    out.innerHTML = '<p class="si-dim">Looking through your study and the KJV…</p>';
+
+    // Spellings: what was typed, your confirmed name variants, and any you added here.
+    const group = findGroupFor(q);
+    const confirmed = group ? otherSpellings(group, q) : [];
+    const spellings = [q].concat(confirmed, extra).filter((s, i, a) => a.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
+    const noteMatchers = spellings.map((s) => hl.createMatcher(/\s/.test(s) && !s.includes('"') ? '"' + s + '"' : s, { stems: true, minLength: 1 })).filter((m) => !m.isEmpty);
+    const bibleMatchers = spellings.map((s) => bible.bibleMatcher(s)).filter((m) => !m.isEmpty);
+
+    // Bible text, every spelling, merged in canon order.
+    const seen = new Map();
+    for (const s of spellings) {
+      const res = await bible.searchBooks(s, books, (name, n, total) => {
+        out.innerHTML = '<p class="si-dim">Scanning ' + escapeHtml(name) + ' (' + n + ' of ' + total + ')…</p>';
+      });
+      res.forEach((r) => { if (!seen.has(r.key)) seen.set(r.key, Object.assign({ spelling: s }, r)); });
+    }
+    const verseHits = [...seen.values()].sort((a, b) => noteCanonRank(a.key) - noteCanonRank(b.key));
+    const { hits: studyHits, structures } = await gatherStudy(noteMatchers.length ? noteMatchers : [hl.createMatcher(q, { minLength: 1 })]);
+    let strongs = { numbers: [], related: [] };
+    try { strongs = await studyIndexStrongs(spellings, verseHits); } catch (_) {}
+    if ((qBox.value || '').trim() !== q) return; // a newer search started
+
+    const vm = (t) => bibleMatchers.find((m) => m.test(t)) || bibleMatchers[0];
+
+    // By book.
+    const byBook = [];
+    verseHits.forEach((h) => {
+      let b = byBook.find((x) => x.bookId === h.bookId);
+      if (!b) { b = { bookId: h.bookId, bookName: h.bookName, hits: [] }; byBook.push(b); }
+      b.hits.push(h);
+    });
+    const maxBook = Math.max(1, ...byBook.map((b) => b.hits.length));
+
+    // Chapter by chapter, with the outline letters each verse falls in.
+    const structByKey = new Map();
+    structures.forEach((r) => {
+      const st = r && (r.structure || (r.outlineText ? parseStructureFromOutline(r.outlineText) : null));
+      if (st && Array.isArray(st.elements) && st.elements.length) structByKey.set(r.key, st);
+    });
+    const chapterRows = [];
+    verseHits.forEach((h) => {
+      const ck = h.bookId + '.' + h.chapter;
+      let c = chapterRows[chapterRows.length - 1];
+      if (!c || c.ck !== ck) { c = { ck, bookId: h.bookId, bookName: h.bookName, chapter: h.chapter, verses: [], first: h.key }; chapterRows.push(c); }
+      c.verses.push(Number(h.verse));
+    });
+    const notesByChapter = new Map();
+    studyHits.forEach((h) => {
+      const o = h.open || {};
+      const ck = o.bid && o.ch ? o.bid + '.' + o.ch : (o.key ? o.key.split('.').slice(0, 2).join('.') : '');
+      if (ck) notesByChapter.set(ck, (notesByChapter.get(ck) || 0) + 1);
+    });
+    chapterRows.forEach((c) => {
+      const st = structByKey.get(c.ck) || (studyIndexStaticStructure(c.bookName, c.chapter));
+      c.outlined = !!st;
+      c.sections = [];
+      if (st) {
+        st.elements.forEach((el) => {
+          const sp = parseVerseSpan(el.range);
+          if (sp && c.verses.some((v) => v >= sp.start.v && v <= sp.end.v) && !c.sections.includes(el.label)) c.sections.push(el.label);
+        });
+      }
+      c.mine = notesByChapter.get(c.ck) || 0;
+    });
+    const outlinedCount = chapterRows.filter((c) => c.outlined).length;
+
+    // Meaning: Strong's, KJV word list, topics.
+    let glossHits = [];
+    try { glossHits = (gloss.searchEntries(q) || []).filter((e) => (gloss.plainForms(e) || []).some((f) => String(f).toLowerCase() === q.toLowerCase())).slice(0, 2); } catch (_) {}
+    let topics = [];
+    try {
+      const pack = await storage.getTopicsPack();
+      topics = lookupPackTopics(q, pack, 4).concat(suggestSubjectHeadings(q)).slice(0, 5);
+    } catch (_) {}
+
+    const kinds = [['all', 'All'], ['structure', 'Literary structure'], ['notes', 'Verse notes'], ['summary', 'Summaries'], ['general', 'General notes'], ['chains', 'Chains']];
+    const count = (k) => k === 'all' ? studyHits.length : studyHits.filter((h) => h.kind === k).length;
+    if (kindFilter !== 'all' && !count(kindFilter)) kindFilter = 'all';
+
+    const spellLine = (confirmed.length || extra.length || strongs.related.length)
+      ? '<div class="si-spell">' +
+        (spellings.length > 1 ? '<span class="si-dim">Searching:</span> ' + spellings.map((s) => '<span class="si-tag">' + escapeHtml(s) + (extra.includes(s) ? ' <button type="button" class="si-unspell" data-w="' + attrEsc(s) + '" aria-label="Remove">×</button>' : '') + '</span>').join(' ') : '') +
+        (strongs.related.length ? '<div class="si-related"><span class="si-dim">The same Hebrew/Greek word is also given in the KJV as:</span> ' +
+          strongs.related.filter((r) => !spellings.some((s) => s.toLowerCase() === r.word.toLowerCase()))
+            .map((r) => '<button type="button" class="si-addspell" data-w="' + attrEsc(r.word) + '" title="Add to this search">+ ' + escapeHtml(r.word) + ' <span class="si-n">' + r.count + '</span></button>').join(' ') +
+          '</div>' : '') +
+        '</div>'
+      : '';
+
+    const studyRows = studyHits.filter((h) => kindFilter === 'all' || h.kind === kindFilter).map((h) => {
+      const i = studyHits.indexOf(h);
+      return '<button type="button" class="si-row si-k-' + h.kind + '" data-i="' + i + '">' +
+        '<div class="si-row-top"><span class="si-kind">' + escapeHtml(h.label) + '</span> <b>' + escapeHtml(h.title) + '</b></div>' +
+        '<div class="si-snip">' + hl.snippetHtml(h.text, h.m, { before: 50, after: 120, max: 190 }) + '</div></button>';
+    }).join('');
+
+    const bookRows = byBook.map((b) => '<div class="si-book" data-b="' + attrEsc(b.bookId) + '">' +
+      '<button type="button" class="si-book-btn" data-b="' + attrEsc(b.bookId) + '">' +
+        '<span class="si-book-name">' + escapeHtml(b.bookName) + '</span>' +
+        '<span class="si-bar"><span style="width:' + Math.max(3, Math.round(100 * b.hits.length / maxBook)) + '%"></span></span>' +
+        '<span class="si-n">' + b.hits.length + '</span></button>' +
+      '<div class="si-verses" hidden></div></div>').join('');
+
+    const chapterHtml = chapterRows.slice(0, 200).map((c, i) => '<button type="button" class="si-ch" data-c="' + i + '">' +
+      '<span class="si-ch-ref">' + escapeHtml(c.bookName + ' ' + c.chapter) + '</span>' +
+      '<span class="si-ch-n">' + c.verses.length + (c.verses.length === 1 ? ' verse' : ' verses') + '</span>' +
+      (c.outlined ? (c.sections.length ? c.sections.map((l) => '<span class="si-sec">' + escapeHtml(l) + '</span>').join('') : '<span class="si-dim">outlined</span>') : '<span class="si-dim">not outlined</span>') +
+      (c.mine ? '<span class="si-mine">' + c.mine + ' in your notes</span>' : '') +
+      '</button>').join('');
+
+    const first = verseHits[0];
+    const last = verseHits[verseHits.length - 1];
+    const meaningHtml =
+      strongs.numbers.map((n) => {
+        const e = n.entry || {};
+        return '<div class="si-lex"><div class="si-lex-head"><b>' + escapeHtml(n.id) + '</b> ' + escapeHtml(e.lemma || '') + ' <i>' + escapeHtml(e.xlit || '') + '</i> <span class="si-dim">' + escapeHtml(e.pos || '') + ' · under ' + n.count + ' of these verses</span></div>' +
+          (e.outline ? '<div class="si-lex-outline">' + escapeHtml(e.outline) + '</div>' : (e.gloss ? '<div class="si-lex-outline">' + escapeHtml(e.gloss) + '</div>' : '')) +
+          '<button type="button" class="si-dict" data-id="' + attrEsc(n.id) + '">Open ' + escapeHtml(n.id) + ' in Dictionary</button></div>';
+      }).join('') +
+      glossHits.map((e) => '<div class="si-lex"><div class="si-lex-head"><b>KJV word list</b> ' + escapeHtml(gloss.entryTitle(e, q)) + '</div><div class="si-lex-outline">' + escapeHtml(e.meaning || e.def || '') + '</div></div>').join('') +
+      (topics.length ? '<div class="si-topics"><span class="si-dim">Topics:</span> ' + topics.map((t) => '<button type="button" class="si-topic" data-q="' + attrEsc(t.name || '') + '">' + escapeHtml(t.name || '') + '</button>').join(' ') + '</div>' : '');
+
+    out.innerHTML =
+      '<div class="si-summary"><b>' + escapeHtml(q) + '</b> — ' + verseHits.length + (verseHits.length === 1 ? ' verse' : ' verses') + ' in ' + byBook.length + (byBook.length === 1 ? ' book' : ' books') +
+        ' · ' + studyHits.length + ' in your study' + (chapterRows.length ? ' · ' + outlinedCount + ' of ' + chapterRows.length + ' chapters outlined' : '') + '</div>' +
+      spellLine +
+      '<details class="si-sec-box" open><summary>In your study <span class="si-n">' + studyHits.length + '</span></summary>' +
+        (studyHits.length ? '<div class="si-kinds">' + kinds.filter(([k]) => count(k)).map(([k, lab]) => '<button type="button" class="si-kindbtn' + (k === kindFilter ? ' on' : '') + '" data-k="' + k + '">' + lab + ' <span class="si-n">' + count(k) + '</span></button>').join('') + '</div>' + studyRows
+          : '<p class="si-dim">Not in your notes, outlines or Chapter study answers yet.</p>') +
+      '</details>' +
+      '<details class="si-sec-box" open><summary>Chapter by chapter <span class="si-n">' + chapterRows.length + '</span></summary>' +
+        (chapterRows.length ? '<p class="si-dim">Letters show which section of your outline each chapter\'s mentions fall in. Tap a chapter to open it in Chapter study.</p>' + chapterHtml +
+          (chapterRows.length > 200 ? '<p class="si-dim">First 200 chapters shown.</p>' : '') : '<p class="si-dim">No verses found in the loaded KJV.</p>') +
+      '</details>' +
+      '<details class="si-sec-box" open><summary>In the Bible <span class="si-n">' + verseHits.length + '</span></summary>' +
+        (first ? '<p class="si-firstlast"><b>First:</b> <button type="button" class="si-vlink" data-k="' + attrEsc(first.key) + '">' + escapeHtml(formatNoteRefLabel(first.key)) + '</button>' +
+          (last && last !== first ? ' · <b>Last:</b> <button type="button" class="si-vlink" data-k="' + attrEsc(last.key) + '">' + escapeHtml(formatNoteRefLabel(last.key)) + '</button>' : '') + '</p>' : '') +
+        (byBook.length ? '<p class="si-dim">Tap a book to see its verses.</p>' + bookRows : '<p class="si-dim">No verses found in the loaded KJV.</p>') +
+        '<button type="button" id="si-open-search" class="quiet" style="width:100%;margin-top:0.4rem">Open in Search</button>' +
+      '</details>' +
+      '<details class="si-sec-box" open><summary>Meaning</summary>' +
+        (meaningHtml || '<p class="si-dim">No dictionary entry found for this word.</p>') +
+      '</details>';
+
+    $$('.si-kindbtn', out).forEach((b) => { b.onclick = () => { kindFilter = b.dataset.k; run(); }; });
+    $$('.si-row', out).forEach((b) => { b.onclick = () => openHit(studyHits[Number(b.dataset.i)]); });
+    $$('.si-ch', out).forEach((b) => {
+      b.onclick = () => {
+        const c = chapterRows[Number(b.dataset.c)];
+        if (c) openHit({ open: { type: 'chapter', key: c.first, view: c.outlined ? 'structure' : 'verses' } });
+      };
+    });
+    $$('.si-vlink', out).forEach((b) => { b.onclick = () => openHit({ open: { type: 'verse', key: b.dataset.k, word: q } }); });
+    $$('.si-book-btn', out).forEach((btn) => {
+      btn.onclick = () => {
+        const box = btn.parentNode.querySelector('.si-verses');
+        if (!box) return;
+        if (!box.hidden) { box.hidden = true; return; }
+        const b = byBook.find((x) => x.bookId === btn.dataset.b);
+        box.innerHTML = b.hits.slice(0, 300).map((h) => '<button type="button" class="si-verse" data-k="' + attrEsc(h.key) + '"><span class="si-vref">' + escapeHtml(h.chapter + ':' + h.verse) + '</span> ' + hl.markString(h.text, vm(h.text), { any: true }) + '</button>').join('') +
+          (b.hits.length > 300 ? '<p class="si-dim">First 300 shown.</p>' : '');
+        box.hidden = false;
+        $$('.si-verse', box).forEach((v) => { v.onclick = () => openHit({ open: { type: 'verse', key: v.dataset.k, word: q } }); });
+      };
+    });
+    $$('.si-addspell', out).forEach((b) => { b.onclick = () => { extra.push(b.dataset.w); run(); }; });
+    $$('.si-unspell', out).forEach((b) => { b.onclick = () => { extra = extra.filter((x) => x !== b.dataset.w); run(); }; });
+    $$('.si-dict', out).forEach((b) => { b.onclick = () => { leave(); openDictionary(b.dataset.id); }; });
+    $$('.si-topic', out).forEach((b) => { b.onclick = () => { leave(); openSearchFor(b.dataset.q); }; });
+    const os = $('#si-open-search', out);
+    if (os) os.onclick = () => { leave(); openSearchFor(q); };
+  }
+
+  $('#si-go', overlay).onclick = () => { extra = []; kindFilter = 'all'; run(); };
+  qBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); extra = []; kindFilter = 'all'; run(); } });
+  drawRecent();
+  const start = String(prefill || studyIndexLast || '').trim();
+  if (start) { qBox.value = start; run(); }
+  else setTimeout(() => qBox.focus(), 80);
+}
+
+// A built-in outline for this chapter, if the app ships one (used only when you have not saved your own).
+function studyIndexStaticStructure(bookName, chapter) {
+  try {
+    const st = getLiteraryStructure(bookName, chapter);
+    if (st && Array.isArray(st.outline) && st.outline.length) {
+      return { elements: st.outline.map((it) => ({ label: it.label || '', range: it.range || '' })) };
+    }
+  } catch (_) {}
+  return null;
+}
+
 async function openSummaryNotesList(resume) {
   let list = [];
   try { list = await storage.getAllSummaryNotes(); } catch (_) { list = []; }
@@ -16420,7 +16860,7 @@ function openMenu() {
       <button type="button" id="menu-word-list" style="width:100%;margin-bottom:0.5rem;min-height:52px">KJV word list (words requiring look up)</button>
       <button type="button" id="menu-subjects" style="width:100%;margin-bottom:0.5rem;min-height:52px">Study subjects (figures, prophecy, end times, Satan)</button>
       <button type="button" id="menu-measures" style="width:100%;margin-bottom:0.5rem;min-height:52px">Biblical measures</button>
-      <button type="button" id="menu-summary-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">Summary notes</button>
+      <button type="button" id="menu-study-index" style="width:100%;margin-bottom:0.5rem;min-height:52px">Study Index</button>
       <button type="button" id="menu-book-summary" style="width:100%;margin-bottom:0.5rem;min-height:52px">Book summary</button>
       <button type="button" id="menu-print-copy" style="width:100%;margin-bottom:0.5rem;min-height:52px">Print or copy</button>
       <button type="button" id="menu-chains" style="width:100%;margin-bottom:0.5rem;min-height:52px">Chains</button>
@@ -16445,7 +16885,7 @@ function openMenu() {
   [
     ['menu-notes', 'verse-notes'], ['menu-chapter-study', 'chapter-study'],
     ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'], ['menu-word-list', 'word-list'], ['menu-subjects', 'subjects'],
-    ['menu-summary-notes', 'summary-notes'], ['menu-book-summary', 'book-summary'],
+    ['menu-study-index', 'study-index'], ['menu-book-summary', 'book-summary'],
     ['menu-print-copy', 'print-copy'], ['menu-chains', 'chains'],
     ['menu-help', 'help'], ['menu-export', 'export']
   ].forEach(([id, act]) => {
@@ -19384,6 +19824,8 @@ function openHelp() {
         Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book have a note, so a skipped chapter stands out; tap an empty chapter to start its note. In a note, <strong>Previous / Next</strong> follow the list order. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
+        <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
+        Sidebar or Menu → <strong>Study Index</strong>. Type a name, place, word or subject once. <strong>In your study</strong> lists every outline line, Chapter study answer (section and pair), verse note, summary, general note and chain that uses it, in Bible order; tap one to open it. <strong>Chapter by chapter</strong> lists each chapter it is in, with the letters of your outline it falls in (or not outlined). <strong>In the Bible</strong> counts it book by book, with the first and last mention. <strong>Meaning</strong> shows the Strong's entry under the word in these verses, the KJV word list, and topics. When the same Hebrew or Greek word is given another way in the KJV (Huram and Hiram), tap + to add it to the search. Your confirmed name spellings are always included. Summary notes are still at the bottom of Study Index.</p>
         <p style="margin-bottom:1rem"><strong>Summary notes</strong><br>
         Menu → <strong>Summary notes</strong>. A chapter note locks the four questions, each with this chapter’s reference, and each has its own answer box. The question lines do not change.<br>
         <strong>Read these notes</strong>, <strong>Copy these notes</strong>, and <strong>Print these notes</strong> use the notes on screen, in order. Each note keeps its title, then the note as written, with a blank line between notes.<br>

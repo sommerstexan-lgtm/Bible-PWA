@@ -1,3 +1,14 @@
+## New in 7.5.0
+**Study Index: one search for a name, place, word or subject**
+- **Study Index** replaces Summary notes in the sidebar and Menu (Summary notes are still at the bottom of Study Index).
+- Type it once. One page shows:
+  - **In your study**: every outline line, Chapter study answer (section and pair), verse note, shared note, summary, general note and chain that uses it, in Bible order, with the word highlighted. Filter by kind; tap one to open it (outlines and answers open in Chapter study on Literary structure).
+  - **Chapter by chapter**: every chapter it appears in, how many verses, and the **letters of your outline** those verses fall in (2 Chronicles 8: **A A′**), or *not outlined*, plus how many of your notes mention it there. Tap to open the chapter in Chapter study.
+  - **In the Bible**: a bar for each book, the first and last mention, and the verses of any book you tap.
+  - **Meaning**: the Strong's entry found under this word in these verses, the KJV word list and topics.
+- **Other spellings from Strong's**: when the same Hebrew or Greek word is given another way in the KJV, it is offered with + (Huram → **+ Hiram 23**). Tap it to add it to the search: Huram alone is 11 verses in 2 books; with Hiram it is 30 verses in 2 Samuel, 1 Kings and 1–2 Chronicles. Your confirmed name spellings are always included.
+- Recent searches are kept, and the last search is waiting when you come back from a result.
+
 ## New in 7.4.0
 **Shape inside Chapter study**
 - A gold **Shape** button now sits on Chapter study's letter row (A B X B′ A′ … Clear place) whenever the chapter has an outline.

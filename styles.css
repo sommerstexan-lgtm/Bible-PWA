@@ -4398,3 +4398,55 @@ mark.shape-hit { background: #f4c430; color: #111; border-radius: 3px; padding: 
 .shape-place { border-left: 5px solid #f4c430; background: var(--bg-alt); border-radius: 6px; padding: 0.45rem 0.6rem; margin-bottom: 0.6rem; font-size: 0.95rem; line-height: 1.4; }
 .shape-dim { color: var(--text-dim); }
 .shape-picture { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); background: #fff; }
+
+/* ---------- Study Index (v7.5.0) ---------- */
+.si-panel { max-width: 760px; }
+.si-lead { color: var(--text-dim); font-size: 0.95rem; margin: 0.3rem 0 0.5rem; }
+.si-searchrow { display: flex; gap: 0.4rem; }
+.si-searchrow .search-box { flex: 1; min-width: 0; margin: 0; }
+.panel .si-searchrow button { min-height: 48px; padding: 0 1.2rem; background: var(--accent); color: #111; font-weight: 700; }
+.si-recent { margin: 0.45rem 0 0.2rem; line-height: 2.1; font-size: 0.9rem; }
+.panel button.si-recent-chip { min-height: 32px; padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.88rem; }
+.si-dim { color: var(--text-dim); font-size: 0.9rem; }
+.si-summary { margin: 0.7rem 0 0.4rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--bg-alt); border-left: 5px solid #f4c430; font-size: 1rem; }
+.si-spell { margin: 0 0 0.4rem; font-size: 0.92rem; line-height: 2.1; }
+.si-tag { display: inline-block; padding: 0 0.55rem; border-radius: 999px; background: #3a3420; color: #f4c430; font-weight: 600; }
+.panel button.si-unspell { min-height: 0; min-width: 0; padding: 0 0.2rem; background: none; border: none; color: #f4c430; font-weight: 700; }
+.panel button.si-addspell { min-height: 32px; padding: 0.05rem 0.6rem; border-radius: 999px; border: 1px dashed #f4c430; background: transparent; color: #f4c430; font-weight: 600; font-size: 0.9rem; }
+.si-n { display: inline-block; min-width: 1.3em; padding: 0 0.35rem; border-radius: 999px; background: rgba(127,127,127,0.25); font-size: 0.8em; text-align: center; }
+.si-sec-box { margin: 0.55rem 0; border: 1px solid var(--border); border-radius: 8px; padding: 0.3rem 0.6rem 0.5rem; }
+.si-sec-box > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; color: var(--accent); padding: 0.35rem 0; }
+.si-kinds { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0 0.5rem; }
+.panel button.si-kindbtn { min-height: 34px; padding: 0.1rem 0.6rem; font-size: 0.88rem; border-radius: 999px; }
+.panel button.si-kindbtn.on { background: var(--accent); color: #111; font-weight: 700; }
+.panel button.si-row { display: block; width: 100%; text-align: left; margin: 0 0 0.4rem; padding: 0.45rem 0.6rem; border-left: 4px solid #888; min-height: 0; }
+.panel button.si-row.si-k-structure { border-left-color: #f4c430; }
+.panel button.si-row.si-k-notes { border-left-color: #4fc3f7; }
+.panel button.si-row.si-k-summary { border-left-color: #9ccc65; }
+.panel button.si-row.si-k-general { border-left-color: #ce93d8; }
+.si-row-top { font-size: 0.95rem; margin-bottom: 0.15rem; }
+.si-kind { color: var(--text-dim); font-size: 0.82rem; font-weight: 600; }
+.si-snip { font-size: 0.95rem; line-height: 1.45; font-weight: 400; }
+.panel button.si-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; width: 100%; text-align: left; margin: 0 0 0.3rem; padding: 0.35rem 0.6rem; min-height: 42px; }
+.si-ch-ref { font-weight: 700; min-width: 8.5rem; }
+.si-ch-n { color: var(--text-dim); font-size: 0.88rem; min-width: 4.5rem; }
+.si-sec { display: inline-block; padding: 0 0.45rem; border-radius: 6px; background: #f4c430; color: #111; font-weight: 700; font-size: 0.88rem; }
+.si-mine { margin-left: auto; font-size: 0.82rem; color: #4fc3f7; font-weight: 600; }
+.si-firstlast { margin: 0.2rem 0 0.4rem; font-size: 0.95rem; }
+.panel button.si-vlink { min-height: 0; padding: 0 0.3rem; background: none; border: none; color: var(--accent); text-decoration: underline; font-size: inherit; }
+.panel button.si-book-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.3rem 0.6rem; min-height: 40px; }
+.si-book-name { min-width: 8.5rem; font-weight: 600; }
+.si-bar { flex: 1; height: 0.6rem; border-radius: 999px; background: rgba(127,127,127,0.2); overflow: hidden; }
+.si-bar > span { display: block; height: 100%; background: #f4c430; border-radius: 999px; }
+.si-verses { margin: 0 0 0.5rem 0.6rem; }
+.panel button.si-verse { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.35rem 0.5rem; min-height: 0; font-weight: 400; line-height: 1.45; }
+.si-vref { font-weight: 700; color: var(--accent); }
+.si-lex { margin: 0.3rem 0 0.6rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--bg-alt); }
+.si-lex-head { font-size: 1rem; margin-bottom: 0.2rem; }
+.si-lex-outline { white-space: pre-wrap; font-size: 0.93rem; line-height: 1.45; }
+.panel button.si-dict { margin-top: 0.35rem; min-height: 38px; font-size: 0.9rem; }
+.si-topics { line-height: 2.1; }
+.panel button.si-topic { min-height: 32px; padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.9rem; }
+.si-foot { margin-top: 0.8rem; }
+.panel .si-foot button { width: 100%; min-height: 44px; }
+@media (max-width: 520px) { .si-ch-ref, .si-book-name { min-width: 6.5rem; } .si-mine { margin-left: 0; } }
