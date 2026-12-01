@@ -15,13 +15,13 @@ import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './s
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.3.0';
+const APP_VERSION = '7.4.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4305,13 +4305,15 @@ function markEchoWord(textEl, stemKey) {
   return count;
 }
 function wireEchoChips(cmp) {
-  const chips = $$('.shape-chip[data-stem]', cmp);
-  if (!chips.length) return;
+  const allChips = $$('.shape-chip[data-stem]', cmp);
+  if (!allChips.length) return;
+  const chips = allChips.filter((c) => !c.classList.contains('shape-rchip'));
   const summary = $('.shape-echo-count', cmp);
   const cards = $$('.shape-pair .shape-card', cmp);
+  const allCards = $$('.shape-card', cmp);
   const reset = () => {
-    chips.forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
-    cards.forEach((card) => {
+    allChips.forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
+    allCards.forEach((card) => {
       clearEchoMarks(card);
       const b = $('.shape-count', card);
       if (b) { b.hidden = true; b.textContent = ''; }
@@ -4347,9 +4349,32 @@ function wireEchoChips(cmp) {
       }
     };
   });
+  // A word repeated inside one section: mark it in that section only.
+  $$('.shape-rchip', cmp).forEach((chip) => {
+    chip.onclick = () => {
+      const wasOn = chip.classList.contains('shape-chip-on');
+      reset();
+      if (wasOn) return;
+      chip.classList.add('shape-chip-on');
+      chip.setAttribute('aria-pressed', 'true');
+      const card = chip.closest('.shape-card');
+      const textEl = card && $('.shape-card-text', card);
+      const n = textEl ? markEchoWord(textEl, chip.getAttribute('data-stem')) : 0;
+      const badge = card && $('.shape-count', card);
+      if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
+      const first = textEl && $('mark.shape-hit', textEl);
+      if (first) {
+        const box = textEl.getBoundingClientRect();
+        const r = first.getBoundingClientRect();
+        if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
+      }
+    };
+  });
 }
 
-async function openStructureShape(book, chapterNum) {
+// opts.focusLabel: open with this section beside its partner.
+// opts.studyOverlay: opened from Chapter study; closing Shape returns there, and Go to … moves Chapter study.
+async function openStructureShape(book, chapterNum, opts = {}) {
   if (!book) return;
   const userKey = book.id + '.' + chapterNum;
   const structure = await resolveChapterStructure(book.id, chapterNum).catch(() => null);
@@ -4408,6 +4433,7 @@ async function openStructureShape(book, chapterNum) {
         shapeIssuesHtml(shape) +
         (shape.issues.length ? '<div class="shape-actions" style="margin-top:0.2rem"><button type="button" id="shape-fix">Copy fix prompt</button></div>' +
           '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
+        (opts.studyOverlay ? '<button type="button" id="shape-back" class="shape-back">← Back to Chapter study</button>' : '') +
         '<p class="shape-hint">Tap a section to see it beside its partner.</p>' +
         shapeLadderHtml(shape) +
         '<div id="shape-compare"></div>' +
@@ -4450,13 +4476,16 @@ async function openStructureShape(book, chapterNum) {
     const vv = sectionVerses(book, chapterNum, el.range);
     const color = shapeColor(row.colorIndex);
     const text = vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
+    const reps = repeatedWords(vv.map((v) => v.text || '').join(' '), 8);
     return '<div class="shape-card" data-label="' + escapeHtml(el.label) + '" style="border-top-color:' + color + '">' +
       '<div class="shape-card-head"><span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label) + '</span> ' +
       '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
       '<span class="shape-count" hidden></span></div>' +
       (el.note ? '<div class="shape-card-note">' + escapeHtml(el.note) + '</div>' : '') +
+      (reps.length ? '<div class="shape-reps"><span class="shape-reps-lab">Repeated here:</span> ' +
+        reps.map((r) => '<button type="button" class="shape-chip shape-rchip" data-stem="' + escapeHtml(r.stem) + '" data-word="' + escapeHtml(r.word) + '" aria-pressed="false">' + escapeHtml(r.word) + ' <span class="shape-rn">' + r.count + '</span></button>').join(' ') + '</div>' : '') +
       '<div class="shape-card-text">' + (text || '<i>Verse text not loaded.</i>') + '</div>' +
-      '<button type="button" class="shape-go" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + ' in the text</button>' +
+      '<button type="button" class="shape-go" data-label="' + escapeHtml(el.label) + '" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + (opts.studyOverlay ? ' in Chapter study' : ' in the text') + '</button>' +
     '</div>';
   };
   const pick = (i) => {
@@ -4493,12 +4522,41 @@ async function openStructureShape(book, chapterNum) {
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
         closeOverlay(ov);
+        if (opts.studyOverlay && opts.studyOverlay.isConnected) {
+          const label = g.getAttribute('data-label') || '';
+          const btn = [...opts.studyOverlay.querySelectorAll('#cs-section-bar .cs-sect[data-sect^="el-"]')].find((b) => b.dataset.label === label);
+          if (btn) btn.click();
+          else setChapterStudyVerse(opts.studyOverlay, Number(g.getAttribute('data-go')) || 1);
+          return;
+        }
         jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
       };
     });
     cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-row[data-row]', ov).forEach((b) => { b.onclick = () => pick(Number(b.getAttribute('data-row'))); });
+  const backBtn = $('#shape-back', ov);
+  if (backBtn) backBtn.onclick = () => closeOverlay(ov);
+  if (opts.focusLabel) {
+    const i = shape.rows.findIndex((r) => !r.ghost && r.el && r.el.label === opts.focusLabel);
+    if (i >= 0) pick(i);
+  }
+}
+
+// v7.4.0: Shape from inside Chapter study, opened on the section you are in.
+async function openShapeFromChapterStudy(overlay) {
+  if (!chapterStudy) return;
+  const book = books.find((b) => b.id === chapterStudy.bookId);
+  if (!book) return;
+  let label = '';
+  const on = overlay.querySelector('#cs-section-bar .cs-sect.cs-sect-on');
+  if (on && on.dataset.label) label = on.dataset.label.split('/')[0];
+  if (!label && overlay._csStruct && Array.isArray(overlay._csStruct.elements)) {
+    const v = Number(chapterStudy.verse) || 0;
+    const el = overlay._csStruct.elements.find((e) => sectionVerses(book, chapterStudy.chapter, e.range).some((x) => Number(x.number) === v));
+    if (el) label = el.label;
+  }
+  await openStructureShape(book, chapterStudy.chapter, { focusLabel: label, studyOverlay: overlay });
 }
 
 async function openBookStructure(book) {
@@ -14517,8 +14575,11 @@ function updateSectionBar(overlay) {
       });
     }
     html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
+    if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
     bar.innerHTML = html;
     bar.hidden = false;
+    const csShape = bar.querySelector('#cs-shape-btn');
+    if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
     if (overlay._csMsgIsDefault !== false) chapterStudyRefreshMsg(overlay);
     bar.querySelectorAll('.cs-sect').forEach((btn) => {
       btn.onclick = () => {

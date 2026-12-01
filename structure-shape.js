@@ -282,6 +282,18 @@ const STOP = new Set(('lord god man men day put set get yet nor own saw see way 
 export function stem(w) {
   return String(w || '').toLowerCase().replace(/ies$/, 'y').replace(/(?:eth|est|ing|edst|ed|es|s)$/, '').replace(/e$/, '').slice(0, 6);
 }
+// v7.4.0: words used more than once inside one section, most used first.
+export function repeatedWords(text, max = 10) {
+  const counts = new Map();
+  (String(text || '').toLowerCase().match(/[a-z]+/g) || []).forEach((w) => {
+    if (w.length < 3 || STOP.has(w)) return;
+    const s = stem(w);
+    const c = counts.get(s);
+    if (c) c.count++;
+    else counts.set(s, { word: w, stem: s, count: 1 });
+  });
+  return [...counts.values()].filter((c) => c.count >= 2).sort((a, b) => b.count - a.count).slice(0, max);
+}
 export function echoWords(textA, textB, max = 14) {
   const words = (t) => (String(t || '').toLowerCase().match(/[a-z]+/g) || []).filter((w) => w.length >= 3 && !STOP.has(w));
   const bStems = new Set(words(textB).map(stem));

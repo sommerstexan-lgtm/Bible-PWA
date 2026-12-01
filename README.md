@@ -1,3 +1,13 @@
+## New in 7.4.0
+**Shape inside Chapter study**
+- A gold **Shape** button now sits on Chapter study's letter row (A B X B′ A′ … Clear place) whenever the chapter has an outline.
+- It opens Shape on top of Chapter study, already showing the section you are in beside its partner (tap B, then Shape, and B and B′ are open). If no letter is picked, it uses the section of the verse you are on.
+- Closing Shape (× or **← Back to Chapter study**) puts you back exactly where you were, with anything you were typing still there. **Go to … in Chapter study** closes Shape and moves Chapter study to that section.
+
+**Words repeated inside a section**
+- Each section card in Shape lists **Repeated here:** the words used more than once in that section, most used first, with their count (Genesis 1:6–13: waters 7, firmament 5, earth 4…).
+- Tap one to highlight it in that section. Tap a word under **Words both share** to highlight it in both.
+
 ## New in 7.3.0
 **Tap a shared word to mark it in both sections**
 - In Shape, when a section is open beside its partner (A and A′), the **Words both share** are now buttons. Tap one and every use of it is highlighted in both sections, with a count on each (for example "earth" in Genesis 1: **A: 2 times · A′: 7 times**). Tap it again to clear.
