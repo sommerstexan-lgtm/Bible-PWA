@@ -1,3 +1,7 @@
+## New in 7.1.2
+**Fix: a new outline shows at once**
+- After pasting an outline and tapping Save, the chapter on screen kept its old (empty) copy: the **Shape** button, the Structure count, the sidebar letters and the section badges on the verses only appeared after a hard refresh. The chapter is now redrawn as soon as an outline is saved, edited or deleted.
+
 ## New in 7.1.1
 **Fix: editing an outline no longer erases your Chapter study answers**
 - Before, saving an edited outline (Structure → Edit, or Edit outline in Shape) started every section's Chapter study answers empty. Answers now stay with their section by its label (B stays B), and pair answers stay with their pair.

@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.1.1
+/* app.js – Main application controller. KJV Study PWA v7.1.2
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.1.1';
+const APP_VERSION = '7.1.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4046,6 +4046,7 @@ async function openChapterStructure(book, chapterNum) {
         if (!confirm('Delete this structure outline?')) return;
         await storage.deleteLiteraryStructure(userKey);
         clearStructDraft(userKey);
+        await refreshChapterAfterStructureChange(userKey);
         showAppStatus('Structure deleted.', 'ok');
         closeOverlay(overlay);
         refreshOpenChapterStudyBar();
@@ -4114,6 +4115,20 @@ function chapterSpanOf(range) {
   return a ? { a, b: Math.max(a, b) } : null;
 }
 
+// v7.1.2: the chapter on screen keeps its own copy of the outline (Shape and Structure buttons,
+// sidebar letters, section badges on the verses). After a save or delete it is read again, so
+// the new outline shows at once instead of only after a reload.
+async function refreshChapterAfterStructureChange(userKey) {
+  if (!currentBookId || !currentChapter) return;
+  if (String(userKey) !== currentBookId + '.' + currentChapter) return;
+  try {
+    await renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+  } catch (_) {
+    currentChapterStructure = await resolveChapterStructure(currentBookId, currentChapter).catch(() => null);
+    updateStructureSidebar();
+  }
+}
+
 // v7.1.1: saving an edited outline used to start every section's Chapter study answers empty.
 // Answers now follow their label into the new outline. Answers whose label is gone are set aside
 // (shown in Shape) instead of being dropped.
@@ -4148,6 +4163,7 @@ async function saveOutlineKeepingAnswers(userKey, text) {
     setAside = lost.length;
   }
   await storage.saveLiteraryStructure(userKey, text, out);
+  await refreshChapterAfterStructureChange(userKey);
   let message = '';
   if (kept) message += ' Answers kept.';
   if (setAside) message += ' ' + setAside + ' moved to the bottom of Shape.';
