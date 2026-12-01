@@ -1,3 +1,9 @@
+## New in 7.2.0
+**Save a structure as a picture**
+- **Save as picture** in Shape (one chapter) and in Book structure (the whole book, once a book outline is saved).
+- The picture is drawn fresh, not a screenshot, so the whole ladder is in it however long it is: the title, the kind of structure and balance, every section indented by level with its letter, verses and note, a coloured bracket joining each pair, a dashed place for a missing partner, the center shaded gold, the ⚠ checks, and the Center and Confidence study notes. White background so it prints well; sharp enough to zoom.
+- A preview opens first, with **Save picture** (to Downloads, e.g. `2-chronicles-6-structure.png`), **Share…** on devices that can send files to another app (Messages, email, Photos, print), and **Copy** to paste it into a document.
+
 ## New in 7.1.2
 **Fix: a new outline shows at once**
 - After pasting an outline and tapping Save, the chapter on screen kept its old (empty) copy: the **Shape** button, the Structure count, the sidebar letters and the section badges on the verses only appeared after a hard refresh. The chapter is now redrawn as soon as an outline is saved, edited or deleted.

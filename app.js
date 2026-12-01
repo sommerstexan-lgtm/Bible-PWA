@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.1.2
+/* app.js – Main application controller. KJV Study PWA v7.2.0
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.1.2';
+const APP_VERSION = '7.2.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4279,6 +4279,7 @@ async function openStructureShape(book, chapterNum) {
         studyNotesHtml(notes) +
         setAsideHtml +
         '<div class="shape-actions">' +
+          '<button type="button" id="shape-pic" style="background:#f4c430;color:#111;font-weight:700">Save as picture</button>' +
           '<button type="button" id="shape-edit">Edit outline</button>' +
           '<button type="button" id="shape-bookbtn" class="quiet">Book structure</button>' +
         '</div>' +
@@ -4290,6 +4291,11 @@ async function openStructureShape(book, chapterNum) {
     else openChapterStructure(book, chapterNum);
   };
   $('#shape-bookbtn', ov).onclick = () => { closeOverlay(ov); openBookStructure(book); };
+  $('#shape-pic', ov).onclick = () => openStructurePicture({
+    title: title,
+    subtitle: shapeKindLabel(shape.kind) + ' · ' + balanceSummary(shape) + ' · ' + structure.elements.length + ' sections',
+    shape, notes, footer: pictureFooter(title), filename: title + ' structure'
+  });
   const fixBtn = $('#shape-fix', ov);
   if (fixBtn) {
     fixBtn.onclick = async () => {
@@ -4407,7 +4413,7 @@ async function openBookStructure(book) {
     bookHtml = bookShape
       ? shapeIssuesHtml(bookShape) + '<p class="shape-hint">Tap a section to open its chapters.</p>' + shapeLadderHtml(bookShape, { compact: true }) + '<div id="book-compare"></div>' + studyNotesHtml(bookNotes)
       : '<pre class="shape-pre">' + escapeHtml(bookRec.outlineText) + '</pre>';
-    bookHtml += '<div class="shape-actions"><button type="button" id="book-edit">Edit book outline</button><button type="button" id="book-prompt" class="quiet">Copy book AI prompt</button><button type="button" id="book-del" class="quiet">Delete</button></div>';
+    bookHtml += '<div class="shape-actions">' + (bookShape ? '<button type="button" id="book-pic" style="background:#f4c430;color:#111;font-weight:700">Save as picture</button>' : '') + '<button type="button" id="book-edit">Edit book outline</button><button type="button" id="book-prompt" class="quiet">Copy book AI prompt</button><button type="button" id="book-del" class="quiet">Delete</button></div>';
   } else {
     bookHtml = '<p class="theme-note">No book outline yet. <b>Copy book AI prompt</b> gathers your ' + done + ' chapter outline' + (done === 1 ? '' : 's') +
       ' (with each center) so the AI can find the structure of the whole book from your own study. Paste its answer below and Save.</p>' +
@@ -4468,6 +4474,14 @@ async function openBookStructure(book) {
       if (await saveBookText($('#book-input', ov).value)) { closeOverlay(ov); openBookStructure(book); }
     };
   }
+  const bookPic = $('#book-pic', ov);
+  if (bookPic) {
+    bookPic.onclick = () => openStructurePicture({
+      title: book.name + ' — the whole book',
+      subtitle: shapeKindLabel(bookShape.kind) + ' · ' + balanceSummary(bookShape) + ' · ' + chapterCount + ' chapters',
+      shape: bookShape, notes: bookNotes, footer: pictureFooter(book.name + ' book structure'), filename: book.name + ' book structure'
+    });
+  }
   const editBtn = $('#book-edit', ov);
   if (editBtn) {
     editBtn.onclick = () => {
@@ -4526,6 +4540,224 @@ async function openBookStructure(book) {
       };
     });
   }
+}
+
+// ---------- Save the ladder as a picture (v7.2.0) ----------
+// Drawn straight onto a canvas (not a screenshot), so the whole ladder is in the picture however
+// long it is. White background so it prints well; each pair keeps its colour and is joined by a
+// bracket on the left, and the center is shaded.
+function pictureHue(i) {
+  return i < 0 ? null : SHAPE_HUES[i % SHAPE_HUES.length];
+}
+function wrapCanvasText(ctx, text, maxW) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  words.forEach((w) => {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width <= maxW || !line) line = test;
+    else { lines.push(line); line = w; }
+  });
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+}
+function drawStructurePicture(opts) {
+  const { title, subtitle, shape, notes, footer } = opts;
+  const W = 1200;
+  const M = 48;
+  const SCALE = 2;
+  const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const meas = document.createElement('canvas').getContext('2d');
+  const step = Math.min(44, Math.floor(400 / Math.max(1, shape.maxDepth)));
+  const labelW = 72;
+  const rangeW = 150;
+  const lineH = 34;
+  const rows = shape.rows.map((r) => {
+    const x = M + 26 + Math.min(r.depth, 12) * step;
+    const noteX = x + 18 + labelW + rangeW;
+    const noteW = W - M - 16 - noteX;
+    meas.font = (r.isCenter ? 'bold ' : '') + '25px ' + font;
+    const text = r.ghost ? 'missing partner (no ' + r.label + ')' : (r.isCenter ? stripCenterWord(r.el.note || '') : (r.el.note || ''));
+    const lines = wrapCanvasText(meas, text, noteW);
+    return { r, x, noteX, lines, h: Math.max(1, lines.length) * lineH + 22 };
+  });
+  meas.font = '23px ' + font;
+  const noteLines = [];
+  const addNote = (head, body) => {
+    if (!body) return;
+    wrapCanvasText(meas, head + ' ' + body, W - 2 * M).forEach((l, i) => noteLines.push({ text: l, head: i === 0 ? head : '' }));
+  };
+  if (notes) {
+    addNote('Center:', notes.center);
+    addNote('Confidence:', notes.confidence);
+  }
+  const issueLines = [];
+  shape.issues.forEach((x) => wrapCanvasText(meas, '⚠ ' + x.text, W - 2 * M).forEach((l) => issueLines.push(l)));
+
+  const top = M + 114;
+  let H = top;
+  rows.forEach((row) => { H += row.h + 8; });
+  H += 16 + (issueLines.length ? issueLines.length * 32 + 12 : 0) + (noteLines.length ? noteLines.length * 32 + 16 : 0) + 56;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'top';
+
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 40px ' + font;
+  ctx.fillText(title, M, M);
+  ctx.fillStyle = '#555555';
+  ctx.font = '24px ' + font;
+  ctx.fillText(subtitle, M, M + 52);
+
+  let y = top;
+  rows.forEach((row) => {
+    const { r } = row;
+    const hue = pictureHue(r.colorIndex);
+    const strong = hue == null ? '#9a7400' : 'hsl(' + hue + ' 70% 36%)';
+    const pale = hue == null ? '#fff4c2' : 'hsl(' + hue + ' 70% 95%)';
+    const boxW = W - M - row.x;
+    ctx.fillStyle = r.isCenter ? '#fff1b8' : (r.ghost ? '#ffffff' : pale);
+    ctx.fillRect(row.x, y, boxW, row.h);
+    if (r.ghost) {
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = strong;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(row.x + 1, y + 1, boxW - 2, row.h - 2);
+      ctx.setLineDash([]);
+    } else if (r.isCenter) {
+      ctx.strokeStyle = '#c99a00';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(row.x + 1, y + 1, boxW - 2, row.h - 2);
+    }
+    ctx.fillStyle = strong;
+    ctx.fillRect(row.x, y, 8, row.h);
+    ctx.font = 'bold 28px ' + font;
+    ctx.fillText(r.label, row.x + 18, y + 11);
+    ctx.font = '24px ' + font;
+    ctx.fillStyle = '#444444';
+    if (!r.ghost) ctx.fillText(String(r.el.range || '').replace(/-/g, '–'), row.x + 18 + labelW, y + 13);
+    ctx.font = (r.isCenter ? 'bold ' : (r.ghost ? 'italic ' : '')) + '25px ' + font;
+    ctx.fillStyle = r.ghost ? '#777777' : '#1a1a1a';
+    row.lines.forEach((l, i) => ctx.fillText(l, row.noteX, y + 12 + i * lineH));
+    row.mid = y + Math.min(row.h / 2, 28);
+    row.strong = strong;
+    y += row.h + 8;
+  });
+  // Brackets joining each pair; a dashed one runs to a missing partner's place.
+  rows.forEach((row, i) => {
+    const { r } = row;
+    if (r.ghost || r.isCenter) return;
+    let j = r.partnerIndex >= 0 ? rows.findIndex((o, k) => k > i && !o.r.ghost && o.r.index === r.partnerIndex) : -1;
+    let dashed = false;
+    if (j < 0) {
+      // Only the unprimed side draws to a ghost after it, or a ghost before a primed side.
+      j = rows.findIndex((o) => o.r.ghost && o.r.base === r.base);
+      if (j < 0) return;
+      dashed = true;
+    }
+    const other = rows[j];
+    const bx = Math.min(row.x, other.x) - 14;
+    ctx.strokeStyle = row.strong;
+    ctx.lineWidth = 3;
+    if (dashed) ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(row.x - 1, row.mid);
+    ctx.lineTo(bx, row.mid);
+    ctx.lineTo(bx, other.mid);
+    ctx.lineTo(other.x - 1, other.mid);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  y += 16;
+  ctx.font = '23px ' + font;
+  if (issueLines.length) {
+    ctx.fillStyle = '#8a5a00';
+    issueLines.forEach((l) => { ctx.fillText(l, M, y); y += 32; });
+    y += 12;
+  }
+  noteLines.forEach((n) => {
+    let x = M;
+    let text = n.text;
+    if (n.head) {
+      ctx.font = 'bold 23px ' + font;
+      ctx.fillStyle = '#111111';
+      ctx.fillText(n.head, x, y);
+      x += ctx.measureText(n.head + ' ').width;
+      text = n.text.slice(n.head.length + 1);
+    }
+    ctx.font = '23px ' + font;
+    ctx.fillStyle = '#222222';
+    ctx.fillText(text, x, y);
+    y += 32;
+  });
+  ctx.font = '20px ' + font;
+  ctx.fillStyle = '#888888';
+  ctx.fillText(footer, M, H - 40);
+  return canvas;
+}
+
+async function openStructurePicture(opts) {
+  const canvas = drawStructurePicture(opts);
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+  if (!blob) { showAppStatus('Could not make the picture.', 'fail'); return; }
+  const filename = String(opts.filename || 'structure').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.png';
+  const url = URL.createObjectURL(blob);
+  let file = null;
+  try { file = new File([blob], filename, { type: 'image/png' }); } catch (_) {}
+  let canShare = false;
+  try { canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (_) {}
+  const ov = showOverlay(
+    '<div class="panel shape-panel" style="max-width:760px">' +
+      '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Picture — ' + escapeHtml(opts.title) + '</h2>' +
+      '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
+      '<div class="search-body shape-body">' +
+        '<img class="shape-picture" alt="' + escapeHtml(opts.title) + ' literary structure" src="' + url + '">' +
+        '<div class="shape-actions">' +
+          '<button type="button" id="pic-save" style="background:#f4c430;color:#111;font-weight:700">Save picture</button>' +
+          (canShare ? '<button type="button" id="pic-share" class="quiet">Share…</button>' : '') +
+          '<button type="button" id="pic-copy" class="quiet">Copy</button>' +
+        '</div>' +
+        '<p class="shape-hint">Save picture puts ' + escapeHtml(filename) + ' in your Downloads. ' +
+          (canShare ? 'Share sends it to another app (Messages, email, Photos, print). ' : '') +
+          'Copy puts it on the clipboard to paste into a document.</p>' +
+      '</div></div>', { center: true });
+  $('.search-close', ov).onclick = () => { closeOverlay(ov); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  $('#pic-save', ov).onclick = () => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showAppStatus('Picture saved: ' + filename, 'ok');
+  };
+  const shareBtn = $('#pic-share', ov);
+  if (shareBtn) {
+    shareBtn.onclick = async () => {
+      try { await navigator.share({ files: [file], title: opts.title }); } catch (e) {
+        if (e && e.name !== 'AbortError') showAppStatus('Could not share. Use Save picture.', 'fail');
+      }
+    };
+  }
+  $('#pic-copy', ov).onclick = async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      showAppStatus('Picture copied.', 'ok');
+    } catch (_) {
+      showAppStatus('This device cannot copy pictures. Use Save picture.', 'fail');
+    }
+  };
+}
+function pictureFooter(what) {
+  const d = new Date();
+  return 'KJV Study · ' + what + ' · ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // ---------- Half-verse ranges (v7.0.40) ----------
