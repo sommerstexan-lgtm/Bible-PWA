@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.2.0
+/* app.js – Main application controller. KJV Study PWA v7.2.1
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.2.0';
+const APP_VERSION = '7.2.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4129,6 +4129,61 @@ async function refreshChapterAfterStructureChange(userKey) {
   }
 }
 
+// v7.2.1: answers follow their VERSES first, then their label. A revised outline often renames
+// sections (old B′ 17–23 becomes D 17–23, and B′ now means 29–31). Matching by label alone put
+// answers on the wrong verses. Order of preference for each new section:
+//   1. same verses and same label, 2. same verses, 3. same label, if those old verses are not
+//   in the new outline at all. Anything left over is set aside by the caller.
+function rangesOverlap(r1, r2) {
+  const a = spanOrds(r1);
+  const b = spanOrds(r2);
+  return !!(a && b && a.a <= b.b && b.a <= a.b);
+}
+function carryAnswersByVerses(oldS, fresh) {
+  const out = Object.assign({}, fresh);
+  Object.keys(oldS || {}).forEach((k) => { if (!(k in out)) out[k] = oldS[k]; });
+  const rk = (r) => normalizeRangeText(r).replace(/^\d+:/, '').replace(/-(\d+):/, '-');
+  const oldEls = (oldS.elements || []).map((e, i) => ({ e, i, used: false }));
+  const newRanges = new Set(fresh.elements.map((e) => rk(e.range)));
+  const take = (pred) => {
+    const hit = oldEls.find((o) => !o.used && pred(o.e));
+    if (hit) hit.used = true;
+    return hit ? hit.e : null;
+  };
+  const matched = new Map();
+  [
+    (n) => (o) => o.label === n.label && rk(o.range) === rk(n.range),
+    (n) => (o) => rk(o.range) === rk(n.range),
+    (n) => (o) => o.label === n.label && !newRanges.has(rk(o.range)) && rangesOverlap(o.range, n.range)
+  ].forEach((rule) => {
+    fresh.elements.forEach((n, i) => {
+      if (matched.has(i)) return;
+      const o = take(rule(n));
+      if (o) matched.set(i, o);
+    });
+  });
+  out.elements = fresh.elements.map((n, i) => {
+    const o = matched.get(i);
+    return Object.assign({}, n, { answers: o && Array.isArray(o.answers) ? o.answers.slice() : (n.answers || ['', '', '', '', '']) });
+  });
+  // Pair answers: the same two sets of verses, else the same labels if those verses are gone.
+  const elByLabel = (st, lab) => (st.elements || []).find((e) => e.label === lab);
+  const sig = (st, g) => g.labels.map((l) => { const e = elByLabel(st, l); return e ? rk(e.range) : '?'; }).sort().join('|');
+  const oldGroups = (oldS.groups || []).filter((g) => g && Array.isArray(g.labels)).map((g) => ({ g, used: false }));
+  const newSigs = new Set((fresh.groups || []).map((g) => sig(fresh, g)));
+  out.groups = (fresh.groups || []).map((g) => {
+    const want = sig(fresh, g);
+    let hit = oldGroups.find((o) => !o.used && sig(oldS, o.g) === want);
+    // Same labels with adjusted verses still match, but only if each section overlaps its old self.
+    if (!hit) hit = oldGroups.find((o) => !o.used && o.g.labels.join('/') === g.labels.join('/') && !newSigs.has(sig(oldS, o.g)) &&
+      g.labels.every((l) => { const a = elByLabel(oldS, l); const b = elByLabel(fresh, l); return a && b && rangesOverlap(a.range, b.range); }));
+    if (hit) hit.used = true;
+    return Object.assign({}, g, { answers: hit && Array.isArray(hit.g.answers) ? hit.g.answers.slice() : (g.answers || ['', '', '']) });
+  });
+  out._unusedOld = { elements: oldEls.filter((o) => !o.used).map((o) => o.e), groups: oldGroups.filter((o) => !o.used).map((o) => o.g) };
+  return out;
+}
+
 // v7.1.1: saving an edited outline used to start every section's Chapter study answers empty.
 // Answers now follow their label into the new outline. Answers whose label is gone are set aside
 // (shown in Shape) instead of being dropped.
@@ -4143,21 +4198,18 @@ async function saveOutlineKeepingAnswers(userKey, text) {
   let kept = 0;
   let setAside = 0;
   if (old && parsed) {
-    out = upgradeStructure(old, text) || parsed;
+    out = carryAnswersByVerses(old, parsed);
     const has = (a) => Array.isArray(a) && a.some((x) => String(x || '').trim());
     const now = new Date().toISOString();
-    const labels = new Set(out.elements.map((e) => e.label));
-    const groupKeys = new Set((out.groups || []).map((g) => g.labels.join('/')));
+    const unused = out._unusedOld || { elements: [], groups: [] };
+    delete out._unusedOld;
+    kept = out.elements.filter((e) => has(e.answers)).length + (out.groups || []).filter((g) => has(g.answers)).length;
     const lost = [];
-    old.elements.forEach((e) => {
-      if (!has(e.answers)) return;
-      if (labels.has(e.label)) kept++;
-      else lost.push({ label: e.label, range: e.range || '', note: e.note || '', answers: e.answers.slice(), questions: 'section', setAsideAt: now });
+    unused.elements.forEach((e) => {
+      if (has(e.answers)) lost.push({ label: e.label, range: e.range || '', note: e.note || '', answers: e.answers.slice(), questions: 'section', setAsideAt: now });
     });
-    (old.groups || []).forEach((g) => {
-      if (!g || !Array.isArray(g.labels) || !has(g.answers)) return;
-      if (groupKeys.has(g.labels.join('/'))) kept++;
-      else lost.push({ label: g.labels.join(' + '), range: '', note: '', answers: g.answers.slice(), questions: 'pair', setAsideAt: now });
+    unused.groups.forEach((g) => {
+      if (has(g.answers)) lost.push({ label: g.labels.join(' + '), range: '', note: '', answers: g.answers.slice(), questions: 'pair', setAsideAt: now });
     });
     out.setAsideAnswers = (Array.isArray(old.setAsideAnswers) ? old.setAsideAnswers : []).concat(lost);
     setAside = lost.length;

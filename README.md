@@ -1,3 +1,10 @@
+## New in 7.2.1
+**Chapter study answers follow their verses when an outline is revised**
+- A revised outline (for example from **Copy fix prompt**) often renames sections: in 1 Chronicles 1 the old **B′ 17–23** becomes **D 17–23**, and **B′** now means 29–31. Answers used to follow the letter, so they could land on the wrong verses.
+- Now each section's answers go to the section with the **same verses** first, whatever its new letter. Only when those verses are gone from the outline do answers follow the same letter, and then only if the verses overlap (B 5–7 → B 5–8).
+- Pair answers stay with a pair only if it is the same two sets of verses (or the same letters with overlapping verses). A pairing that changed is a different comparison, so its answers are kept aside.
+- Anything that no longer fits is kept under **Answers kept from earlier outlines** at the bottom of Shape. Nothing is deleted.
+
 ## New in 7.2.0
 **Save a structure as a picture**
 - **Save as picture** in Shape (one chapter) and in Book structure (the whole book, once a book outline is saved).
