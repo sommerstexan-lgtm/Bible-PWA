@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.5.1';
+const APP_VERSION = '7.5.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5630,6 +5630,54 @@ function openChapterStructureEditor(book, chapterNum, initialText) {
   };
 }
 
+// The verse being worked on (color tray / suggestions, or opts.anchorKey) if it is on screen,
+// otherwise the first verse at the top of the reading area, with where it sits on screen.
+function captureVerseOnScreen(anchorKey) {
+  const main = document.getElementById('main');
+  if (!main) return null;
+  const view = main.getBoundingClientRect();
+  const onScreen = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.bottom > view.top + 4 && r.top < view.bottom - 4;
+  };
+  const byKey = (k) => (k ? document.getElementById('v-' + String(k).replace(/\./g, '-')) : null);
+  let el = [anchorKey, colorSession && colorSession.key, verseSuggestPreview && verseSuggestPreview.key]
+    .map(byKey).find(onScreen) || null;
+  if (!el) el = [...main.querySelectorAll('.verse[id^="v-"]')].find((v) => v.getBoundingClientRect().bottom > view.top + 4) || null;
+  return el ? { id: el.id, top: el.getBoundingClientRect().top } : null;
+}
+
+// Put that verse back at the same place on screen. If the color tray now covers it, lift it just
+// enough to sit above the tray (never above the top of the reading area). Checked again shortly
+// after, for content that settles late, unless you have scrolled since.
+function restoreVerseOnScreen(anchor) {
+  const main = document.getElementById('main');
+  if (!main || !anchor) return;
+  const place = () => {
+    const el = document.getElementById(anchor.id);
+    if (!el) return;
+    main.scrollTop += el.getBoundingClientRect().top - anchor.top;
+    const tray = document.getElementById('color-tray');
+    if (tray && colorSession && el.id === 'v-' + String(colorSession.key).replace(/\./g, '-')) {
+      const r = el.getBoundingClientRect();
+      const trayTop = tray.getBoundingClientRect().top;
+      const viewTop = main.getBoundingClientRect().top;
+      const lift = Math.min(r.bottom + 8 - trayTop, r.top - viewTop - 8);
+      if (lift > 0) main.scrollTop += lift;
+    }
+  };
+  place();
+  let set = main.scrollTop;
+  const again = () => {
+    if (Math.abs(main.scrollTop - set) > 1) return; // you scrolled; leave it
+    place();
+    set = main.scrollTop;
+  };
+  requestAnimationFrame(again);
+  setTimeout(again, 350);
+}
+
 async function renderChapter(bookId, chapterNum, opts = {}) {
   const book = books.find(b => b.id === bookId);
   if (!book) return;
@@ -5641,6 +5689,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     if (!(await requireAnchorLeaveOk())) return;
   }
   skipAnchorLeaveCheck = false;
+  // v7.5.2: a redraw that keeps your place keeps the verse you are on where it is on screen.
+  const keepVerse = (!leavingChapter && typeof opts.preserveScroll === 'number' && !opts.scrollToKey)
+    ? captureVerseOnScreen(opts.anchorKey) : null;
 
   if (currentBookId !== bookId || Number(currentChapter) !== Number(chapterNum)) {
     selectedStructureLabels.clear();
@@ -6109,6 +6160,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     }
   } else if (typeof opts.preserveScroll === 'number') {
     main.scrollTop = opts.preserveScroll;
+    if (keepVerse) restoreVerseOnScreen(keepVerse);
   } else {
     main.scrollTop = 0;
   }
@@ -18764,7 +18816,20 @@ async function openVerseSuggestions(key) {
       verseEl.appendChild(note);
       // The note sits under the verse; on a long verse (often verse 1) it can land
       // below the screen and the tap looks dead. Bring it into view and say so.
-      try { note.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+      // v7.5.2: keep the verse where it is; scroll only when the note is wholly below the screen,
+      // and then just enough to show its first lines without pushing the verse off the top.
+      try {
+        const main = document.getElementById('main');
+        const view = main.getBoundingClientRect();
+        const nr = note.getBoundingClientRect();
+        if (nr.top > view.bottom - 24) {
+          const vr = verseEl.getBoundingClientRect();
+          const want = nr.top - view.bottom + Math.min(nr.height, 72) + 12;
+          const room = vr.top - view.top - 8;
+          const by = Math.max(0, Math.min(want, room));
+          if (by) main.scrollBy({ top: by, behavior: 'smooth' });
+        }
+      } catch (_) {}
       showAppStatus('Verse ' + parsed.verse + ': nothing to paint' + (passHtml ? ' (see the passage note under the verse).' : '. Note shown under the verse.'), 'ok');
     }
     return;

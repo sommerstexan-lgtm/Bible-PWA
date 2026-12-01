@@ -1,3 +1,11 @@
+## New in 7.5.2
+**Tapping a verse number no longer moves the verse**
+- Before, tapping a verse number (word coloring suggestions) redrew the chapter and put back the old scroll number. Anything above that changed height (an open Tools row, a note, a badge) slid the verse up, so it had to be found again.
+- Now the verse you tapped stays exactly where it was on screen.
+- When the color tray opens and would cover that verse, the verse is lifted just enough to sit above the tray (never past the top of the reading area), so the faint words are readable.
+- Verses with nothing to paint: the note opens under the verse and the verse does not move. The page scrolls only when the note is wholly below the screen, and then only enough to show its first lines.
+- The same holds for every redraw that keeps your place (Keep, Clear, tapping a faint word, saving a color): the verse you are on stays put.
+
 ## New in 7.5.1
 **Back to Study Index, exactly where you were**
 - Opening a result no longer closes Study Index; it waits with your search, added spellings, filter, open books and scroll position.
