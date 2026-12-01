@@ -1,4 +1,4 @@
-/* app.js – Main application controller. KJV Study PWA v7.1.0
+/* app.js – Main application controller. KJV Study PWA v7.1.1
 Client-side only. Personal data never leaves the device.
 Highlight system: solid background fills + mandatory pure black/white contrast text.
 */
@@ -15,13 +15,13 @@ import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './s
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, balanceSummary, chapterPrompt, bookPrompt } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.1.0';
+const APP_VERSION = '7.1.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3927,10 +3927,10 @@ async function saveStructDraftAsStructure(userKey, rawText) {
     showAppStatus('That outline has no lines the app can read. Each line needs a letter, then verses, then a note, like: A  1-4  note', 'fail');
     return false;
   }
-  await storage.saveLiteraryStructure(userKey, text, parsed);
-  reportOutlineBalance(userKey, parsed);
+  const saved = await saveOutlineKeepingAnswers(userKey, text);
   clearStructDraft(userKey);
-  showAppStatus('Structure saved.', 'ok');
+  showAppStatus('Structure saved.' + saved.message, 'ok');
+  reportOutlineBalance(userKey, saved.structure, saved.message);
   refreshOpenChapterStudyBar();
   return true;
 }
@@ -4114,13 +4114,53 @@ function chapterSpanOf(range) {
   return a ? { a, b: Math.max(a, b) } : null;
 }
 
-async function reportOutlineBalance(userKey, parsed) {
+// v7.1.1: saving an edited outline used to start every section's Chapter study answers empty.
+// Answers now follow their label into the new outline. Answers whose label is gone are set aside
+// (shown in Shape) instead of being dropped.
+async function saveOutlineKeepingAnswers(userKey, text) {
+  const parsed = parseStructureFromOutline(text);
+  let old = null;
+  try {
+    const rec = await storage.getLiteraryStructureUser(userKey);
+    old = rec && rec.structure && Array.isArray(rec.structure.elements) ? rec.structure : null;
+  } catch (_) {}
+  let out = parsed;
+  let kept = 0;
+  let setAside = 0;
+  if (old && parsed) {
+    out = upgradeStructure(old, text) || parsed;
+    const has = (a) => Array.isArray(a) && a.some((x) => String(x || '').trim());
+    const now = new Date().toISOString();
+    const labels = new Set(out.elements.map((e) => e.label));
+    const groupKeys = new Set((out.groups || []).map((g) => g.labels.join('/')));
+    const lost = [];
+    old.elements.forEach((e) => {
+      if (!has(e.answers)) return;
+      if (labels.has(e.label)) kept++;
+      else lost.push({ label: e.label, range: e.range || '', note: e.note || '', answers: e.answers.slice(), questions: 'section', setAsideAt: now });
+    });
+    (old.groups || []).forEach((g) => {
+      if (!g || !Array.isArray(g.labels) || !has(g.answers)) return;
+      if (groupKeys.has(g.labels.join('/'))) kept++;
+      else lost.push({ label: g.labels.join(' + '), range: '', note: '', answers: g.answers.slice(), questions: 'pair', setAsideAt: now });
+    });
+    out.setAsideAnswers = (Array.isArray(old.setAsideAnswers) ? old.setAsideAnswers : []).concat(lost);
+    setAside = lost.length;
+  }
+  await storage.saveLiteraryStructure(userKey, text, out);
+  let message = '';
+  if (kept) message += ' Answers kept.';
+  if (setAside) message += ' ' + setAside + ' moved to the bottom of Shape.';
+  return { structure: out, message };
+}
+
+async function reportOutlineBalance(userKey, parsed, extra) {
   if (!parsed) return;
   const [bid, chs] = String(userKey).split('.');
   const book = books.find((b) => b.id === bid);
   const shape = shapeOf(parsed, { verseCount: chapterVerses(book, chs).length });
   if (shape.issues.length) {
-    showAppStatus('Structure saved. To check: ' + shape.issues.map((x) => x.text).join(' ') + ' (Shape shows where.)', 'ok');
+    showAppStatus('Structure saved.' + (extra || '') + ' ' + shape.issues.length + ' to check: see Shape.', 'ok');
   }
   updateChapterStructChip();
 }
@@ -4139,7 +4179,7 @@ function shapeLadderHtml(shape, opts = {}) {
     return '<button type="button" class="shape-row' + (r.isCenter ? ' shape-center' : '') + '" role="listitem" data-row="' + i + '" style="margin-left:' + indent + 'rem;border-left-color:' + color + '">' +
       '<span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label || '') + '</span>' +
       '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
-      '<span class="shape-note">' + (r.isCenter ? '<b>Center.</b> ' : '') + escapeHtml(el.note || '') + '</span></button>';
+      '<span class="shape-note">' + (r.isCenter ? '<b>Center.</b> ' + escapeHtml(stripCenterWord(el.note || '')) : escapeHtml(el.note || '')) + '</span></button>';
   }).join('') + '</div>';
 }
 function shapeIssuesHtml(shape) {
@@ -4178,24 +4218,74 @@ async function openStructureShape(book, chapterNum) {
   const verses = chapterVerses(book, chapterNum);
   const shape = shapeOf(structure, { verseCount: verses.length });
   const notes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes);
+  const outlineText = (rec && rec.outlineText) || structure.elements.map((e) => e.label + '  ' + e.range + '  ' + (e.note || '')).join('\n');
+  // Where this chapter sits in the book's own structure (v7.1.1).
+  let placeHtml = '';
+  try {
+    const bookRec = await storage.getLiteraryStructureUser(book.id + '.book');
+    const bst = bookRec && String(bookRec.outlineText || '').trim() ? (bookRec.structure || parseStructureFromOutline(bookRec.outlineText)) : null;
+    if (bst) {
+      const bshape = shapeOf(bst, { bookLevel: true });
+      const rows = bshape.rows.filter((r) => !r.ghost && (() => {
+        const sp = chapterSpanOf(r.el.range);
+        return sp && chapterNum >= sp.a && chapterNum <= sp.b;
+      })());
+      placeHtml = rows.map((r) => {
+        const partner = bshape.rows.find((p) => !p.ghost && p.index === r.partnerIndex);
+        return '<div class="shape-place" style="border-left-color:' + shapeColor(r.colorIndex) + '">' +
+          '<b>In the book:</b> chapter ' + chapterNum + ' is in <b style="color:' + shapeColor(r.colorIndex) + '">' + escapeHtml(r.el.label) + '</b> ' +
+          escapeHtml(book.name + ' ' + String(r.el.range).replace(/-/g, '–')) + (r.isCenter ? ' — <b>the center of the book</b>' : '') + ': ' +
+          escapeHtml(stripCenterWord(r.el.note || '')) +
+          (partner ? '<br><span class="shape-dim">Its partner is ' + escapeHtml(partner.el.label) + ' ' + escapeHtml(String(partner.el.range).replace(/-/g, '–')) + ': ' + escapeHtml(partner.el.note || '') + '</span>' : '') +
+          '</div>';
+      }).join('');
+    }
+  } catch (_) {}
+  const setAside = Array.isArray(structure.setAsideAnswers) ? structure.setAsideAnswers : [];
+  const setAsideHtml = setAside.length ? '<details class="shape-notes"><summary class="shape-sub" style="display:list-item">Answers kept from earlier outlines (' + setAside.length + ')</summary>' +
+    '<p class="shape-hint">These were typed in Chapter study for sections that are no longer in the outline. Copy anything you want into the new sections.</p>' +
+    setAside.map((x) => '<div class="shape-card"><div class="shape-card-head"><span class="shape-lab">' + escapeHtml(x.label) + '</span> <span class="shape-range">' + escapeHtml(x.range || '') + '</span></div>' +
+      (x.note ? '<div class="shape-card-note">' + escapeHtml(x.note) + '</div>' : '') +
+      x.answers.filter((a) => String(a || '').trim()).map((a) => '<p style="margin:0.25rem 0;white-space:pre-wrap">' + escapeHtml(a) + '</p>').join('') + '</div>').join('') +
+    '</details>' : '';
   const ov = showOverlay(
     '<div class="panel shape-panel" style="max-width:640px">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
       '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
       '<div class="search-body shape-body">' +
+        placeHtml +
         shapeIssuesHtml(shape) +
+        (shape.issues.length ? '<div class="shape-actions" style="margin-top:0.2rem"><button type="button" id="shape-fix">Copy fix prompt</button></div>' +
+          '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
         '<p class="shape-hint">Tap a section to see it beside its partner.</p>' +
         shapeLadderHtml(shape) +
         '<div id="shape-compare"></div>' +
         studyNotesHtml(notes) +
+        setAsideHtml +
         '<div class="shape-actions">' +
           '<button type="button" id="shape-edit">Edit outline</button>' +
           '<button type="button" id="shape-bookbtn" class="quiet">Book structure</button>' +
         '</div>' +
       '</div></div>');
   $('.search-close', ov).onclick = () => closeOverlay(ov);
-  $('#shape-edit', ov).onclick = () => { closeOverlay(ov); openChapterStructure(book, chapterNum); };
+  $('#shape-edit', ov).onclick = () => {
+    closeOverlay(ov);
+    if (rec && rec.outlineText) openChapterStructureEditor(book, chapterNum, rec.outlineText);
+    else openChapterStructure(book, chapterNum);
+  };
   $('#shape-bookbtn', ov).onclick = () => { closeOverlay(ov); openBookStructure(book); };
+  const fixBtn = $('#shape-fix', ov);
+  if (fixBtn) {
+    fixBtn.onclick = async () => {
+      const text = verses.map((v) => v.number + ' ' + (v.text || '')).join('\n');
+      try {
+        await navigator.clipboard.writeText(fixPrompt(book.name, chapterNum, outlineText, shape.issues.map((x) => x.text), text));
+        showAppStatus('Fix prompt copied. Paste the AI answer in Edit outline.', 'ok');
+      } catch (_) {
+        showAppStatus('Could not copy.', 'fail');
+      }
+    };
+  }
   const cmp = $('#shape-compare', ov);
 
   const sectionCard = (row) => {
@@ -4278,7 +4368,7 @@ async function openBookStructure(book) {
     const shape = shapeOf(structure, { verseCount: chapterVerses(book, n).length });
     const centerEl = shape.centerLabel ? structure.elements.find((e) => e.label === shape.centerLabel) : null;
     const notes = parseStudyNotes(splitOutlineNotes((r && r.outlineText) || '').notes);
-    chapterInfo.push({ n, structure, shape, center: centerEl ? centerEl.note : '', centerWhy: notes.center, outline: r ? splitOutlineNotes(r.outlineText).outline : '' });
+    chapterInfo.push({ n, structure, shape, center: centerEl ? stripCenterWord(centerEl.note) : '', centerWhy: notes.center, outline: r ? splitOutlineNotes(r.outlineText).outline : '' });
   }
   const done = chapterInfo.filter((c) => c.structure).length;
   const toCheck = chapterInfo.filter((c) => c.shape && c.shape.issues.length).length;
@@ -5085,11 +5175,10 @@ function openChapterStructureEditor(book, chapterNum, initialText) {
       return;
     }
     text = normalizeOutlineLabels(text);
-    const parsedEdit = parseStructureFromOutline(text);
-    await storage.saveLiteraryStructure(userKey, text, parsedEdit);
+    const saved = await saveOutlineKeepingAnswers(userKey, text);
     clearStructDraft(userKey);
-    showAppStatus('Structure saved.', 'ok');
-    reportOutlineBalance(userKey, parsedEdit);
+    showAppStatus('Structure saved.' + saved.message, 'ok');
+    reportOutlineBalance(userKey, saved.structure, saved.message);
     closeOverlay(overlay);
     refreshOpenChapterStudyBar();
   };

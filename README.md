@@ -1,3 +1,19 @@
+## New in 7.1.1
+**Fix: editing an outline no longer erases your Chapter study answers**
+- Before, saving an edited outline (Structure → Edit, or Edit outline in Shape) started every section's Chapter study answers empty. Answers now stay with their section by its label (B stays B), and pair answers stay with their pair.
+- If an edit removes or renames a section that had answers, nothing is lost: those answers are kept under **Answers kept from earlier outlines** at the bottom of Shape, ready to copy into the new sections.
+
+**Copy fix prompt (for chapters marked ⚠)**
+- Shape shows **Copy fix prompt** when the balance check finds something. It sends your outline, what was flagged and the chapter text to any AI, asking it to change as little as possible, keep your labels (so your answers stay linked), and never force a pair that is not in the text. Paste its answer in **Edit outline** and Save.
+
+**Where the chapter sits in the book**
+- Once a book outline is saved, a chapter's Shape opens with its place in it: "In the book: chapter 17 is in X 2 Kings 17, the center of the book", and the partner section.
+
+**Fixes**
+- A chapter outline with no X no longer gets the wrong center. Before, 2 Kings 8 (A B C C′) showed B as its center, and 1 Chronicles 14 likewise. Now a center is named only when one unpaired section stands between the halves.
+- The book AI prompt no longer writes "Center: Center: …" when a note already starts with "Center:".
+- Save messages are shorter so they fit on a phone.
+
 ## New in 7.1.0
 **Shape: see an outline as a ladder of matching pairs**
 - **Shape** button next to Structure on the chapter bar (when the chapter has an outline), in the Structure panel, and in the sidebar (**Shape of this chapter**). Every outline you have already saved is drawn; nothing needs to be redone.

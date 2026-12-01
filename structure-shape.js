@@ -1,4 +1,4 @@
-/* structure-shape.js – KJV Study PWA v7.1.0
+/* structure-shape.js – KJV Study PWA v7.1.1
    The shape of a literary-structure outline: how deep each section sits in the ladder,
    which sections pair, what is missing (balance check), the words two paired sections
    share, and the AI prompts for a chapter outline and a whole-book outline.
@@ -148,11 +148,15 @@ export function shapeOf(structure, opts = {}) {
   }
   let kind = !paired ? 'list' : (ascending > descending ? 'parallel' : 'concentric');
   if (kind === 'concentric' && centerIdx < 0) {
-    // No X: the center is the deepest unpaired section between the halves, if there is one.
+    // No X: the center is the one unpaired section standing between the innermost pair's two
+    // halves (A B C Y C′ B′ A′ → Y). None, or more than one, means there is no single center
+    // (A B C C′ A′ has none; B is not the center).
     const firstPrimed = info.findIndex((it) => it.primes);
-    const cand = info.slice(0, firstPrimed < 0 ? info.length : firstPrimed)
-      .filter((it) => !it.primes && !(byBase.get(it.base) || { primed: [] }).primed.length);
-    if (cand.length) centerIdx = cand[cand.length - 1].index;
+    const before = info.slice(0, firstPrimed < 0 ? info.length : firstPrimed);
+    let lastPaired = -1;
+    before.forEach((it, i) => { if (!it.primes && (byBase.get(it.base) || { primed: [] }).primed.length) lastPaired = i; });
+    const cand = before.slice(lastPaired + 1).filter((it) => !(byBase.get(it.base) || { primed: [] }).primed.length);
+    if (cand.length === 1) centerIdx = cand[0].index;
   }
 
   const colorOf = new Map(sortedBases.map((b, i) => [b, i]));
@@ -291,6 +295,11 @@ export function echoWords(textA, textB, max = 14) {
   return out.slice(0, max);
 }
 
+// "Center: Center: …" → "…"
+export function stripCenterWord(text) {
+  return String(text || '').replace(/^\s*(?:(?:the\s+)?(?:center|centre)\s*[:.—–-]\s*)+/i, '');
+}
+
 // ---------- AI prompts ----------
 export function chapterPrompt(bookName, chapter, chapterText) {
   return 'You are a careful biblical literary analyst. Study the following KJV chapter for literary structure (concentric / chiastic / other clear patterns).\n\n' +
@@ -325,7 +334,7 @@ export function bookPrompt(bookName, chapterCount, chapters) {
   const missing = [];
   for (let n = 1; n <= chapterCount; n++) if (!have.includes(n)) missing.push(n);
   const body = chapters.map((c) =>
-    '### ' + bookName + ' ' + c.chapter + (c.center ? '\nCenter: ' + c.center : '') + '\n' + c.outline.trim()
+    '### ' + bookName + ' ' + c.chapter + (c.center ? '\nCenter: ' + stripCenterWord(c.center) : '') + '\n' + c.outline.trim()
   ).join('\n\n');
   return 'You are a careful biblical literary analyst. Below are my chapter-by-chapter literary-structure outlines for the book of ' + bookName + ' (KJV, ' + chapterCount + ' chapters). ' +
     'Each chapter outline was made by studying that chapter. Using them, together with your own knowledge of the whole book, propose the literary structure of the WHOLE BOOK (concentric / chiastic, parallel, or other clear pattern).\n\n' +
@@ -346,4 +355,26 @@ export function bookPrompt(bookName, chapterCount, chapters) {
     'Write nothing before the outline and nothing after the Balance line.\n\n' +
     (missing.length ? 'I have not outlined these chapters yet; use your own reading of them: ' + missing.join(', ') + '.\n\n' : '') +
     '=== MY CHAPTER OUTLINES ===\n\n' + body;
+}
+
+// Revise a saved chapter outline that the balance check flagged. The AI is told to change as
+// little as possible and keep the labels, because Chapter study answers are linked to them.
+export function fixPrompt(bookName, chapter, outlineText, issues, chapterText) {
+  return 'You are a careful biblical literary analyst. Below is my literary-structure outline of ' + bookName + ' ' + chapter + ' (KJV), followed by the chapter text. ' +
+    'A balance check flagged these points:\n' +
+    issues.map((x) => '- ' + x).join('\n') + '\n\n' +
+    'Revise the outline ONLY as much as the text supports:\n' +
+    '- Keep my labels, verse ranges and notes wherever they are right. My study answers are linked to the labels, so do not rename a section that keeps the same verses.\n' +
+    '- If a section has no partner, look for words or ideas in the other half that truly echo it. If there is none, keep it as a section that stands alone and say why under Balance. Do not force a pair.\n' +
+    '- The second half should mirror the first in reverse order, and every verse should be in exactly one section (use 13a and 13b to split a verse).\n' +
+    '- Label rules: a matching section takes a single prime ′ (B pairs with B′). Never use quote marks in labels.\n\n' +
+    'Answer in this format and nothing else:\n' +
+    'PART 1 — the whole revised outline, one section per line: label, verses, short note.\n' +
+    'PART 2 — a line with only three dashes (---), then:\n' +
+    'Pair A/A′: the KJV words or ideas that tie these two sections (one line per pair)\n' +
+    'Center: why the center is the focal point of the chapter\n' +
+    'Confidence: strong, likely or tentative, with a short reason\n' +
+    'Balance: what you changed from my outline and why, and any section that still stands alone\n\n' +
+    '=== MY OUTLINE ===\n' + String(outlineText || '').trim() + '\n\n' +
+    '=== ' + bookName + ' ' + chapter + ' (KJV) ===\n' + chapterText;
 }
