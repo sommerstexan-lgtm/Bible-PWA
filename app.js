@@ -15,13 +15,13 @@ import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './s
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.2.1';
+const APP_VERSION = '7.3.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4266,6 +4266,89 @@ function studyNotesHtml(notes) {
   return bits.length ? '<div class="shape-notes"><div class="shape-sub">Study notes</div>' + bits.join('') + '</div>' : '';
 }
 
+// v7.3.0: tap a shared word to mark it in both sections of a pair and count it in each.
+function clearEchoMarks(root) {
+  $$('mark.shape-hit', root).forEach((m) => {
+    const parent = m.parentNode;
+    parent.replaceChild(document.createTextNode(m.textContent), m);
+    parent.normalize();
+  });
+}
+function markEchoWord(textEl, stemKey) {
+  const nodes = [];
+  const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  });
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let count = 0;
+  nodes.forEach((node) => {
+    const text = node.nodeValue;
+    const re = /[A-Za-z]+/g;
+    let m;
+    let last = 0;
+    let frag = null;
+    while ((m = re.exec(text))) {
+      if (m[0].length < 3 || wordStem(m[0]) !== stemKey) continue;
+      if (!frag) frag = document.createDocumentFragment();
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const mark = document.createElement('mark');
+      mark.className = 'shape-hit';
+      mark.textContent = m[0];
+      frag.appendChild(mark);
+      last = m.index + m[0].length;
+      count++;
+    }
+    if (!frag) return;
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  });
+  return count;
+}
+function wireEchoChips(cmp) {
+  const chips = $$('.shape-chip[data-stem]', cmp);
+  if (!chips.length) return;
+  const summary = $('.shape-echo-count', cmp);
+  const cards = $$('.shape-pair .shape-card', cmp);
+  const reset = () => {
+    chips.forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
+    cards.forEach((card) => {
+      clearEchoMarks(card);
+      const b = $('.shape-count', card);
+      if (b) { b.hidden = true; b.textContent = ''; }
+    });
+    if (summary) { summary.hidden = true; summary.innerHTML = ''; }
+  };
+  chips.forEach((chip) => {
+    chip.onclick = () => {
+      const wasOn = chip.classList.contains('shape-chip-on');
+      reset();
+      if (wasOn) return;
+      chip.classList.add('shape-chip-on');
+      chip.setAttribute('aria-pressed', 'true');
+      const key = chip.getAttribute('data-stem');
+      const parts = cards.map((card) => {
+        const textEl = $('.shape-card-text', card);
+        const n = textEl ? markEchoWord(textEl, key) : 0;
+        const badge = $('.shape-count', card);
+        if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
+        const first = textEl && $('mark.shape-hit', textEl);
+        if (first) {
+          // Scroll the card only when its first match is out of sight.
+          const box = textEl.getBoundingClientRect();
+          const r = first.getBoundingClientRect();
+          if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
+        }
+        return { label: card.getAttribute('data-label') || '', n };
+      });
+      if (summary) {
+        summary.innerHTML = '<b>“' + escapeHtml(chip.textContent) + '”</b> — ' +
+          parts.map((p) => escapeHtml(p.label) + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ');
+        summary.hidden = false;
+      }
+    };
+  });
+}
+
 async function openStructureShape(book, chapterNum) {
   if (!book) return;
   const userKey = book.id + '.' + chapterNum;
@@ -4367,9 +4450,10 @@ async function openStructureShape(book, chapterNum) {
     const vv = sectionVerses(book, chapterNum, el.range);
     const color = shapeColor(row.colorIndex);
     const text = vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
-    return '<div class="shape-card" style="border-top-color:' + color + '">' +
+    return '<div class="shape-card" data-label="' + escapeHtml(el.label) + '" style="border-top-color:' + color + '">' +
       '<div class="shape-card-head"><span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label) + '</span> ' +
-      '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span></div>' +
+      '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
+      '<span class="shape-count" hidden></span></div>' +
       (el.note ? '<div class="shape-card-note">' + escapeHtml(el.note) + '</div>' : '') +
       '<div class="shape-card-text">' + (text || '<i>Verse text not loaded.</i>') + '</div>' +
       '<button type="button" class="shape-go" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + ' in the text</button>' +
@@ -4397,13 +4481,15 @@ async function openStructureShape(book, chapterNum) {
       const pairNote = notes.pairs[row.base] || '';
       html = '<div class="shape-sub">' + escapeHtml(a.el.label) + ' and ' + escapeHtml(b.el.label) + ' side by side</div>' +
         (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + escapeHtml(pairNote) + '</p>' : '') +
-        '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<span class="shape-chip">' + escapeHtml(w) + '</span>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
+        '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
+        (echoes.length ? '<p class="shape-hint shape-echo-hint">Tap a word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' : '') +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
     } else {
       html = '<div class="shape-sub">' + escapeHtml(row.el.label) + (ghostPos >= 0 ? ' — its partner is missing' : '') + '</div>' + sectionCard(row) +
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
     }
     cmp.innerHTML = html;
+    wireEchoChips(cmp);
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
         closeOverlay(ov);

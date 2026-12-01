@@ -1,3 +1,9 @@
+## New in 7.3.0
+**Tap a shared word to mark it in both sections**
+- In Shape, when a section is open beside its partner (A and A′), the **Words both share** are now buttons. Tap one and every use of it is highlighted in both sections, with a count on each (for example "earth" in Genesis 1: **A: 2 times · A′: 7 times**). Tap it again to clear.
+- Word forms count together: house and houses, prepare and prepared.
+- A word repeated far more in one half than the other is often the word the author wants you to notice.
+
 ## New in 7.2.1
 **Chapter study answers follow their verses when an outline is revised**
 - A revised outline (for example from **Copy fix prompt**) often renames sections: in 1 Chronicles 1 the old **B′ 17–23** becomes **D 17–23**, and **B′** now means 29–31. Answers used to follow the letter, so they could land on the wrong verses.

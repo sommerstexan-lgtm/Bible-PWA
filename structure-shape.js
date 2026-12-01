@@ -278,8 +278,9 @@ const STOP = new Set(('lord god man men day put set get yet nor own saw see way 
   'she hath doth did shalt wilt will would should may might let came come went made make before after ' +
   'over under thereof therein these those than being been because neither nor every any one two three ' +
   'thine mine yea now therefore wherefore saying behold king children').split(' '));
-function stem(w) {
-  return w.replace(/ies$/, 'y').replace(/(?:eth|est|ing|edst|ed|es|s)$/, '').slice(0, 6);
+// "house" and "houses", "prepare" and "prepared" share a stem (v7.3.0: drop a final e too).
+export function stem(w) {
+  return String(w || '').toLowerCase().replace(/ies$/, 'y').replace(/(?:eth|est|ing|edst|ed|es|s)$/, '').replace(/e$/, '').slice(0, 6);
 }
 export function echoWords(textA, textB, max = 14) {
   const words = (t) => (String(t || '').toLowerCase().match(/[a-z]+/g) || []).filter((w) => w.length >= 3 && !STOP.has(w));
