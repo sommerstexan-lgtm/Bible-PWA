@@ -1,0 +1,349 @@
+/* structure-shape.js – KJV Study PWA v7.1.0
+   The shape of a literary-structure outline: how deep each section sits in the ladder,
+   which sections pair, what is missing (balance check), the words two paired sections
+   share, and the AI prompts for a chapter outline and a whole-book outline.
+   Pure functions only (no DOM), so every outline already saved can be drawn as it is.
+*/
+
+// ---------- Outline text vs. study notes ----------
+// An AI answer (or your own typing) may add study notes after the outline, below a line of
+// three dashes. Only the lines above that line are outline sections.
+const NOTES_MARK_RE = /^\s*(?:-{3,}|—{2,}|–{3,}|_{3,}|study notes\s*:?)\s*$/i;
+
+export function splitOutlineNotes(text) {
+  const lines = String(text || '').split(/\n/);
+  const i = lines.findIndex((l) => NOTES_MARK_RE.test(l));
+  if (i < 0) return { outline: lines.join('\n'), notes: '', markLine: -1 };
+  return {
+    outline: lines.slice(0, i).join('\n'),
+    notes: lines.slice(i + 1).join('\n').trim(),
+    markLine: i
+  };
+}
+
+// Study notes as data: "Pair A/A′: …", "Center: …", "Confidence: …", "Balance: …".
+// Anything else is kept as plain lines.
+export function parseStudyNotes(notesText) {
+  const out = { pairs: {}, center: '', confidence: '', balance: '', other: [] };
+  let last = null;
+  String(notesText || '').split(/\n/).forEach((raw) => {
+    const line = raw.trim().replace(/^[-*•]\s*/, '').replace(/\*\*/g, '');
+    if (!line) { last = null; return; }
+    if (/^study notes\s*:?$/i.test(line)) return;
+    let m = line.match(/^pair\s+([^:]+?)\s*:\s*(.*)$/i);
+    if (m) {
+      const key = pairKey(m[1].split(/\s*(?:\/|↔|<->|-|–|—|&|and)\s*/i)[0]);
+      if (key) { out.pairs[key] = m[2]; last = { kind: 'pair', key }; return; }
+    }
+    m = line.match(/^(center|centre|confidence|balance)\s*:\s*(.*)$/i);
+    if (m) {
+      const k = m[1].toLowerCase() === 'centre' ? 'center' : m[1].toLowerCase();
+      out[k] = m[2];
+      last = { kind: k };
+      return;
+    }
+    // A wrapped line continues the item above it.
+    if (last && last.kind === 'pair') out.pairs[last.key] += ' ' + line;
+    else if (last) out[last.kind] += ' ' + line;
+    else out.other.push(line);
+  });
+  return out;
+}
+
+// ---------- Labels ----------
+function fixPrimes(s) {
+  return String(s || '')
+    .replace(/(?:′′|''|’’|‘‘|[\x22“”ʺ˝])/g, '″')
+    .replace(/['’‘´`ʹ]/g, '′');
+}
+export function labelPartsOf(label) {
+  return String(label || '').split('/').map((p) => fixPrimes(p.trim())).filter(Boolean);
+}
+// "B′" -> { base: "B", primes: 1 }
+function partInfo(part) {
+  const p = fixPrimes(part);
+  const m = p.match(/^(.*?)([′″]*)$/);
+  const primes = (m[2] || '').replace(/″/g, '′′').length;
+  return { base: m[1], primes };
+}
+function pairKey(label) {
+  const parts = labelPartsOf(label);
+  return parts.length ? partInfo(parts[0]).base.toUpperCase() : '';
+}
+
+// ---------- Verse ranges (whole verses; 13a/13b keep their part letter) ----------
+function point(s) {
+  const t = String(s || '').trim();
+  const after = t.includes(':') ? t.split(':').pop() : t;
+  const m = after.match(/(\d+)\s*([a-d])?/i);
+  return m ? { v: Number(m[1]), part: (m[2] || '').toLowerCase() } : null;
+}
+export function rangeSpan(range) {
+  const parts = String(range || '').replace(/\s+/g, '').replace(/[–—]/g, '-').split('-');
+  const a = point(parts[0]);
+  if (!a) return null;
+  const b = point(parts[parts.length - 1]) || a;
+  // "9:30-10:5" runs into the next chapter: keep the end past the start.
+  const crosses = parts.length > 1 && String(parts[0]).includes(':') && String(parts[parts.length - 1]).includes(':') &&
+    String(parts[0]).split(':')[0] !== String(parts[parts.length - 1]).split(':')[0];
+  return { start: a, end: crosses ? { v: 9999, part: '' } : (b.v < a.v ? a : b) };
+}
+
+// ---------- Shape ----------
+// Returns { kind, rows, issues, centerLabel }.
+//  kind: 'concentric' (A B C X C′ B′ A′), 'parallel' (A B C A′ B′ C′) or 'list' (no pairs).
+//  rows: [{ el, index, label, base, depth, ghost, partnerIndex, colorIndex, isCenter }]
+//  A ghost row stands where a missing partner would be (B with no B′ shows "no B′" there).
+export function shapeOf(structure, opts = {}) {
+  const els = (structure && Array.isArray(structure.elements)) ? structure.elements : [];
+  const info = els.map((el, index) => {
+    const parts = labelPartsOf(el.label).map(partInfo);
+    const first = parts[0] || { base: el.label || '?', primes: 0 };
+    return { el, index, parts, base: first.base.toUpperCase(), primes: first.primes };
+  });
+
+  // Which bases appear, and in which form.
+  const byBase = new Map();
+  info.forEach((it) => {
+    it.parts.forEach((p) => {
+      const b = p.base.toUpperCase();
+      if (!byBase.has(b)) byBase.set(b, { plain: [], primed: [] });
+      (p.primes ? byBase.get(b).primed : byBase.get(b).plain).push(it.index);
+    });
+  });
+  const paired = [...byBase.values()].some((g) => g.plain.length && g.primed.length);
+
+  // The center: X, or the outline's own center label, or (for a concentric outline) the one
+  // unpaired section that sits between the two halves.
+  let centerIdx = info.findIndex((it) => it.base === 'X' && !it.primes);
+  if (centerIdx < 0 && structure && structure.center) {
+    centerIdx = info.findIndex((it) => it.el.label === structure.center);
+  }
+
+  // Order of bases in the first half sets the depth: A outermost.
+  const firstSeen = [];
+  info.forEach((it) => {
+    if (it.index === centerIdx) return;
+    it.parts.forEach((p) => {
+      const b = p.base.toUpperCase();
+      if (!p.primes && !firstSeen.includes(b)) firstSeen.push(b);
+    });
+  });
+  // Bases that appear only primed (C′ with no C) still need a depth: slot them by letter.
+  [...byBase.keys()].forEach((b) => {
+    if (!firstSeen.includes(b) && !(centerIdx >= 0 && info[centerIdx].base === b)) firstSeen.push(b);
+  });
+  const letterOrder = (b) => (/^[A-Z]$/.test(b) ? b.charCodeAt(0) - 65 : 100);
+  const sortedBases = firstSeen.slice().sort((x, y) => letterOrder(x) - letterOrder(y) || firstSeen.indexOf(x) - firstSeen.indexOf(y));
+  const depthOf = new Map(sortedBases.map((b, i) => [b, i]));
+  const maxDepth = sortedBases.length;
+
+  // Parallel or concentric: compare the order of primed sections with the order of their bases.
+  const primedOrder = info.filter((it) => it.primes && it.index !== centerIdx).map((it) => depthOf.get(it.base));
+  let ascending = 0;
+  let descending = 0;
+  for (let i = 1; i < primedOrder.length; i++) {
+    if (primedOrder[i] > primedOrder[i - 1]) ascending++;
+    if (primedOrder[i] < primedOrder[i - 1]) descending++;
+  }
+  let kind = !paired ? 'list' : (ascending > descending ? 'parallel' : 'concentric');
+  if (kind === 'concentric' && centerIdx < 0) {
+    // No X: the center is the deepest unpaired section between the halves, if there is one.
+    const firstPrimed = info.findIndex((it) => it.primes);
+    const cand = info.slice(0, firstPrimed < 0 ? info.length : firstPrimed)
+      .filter((it) => !it.primes && !(byBase.get(it.base) || { primed: [] }).primed.length);
+    if (cand.length) centerIdx = cand[cand.length - 1].index;
+  }
+
+  const colorOf = new Map(sortedBases.map((b, i) => [b, i]));
+  const rows = info.map((it) => {
+    const isCenter = it.index === centerIdx;
+    const g = byBase.get(it.base) || { plain: [], primed: [] };
+    const partners = (it.primes ? g.plain : g.primed).filter((i) => i !== it.index);
+    return {
+      el: it.el,
+      index: it.index,
+      label: it.el.label,
+      base: it.base,
+      depth: kind === 'list' ? 0 : (isCenter ? maxDepth : (kind === 'parallel' ? 0 : depthOf.get(it.base) || 0)),
+      ghost: false,
+      partnerIndex: partners.length ? partners[0] : -1,
+      colorIndex: isCenter ? -1 : (colorOf.has(it.base) ? colorOf.get(it.base) : 0),
+      isCenter
+    };
+  });
+
+  // Balance check.
+  const issues = [];
+  const centerBase = centerIdx >= 0 ? info[centerIdx].base : '';
+  if (kind !== 'list') {
+    sortedBases.forEach((b) => {
+      if (b === centerBase) return;
+      const g = byBase.get(b);
+      if (!g) return;
+      if (g.plain.length && !g.primed.length) issues.push({ kind: 'missing', base: b, missing: b + '′', text: b + ' has no partner ' + b + '′.' });
+      if (!g.plain.length && g.primed.length) issues.push({ kind: 'missing', base: b, missing: b, text: b + '′ has no partner ' + b + '.' });
+    });
+    if (kind === 'concentric' && primedOrder.length > 1 && ascending > 0) {
+      const names = info.filter((it) => it.primes && it.index !== centerIdx).map((it) => it.el.label);
+      issues.push({ kind: 'order', text: 'The second half is not in mirror order (' + names.join(', ') + '). A mirror runs back out from the center: …C′, B′, A′.' });
+    }
+  }
+
+  // Coverage: every verse in exactly one section (a split verse 13a/13b may be shared).
+  const verseCount = Number(opts.verseCount || 0);
+  if (verseCount > 0 && !opts.bookLevel) {
+    const owners = new Map();
+    els.forEach((el) => {
+      const sp = rangeSpan(el.range);
+      if (!sp) return;
+      const end = Math.min(sp.end.v, verseCount);
+      for (let v = sp.start.v; v <= end; v++) {
+        const part = v === sp.start.v && sp.start.part ? sp.start.part : (v === sp.end.v && sp.end.part ? sp.end.part : '');
+        if (!owners.has(v)) owners.set(v, []);
+        owners.get(v).push({ label: el.label, part });
+      }
+    });
+    const gaps = [];
+    for (let v = 1; v <= verseCount; v++) if (!owners.has(v)) gaps.push(v);
+    if (gaps.length) issues.push({ kind: 'gap', text: 'Not in any section: ' + runs(gaps) + '.' });
+    const doubles = [];
+    owners.forEach((list, v) => {
+      if (list.length < 2) return;
+      const parts = list.map((o) => o.part);
+      const cleanSplit = list.length === 2 && parts[0] && parts[1] && parts[0] !== parts[1];
+      if (!cleanSplit) doubles.push('verse ' + v + ' (' + list.map((o) => o.label).join(', ') + ')');
+    });
+    if (doubles.length) issues.push({ kind: 'overlap', text: 'In two sections: ' + doubles.join('; ') + '. Use 13a / 13b to split a verse.' });
+  }
+
+  // Ghost rows where missing partners would stand.
+  const shown = rows.slice();
+  if (kind === 'concentric') {
+    const centerPos = () => shown.findIndex((r) => r.isCenter);
+    issues.filter((x) => x.kind === 'missing').forEach((x) => {
+      const d = depthOf.get(x.base) || 0;
+      const ghost = { el: null, index: -1, label: x.missing, base: x.base, depth: d, ghost: true, partnerIndex: -1, colorIndex: colorOf.get(x.base) || 0, isCenter: false };
+      const cp = centerPos();
+      if (/′$/.test(x.missing)) {
+        // After the center, before the first row that sits shallower.
+        let at = shown.length;
+        for (let i = (cp < 0 ? 0 : cp + 1); i < shown.length; i++) {
+          if (shown[i].depth < d) { at = i; break; }
+        }
+        ghost.partnerIndex = rows.findIndex((r) => r.base === x.base && !r.isCenter);
+        shown.splice(at, 0, ghost);
+      } else {
+        // Before the center, after the last row that sits shallower.
+        let at = cp < 0 ? 0 : cp;
+        for (let i = (cp < 0 ? shown.length : cp) - 1; i >= 0; i--) {
+          if (shown[i].depth < d) { at = i + 1; break; }
+          at = i;
+        }
+        ghost.partnerIndex = rows.findIndex((r) => r.base === x.base && !r.isCenter);
+        shown.splice(at, 0, ghost);
+      }
+    });
+  }
+
+  return { kind, rows: shown, issues, centerLabel: centerIdx >= 0 ? info[centerIdx].el.label : '', maxDepth };
+}
+
+function runs(nums) {
+  const out = [];
+  for (let i = 0; i < nums.length; i++) {
+    let j = i;
+    while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+    out.push(i === j ? ('v.' + nums[i]) : ('vv.' + nums[i] + '–' + nums[j]));
+    i = j;
+  }
+  return out.join(', ');
+}
+
+// One-line verdict for lists: '✓ balanced' or '⚠ 2 to check'.
+export function balanceSummary(shape) {
+  if (!shape) return '';
+  if (shape.kind === 'list') return 'List (no pairs)';
+  return shape.issues.length ? ('⚠ ' + shape.issues.length + ' to check') : '✓ Balanced';
+}
+
+// ---------- Echo words: what two paired sections share ----------
+const STOP = new Set(('lord god man men day put set get yet nor own saw see way why how far say new old son sons ' +
+  'the and for that his her him they them their was were unto with which shall all not but this ' +
+  'thou thee thy you said from are have had into upon also then when there what who whom even out its our ' +
+  'she hath doth did shalt wilt will would should may might let came come went made make before after ' +
+  'over under thereof therein these those than being been because neither nor every any one two three ' +
+  'thine mine yea now therefore wherefore saying behold king children').split(' '));
+function stem(w) {
+  return w.replace(/ies$/, 'y').replace(/(?:eth|est|ing|edst|ed|es|s)$/, '').slice(0, 6);
+}
+export function echoWords(textA, textB, max = 14) {
+  const words = (t) => (String(t || '').toLowerCase().match(/[a-z]+/g) || []).filter((w) => w.length >= 3 && !STOP.has(w));
+  const bStems = new Set(words(textB).map(stem));
+  const seen = new Set();
+  const out = [];
+  words(textA).forEach((w) => {
+    const s = stem(w);
+    if (!bStems.has(s) || seen.has(s)) return;
+    seen.add(s);
+    out.push(w);
+  });
+  return out.slice(0, max);
+}
+
+// ---------- AI prompts ----------
+export function chapterPrompt(bookName, chapter, chapterText) {
+  return 'You are a careful biblical literary analyst. Study the following KJV chapter for literary structure (concentric / chiastic / other clear patterns).\n\n' +
+    'PART 1 — THE OUTLINE. One section per line, in this exact format:\n' +
+    'A  verses  short note\n' +
+    'B  verses  short note\n' +
+    'X  verses  center note\n' +
+    'B′ verses  short note\n' +
+    'A′ verses  short note\n\n' +
+    'If the structure is not concentric, use whatever labels best fit (A, B, C… or sections). Keep notes short and use the KJV\'s own words where you can.\n' +
+    'Label rules: mark a matching section with a single prime ′ (B pairs with B′). Every primed label must have an unprimed partner. Use a double prime ″ only for a third matching section (B, B′, B″). Never use quote marks (\' or ") in labels. To split a verse between two sections, write 13a and 13b.\n\n' +
+    'Before you answer, check your outline:\n' +
+    '- Every section before the center has its partner after it (A with A′, B with B′ …). If a section truly has no partner, keep it but say so under Balance.\n' +
+    '- The second half mirrors the first in reverse order (…C′, B′, A′).\n' +
+    '- Every verse of the chapter is in exactly one section, with no gaps.\n' +
+    '- Each pair is tied by shared words or ideas actually in the text, not imposed on it. Prefer fewer, clearer levels over many weak ones.\n\n' +
+    'PART 2 — STUDY NOTES. After the outline write a line with only three dashes:\n' +
+    '---\n' +
+    'Then one line for each pair, then the three lines below:\n' +
+    'Pair A/A′: the KJV words or ideas that tie these two sections together (quote the shared words)\n' +
+    'Center: one or two sentences on why the center is the focal point of the chapter\n' +
+    'Confidence: strong, likely or tentative, with a short reason\n' +
+    'Balance: whether every section has its partner; if one stands alone, why\n\n' +
+    'Write nothing before the outline and nothing after the Balance line.\n\n' +
+    'Chapter: ' + bookName + ' ' + chapter + '\n\n' +
+    chapterText;
+}
+
+// chapters: [{ chapter, outline, center }] — only chapters with a saved outline.
+export function bookPrompt(bookName, chapterCount, chapters) {
+  const have = chapters.map((c) => c.chapter);
+  const missing = [];
+  for (let n = 1; n <= chapterCount; n++) if (!have.includes(n)) missing.push(n);
+  const body = chapters.map((c) =>
+    '### ' + bookName + ' ' + c.chapter + (c.center ? '\nCenter: ' + c.center : '') + '\n' + c.outline.trim()
+  ).join('\n\n');
+  return 'You are a careful biblical literary analyst. Below are my chapter-by-chapter literary-structure outlines for the book of ' + bookName + ' (KJV, ' + chapterCount + ' chapters). ' +
+    'Each chapter outline was made by studying that chapter. Using them, together with your own knowledge of the whole book, propose the literary structure of the WHOLE BOOK (concentric / chiastic, parallel, or other clear pattern).\n\n' +
+    'PART 1 — THE BOOK OUTLINE. One section per line, ranges in chapters (and verses where a section starts or ends inside a chapter):\n' +
+    'A  1–2  short note\n' +
+    'B  3–5  short note\n' +
+    'X  6:1–7:10  center note\n' +
+    'B′ 8–10  short note\n' +
+    'A′ 11–12  short note\n\n' +
+    'Label rules: mark a matching section with a single prime ′ (B pairs with B′). Every primed label must have an unprimed partner. Never use quote marks in labels. Use at most 9 levels; fewer, clearer levels are better.\n' +
+    'Check before answering: every section has its partner (or say why not), the second half mirrors the first in reverse order, and every chapter of the book is covered once.\n\n' +
+    'PART 2 — STUDY NOTES. After the outline write a line with only three dashes:\n' +
+    '---\n' +
+    'Pair A/A′: the shared words, events or ideas that tie these sections (one line per pair)\n' +
+    'Center: why the center is the focal point of the whole book\n' +
+    'Confidence: strong, likely or tentative, with a short reason. Say if well-known scholars propose a different structure.\n' +
+    'Balance: whether every section has its partner; if one stands alone, why\n\n' +
+    'Write nothing before the outline and nothing after the Balance line.\n\n' +
+    (missing.length ? 'I have not outlined these chapters yet; use your own reading of them: ' + missing.join(', ') + '.\n\n' : '') +
+    '=== MY CHAPTER OUTLINES ===\n\n' + body;
+}

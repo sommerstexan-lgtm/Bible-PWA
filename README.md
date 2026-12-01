@@ -1,3 +1,24 @@
+## New in 7.1.0
+**Shape: see an outline as a ladder of matching pairs**
+- **Shape** button next to Structure on the chapter bar (when the chapter has an outline), in the Structure panel, and in the sidebar (**Shape of this chapter**). Every outline you have already saved is drawn; nothing needs to be redone.
+- Each level is indented, A on the outside and the center (X) deepest, with matching pairs in the same colour.
+- **Tap a section** to see it beside its partner, with the KJV text of both, the **words both share** (for example A and A′ of 2 Chronicles 6: ark, David, place), and the AI's note on what ties them. Tap the center to see why it is the center. **Go to … in the text** opens the verse.
+
+**Balance check**
+- Shape and the save message say what to check: a section with no partner (2 Chronicles 6 has B and C but no B′ or C′; a dashed "missing partner" row shows where it would be), a second half out of mirror order, verses in no section, or a verse in two sections without a 13a/13b split.
+- It is a check, not a rule: a section that truly stands alone is fine.
+
+**Better AI prompt for chapter outlines**
+- **Copy AI prompt** now asks the AI to check its own outline (every pair present, mirror order, every verse once, pairs tied by words actually in the text) and to add **study notes** below a line of three dashes (---): one **Pair** line for each pair (the shared KJV words), **Center** (why it is the focal point), **Confidence** and **Balance**.
+- Paste the whole answer. Only the lines above --- become sections, so letters, Chapter study and the narrator work exactly as before. Outlines without notes still work.
+
+**Book structure**
+- **Book structure** (Structure panel, Shape, or the sidebar) lists every chapter of the book: ✓ balanced, ⚠ to check, or not outlined yet, with each chapter's center. Tap one to open its shape.
+- **Copy book AI prompt** gathers every chapter outline you have saved for the book (with its center) and asks the AI for the structure of the whole book, built from your own study. Paste the answer and **Save book outline**: it is drawn as a ladder; tap a section to see its chapters and open any of them.
+
+**Fix: outlines are now in the backup**
+- Literary structures (chapter outlines, book outlines, and the section answers typed in Chapter study) were never part of **Export study data**. They are now, and Import restores them. A backup never replaces a newer outline already on the device. **Export once after updating** so your outlines are saved in a backup.
+
 ## New in 7.0.52
 **Screens that would not scroll now scroll**
 - **KJV word list** and **Study subjects**: the list now scrolls under the search bar. Before, only the first screenful could be seen. Where you were in the list is kept when you close and reopen it.

@@ -738,6 +738,10 @@ export async function exportAllData() {
     getAllNoteImages(),
     getAllSummaryNotes()
   ]);
+  // v7.1.0: literary structures (chapter outlines, book outlines and the section answers typed
+  // in Chapter study) were never part of the backup. They are now.
+  let literaryStructures = [];
+  try { literaryStructures = await getAllLiteraryStructures(); } catch (_) {}
   await collapseDuplicateSummaryNotes();
   const summaryNotesClean = await getAllSummaryNotes();
 
@@ -763,7 +767,8 @@ export async function exportAllData() {
     generalNotes,
     generalNoteCategories: readCustomCategories(),
     summaryNotes: summaryNotesClean,
-    noteImages: imagesOut
+    noteImages: imagesOut,
+    literaryStructures
   };
 }
 
@@ -861,6 +866,17 @@ export async function importAllData(data, { replace = true } = {}) {
       if (note && note.id) await saveSummaryNote(note, { keepId: true });
     }
     await collapseDuplicateSummaryNotes();
+  }
+
+  // Literary structures (v7.1.0). A backup copy never replaces a newer outline saved on this device.
+  if (Array.isArray(data.literaryStructures)) {
+    for (const rec of data.literaryStructures) {
+      if (!rec || !rec.key) continue;
+      let local = null;
+      try { local = await getLiteraryStructureUser(rec.key); } catch (_) {}
+      if (local && String(local.savedAt || '') > String(rec.savedAt || '')) continue;
+      await putLiteraryStructureRecord(rec);
+    }
   }
 
   if (Array.isArray(data.noteImages)) {
@@ -1080,6 +1096,16 @@ export async function saveLiteraryStructure(key, outlineText, structure) {
     structure: structure || null,
     savedAt: new Date().toISOString()
   };
+  return new Promise((res, rej) => {
+    const r = tx('literaryStructures', 'readwrite').put(rec);
+    r.onsuccess = () => res(rec);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+// Restore one record exactly as it was saved (used by import).
+export async function putLiteraryStructureRecord(rec) {
+  await openDB();
   return new Promise((res, rej) => {
     const r = tx('literaryStructures', 'readwrite').put(rec);
     r.onsuccess = () => res(rec);
