@@ -1,3 +1,14 @@
+## New in 7.11.1
+**One tap moves between sections**
+- In Chapter study, tapping a letter or part while typing an answer used to need a second tap: saving the answer redrew the letter bar under your finger. Now one tap moves you, and the answer you left is saved as the next one opens.
+- The letter or part you are on is lit in **gold**; when you are in a part (D′.1), its section (D′) gets a gold ring. Typing in a box lights the letter that box belongs to.
+
+## New in 7.11.0
+**Parts get their own answers in Chapter study**
+- In **Literary structure**, every part of a section (D′.1, D′.2, D′.3) now has its own five answer boxes (Main point, What stands out, How it connects, What is still open, What it shows), right under its section's answers.
+- Tap a part on the letter bar (D′.1) and its boxes open, ready to type. A part's boxes stay folded until you open or use them; the line shows how many are answered (2 of 5 answered).
+- Part answers are kept by the part's label, so they stay with D′.1 when you edit and save the outline again. Study Index finds them, and they are in Export study data with the outline.
+
 ## New in 7.10.0
 **Full screen**
 - A **⛶** button at the top right (beside Menu) fills the whole screen with the app: no tabs, address bar, bookmarks or taskbar. Tap it again or press **Esc** to leave. Shown on Chromebook, Windows, Mac and Android; Safari on iPhone does not allow it, so the button is hidden there (installing the app to the Home Screen gives nearly the same room).
