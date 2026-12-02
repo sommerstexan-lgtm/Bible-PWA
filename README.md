@@ -1,3 +1,16 @@
+## New in 7.8.0
+**Key words: mark the words and phrases that repeat**
+- A new kind of mark for the repeated words and phrases that tie a chapter's sections together, like "curse me this people" (6, 17). It does not replace the subject colors. Each key word gets its own **marker**: an underline in its color with a small **numbered badge** on its first word. It draws on top of any subject color, so a word can be orange (Observation) and key word 1 at the same time.
+- A key word is saved once for the chapter, so **every place** it occurs is marked, including places you have not reached yet. **Other endings too** also matches curse, cursed, curseth and cursing. Use | to join two spellings in one key word (send | sent).
+- **Four ways to add one:**
+  - **Key words** on the chapter bar (beside Shape and Structure): type a word or phrase. The panel shows how many times it occurs, and in which verses, before you add it.
+  - Select words in a verse, then **Color → ★ Key word**.
+  - Tap a word, then **★ Key word: mark "…" in all of Numbers 22**.
+  - In **Shape**, quoted phrases in the notes ("curse me this people") are buttons when they are in the chapter word for word. Tap one to keep it. After tapping a word under Repeated here or Words both share, **★ Keep "…" as a key word**.
+- **Tap a marked word** and the Key word bar opens at the top: **‹ ›** step through every place it occurs (1/2 · v6, 2/2 · v17), with each place flashing briefly. **Word** opens the usual word study for the word you tapped.
+- **The Key words panel** lists each key word with how many times it occurs, its verses and the sections or parts they fall in (B.1, B.2). Tap one to go to it. **Edit** changes its marker color, its words, a short note on why it matters, other endings, its place in the list, hides its marks, or removes it. **Show key word marks in the text** turns all marks off and on.
+- Key words also show in Chapter study and in the section text in Shape, and they are in Export study data.
+
 ## New in 7.7.1
 **Subsections show up even when the --- line is lost**
 - An AI answer copied from a chat page often loses its `---` line, because the page draws it as a divider that does not copy. The app then read no study notes at all: no Pair notes, no Center, no Subsections. Now the notes start at their first labelled line (Pair, Center, Confidence, Balance, Subsections, Sub, Inner) whether or not the `---` line is there. Outlines you already saved this way are read correctly with no need to paste them again.

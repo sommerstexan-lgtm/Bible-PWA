@@ -3,7 +3,7 @@
 */
 
 const DB_NAME = 'nasb-study-db';
-const DB_VERSION = 12;
+const DB_VERSION = 13;
 
 let db = null;
 
@@ -74,9 +74,15 @@ export function openDB() {
         // User-saved literary structure outlines for chapters. key = "bookId.chapter"
         database.createObjectStore('literaryStructures', { keyPath: 'key' });
       }
+      if (!database.objectStoreNames.contains('keyWords')) {
+        // v7.8.0: key words marked in a chapter. key = "bookId.chapter", items = [{id, text, slot, forms, note, hidden}]
+        database.createObjectStore('keyWords', { keyPath: 'key' });
+      }
     };
     req.onsuccess = (e) => {
       db = e.target.result;
+      // Let a newer copy of the app (another tab) upgrade the database.
+      db.onversionchange = () => { try { db.close(); } catch (_) {} db = null; };
       resolve(db);
     };
     req.onerror = () => reject(req.error);
@@ -742,6 +748,8 @@ export async function exportAllData() {
   // in Chapter study) were never part of the backup. They are now.
   let literaryStructures = [];
   try { literaryStructures = await getAllLiteraryStructures(); } catch (_) {}
+  let keyWords = [];
+  try { keyWords = await getAllKeyWords(); } catch (_) {}
   await collapseDuplicateSummaryNotes();
   const summaryNotesClean = await getAllSummaryNotes();
 
@@ -768,7 +776,8 @@ export async function exportAllData() {
     generalNoteCategories: readCustomCategories(),
     summaryNotes: summaryNotesClean,
     noteImages: imagesOut,
-    literaryStructures
+    literaryStructures,
+    keyWords
   };
 }
 
@@ -876,6 +885,17 @@ export async function importAllData(data, { replace = true } = {}) {
       try { local = await getLiteraryStructureUser(rec.key); } catch (_) {}
       if (local && String(local.savedAt || '') > String(rec.savedAt || '')) continue;
       await putLiteraryStructureRecord(rec);
+    }
+  }
+
+  // Key words (v7.8.0). Merged by words: a key word already on this device keeps its marker.
+  if (Array.isArray(data.keyWords)) {
+    for (const rec of data.keyWords) {
+      if (!rec || !rec.key || !Array.isArray(rec.items)) continue;
+      const local = await getKeyWords(rec.key);
+      const have = new Set(local.map((k) => String(k.text || '').toLowerCase()));
+      const merged = local.concat(rec.items.filter((k) => k && k.text && !have.has(String(k.text).toLowerCase())));
+      await setKeyWords(rec.key, merged);
     }
   }
 
@@ -1137,6 +1157,37 @@ export async function deleteLiteraryStructure(key) {
   return new Promise((res, rej) => {
     const r = tx('literaryStructures', 'readwrite').delete(key);
     r.onsuccess = () => res();
+    r.onerror = () => rej(r.error);
+  });
+}
+
+// ---------- Key words (v7.8.0): repeated words and phrases marked in a chapter ----------
+export async function getKeyWords(key) {
+  await openDB();
+  return new Promise((res, rej) => {
+    const r = tx('keyWords').get(key);
+    r.onsuccess = () => res((r.result && Array.isArray(r.result.items)) ? r.result.items : []);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+/** Replace the key words of a chapter. Pass [] to clear. */
+export async function setKeyWords(key, items) {
+  await openDB();
+  const clean = (items || []).filter((k) => k && k.id && String(k.text || '').trim());
+  return new Promise((res, rej) => {
+    const store = tx('keyWords', 'readwrite');
+    const r = clean.length ? store.put({ key, items: clean, savedAt: new Date().toISOString() }) : store.delete(key);
+    r.onsuccess = () => res(clean);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+export async function getAllKeyWords() {
+  await openDB();
+  return new Promise((res, rej) => {
+    const r = tx('keyWords').getAll();
+    r.onsuccess = () => res(r.result || []);
     r.onerror = () => rej(r.error);
   });
 }
