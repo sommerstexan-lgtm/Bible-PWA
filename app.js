@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.10.0';
+const APP_VERSION = '7.11.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6565,6 +6565,7 @@ function scrollToStructSection(overlay, id) {
   if (body) body.querySelectorAll('.struct-el.cs-sect-active').forEach(n => n.classList.remove('cs-sect-active'));
   const el = body ? body.querySelector('[data-sect="' + id + '"]') : null;
   if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
   el.classList.add('cs-sect-active');
   el.style.outline = '2px solid #f4c430';
   setTimeout(() => { el.style.outline = ''; }, 1600);
@@ -6580,7 +6581,7 @@ function scrollToStructSection(overlay, id) {
     setTimeout(() => {
       first.focus({ preventScroll: true });
       if (scroller) {
-        const q = el.querySelector('.sn-q-label') || el.querySelector('h3');
+        const q = (el.tagName === 'DETAILS' && el.querySelector('summary')) || el.querySelector('.sn-q-label') || el.querySelector('h3');
         const target = q || first;
         const tTop = target.offsetTop - scroller.offsetTop;
         scroller.scrollTop = Math.max(0, tTop - 12);
@@ -12617,6 +12618,14 @@ async function openStudyIndex(prefill) {
           add({ kind: 'structure', label: 'Section ' + el.label + ' · ' + (INDIVIDUAL_PROMPTS[ai] || 'Answer'), title: place + (el.range ? ':' + String(el.range).replace(/-/g, '–') : ''), text: a, rank: rank(bid, ch, sp ? sp.start.v : 0), open: { type: 'structure', bid, ch, sect: 'el-' + ei, v: sp ? sp.start.v : 1 } });
         });
       });
+      Object.keys(st.partAnswers || {}).forEach((lab) => {
+        const ans = st.partAnswers[lab];
+        const parentIdx = (st.elements || []).findIndex((el) => lab.split('.')[0] === el.label);
+        (Array.isArray(ans) ? ans : []).forEach((a, ai) => {
+          if (!String(a || '').trim() || !test(a)) return;
+          add({ kind: 'structure', label: 'Part ' + lab + ' · ' + (INDIVIDUAL_PROMPTS[ai] || 'Answer'), title: place, text: a, rank: rank(bid, ch, 0), open: { type: 'structure', bid, ch, sect: parentIdx >= 0 ? 'el-' + parentIdx : '' } });
+        });
+      });
       (st.groups || []).forEach((g, gi) => {
         (Array.isArray(g.answers) ? g.answers : []).forEach((a, ai) => {
           if (!String(a || '').trim() || !test(a)) return;
@@ -15472,6 +15481,12 @@ async function paintChapterStudyBody(overlay) {
       if (!chapterStudy.structDraft) chapterStudy.structDraft = JSON.parse(JSON.stringify(structure));
       const s = chapterStudy.structDraft;
       let html = '<p class="cs-meta">Literary structure analysis. Each section and pair has its own fields. Use the Key verse tab for the four-question overview.</p>';
+      // v7.11.0: the parts inside a section (Subsections in the study notes) have their own answers,
+      // kept by part label in s.partAnswers so they follow the part when the outline is saved again.
+      let partNotes = null;
+      try { partNotes = parseStudyNotes(splitOutlineNotes((userRec && userRec.outlineText) || '').notes); } catch (_) {}
+      if (!s.partAnswers || typeof s.partAnswers !== 'object') s.partAnswers = {};
+      const lastPlace = recallLastSection(chapterStudy.bookId, chapterStudy.chapter);
       s.elements.forEach((el, ei) => {
         const sid = 'el-' + ei;
         html += '<div class="struct-el" data-sect="' + sid + '" style="margin:0.45rem 0;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:8px">';
@@ -15481,6 +15496,26 @@ async function paintChapterStudyBody(overlay) {
           html += '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
             '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>';
         });
+        const sub = partNotes ? subsectionsFor(partNotes, el) : null;
+        if (sub && sub.items.length) {
+          const pat = subPatternLabel(sub.pattern);
+          html += '<div class="struct-parts"><p class="struct-parts-head">Parts of ' + escapeHtml(el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</p>';
+          sub.items.forEach((it, k) => {
+            const pid = 'sub-' + ei + '-' + k;
+            const ans = Array.isArray(s.partAnswers[it.label]) ? s.partAnswers[it.label] : [];
+            const filled = ans.filter((a) => String(a || '').trim()).length;
+            html += '<details class="struct-sub" data-sect="' + pid + '"' + (filled || lastPlace === pid ? ' open' : '') + '>' +
+              '<summary><b>' + escapeHtml(it.label) + '</b> <span class="struct-sub-range">(' + escapeHtml(it.range) + ')</span>' +
+              (it.note ? ' — ' + escapeHtml(it.note) : '') +
+              '<span class="struct-sub-count" data-count-for="' + escapeHtml(pid) + '">' + (filled ? ' · ' + filled + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '') + '</span></summary>';
+            INDIVIDUAL_PROMPTS.forEach((p, pi) => {
+              html += '<p class="sn-q-label">' + escapeHtml(p.replace(/this section$/, 'this part')) + '</p>' +
+                '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="sub" data-ei="' + ei + '" data-k="' + k + '" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>';
+            });
+            html += '</details>';
+          });
+          html += '</div>';
+        }
         html += '</div>';
       });
       (s.groups || []).forEach((g, gi) => {
@@ -15499,7 +15534,7 @@ async function paintChapterStudyBody(overlay) {
       body.querySelectorAll('textarea.cs-struct-answer').forEach((box) => {
         box.addEventListener('focus', () => {
           const kind = box.dataset.kind;
-          const id = kind === 'el' ? ('el-' + box.dataset.ei) : ('grp-' + box.dataset.gi);
+          const id = kind === 'el' ? ('el-' + box.dataset.ei) : kind === 'sub' ? ('sub-' + box.dataset.ei + '-' + box.dataset.k) : ('grp-' + box.dataset.gi);
           rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
           updateSectionBar(overlay);
         });
@@ -15524,6 +15559,15 @@ async function paintChapterStudyBody(overlay) {
             const gi = Number(box.dataset.gi);
             if (!s.groups[gi].answers) s.groups[gi].answers = ['','',''];
             s.groups[gi].answers[pi] = box.value || '';
+          } else if (kind === 'sub') {
+            const lab = box.dataset.part;
+            if (!s.partAnswers) s.partAnswers = {};
+            if (!Array.isArray(s.partAnswers[lab])) s.partAnswers[lab] = ['', '', '', '', ''];
+            s.partAnswers[lab][pi] = box.value || '';
+            const det = box.closest('.struct-sub');
+            const cnt = det && det.querySelector('.struct-sub-count');
+            const n = s.partAnswers[lab].filter((a) => String(a || '').trim()).length;
+            if (cnt) cnt.textContent = n ? ' · ' + n + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '';
           }
           chapterStudy.structDirty = true;
         });
@@ -16220,7 +16264,13 @@ function updateSectionBar(overlay) {
           if (view === 'verses' || view === 'notes') setChapterStudyVerse(overlay, firstN);
           else {
             chapterStudy.verse = firstN;
-            if (view === 'structure') scrollToStructSection(overlay, 'el-' + sp.parent);
+            if (view === 'structure') {
+              // v7.11.0: open the part's own answer boxes.
+              rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
+              scrollToStructSection(overlay, id);
+              showAppStatus('Part ' + label + ' (' + sp.range + '): its own answers, under section ' + (s.elements[sp.parent] ? s.elements[sp.parent].label : '') + '.', 'info');
+              return;
+            }
           }
           showAppStatus('Jumped to part ' + label + ' (' + sp.range + '). Now on verse ' + firstN + '.', 'info');
           return;

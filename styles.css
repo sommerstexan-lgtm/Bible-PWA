@@ -4688,3 +4688,15 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
 .btn-fullscreen { font-size: 1.15rem; min-width: 44px; }
 .btn-fullscreen[hidden] { display: none !important; }
 .btn-fullscreen.is-on { background: var(--accent); color: #111; }
+
+/* ===== v7.11.0 Parts' own answers in Chapter study (Literary structure) ===== */
+.struct-parts { margin: 0.7rem 0 0.2rem 0.6rem; padding-left: 0.6rem; border-left: 2px dashed var(--border); }
+.struct-parts-head { margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 700; color: var(--text-dim); }
+.struct-sub { margin: 0 0 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,0.02); }
+.struct-sub > summary { cursor: pointer; padding: 0.55rem 0.6rem; min-height: 44px; line-height: 1.35; font-size: 0.95rem; list-style-position: inside; }
+.struct-sub[open] > summary { border-bottom: 1px solid var(--border); }
+.struct-sub > .sn-q-label, .struct-sub > textarea { margin-left: 0.6rem; margin-right: 0.6rem; width: calc(100% - 1.2rem); }
+.struct-sub > textarea:last-child { margin-bottom: 0.6rem; }
+.struct-sub-range { color: var(--text-dim); font-weight: 600; }
+.struct-sub-count { color: var(--success); font-size: 0.85rem; font-weight: 600; }
+.struct-sub.cs-sect-active { border-color: #f4c430; }
