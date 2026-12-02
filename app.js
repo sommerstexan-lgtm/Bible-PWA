@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.5.2';
+const APP_VERSION = '7.6.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1707,6 +1707,7 @@ function renderShell() {
     <!-- floating chips removed; minimize return lives in sidebar -->
     <div id="chain-read-bar" class="chain-read-bar" hidden>
       <button type="button" id="chain-bar-list">List</button>
+      <button type="button" id="chain-bar-prev" aria-label="Previous verse in the chain">‹</button>
       <span id="chain-bar-label">Chain</span>
       <button type="button" id="chain-bar-next">Next</button>
       <button type="button" id="chain-bar-listen" aria-label="Listen to this chain" title="Listen to this chain">▶</button>
@@ -1794,11 +1795,21 @@ function renderShell() {
   const listBtn = document.getElementById('chain-bar-list');
   const nextBtn = document.getElementById('chain-bar-next');
   const xBtn = document.getElementById('chain-bar-x');
-  if (listBtn) listBtn.onclick = () => { if (chainRead.id) openSavedChainReader(chainRead.id); };
+  if (listBtn) listBtn.onclick = () => {
+    if (!chainRead.id) return;
+    if (Array.isArray(chainRead.queue) && chainRead.queue.length > 1) openChainReadThrough(chainRead.queue);
+    else openSavedChainReader(chainRead.id);
+  };
+  const prevBtn = document.getElementById('chain-bar-prev');
+  if (prevBtn) prevBtn.onclick = () => goChainPrev();
   if (nextBtn) nextBtn.onclick = () => goChainNext();
   if (xBtn) xBtn.onclick = () => dismissChainRead();
   const listenChainBtn = document.getElementById('chain-bar-listen');
-  if (listenChainBtn) listenChainBtn.onclick = () => { if (chainRead.id) narrListenChain(chainRead.id); };
+  if (listenChainBtn) listenChainBtn.onclick = () => {
+    if (!chainRead.id) return;
+    const ids = Array.isArray(chainRead.queue) && chainRead.queue.length > 1 ? chainRead.queue : [chainRead.id];
+    narrListenChains(ids, { order: chainRead.order || 'saved' });
+  };
 
   installChromeAutoHide();
   updateNavBackButton();
@@ -2274,7 +2285,7 @@ try {
   const rawC = sessionStorage.getItem('kjv-chain-read');
   if (rawC) {
     const p = JSON.parse(rawC);
-    if (p && p.id) chainRead = { id: p.id, index: p.index || 0, title: p.title || '', count: p.count || 0, active: !!p.active };
+    if (p && p.id) chainRead = { id: p.id, index: p.index || 0, title: p.title || '', count: p.count || 0, active: !!p.active, order: p.order === 'bible' ? 'bible' : 'saved', queue: Array.isArray(p.queue) ? p.queue : null };
   }
 } catch (_) {}
 
@@ -2293,7 +2304,9 @@ function setOpenChain(chain, index) {
     index: idx,
     title: chain.title || 'Untitled chain',
     count: nodes.length,
-    active: true
+    active: true,
+    order: 'saved',
+    queue: null
   };
   persistChainRead();
   updateChainReadBar();
@@ -2309,11 +2322,6 @@ function makeHop(key, source) {
   };
 }
 
-async function touchChainUsed(chain) {
-  if (!chain || !chain.id) return chain;
-  return storage.saveChain(chain);
-}
-
 async function addKeyToSavedChain(chain, key, source) {
   if (!chain) return { chain: null, added: false, duplicate: false };
   if (!Array.isArray(chain.nodes)) chain.nodes = [];
@@ -2325,58 +2333,17 @@ async function addKeyToSavedChain(chain, key, source) {
   return { chain: saved, added: true, duplicate: false };
 }
 
-function chainMatchesFilter(chain, q) {
-  if (!q) return true;
-  const hay = [
-    chain.title || '',
-    chain.note || '',
-    ...((chain.nodes || []).map((n) => (n.label || '') + ' ' + (n.key || '')))
-  ].join(' ').toLowerCase();
-  return hay.includes(q);
-}
-
-
-function updateChainReadBar() {
-  const bar = document.getElementById('chain-read-bar');
-  if (!bar) return;
-  if (!chainRead.id || !chainRead.active) {
-    bar.hidden = true;
-    return;
-  }
-  bar.hidden = false;
-  const n = chainRead.count || 0;
-  const hop = (chainRead.index || 0) + 1;
-  const label = document.getElementById('chain-bar-label');
-  if (label) label.textContent = (chainRead.title || 'Chain') + ' · hop ' + hop + ' of ' + n;
-  const nextBtn = document.getElementById('chain-bar-next');
-  if (nextBtn) nextBtn.disabled = n > 0 && hop >= n;
-}
-
 function dismissChainRead() {
   chainRead.active = false;
   persistChainRead();
   updateChainReadBar();
 }
 
-async function goChainNext() {
-  if (!chainRead.id) return;
-  const chain = await storage.getChain(chainRead.id);
-  if (!chain || !Array.isArray(chain.nodes) || !chain.nodes.length) return;
-  const next = Math.min(chain.nodes.length - 1, (chainRead.index || 0) + 1);
-  chainRead.index = next;
-  chainRead.active = true;
-  chainRead.count = chain.nodes.length;
-  chainRead.title = chain.title || chainRead.title;
-  persistChainRead();
-  updateChainReadBar();
-  await jumpToRef(chain.nodes[next].key);
-}
-
 function formatKeyLabel(key) {
   if (!key) return '';
   try {
     const p = bible.parseKey(key);
-    const book = books.find((b) => b.id === p.bookId);
+    const book = books.find((b) => b.id === p.bookId) || bible.CANONICAL_BOOKS.find((b) => b.id === p.bookId);
     return (book ? book.name : p.bookId) + ' ' + p.chapter + ':' + p.verse;
   } catch (_) {
     return key;
@@ -2479,7 +2446,7 @@ function openStudyTrail() {
         <button type="button" id="trail-listen" class="btn-listen" title="Listen to the verses in this trail">▶ Listen</button>
         <button type="button" id="trail-add-here">Add current verse</button>
         <button type="button" id="trail-save">Save as chain…</button>
-        <button type="button" id="trail-saved">Saved chains</button>
+        <button type="button" id="trail-saved">Chains</button>
         <button type="button" id="trail-undo">Undo last edit</button>
         <button type="button" id="trail-range">Delete range…</button>
         <button type="button" id="trail-clear">Clear trail</button>
@@ -2597,20 +2564,6 @@ function snapshotTrailNodes() {
     source: n.source || '',
     note: n.note || ''
   }));
-}
-
-function formatChainLetter(chain) {
-  const title = (chain && chain.title) ? chain.title : 'Untitled chain';
-  const lines = [title, ''];
-  if (chain && chain.note && String(chain.note).trim()) {
-    lines.push(String(chain.note).trim(), '');
-  }
-  const nodes = (chain && Array.isArray(chain.nodes)) ? chain.nodes : [];
-  nodes.forEach((n, i) => {
-    lines.push((i + 1) + '. ' + (n.label || formatKeyLabel(n.key) || n.key));
-    if (n.note && String(n.note).trim()) lines.push(String(n.note).trim());
-  });
-  return lines.join('\n').trim() + '\n';
 }
 
 async function copyText(text) {
@@ -2987,76 +2940,631 @@ function openSaveChainDialog(existing) {
   if (asBtn) asBtn.onclick = () => go(true);
 }
 
+/* ===================== Chains library, reader and editor (v7.6.0) =====================
+ * A chain may carry, besides title / note / nodes / imageIds:
+ *   pinned (bool), tags (string[]), lastUsedAt (ISO), order (number, for "My order").
+ * Older chains without these fields work unchanged.
+ */
+const CHAIN_BOOK_INDEX = new Map(bible.CANONICAL_BOOKS.map((b, i) => [b.id, i]));
+const CHAIN_SORTS = [
+  ['used', 'Recently used'],
+  ['edited', 'Recently edited'],
+  ['newest', 'Newest first'],
+  ['oldest', 'Oldest first'],
+  ['az', 'Title A–Z'],
+  ['za', 'Title Z–A'],
+  ['most', 'Most verses'],
+  ['fewest', 'Fewest verses'],
+  ['bible', 'Bible order (first verse)'],
+  ['mine', 'My order (arrange)']
+];
+const CHAIN_PREFS_KEY = 'kjv-chain-library';
+
+function chainPrefs() {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(CHAIN_PREFS_KEY) || '{}') || {}; } catch (_) { p = {}; }
+  return {
+    sort: CHAIN_SORTS.some((s) => s[0] === p.sort) ? p.sort : 'used',
+    chips: Array.isArray(p.chips) ? p.chips : [],
+    book: p.book || '',
+    hopOrder: p.hopOrder === 'bible' ? 'bible' : 'saved',
+    showText: p.showText !== false
+  };
+}
+function saveChainPrefs(patch) {
+  const p = Object.assign(chainPrefs(), patch || {});
+  try { localStorage.setItem(CHAIN_PREFS_KEY, JSON.stringify(p)); } catch (_) {}
+  return p;
+}
+
+function chainNodeList(chain) {
+  return (chain && Array.isArray(chain.nodes) ? chain.nodes : []).filter((n) => n && n.key);
+}
+function chainKeyRank(key) {
+  try {
+    const p = bible.parseKey(key);
+    const b = CHAIN_BOOK_INDEX.has(p.bookId) ? CHAIN_BOOK_INDEX.get(p.bookId) : 999;
+    return b * 1e6 + (Number(p.chapter) || 0) * 1000 + (Number(p.verse) || 0);
+  } catch (_) { return Number.MAX_SAFE_INTEGER; }
+}
+function chainKeyBook(key) {
+  try { return bible.parseKey(key).bookId; } catch (_) { return ''; }
+}
+function chainKeyTestament(key) {
+  const meta = bible.CANONICAL_BOOKS.find((b) => b.id === chainKeyBook(key));
+  return meta ? meta.testament : '';
+}
+function chainBookName(id) {
+  const meta = bible.CANONICAL_BOOKS.find((b) => b.id === id);
+  return meta ? meta.name : id;
+}
+function chainFirstRank(chain) {
+  const ns = chainNodeList(chain);
+  return ns.length ? Math.min(...ns.map((n) => chainKeyRank(n.key))) : Number.MAX_SAFE_INTEGER;
+}
+function chainTags(chain) {
+  const t = chain && Array.isArray(chain.tags) ? chain.tags : [];
+  return [...new Set(t.map((x) => String(x || '').trim()).filter(Boolean))];
+}
+function chainBooks(chain) {
+  const ids = [...new Set(chainNodeList(chain).map((n) => chainKeyBook(n.key)).filter(Boolean))];
+  ids.sort((a, b) => (CHAIN_BOOK_INDEX.get(a) ?? 999) - (CHAIN_BOOK_INDEX.get(b) ?? 999));
+  return ids;
+}
+/** The hops in the order asked for ('saved' or 'bible'); each keeps its saved position as .pos. */
+function chainHopsInOrder(chain, order) {
+  const ns = chainNodeList(chain).map((n, pos) => Object.assign({}, n, { pos }));
+  if (order === 'bible') ns.sort((a, b) => chainKeyRank(a.key) - chainKeyRank(b.key) || a.pos - b.pos);
+  return ns;
+}
+function chainShortRef(key) {
+  try {
+    const p = bible.parseKey(key);
+    const name = chainBookName(p.bookId);
+    const short = name.length > 6 ? name.replace(/^(\d )?(\w{3}).*$/, (m, d, w) => (d || '') + w) : name;
+    return short + ' ' + p.chapter + ':' + p.verse;
+  } catch (_) { return key; }
+}
+function chainVerseText(key) {
+  try {
+    const p = bible.parseKey(key);
+    return bible.getVerseText(books, p.bookId, p.chapter, p.verse);
+  } catch (_) { return null; }
+}
+function chainWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return days + ' days ago';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+function chainSpanText(chain) {
+  const bks = chainBooks(chain);
+  if (!bks.length) return '';
+  if (bks.length === 1) return chainBookName(bks[0]);
+  if (bks.length === 2) return chainBookName(bks[0]) + ' & ' + chainBookName(bks[1]);
+  return chainBookName(bks[0]) + ' → ' + chainBookName(bks[bks.length - 1]) + ' · ' + bks.length + ' books';
+}
+function chainCompare(sort) {
+  const t = (c) => String(c.title || '');
+  const ts = (v) => String(v || '');
+  switch (sort) {
+    case 'edited': return (a, b) => ts(b.updatedAt).localeCompare(ts(a.updatedAt));
+    case 'newest': return (a, b) => ts(b.createdAt).localeCompare(ts(a.createdAt));
+    case 'oldest': return (a, b) => ts(a.createdAt).localeCompare(ts(b.createdAt));
+    case 'az': return (a, b) => t(a).localeCompare(t(b), undefined, { numeric: true, sensitivity: 'base' });
+    case 'za': return (a, b) => t(b).localeCompare(t(a), undefined, { numeric: true, sensitivity: 'base' });
+    case 'most': return (a, b) => chainNodeList(b).length - chainNodeList(a).length || t(a).localeCompare(t(b));
+    case 'fewest': return (a, b) => chainNodeList(a).length - chainNodeList(b).length || t(a).localeCompare(t(b));
+    case 'bible': return (a, b) => chainFirstRank(a) - chainFirstRank(b) || t(a).localeCompare(t(b));
+    case 'mine': return (a, b) => {
+      const oa = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+      return oa - ob || ts(a.createdAt).localeCompare(ts(b.createdAt));
+    };
+    case 'used':
+    default: return (a, b) => ts(b.lastUsedAt || b.updatedAt).localeCompare(ts(a.lastUsedAt || a.updatedAt));
+  }
+}
+function sortChains(list, sort) {
+  const cmp = chainCompare(sort);
+  return list.slice().sort((a, b) => {
+    if (sort !== 'mine' && !!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return cmp(a, b);
+  });
+}
+function chainMatchesFilter(chain, q) {
+  if (!q) return true;
+  const hay = [
+    chain.title || '',
+    chain.note || '',
+    chainTags(chain).join(' '),
+    ...chainNodeList(chain).map((n) => (n.label || formatKeyLabel(n.key)) + ' ' + chainShortRef(n.key) + ' ' + (n.key || '') + ' ' + (n.note || ''))
+  ].join(' ').toLowerCase();
+  return String(q).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+function chainPassesChips(chain, chips, book) {
+  const ns = chainNodeList(chain);
+  for (const c of chips) {
+    if (c === 'pinned' && !chain.pinned) return false;
+    if (c === 'ot' && !ns.some((n) => chainKeyTestament(n.key) === 'OT')) return false;
+    if (c === 'nt' && !ns.some((n) => chainKeyTestament(n.key) === 'NT')) return false;
+    if (c === 'here') {
+      const pre = (currentBookId || '') + '.' + (currentChapter || '') + '.';
+      if (!currentBookId || !ns.some((n) => n.key.startsWith(pre))) return false;
+    }
+    if (c === 'notes' && !String(chain.note || '').trim() && !ns.some((n) => String(n.note || '').trim())) return false;
+    if (c.startsWith('tag:') && !chainTags(chain).some((t) => t.toLowerCase() === c.slice(4).toLowerCase())) return false;
+  }
+  if (book && !ns.some((n) => chainKeyBook(n.key) === book)) return false;
+  return true;
+}
+
+/** Remember that a chain was opened, listened to or stepped through, without changing "edited". */
+async function markChainUsed(chainOrId) {
+  try {
+    const chain = typeof chainOrId === 'string' ? await storage.getChain(chainOrId) : chainOrId;
+    if (!chain || !chain.id) return chain;
+    chain.lastUsedAt = new Date().toISOString();
+    return await storage.saveChain(chain, { keepUpdatedAt: true });
+  } catch (_) { return null; }
+}
+
+function formatChainLetter(chain, opts) {
+  opts = opts || {};
+  const title = (chain && chain.title) ? chain.title : 'Untitled chain';
+  const lines = [title, ''];
+  if (chain && chain.note && String(chain.note).trim()) lines.push(String(chain.note).trim(), '');
+  chainHopsInOrder(chain, opts.order).forEach((n, i) => {
+    lines.push((i + 1) + '. ' + (formatKeyLabel(n.key) || n.label || n.key));
+    if (opts.withText) {
+      const t = chainVerseText(n.key);
+      if (t) lines.push(t);
+    }
+    if (n.note && String(n.note).trim()) lines.push('— ' + String(n.note).trim());
+    if (opts.withText) lines.push('');
+  });
+  return lines.join('\n').trim() + '\n';
+}
+
+/* ----- Step through chains in the Bible (the bar at the top) ----- */
+async function startChainSteps(ids, opts) {
+  opts = opts || {};
+  const list = [];
+  for (const id of ids) {
+    const c = await storage.getChain(id);
+    if (c && chainNodeList(c).length) list.push(c);
+  }
+  if (!list.length) { showAppStatus('No verses to step through.', 'fail'); return; }
+  const order = opts.order || chainPrefs().hopOrder;
+  const qi = Math.max(0, list.findIndex((c) => c.id === opts.startId));
+  const first = list[qi];
+  const hops = chainHopsInOrder(first, order);
+  const index = Math.min(Math.max(0, opts.index || 0), hops.length - 1);
+  chainRead = {
+    id: first.id,
+    index,
+    title: first.title || 'Untitled chain',
+    count: hops.length,
+    active: true,
+    order,
+    queue: list.length > 1 ? list.map((c) => c.id) : null
+  };
+  persistChainRead();
+  updateChainReadBar();
+  markChainUsed(first);
+  await jumpToRef(hops[index].key);
+}
+
+async function goChainStep(dir) {
+  if (!chainRead.id) return;
+  let chain = await storage.getChain(chainRead.id);
+  if (!chain) { dismissChainRead(); return; }
+  const order = chainRead.order || 'saved';
+  let hops = chainHopsInOrder(chain, order);
+  let idx = (chainRead.index || 0) + dir;
+  const queue = Array.isArray(chainRead.queue) ? chainRead.queue : null;
+  if ((idx >= hops.length || idx < 0) && queue) {
+    let qi = queue.indexOf(chain.id) + dir;
+    let next = null;
+    while (qi >= 0 && qi < queue.length && !next) {
+      const c = await storage.getChain(queue[qi]);
+      if (c && chainNodeList(c).length) next = c; else qi += dir;
+    }
+    if (!next) return;
+    chain = next;
+    hops = chainHopsInOrder(chain, order);
+    idx = dir > 0 ? 0 : hops.length - 1;
+    markChainUsed(chain);
+  }
+  if (idx < 0 || idx >= hops.length) return;
+  chainRead.id = chain.id;
+  chainRead.index = idx;
+  chainRead.count = hops.length;
+  chainRead.title = chain.title || 'Untitled chain';
+  chainRead.active = true;
+  persistChainRead();
+  updateChainReadBar();
+  await jumpToRef(hops[idx].key);
+}
+function goChainNext() { return goChainStep(1); }
+function goChainPrev() { return goChainStep(-1); }
+
+function updateChainReadBar() {
+  const bar = document.getElementById('chain-read-bar');
+  if (!bar) return;
+  if (!chainRead.id || !chainRead.active) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const n = chainRead.count || 0;
+  const hop = (chainRead.index || 0) + 1;
+  const queue = Array.isArray(chainRead.queue) ? chainRead.queue : null;
+  const qi = queue ? queue.indexOf(chainRead.id) : -1;
+  const label = document.getElementById('chain-bar-label');
+  if (label) {
+    label.textContent = (queue && qi >= 0 ? 'Chain ' + (qi + 1) + '/' + queue.length + ' · ' : '') +
+      hop + '/' + n + ' · ' + (chainRead.title || 'Chain');
+    label.title = (chainRead.title || 'Chain') + ', verse ' + hop + ' of ' + n +
+      (queue && qi >= 0 ? ', chain ' + (qi + 1) + ' of ' + queue.length : '');
+  }
+  const atEnd = n > 0 && hop >= n && !(queue && qi >= 0 && qi < queue.length - 1);
+  const atStart = hop <= 1 && !(queue && qi > 0);
+  const nextBtn = document.getElementById('chain-bar-next');
+  if (nextBtn) {
+    nextBtn.disabled = atEnd;
+    nextBtn.textContent = (queue && hop >= n && !atEnd) ? 'Next chain' : 'Next';
+  }
+  const prevBtn = document.getElementById('chain-bar-prev');
+  if (prevBtn) prevBtn.disabled = atStart;
+}
+
+/* ----- Listen to one chain or several, back to back ----- */
+async function narrListenChains(ids, opts) {
+  opts = opts || {};
+  const order = opts.order || chainPrefs().hopOrder;
+  const list = [];
+  for (const id of ids) {
+    const c = await storage.getChain(id);
+    if (c && chainNodeList(c).length) list.push(Object.assign({}, c, { nodes: chainHopsInOrder(c, order) }));
+  }
+  if (!list.length) { showAppStatus('No verses to listen to.', 'fail'); return; }
+  list.forEach((c) => markChainUsed(c.id));
+  if (list.length === 1) {
+    narrStart({ kind: 'chain', chain: list[0], chainId: list[0].id, title: 'Chain: ' + (list[0].title || 'Untitled chain') + (order === 'bible' ? ' · Bible order' : '') });
+    return;
+  }
+  narrStart({ kind: 'chain', chains: list, title: list.length + ' chains in order' });
+}
+
+/* ----- The library ----- */
 async function openSavedChainsList() {
   let list = [];
   try { list = await storage.getAllChains(); } catch (_) { list = []; }
-  list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  let prefs = chainPrefs();
+  let q = '';
+  let selecting = false;
+  const selected = new Set();
+  let openMenu = null;
+
   const overlay = showOverlay(`
-    <div class="panel trail-panel">
-      <div class="search-header-top">
-        <h2 class="search-title" style="margin:0">Saved chains</h2>
-        <button type="button" class="close search-close" aria-label="Close">×</button>
+    <div class="panel search-panel chain-lib">
+      <div class="search-header">
+        <div class="search-header-top">
+          <h2 class="search-title">Chains <span class="cl-count"></span></h2>
+          <button type="button" class="close search-close" aria-label="Close">×</button>
+        </div>
+        <input id="cl-q" class="search-box" type="search" placeholder="Search titles, verses, notes, tags" autocomplete="off">
+        <div class="cl-row">
+          <select id="cl-sort" aria-label="Sort chains">${CHAIN_SORTS.map((s) => `<option value="${s[0]}">Sort: ${escapeHtml(s[1])}</option>`).join('')}</select>
+          <select id="cl-book" aria-label="Only chains with a verse in this book"></select>
+          <button type="button" id="cl-select" class="cl-small">Select</button>
+        </div>
+        <div class="cl-chips" id="cl-chips" role="group" aria-label="Filters"></div>
       </div>
-      <input id="chain-filter" class="search-box" type="search" placeholder="Filter chains" autocomplete="off" style="margin:0.5rem 0 0.4rem">
-      <p style="color:var(--text-dim);font-size:0.92em;margin:0.2rem 0 0.7rem">
-        Tap a title to read. Edit or Work on this from the row.
-      </p>
-      <div id="saved-chain-list"></div>
+      <div class="search-body" id="cl-list"></div>
+      <div class="cl-foot" id="cl-foot"></div>
     </div>
   `);
-  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
-  const el = $('#saved-chain-list', overlay);
-  const filterBox = $('#chain-filter', overlay);
+  const close = () => closeOverlay(overlay);
+  $('.search-close', overlay).onclick = close;
+  const qBox = $('#cl-q', overlay);
+  const sortSel = $('#cl-sort', overlay);
+  const bookSel = $('#cl-book', overlay);
+  const chipsEl = $('#cl-chips', overlay);
+  const listEl = $('#cl-list', overlay);
+  const footEl = $('#cl-foot', overlay);
+  sortSel.value = prefs.sort;
 
-  function renderList() {
-    // After the list is drawn (whichever way this returns), mark what the filter matched
-    Promise.resolve().then(() => markFilterHits(el, filterBox && filterBox.value));
-    const q = ((filterBox && filterBox.value) || '').trim().toLowerCase();
-    const shown = list.filter((c) => chainMatchesFilter(c, q));
-    if (!list.length) {
-      el.innerHTML = '<p style="color:var(--text-dim)">None yet. Open a verse and tap Chains → Start a chain with this verse.</p>';
-      return;
-    }
-    if (!shown.length) {
-      el.innerHTML = '<p style="color:var(--text-dim)">No chain matches</p><button type="button" id="chain-filter-clear">Clear</button>';
-      const clr = $('#chain-filter-clear', overlay);
-      if (clr) clr.onclick = () => { filterBox.value = ''; renderList(); };
-      return;
-    }
-    el.innerHTML = shown.map((c) => `
-      <div class="saved-chain-row">
-        <button type="button" class="xref-item saved-chain-open" data-id="${escapeHtml(c.id)}">
-          <strong>${escapeHtml(c.title || 'Untitled chain')}</strong>
-          <div class="trail-src">${(c.nodes || []).length} verse${(c.nodes || []).length === 1 ? '' : 's'}</div>
-        </button>
-        <div class="saved-chain-actions">
-          <button type="button" class="saved-chain-listen btn-listen" data-id="${escapeHtml(c.id)}" title="Listen to this chain">▶</button>
-          <button type="button" class="saved-chain-edit" data-id="${escapeHtml(c.id)}">Edit</button>
-          <button type="button" class="saved-chain-work" data-id="${escapeHtml(c.id)}">Work on this</button>
-        </div>
-      </div>
-    `).join('');
-    $$('.saved-chain-open', overlay).forEach((btn) => {
-      btn.onclick = () => {
-        closeOverlay(overlay);
-        openSavedChainReader(btn.dataset.id);
+  async function reload() {
+    try { list = await storage.getAllChains(); } catch (_) { list = []; }
+    const ids = new Set(list.map((c) => c.id));
+    [...selected].forEach((id) => { if (!ids.has(id)) selected.delete(id); });
+    render();
+  }
+  function shownChains() {
+    return sortChains(list, prefs.sort).filter((c) => chainMatchesFilter(c, q) && chainPassesChips(c, prefs.chips, prefs.book));
+  }
+  function drawBookSelect() {
+    const ids = [...new Set(list.flatMap((c) => chainBooks(c)))]
+      .sort((a, b) => (CHAIN_BOOK_INDEX.get(a) ?? 999) - (CHAIN_BOOK_INDEX.get(b) ?? 999));
+    if (prefs.book && !ids.includes(prefs.book)) prefs = saveChainPrefs({ book: '' });
+    bookSel.innerHTML = '<option value="">All books</option>' + ids.map((id) => {
+      const n = list.filter((c) => chainBooks(c).includes(id)).length;
+      return `<option value="${escapeHtml(id)}">${escapeHtml(chainBookName(id))} (${n})</option>`;
+    }).join('');
+    bookSel.value = prefs.book;
+  }
+  function drawChips() {
+    const tags = [...new Set(list.flatMap((c) => chainTags(c)))].sort((a, b) => a.localeCompare(b));
+    const known = new Set(['pinned', 'ot', 'nt', 'here', 'notes', ...tags.map((t) => 'tag:' + t)]);
+    const kept = prefs.chips.filter((c) => known.has(c));
+    if (kept.length !== prefs.chips.length) prefs = saveChainPrefs({ chips: kept });
+    const chips = [
+      ['', 'All'],
+      ['pinned', '★ Pinned'],
+      ['ot', 'Old Testament'],
+      ['nt', 'New Testament'],
+      ['notes', 'Has notes']
+    ];
+    if (currentBookId) chips.push(['here', 'In ' + chainBookName(currentBookId) + ' ' + currentChapter]);
+    tags.forEach((t) => chips.push(['tag:' + t, '# ' + t]));
+    const keepScroll = chipsEl.scrollLeft;
+    chipsEl.innerHTML = chips.map(([v, l]) => {
+      const on = v ? prefs.chips.includes(v) : !prefs.chips.length && !prefs.book;
+      return `<button type="button" class="cl-chip${on ? ' is-on' : ''}" data-v="${escapeHtml(v)}" aria-pressed="${on}">${escapeHtml(l)}</button>`;
+    }).join('');
+    chipsEl.scrollLeft = keepScroll;
+    $$('.cl-chip', chipsEl).forEach((b) => {
+      b.onclick = () => {
+        const v = b.dataset.v;
+        if (!v) prefs = saveChainPrefs({ chips: [], book: '' });
+        else {
+          const set = new Set(prefs.chips);
+          if (set.has(v)) set.delete(v); else set.add(v);
+          if (v === 'ot' && set.has('nt')) set.delete('nt');
+          if (v === 'nt' && set.has('ot')) set.delete('ot');
+          prefs = saveChainPrefs({ chips: [...set] });
+        }
+        render();
       };
-    });
-    $$('.saved-chain-edit', overlay).forEach((btn) => {
-      btn.onclick = () => {
-        closeOverlay(overlay);
-        openChainWorkshop(btn.dataset.id);
-      };
-    });
-    $$('.saved-chain-work', overlay).forEach((btn) => {
-      btn.onclick = () => workOnSavedChain(btn.dataset.id, overlay);
-    });
-    $$('.saved-chain-listen', overlay).forEach((btn) => {
-      btn.onclick = () => narrListenChain(btn.dataset.id);
     });
   }
-  if (filterBox) filterBox.oninput = () => renderList();
-  renderList();
+  function cardHtml(c) {
+    const ns = chainNodeList(c);
+    const tags = chainTags(c);
+    const refs = ns.slice(0, 4).map((n) => escapeHtml(chainShortRef(n.key))).join(' · ') + (ns.length > 4 ? ' · +' + (ns.length - 4) : '');
+    const snip = String(c.note || '').trim().split('\n')[0];
+    const when = chainWhen(c.lastUsedAt || c.updatedAt);
+    const isSel = selected.has(c.id);
+    const isOpen = chainRead.id === c.id;
+    const mine = prefs.sort === 'mine';
+    return `
+      <div class="cl-card${c.pinned ? ' is-pinned' : ''}${isSel ? ' is-selected' : ''}${isOpen ? ' is-open' : ''}" data-id="${escapeHtml(c.id)}">
+        <button type="button" class="cl-open" data-id="${escapeHtml(c.id)}" aria-label="${selecting ? 'Select' : 'Read'} ${escapeHtml(c.title || 'Untitled chain')}">
+          <span class="cl-title-row">
+            ${selecting ? `<span class="cl-check" aria-hidden="true">${isSel ? '✓' : ''}</span>` : ''}
+            ${c.pinned ? '<span class="cl-pin" title="Pinned">★</span>' : ''}
+            <strong class="cl-title">${escapeHtml(c.title || 'Untitled chain')}</strong>
+            <span class="cl-badge">${ns.length}</span>
+          </span>
+          <span class="cl-meta">${escapeHtml(chainSpanText(c) || 'No verses')}${when ? ' · ' + escapeHtml(when) : ''}${isOpen ? ' · <em>open</em>' : ''}</span>
+          ${refs ? `<span class="cl-refs">${refs}</span>` : ''}
+          ${snip ? `<span class="cl-snip">${escapeHtml(snip)}</span>` : ''}
+          ${tags.length ? `<span class="cl-tags">${tags.map((t) => `<span class="cl-tag"># ${escapeHtml(t)}</span>`).join('')}</span>` : ''}
+        </button>
+        ${selecting ? '' : `
+        <div class="cl-actions">
+          <button type="button" class="cl-listen btn-listen" data-id="${escapeHtml(c.id)}" ${ns.length ? '' : 'disabled'}>▶ Listen</button>
+          <button type="button" class="cl-step" data-id="${escapeHtml(c.id)}" ${ns.length ? '' : 'disabled'}>Step through</button>
+          ${mine ? `<button type="button" class="cl-up" data-id="${escapeHtml(c.id)}" aria-label="Move up">↑</button>
+          <button type="button" class="cl-down" data-id="${escapeHtml(c.id)}" aria-label="Move down">↓</button>` : ''}
+          <button type="button" class="cl-more" data-id="${escapeHtml(c.id)}" aria-label="More for ${escapeHtml(c.title || 'Untitled chain')}" aria-expanded="${openMenu === c.id}">⋯</button>
+        </div>
+        ${openMenu === c.id ? `
+        <div class="cl-menu">
+          <button type="button" data-act="edit">Edit</button>
+          <button type="button" data-act="pin">${c.pinned ? 'Unpin' : '★ Pin to top'}</button>
+          <button type="button" data-act="use">${isOpen ? 'Verses you add go here ✓' : 'Add verses to this one'}</button>
+          <button type="button" data-act="copy">Copy with verse text</button>
+          <button type="button" data-act="dup">Duplicate</button>
+          <button type="button" data-act="del" class="cl-danger">Delete</button>
+        </div>` : ''}`}
+      </div>`;
+  }
+  function render() {
+    const shown = shownChains();
+    const totalVerses = shown.reduce((s, c) => s + chainNodeList(c).length, 0);
+    $('.cl-count', overlay).textContent = list.length ? '· ' + list.length : '';
+    drawBookSelect();
+    drawChips();
+    const filtered = q || prefs.chips.length || prefs.book;
+    const sumText = !list.length ? '' :
+      (filtered ? shown.length + ' of ' + list.length + ' chains' : shown.length + ' chain' + (shown.length === 1 ? '' : 's')) +
+      ' · ' + totalVerses + ' verse' + (totalVerses === 1 ? '' : 's');
+    $('#cl-select', overlay).textContent = selecting ? 'Done' : 'Select';
+    $('#cl-select', overlay).hidden = !list.length;
+
+    if (!list.length) {
+      listEl.innerHTML = `<div class="cl-empty">
+        <p><strong>No chains yet.</strong></p>
+        <p>A chain is a string of verses you put in order, with your explanation, to read, listen to or send.</p>
+        <p>Start one with <strong>+ New chain</strong> below, or open a verse, tap <strong>Tools → Chains → Start a chain with this verse</strong>.</p>
+      </div>`;
+    } else if (!shown.length) {
+      listEl.innerHTML = '<div class="cl-empty"><p>No chain matches.</p><button type="button" id="cl-clear">Clear search and filters</button></div>';
+      $('#cl-clear', overlay).onclick = () => { q = ''; qBox.value = ''; prefs = saveChainPrefs({ chips: [], book: '' }); render(); };
+    } else {
+      listEl.innerHTML = `<p class="cl-sum" id="cl-sum">${escapeHtml(sumText)}</p>` +
+        (prefs.sort === 'mine' && !selecting ? '<p class="cl-hint">Arrange with ↑ ↓. Listen all and Read all follow this order.</p>' : '') +
+        shown.map(cardHtml).join('');
+      markFilterHits(listEl, q);
+    }
+    wireCards();
+    drawFoot(shown);
+  }
+  function drawFoot(shown) {
+    footEl.classList.toggle('is-selecting', selecting);
+    if (selecting) {
+      const n = selected.size;
+      footEl.innerHTML = `
+        <span class="cl-foot-note">${n} selected</span>
+        <button type="button" id="cl-all">${shown.length && shown.every((c) => selected.has(c.id)) ? 'None' : 'All'}</button>
+        <button type="button" id="cl-s-play" ${n ? '' : 'disabled'}>▶ Listen</button>
+        <button type="button" id="cl-s-read" ${n ? '' : 'disabled'}>Read</button>
+        <button type="button" id="cl-s-step" ${n ? '' : 'disabled'}>Step</button>
+        <button type="button" id="cl-s-tag" ${n ? '' : 'disabled'}># Tag</button>
+        <button type="button" id="cl-s-del" class="cl-danger" ${n ? '' : 'disabled'}>Delete</button>`;
+      const ordered = () => shown.filter((c) => selected.has(c.id)).map((c) => c.id);
+      $('#cl-all', footEl).onclick = () => {
+        if (shown.every((c) => selected.has(c.id))) shown.forEach((c) => selected.delete(c.id));
+        else shown.forEach((c) => selected.add(c.id));
+        render();
+      };
+      $('#cl-s-play', footEl).onclick = () => narrListenChains(ordered());
+      $('#cl-s-read', footEl).onclick = () => { const ids = ordered(); close(); openChainReadThrough(ids); };
+      $('#cl-s-step', footEl).onclick = () => { const ids = ordered(); close(); startChainSteps(ids); };
+      $('#cl-s-tag', footEl).onclick = async () => {
+        const t = (prompt('Tag to add to ' + n + ' chain' + (n === 1 ? '' : 's') + ' (e.g. Prophecy, Lesson 3):') || '').trim();
+        if (!t) return;
+        for (const id of ordered()) {
+          const c = await storage.getChain(id);
+          if (!c) continue;
+          c.tags = [...new Set([...chainTags(c), t])];
+          await storage.saveChain(c, { keepUpdatedAt: true });
+        }
+        showAppStatus('Tagged ' + n + ' chain' + (n === 1 ? '' : 's') + ': ' + t, 'ok');
+        reload();
+      };
+      $('#cl-s-del', footEl).onclick = async () => {
+        if (!confirm('Delete ' + n + ' chain' + (n === 1 ? '' : 's') + '? The verses themselves stay in the Bible.')) return;
+        for (const id of [...selected]) await deleteChainFully(id);
+        selected.clear();
+        reload();
+        if (currentBookId) renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+      };
+      return;
+    }
+    const shownWithVerses = shown.filter((c) => chainNodeList(c).length);
+    const many = shownWithVerses.length > 1;
+    footEl.innerHTML = `
+      <button type="button" id="cl-new" class="cl-primary">+ New</button>
+      ${shownWithVerses.length ? `
+      <button type="button" id="cl-play-all" title="Listen to these chains one after another, in the order shown">▶ ${many ? 'Listen all ' + shownWithVerses.length : 'Listen'}</button>
+      <button type="button" id="cl-read-all" title="Read these chains one after another, in the order shown">${many ? 'Read all ' + shownWithVerses.length : 'Read'}</button>` : ''}`;
+    $('#cl-new', footEl).onclick = () => { close(); openChainEditor(null); };
+    const ids = shownWithVerses.map((c) => c.id);
+    const pa = $('#cl-play-all', footEl);
+    if (pa) pa.onclick = () => narrListenChains(ids);
+    const ra = $('#cl-read-all', footEl);
+    if (ra) ra.onclick = () => { close(); openChainReadThrough(ids); };
+  }
+  function wireCards() {
+    $$('.cl-open', listEl).forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.id;
+        if (selecting) {
+          if (selected.has(id)) selected.delete(id); else selected.add(id);
+          render();
+          return;
+        }
+        close();
+        openSavedChainReader(id);
+      };
+    });
+    $$('.cl-listen', listEl).forEach((b) => { b.onclick = () => narrListenChains([b.dataset.id]); });
+    $$('.cl-step', listEl).forEach((b) => { b.onclick = () => { close(); startChainSteps([b.dataset.id]); }; });
+    $$('.cl-more', listEl).forEach((b) => {
+      b.onclick = () => { openMenu = openMenu === b.dataset.id ? null : b.dataset.id; render(); };
+    });
+    $$('.cl-up, .cl-down', listEl).forEach((b) => {
+      b.onclick = () => moveChain(b.dataset.id, b.classList.contains('cl-up') ? -1 : 1);
+    });
+    $$('.cl-menu button', listEl).forEach((b) => {
+      b.onclick = () => menuAction(b.closest('.cl-card').dataset.id, b.dataset.act);
+    });
+  }
+  async function moveChain(id, dir) {
+    const ordered = sortChains(list, 'mine');
+    const shown = shownChains();
+    const i = shown.findIndex((c) => c.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= shown.length) return;
+    const a = ordered.indexOf(shown[i]);
+    const b = ordered.indexOf(shown[j]);
+    [ordered[a], ordered[b]] = [ordered[b], ordered[a]];
+    for (let k = 0; k < ordered.length; k++) {
+      if (ordered[k].order !== k) {
+        ordered[k].order = k;
+        await storage.saveChain(ordered[k], { keepUpdatedAt: true });
+      }
+    }
+    await reload();
+    const card = listEl.querySelector('.cl-card[data-id="' + CSS.escape(id) + '"]');
+    if (card) card.scrollIntoView({ block: 'nearest' });
+  }
+  async function menuAction(id, act) {
+    const c = await storage.getChain(id);
+    if (!c) { reload(); return; }
+    openMenu = null;
+    if (act === 'edit') { close(); openChainWorkshop(id); return; }
+    if (act === 'pin') { c.pinned = !c.pinned; await storage.saveChain(c, { keepUpdatedAt: true }); reload(); return; }
+    if (act === 'use') {
+      setOpenChain(c);
+      dismissChainRead();
+      showAppStatus('Verses you add with Chains → Add this verse now go to “' + (c.title || 'Untitled chain') + '”.', 'ok');
+      render();
+      return;
+    }
+    if (act === 'copy') {
+      const ok = await copyText(formatChainLetter(c, { withText: true }));
+      showAppStatus(ok ? 'Copied with verse text. Paste into Gmail or Messages.' : 'Could not copy.', ok ? 'ok' : 'fail');
+      render();
+      return;
+    }
+    if (act === 'dup') {
+      const copy = JSON.parse(JSON.stringify(c));
+      delete copy.id;
+      delete copy.createdAt;
+      delete copy.lastUsedAt;
+      copy.title = (c.title || 'Untitled chain') + ' (copy)';
+      copy.imageIds = [];
+      copy.pinned = false;
+      if (typeof c.order === 'number') copy.order = c.order + 0.5;
+      await storage.saveChain(copy);
+      showAppStatus('Duplicated' + ((c.imageIds || []).length ? ' (pictures stay with the original)' : '') + '.', 'ok');
+      reload();
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('Delete “' + (c.title || 'Untitled chain') + '”? The verses themselves stay in the Bible.')) { render(); return; }
+      await deleteChainFully(id);
+      reload();
+      if (currentBookId) renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+    }
+  }
+
+  qBox.oninput = () => { q = qBox.value.trim(); render(); };
+  sortSel.onchange = () => { prefs = saveChainPrefs({ sort: sortSel.value }); render(); };
+  bookSel.onchange = () => { prefs = saveChainPrefs({ book: bookSel.value }); render(); };
+  $('#cl-select', overlay).onclick = () => { selecting = !selecting; selected.clear(); openMenu = null; render(); };
+  render();
+}
+
+async function deleteChainFully(id) {
+  const c = await storage.getChain(id);
+  if (!c) return;
+  try { await storage.deleteNoteImages(c.imageIds || []); } catch (_) {}
+  await storage.deleteChain(id);
+  if (chainRead.id === id) {
+    chainRead = { id: null, index: 0, title: '' };
+    persistChainRead();
+    updateChainReadBar();
+  }
 }
 
 async function workOnSavedChain(id, overlay) {
@@ -3065,265 +3573,525 @@ async function workOnSavedChain(id, overlay) {
     alert('That chain is no longer saved.');
     return;
   }
-  try { await touchChainUsed(chain); } catch (_) {}
   setOpenChain(chain);
   if (overlay) closeOverlay(overlay);
   openSavedChainReader(chain.id);
 }
 
-async function openSavedChainReader(id) {
-  const chain = await storage.getChain(id);
-  if (!chain) {
+/* ----- Reading: one chain, or several in order, with the verse text ----- */
+function openSavedChainReader(id) {
+  return openChainReadThrough([id]);
+}
+
+async function openChainReadThrough(ids) {
+  const chains = [];
+  for (const id of ids) {
+    const c = await storage.getChain(id);
+    if (c) chains.push(c);
+  }
+  if (!chains.length) {
     alert('That chain is no longer saved.');
-    chainRead = { id: null, index: 0, title: '' };
-    persistChainRead();
-    updateChainReadBar();
-    return;
-  }
-  const nodes = Array.isArray(chain.nodes) ? chain.nodes : [];
-  if (chainRead.id === id) {
-    if (chainRead.index < 0 || chainRead.index >= nodes.length) chainRead.index = 0;
-    chainRead.title = chain.title || 'Untitled chain';
-    chainRead.count = nodes.length;
-    persistChainRead();
-    updateChainReadBar();
-  } else {
-    chainRead = { id: chain.id, index: 0, title: chain.title || 'Untitled chain', count: nodes.length };
-    persistChainRead();
-  }
-
-  const overlay = showOverlay(`
-    <div class="panel search-panel chain-reader" data-chain-id="${escapeHtml(chain.id)}">
-      <div class="search-header">
-        <div class="search-header-top">
-          <h2 class="search-title">${escapeHtml(chain.title || 'Untitled chain')}</h2>
-          <button type="button" class="close search-close" aria-label="Close">×</button>
-        </div>
-        <div class="chain-nav-row">
-          <button type="button" id="chain-prev">Previous</button>
-          <span class="chain-pos">${nodes.length ? ((chainRead.index || 0) + 1) + ' of ' + nodes.length : '0'}</span>
-          <button type="button" id="chain-next">Next</button>
-          <button type="button" id="chain-listen" class="btn-listen" title="Listen to this chain">▶ Listen</button>
-        </div>
-      </div>
-      <div class="search-body" id="chain-read-list"></div>
-      <div class="chain-reader-foot">
-        <button type="button" id="chain-copy">Copy for message</button>
-        <button type="button" id="chain-edit">Edit</button>
-        <button type="button" id="chain-compare">Compare hops</button>
-        <button type="button" id="chain-del">Delete</button>
-      </div>
-    </div>
-  `);
-  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
-  $('#chain-listen', overlay).onclick = () => narrListenChain(chain.id);
-  const list = $('#chain-read-list', overlay);
-  const expl = chain.note
-    ? `<details class="chain-expl-box"><summary>Explanation</summary><p class="chain-expl">${escapeHtml(chain.note)}</p></details>`
-    : '';
-  const imgStrip = (Array.isArray(chain.imageIds) && chain.imageIds.length)
-    ? `<div class="note-thumbs note-thumbs-readonly" id="chain-read-thumbs">${chain.imageIds.map((id) =>
-        `<button type="button" class="note-thumb-open" data-id="${escapeHtml(id)}"><img alt="" data-src-id="${escapeHtml(id)}"></button>`
-      ).join('')}</div>`
-    : '';
-
-  async function openHop(i) {
-    if (i < 0 || i >= nodes.length) return;
-    chainRead.id = chain.id;
-    chainRead.index = i;
-    chainRead.title = chain.title || 'Untitled chain';
-    chainRead.count = nodes.length;
-    chainRead.active = true;
-    persistChainRead();
-    updateChainReadBar();
-    closeOverlay(overlay);
-    await jumpToRef(nodes[i].key);
-  }
-
-  if (!nodes.length) {
-    list.innerHTML = expl + imgStrip + '<p style="color:var(--text-dim)">This chain has no verses.</p>';
-  } else {
-    list.innerHTML = expl + imgStrip + nodes.map((n, i) => `
-      <button type="button" class="xref-item chain-hop${i === chainRead.index ? ' is-current' : ''}" data-i="${i}">
-        <span class="trail-idx">${i + 1}</span>
-        ${escapeHtml(n.label || n.key)}
-        ${n.note ? '<div class="trail-src">' + escapeHtml(n.note) + '</div>' : ''}
-      </button>
-    `).join('');
-    $$('.chain-hop', overlay).forEach((btn) => {
-      btn.onclick = () => openHop(+btn.dataset.i);
-    });
-  }
-
-  const thumbsBox = $('#chain-read-thumbs', overlay);
-  if (thumbsBox) {
-    thumbsBox.querySelectorAll('img[data-src-id]').forEach(async (img) => {
-      const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
-      if (url) img.src = url;
-    });
-    thumbsBox.querySelectorAll('.note-thumb-open').forEach((btn) => {
-      btn.onclick = async () => {
-        const url = await noteImageObjectUrl(btn.dataset.id);
-        openNoteImageViewer(url, chain.title || 'Saved image');
-      };
-    });
-  }
-  $('#chain-prev', overlay).onclick = () => openHop(Math.max(0, (chainRead.index || 0) - 1));
-  $('#chain-next', overlay).onclick = () => openHop(Math.min(nodes.length - 1, (chainRead.index || 0) + 1));
-  $('#chain-copy', overlay).onclick = async () => {
-    const ok = await copyText(formatChainLetter(chain));
-    showAppStatus(ok ? 'Copied. Paste into Gmail or Messages.' : 'Could not copy.', ok ? 'ok' : 'fail');
-  };
-  $('#chain-edit', overlay).onclick = () => {
-    closeOverlay(overlay);
-    openChainWorkshop(chain.id);
-  };
-  const cmpBtn = $('#chain-compare', overlay);
-  if (cmpBtn) {
-    cmpBtn.onclick = () => {
-      if (nodes.length < 2) {
-        showAppStatus('Need two hops to compare.', 'fail');
-        return;
-      }
-      const opts = nodes.map((n, i) => {
-        const parsed = bible.parseKey(n.key);
-        const meta = bible.CANONICAL_BOOKS.find((b) => b.id === parsed.bookId);
-        const label = (meta ? meta.name : parsed.bookId) + ' ' + parsed.chapter + ':' + parsed.verse;
-        return `<option value="${i}">${i + 1}. ${escapeHtml(label)}</option>`;
-      }).join('');
-      const box = document.createElement('div');
-      box.className = 'chain-compare';
-      box.innerHTML = `<div class="chain-compare-picks">
-          <select id="cmp-a">${opts}</select>
-          <select id="cmp-b">${opts}</select>
-        </div>
-        <div id="cmp-out"></div>`;
-      list.prepend(box);
-      const aSel = $('#cmp-a', box);
-      const bSel = $('#cmp-b', box);
-      if (nodes.length > 1) bSel.value = '1';
-      function paintCompare() {
-        const ia = +aSel.value;
-        const ib = +bSel.value;
-        const a = nodes[ia];
-        const b = nodes[ib];
-        const pa = bible.parseKey(a.key);
-        const pb = bible.parseKey(b.key);
-        const ta = bible.getVerseText(books, pa.bookId, pa.chapter, pa.verse) || '(book not loaded)';
-        const tb = bible.getVerseText(books, pb.bookId, pb.chapter, pb.verse) || '(book not loaded)';
-        $('#cmp-out', box).innerHTML = `<div class="chain-compare-cols">
-          <div><strong>${escapeHtml(aSel.options[aSel.selectedIndex].text)}</strong><p>${escapeHtml(ta)}</p></div>
-          <div><strong>${escapeHtml(bSel.options[bSel.selectedIndex].text)}</strong><p>${escapeHtml(tb)}</p></div>
-        </div>`;
-      }
-      aSel.onchange = paintCompare;
-      bSel.onchange = paintCompare;
-      paintCompare();
-    };
-  }
-  $('#chain-del', overlay).onclick = async () => {
-    if (!confirm('Delete this saved chain? The verses themselves stay in the Bible.')) return;
-    try { await storage.deleteNoteImages(chain.imageIds || []); } catch (_) {}
-    await storage.deleteChain(chain.id);
-    if (chainRead.id === chain.id) {
+    if (ids.length === 1 && chainRead.id === ids[0]) {
       chainRead = { id: null, index: 0, title: '' };
       persistChainRead();
       updateChainReadBar();
     }
-    closeOverlay(overlay);
-    if (currentBookId) await renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+    return;
+  }
+  const single = chains.length === 1 ? chains[0] : null;
+  chains.forEach((c) => markChainUsed(c));
+  let prefs = chainPrefs();
+  const totalVerses = chains.reduce((s, c) => s + chainNodeList(c).length, 0);
+  const title = single ? (single.title || 'Untitled chain') : chains.length + ' chains in order';
+
+  const overlay = showOverlay(`
+    <div class="panel search-panel chain-reader" ${single ? `data-chain-id="${escapeHtml(single.id)}"` : ''}>
+      <div class="search-header">
+        <div class="search-header-top">
+          <h2 class="search-title">${escapeHtml(title)}</h2>
+          <button type="button" class="close search-close" aria-label="Close">×</button>
+        </div>
+        <p class="cr-meta">${single
+          ? escapeHtml([totalVerses + ' verse' + (totalVerses === 1 ? '' : 's'), chainSpanText(single), ...chainTags(single).map((t) => '# ' + t)].filter(Boolean).join(' · '))
+          : escapeHtml(totalVerses + ' verses · ' + chains.map((c) => c.title || 'Untitled chain').join(' → '))}</p>
+        <div class="cr-tools">
+          <button type="button" id="cr-listen" class="btn-listen cl-primary">▶ Listen</button>
+          <button type="button" id="cr-step" title="Open each verse in the Bible, one at a time">Step through</button>
+          <button type="button" id="cr-text" class="cr-toggle" aria-pressed="false">Text</button>
+        </div>
+        <div class="cr-seg" role="group" aria-label="Verse order">
+          <button type="button" data-order="saved">Your order</button>
+          <button type="button" data-order="bible">Bible order</button>
+        </div>
+      </div>
+      <div class="search-body" id="chain-read-list"></div>
+      <div class="chain-reader-foot">
+        ${single ? `
+          <button type="button" id="chain-edit">Edit</button>
+          <button type="button" id="chain-copy">Copy</button>
+          <button type="button" id="chain-compare">Compare</button>
+          <button type="button" id="chain-lib">All chains</button>
+          <button type="button" id="chain-del" class="cl-danger">Delete</button>` : `
+          <button type="button" id="chain-copy">Copy all</button>
+          <button type="button" id="chain-lib">All chains</button>`}
+      </div>
+    </div>
+  `);
+  const close = () => closeOverlay(overlay);
+  $('.search-close', overlay).onclick = close;
+  const list = $('#chain-read-list', overlay);
+
+  function hopHtml(c, n, i, count) {
+    const isCur = chainRead.id === c.id && chainRead.active && (chainRead.order || 'saved') === prefs.hopOrder && chainRead.index === i;
+    const text = prefs.showText ? chainVerseText(n.key) : null;
+    return `
+      <div class="cr-hop chain-hop${isCur ? ' is-current' : ''}" data-chain="${escapeHtml(c.id)}" data-i="${i}">
+        <button type="button" class="cr-go" data-chain="${escapeHtml(c.id)}" data-i="${i}" title="Open in the Bible">
+          <span class="trail-idx">${i + 1}</span>
+          <span class="cr-ref">${escapeHtml(formatKeyLabel(n.key) || n.label)}</span>
+          ${prefs.hopOrder === 'bible' && n.pos !== i ? `<span class="cr-was">#${n.pos + 1} in your order</span>` : ''}
+          <span class="cr-arrow" aria-hidden="true">›</span>
+        </button>
+        ${prefs.showText ? `<p class="cr-text">${text ? escapeHtml(text) : '<em>Verse text not loaded on this device.</em>'}</p>` : ''}
+        ${n.note && String(n.note).trim() ? `<p class="cr-note">${escapeHtml(String(n.note).trim())}</p>` : ''}
+      </div>`;
+  }
+  function chainBlock(c, ci) {
+    const hops = chainHopsInOrder(c, prefs.hopOrder);
+    const expl = String(c.note || '').trim()
+      ? (single
+        ? `<details class="chain-expl-box" ${c.note.length < 400 ? 'open' : ''}><summary>Explanation</summary><p class="chain-expl">${escapeHtml(c.note)}</p></details>`
+        : `<p class="chain-expl cr-expl">${escapeHtml(c.note)}</p>`)
+      : '';
+    const imgs = (Array.isArray(c.imageIds) && c.imageIds.length)
+      ? `<div class="note-thumbs note-thumbs-readonly cr-thumbs">${c.imageIds.map((id) =>
+          `<button type="button" class="note-thumb-open" data-id="${escapeHtml(id)}" data-title="${escapeHtml(c.title || '')}"><img alt="" data-src-id="${escapeHtml(id)}"></button>`
+        ).join('')}</div>`
+      : '';
+    const head = single ? '' : `
+      <div class="cr-chain-head">
+        <span class="cr-chain-no">${ci + 1}</span>
+        <h3>${escapeHtml(c.title || 'Untitled chain')}</h3>
+        <button type="button" class="cr-chain-listen btn-listen" data-id="${escapeHtml(c.id)}" aria-label="Listen to ${escapeHtml(c.title || 'this chain')}">▶</button>
+        <button type="button" class="cr-chain-open" data-id="${escapeHtml(c.id)}">Open</button>
+      </div>`;
+    return `<section class="cr-chain" data-chain-id="${escapeHtml(c.id)}">${head}${expl}${imgs}
+      ${hops.length ? hops.map((n, i) => hopHtml(c, n, i, hops.length)).join('') : '<p class="cl-empty">This chain has no verses yet. Tap Edit to add some.</p>'}
+    </section>`;
+  }
+  function draw() {
+    $$('.cr-seg button', overlay).forEach((b) => {
+      const on = b.dataset.order === prefs.hopOrder;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const tb = $('#cr-text', overlay);
+    tb.classList.toggle('is-on', prefs.showText);
+    tb.setAttribute('aria-pressed', String(prefs.showText));
+    tb.textContent = prefs.showText ? '✓ Text' : 'Text';
+    tb.title = prefs.showText ? 'Hide the verse text' : 'Show the verse text';
+    const scroll = list.scrollTop;
+    list.innerHTML = chains.map(chainBlock).join('');
+    list.scrollTop = scroll;
+    $$('.cr-go', list).forEach((b) => {
+      b.onclick = () => { close(); startChainSteps(chains.map((c) => c.id), { startId: b.dataset.chain, index: +b.dataset.i, order: prefs.hopOrder }); };
+    });
+    $$('.cr-chain-listen', list).forEach((b) => { b.onclick = () => narrListenChains([b.dataset.id], { order: prefs.hopOrder }); });
+    $$('.cr-chain-open', list).forEach((b) => { b.onclick = () => { close(); openSavedChainReader(b.dataset.id); }; });
+    list.querySelectorAll('img[data-src-id]').forEach(async (img) => {
+      const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
+      if (url) img.src = url;
+    });
+    list.querySelectorAll('.note-thumb-open').forEach((btn) => {
+      btn.onclick = async () => {
+        const url = await noteImageObjectUrl(btn.dataset.id);
+        openNoteImageViewer(url, btn.dataset.title || 'Saved image');
+      };
+    });
+    if (typeof narrRemark === 'function') narrRemark();
+  }
+  $$('.cr-seg button', overlay).forEach((b) => {
+    b.onclick = () => { prefs = saveChainPrefs({ hopOrder: b.dataset.order }); draw(); };
+  });
+  $('#cr-text', overlay).onclick = () => { prefs = saveChainPrefs({ showText: !prefs.showText }); draw(); };
+  $('#cr-listen', overlay).onclick = () => narrListenChains(chains.map((c) => c.id), { order: prefs.hopOrder });
+  $('#cr-step', overlay).onclick = () => { close(); startChainSteps(chains.map((c) => c.id), { order: prefs.hopOrder }); };
+  $('#chain-lib', overlay).onclick = () => { close(); openSavedChainsList(); };
+  $('#chain-copy', overlay).onclick = async () => {
+    const text = chains.map((c) => formatChainLetter(c, { withText: prefs.showText, order: prefs.hopOrder })).join('\n\n');
+    const ok = await copyText(text);
+    showAppStatus(ok ? 'Copied' + (prefs.showText ? ' with verse text' : '') + '. Paste into Gmail or Messages.' : 'Could not copy.', ok ? 'ok' : 'fail');
   };
+  if (single) {
+    $('#chain-edit', overlay).onclick = () => { close(); openChainWorkshop(single.id); };
+    $('#chain-del', overlay).onclick = async () => {
+      if (!confirm('Delete this saved chain? The verses themselves stay in the Bible.')) return;
+      await deleteChainFully(single.id);
+      close();
+      if (currentBookId) await renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+    };
+    $('#chain-compare', overlay).onclick = () => openChainCompare(single, list, prefs.hopOrder);
+  }
+  draw();
+  const cur = list.querySelector('.cr-hop.is-current');
+  if (cur) cur.scrollIntoView({ block: 'center' });
 }
 
+function openChainCompare(chain, list, order) {
+  const nodes = chainHopsInOrder(chain, order);
+  if (nodes.length < 2) {
+    showAppStatus('Need two verses to compare.', 'fail');
+    return;
+  }
+  const old = $('.chain-compare', list);
+  if (old) { old.remove(); return; }
+  const opts = nodes.map((n, i) => `<option value="${i}">${i + 1}. ${escapeHtml(formatKeyLabel(n.key))}</option>`).join('');
+  const box = document.createElement('div');
+  box.className = 'chain-compare';
+  box.innerHTML = `<div class="chain-compare-picks">
+      <select id="cmp-a" aria-label="First verse">${opts}</select>
+      <select id="cmp-b" aria-label="Second verse">${opts}</select>
+    </div>
+    <div id="cmp-out"></div>`;
+  list.prepend(box);
+  list.scrollTop = 0;
+  const aSel = $('#cmp-a', box);
+  const bSel = $('#cmp-b', box);
+  bSel.value = '1';
+  function paint() {
+    const a = nodes[+aSel.value];
+    const b = nodes[+bSel.value];
+    const ta = chainVerseText(a.key) || '(book not loaded)';
+    const tb = chainVerseText(b.key) || '(book not loaded)';
+    $('#cmp-out', box).innerHTML = `<div class="chain-compare-cols">
+      <div><strong>${escapeHtml(formatKeyLabel(a.key))}</strong><p>${escapeHtml(ta)}</p></div>
+      <div><strong>${escapeHtml(formatKeyLabel(b.key))}</strong><p>${escapeHtml(tb)}</p></div>
+    </div>`;
+  }
+  aSel.onchange = paint;
+  bSel.onchange = paint;
+  paint();
+}
+
+/* ----- Editing: title, explanation, tags, pin, and the verses (add, note, arrange) ----- */
 async function openChainWorkshop(id) {
   const chain = await storage.getChain(id);
   if (!chain) {
     alert('That chain is no longer saved.');
     return;
   }
+  openChainEditor(chain);
+}
+
+/** Read "John 3:16-18; Rom 5:8, 10; gen.1.1" into verse keys (ranges capped at 60 verses). */
+function parseChainRefs(raw) {
+  const keys = [];
+  const bad = [];
+  let lastBook = '';
+  let lastCh = 0;
+  String(raw || '').split(/[;\n]+|,(?=\s*(?:[1-3]\s*)?[A-Za-z])/).forEach((part) => {
+    part.split(',').forEach((piece) => {
+      let s = piece.trim().replace(/[–—]/g, '-');
+      if (!s) return;
+      let range = null;
+      let m = s.match(/^(.*?)(\d+)\s*:\s*(\d+)\s*-\s*(\d+)$/);
+      if (m && m[1].trim()) { range = [+m[3], +m[4]]; s = m[1].trim() + ' ' + m[2] + ':' + m[3]; }
+      else if ((m = s.match(/^(\d+)\s*-\s*(\d+)$/)) && lastBook) { range = [+m[1], +m[2]]; s = lastBook + '.' + lastCh + '.' + m[1]; }
+      else if (/^\d+$/.test(s) && lastBook) s = lastBook + '.' + lastCh + '.' + s;
+      else if ((m = s.match(/^(\d+)\s*:\s*(\d+)$/)) && lastBook) s = lastBook + '.' + m[1] + '.' + m[2];
+      const p = parseUserRef(s);
+      if (!p || !p.key) { bad.push(piece.trim()); return; }
+      const pk = bible.parseKey(p.key);
+      lastBook = pk.bookId;
+      lastCh = pk.chapter;
+      if (range && range[1] >= range[0]) {
+        for (let v = range[0]; v <= Math.min(range[1], range[0] + 59); v++) keys.push(pk.bookId + '.' + pk.chapter + '.' + v);
+      } else keys.push(p.key);
+    });
+  });
+  return { keys, bad };
+}
+
+async function openChainEditor(existing) {
+  const isNew = !existing;
+  const chain = existing ? JSON.parse(JSON.stringify(existing)) : { title: '', note: '', nodes: [], imageIds: [], tags: [] };
   if (!Array.isArray(chain.nodes)) chain.nodes = [];
+  chain.tags = chainTags(chain);
+  const startSnap = JSON.stringify([chain.title, chain.note, chain.nodes, chain.tags, !!chain.pinned]);
+  let allTags = [];
+  try { allTags = [...new Set((await storage.getAllChains()).flatMap((c) => chainTags(c)))].sort((a, b) => a.localeCompare(b)); } catch (_) {}
+  const undoStack = [];
+  let noteOpen = -1;
+
   const overlay = showOverlay(`
-    <div class="panel trail-panel">
-      <div class="search-header-top">
-        <h2 class="search-title" style="margin:0">Edit chain</h2>
-        <button type="button" class="close search-close" aria-label="Close">×</button>
+    <div class="panel search-panel chain-editor">
+      <div class="search-header">
+        <div class="search-header-top">
+          <h2 class="search-title">${isNew ? 'New chain' : 'Edit chain'}</h2>
+          <button type="button" class="close search-close" aria-label="Close">×</button>
+        </div>
       </div>
-      <label style="display:block;margin:0.4rem 0 0.25rem">Title</label>
-      <input id="chain-title" class="search-box" value="${escapeHtml(chain.title || '')}" placeholder="Name this chain">
-      <label style="display:block;margin:0.7rem 0 0.25rem">Your explanation</label>
-      <textarea id="chain-note" class="note-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(chain.note || '')}</textarea>
-      ${noteImagesMarkup()}
-      <p style="margin:0.8rem 0 0.35rem;font-weight:700">Hops</p>
-      <div id="ws-hops"></div>
-      <div class="ws-add-row">
-        <button type="button" id="ws-add-current">Add current verse</button>
+      <div class="search-body">
+        <label class="ce-label" for="chain-title">Title</label>
+        <input id="chain-title" class="search-box" value="${escapeHtml(chain.title || '')}" placeholder="Name this chain">
+        <label class="ce-label" for="chain-note">Your explanation</label>
+        <textarea id="chain-note" class="note-input" placeholder="What this chain shows you" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(chain.note || '')}</textarea>
+        ${noteImagesMarkup()}
+        <label class="ce-label" for="ce-tag-in">Tags <span class="ce-dim">(group chains: Prophecy, Lesson 3…)</span></label>
+        <div class="ce-tags" id="ce-tags"></div>
+        <div class="ws-add-row">
+          <input id="ce-tag-in" class="search-box" placeholder="Add a tag" autocomplete="off">
+          <button type="button" id="ce-tag-add">Add</button>
+        </div>
+        <div class="ce-tag-suggest" id="ce-tag-suggest"></div>
+        <label class="ce-check"><input type="checkbox" id="ce-pin" ${chain.pinned ? 'checked' : ''}> ★ Pin to the top of Chains</label>
+
+        <div class="ce-hops-head">
+          <h3>Verses <span id="ce-count"></span></h3>
+          <div class="ce-hop-tools">
+            <button type="button" id="ce-sort-bible">Put in Bible order</button>
+            <button type="button" id="ce-reverse">Reverse</button>
+            <button type="button" id="ce-undo" disabled>Undo</button>
+          </div>
+        </div>
+        <p class="ce-dim ce-hint">Drag ⠿ or use ↑ ↓ to arrange. The order here is the order you read and hear.</p>
+        <div id="ws-hops"></div>
+        <label class="ce-label" for="ws-ref">Add verses</label>
+        <div class="ws-add-row">
+          <input id="ws-ref" class="search-box" placeholder="John 3:16-18; Rom 5:8, 10" autocomplete="off">
+          <button type="button" id="ws-add-ref">Add</button>
+        </div>
+        <div class="ws-add-row">
+          <button type="button" id="ws-add-current">Add the verse in view</button>
+        </div>
+        <p id="ws-msg" class="ce-msg" role="status"></p>
       </div>
-      <label style="display:block;margin:0.7rem 0 0.25rem">Add a reference</label>
-      <div class="ws-add-row">
-        <input id="ws-ref" class="search-box" placeholder="John 3:16 or jhn.3.16" autocomplete="off">
-        <button type="button" id="ws-add-ref">Add</button>
+      <div class="chain-reader-foot">
+        <button type="button" id="chain-save-meta" class="cl-primary">${isNew ? 'Save chain' : 'Save'}</button>
+        <button type="button" id="ce-cancel">Cancel</button>
+        ${isNew ? '' : '<button type="button" id="ce-del" class="cl-danger">Delete chain</button>'}
       </div>
-      <p id="ws-msg" style="color:var(--text-dim);font-size:0.9em;min-height:1.2em"></p>
-      <div style="margin-top:0.6rem"><button type="button" id="chain-save-meta">Save</button></div>
     </div>
   `);
-  $('.search-close', overlay).onclick = () => closeOverlay(overlay);
-  const wsImgs = mountNoteImages(overlay, chain.imageIds);
+  const imgs = mountNoteImages(overlay, chain.imageIds);
   const hopsEl = $('#ws-hops', overlay);
   const msg = $('#ws-msg', overlay);
-  function setMsg(s) { if (msg) msg.textContent = s || ''; }
+  const setMsg = (s) => { msg.textContent = s || ''; };
+  const snapshot = () => { undoStack.push(JSON.stringify(chain.nodes)); if (undoStack.length > 40) undoStack.shift(); };
+  const dirty = () => JSON.stringify([
+    ($('#chain-title', overlay).value || '').trim(), ($('#chain-note', overlay).value || '').trim(), chain.nodes, chain.tags, $('#ce-pin', overlay).checked
+  ]) !== startSnap;
+  const tryClose = () => {
+    if (dirty() && !confirm('Close without saving your changes?')) return;
+    closeOverlay(overlay);
+    if (!isNew) openSavedChainReader(chain.id);
+  };
+  $('.search-close', overlay).onclick = tryClose;
+  $('#ce-cancel', overlay).onclick = tryClose;
+  // Tapping the dark area around the editor should not throw work away.
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) { e.stopImmediatePropagation(); tryClose(); } }, true);
+
+  function drawTags() {
+    $('#ce-tags', overlay).innerHTML = chain.tags.map((t, i) =>
+      `<span class="cl-tag ce-tag"># ${escapeHtml(t)}<button type="button" data-i="${i}" aria-label="Remove tag ${escapeHtml(t)}">×</button></span>`).join('');
+    $$('#ce-tags button', overlay).forEach((b) => { b.onclick = () => { chain.tags.splice(+b.dataset.i, 1); drawTags(); }; });
+    const sug = allTags.filter((t) => !chain.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
+    $('#ce-tag-suggest', overlay).innerHTML = sug.map((t) => `<button type="button" class="cl-chip" data-t="${escapeHtml(t)}">+ ${escapeHtml(t)}</button>`).join('');
+    $$('#ce-tag-suggest button', overlay).forEach((b) => { b.onclick = () => { chain.tags.push(b.dataset.t); drawTags(); }; });
+  }
+  function addTag() {
+    const inp = $('#ce-tag-in', overlay);
+    inp.value.split(',').map((s) => s.trim()).filter(Boolean).forEach((t) => {
+      if (!chain.tags.some((x) => x.toLowerCase() === t.toLowerCase())) chain.tags.push(t);
+    });
+    inp.value = '';
+    drawTags();
+  }
+  $('#ce-tag-add', overlay).onclick = addTag;
+  $('#ce-tag-in', overlay).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } };
 
   function drawHops() {
+    $('#ce-count', overlay).textContent = chain.nodes.length ? '(' + chain.nodes.length + ')' : '';
+    $('#ce-undo', overlay).disabled = !undoStack.length;
+    $('#ce-sort-bible', overlay).disabled = chain.nodes.length < 2;
+    $('#ce-reverse', overlay).disabled = chain.nodes.length < 2;
     if (!chain.nodes.length) {
-      hopsEl.innerHTML = '<p style="color:var(--text-dim)">No verses in this chain.</p>';
+      hopsEl.innerHTML = '<p class="cl-empty">No verses yet. Add some below.</p>';
       return;
     }
     hopsEl.innerHTML = chain.nodes.map((n, i) => `
-      <div class="ws-hop-row">
-        <span class="trail-idx">${i + 1}</span>
-        <span class="ws-hop-label">${escapeHtml(n.label || n.key)}</span>
-        <button type="button" class="ws-hop-remove" data-i="${i}">Remove</button>
-      </div>
-    `).join('');
-    $$('.ws-hop-remove', overlay).forEach((btn) => {
-      btn.onclick = () => {
-        const i = +btn.dataset.i;
-        chain.nodes.splice(i, 1);
-        setMsg('');
+      <div class="ce-hop" data-i="${i}">
+        <div class="ws-hop-row">
+          <span class="ce-handle" aria-hidden="true" title="Drag to move">⠿</span>
+          <span class="trail-idx">${i + 1}</span>
+          <span class="ws-hop-label">${escapeHtml(formatKeyLabel(n.key) || n.label)}
+            ${n.note && noteOpen !== i ? `<span class="ce-hop-note">${escapeHtml(String(n.note).split('\n')[0])}</span>` : ''}</span>
+          <button type="button" class="ce-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="ce-down" data-i="${i}" aria-label="Move down" ${i === chain.nodes.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="ce-note-btn${n.note ? ' has-note' : ''}" data-i="${i}" aria-expanded="${noteOpen === i}" aria-label="Note for this verse" title="Note for this verse">✎</button>
+          <button type="button" class="ws-hop-remove" data-i="${i}" aria-label="Remove ${escapeHtml(n.label || n.key)}">✕</button>
+        </div>
+        ${noteOpen === i ? `<textarea class="note-input ce-hop-text" data-i="${i}" placeholder="Why this verse is here">${escapeHtml(n.note || '')}</textarea>` : ''}
+      </div>`).join('');
+    const move = (i, j) => {
+      if (j < 0 || j >= chain.nodes.length || i === j) return;
+      snapshot();
+      const [x] = chain.nodes.splice(i, 1);
+      chain.nodes.splice(j, 0, x);
+      if (noteOpen === i) noteOpen = j;
+      drawHops();
+    };
+    $$('.ce-up', hopsEl).forEach((b) => { b.onclick = () => move(+b.dataset.i, +b.dataset.i - 1); });
+    $$('.ce-down', hopsEl).forEach((b) => { b.onclick = () => move(+b.dataset.i, +b.dataset.i + 1); });
+    $$('.ce-note-btn', hopsEl).forEach((b) => {
+      b.onclick = () => {
+        noteOpen = noteOpen === +b.dataset.i ? -1 : +b.dataset.i;
+        drawHops();
+        const ta = $('.ce-hop-text', hopsEl);
+        if (ta) ta.focus();
+      };
+    });
+    $$('.ce-hop-text', hopsEl).forEach((ta) => { ta.oninput = () => { chain.nodes[+ta.dataset.i].note = ta.value; }; });
+    $$('.ws-hop-remove', hopsEl).forEach((b) => {
+      b.onclick = () => {
+        snapshot();
+        const [gone] = chain.nodes.splice(+b.dataset.i, 1);
+        noteOpen = -1;
+        setMsg('Removed ' + (gone.label || formatKeyLabel(gone.key)) + '. Undo puts it back.');
         drawHops();
       };
     });
+    $$('.ce-handle', hopsEl).forEach((h) => wireDrag(h));
   }
-  drawHops();
-
+  // Drag a verse by its ⠿ handle (touch or mouse).
+  function wireDrag(handle) {
+    handle.onpointerdown = (e) => {
+      e.preventDefault();
+      const row = handle.closest('.ce-hop');
+      const from = +row.dataset.i;
+      let to = from;
+      const rows = $$('.ce-hop', hopsEl);
+      const mids = rows.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+      const startY = e.clientY;
+      row.classList.add('is-dragging');
+      handle.setPointerCapture(e.pointerId);
+      const body = hopsEl.closest('.search-body');
+      handle.onpointermove = (ev) => {
+        const dy = ev.clientY - startY;
+        row.style.transform = 'translateY(' + dy + 'px)';
+        const y = mids[from] + dy;
+        to = mids.filter((m, k) => k !== from && m < y).length;
+        rows.forEach((r, k) => r.classList.toggle('drop-before', k !== from && k === (to >= from ? to + 1 : to)));
+        if (body) {
+          const bb = body.getBoundingClientRect();
+          if (ev.clientY < bb.top + 40) body.scrollTop -= 8;
+          else if (ev.clientY > bb.bottom - 40) body.scrollTop += 8;
+        }
+      };
+      const end = () => {
+        handle.onpointermove = null;
+        handle.onpointerup = null;
+        handle.onpointercancel = null;
+        row.style.transform = '';
+        row.classList.remove('is-dragging');
+        if (to !== from) {
+          snapshot();
+          const [x] = chain.nodes.splice(from, 1);
+          chain.nodes.splice(to, 0, x);
+          noteOpen = -1;
+        }
+        drawHops();
+      };
+      handle.onpointerup = end;
+      handle.onpointercancel = end;
+    };
+  }
+  function addKeys(keys, source) {
+    const added = [];
+    const dupes = [];
+    keys.forEach((k) => {
+      if (chain.nodes.some((n) => n.key === k)) dupes.push(formatKeyLabel(k));
+      else added.push(k);
+    });
+    if (added.length) {
+      snapshot();
+      added.forEach((k) => chain.nodes.push(makeHop(k, source)));
+    }
+    drawHops();
+    const parts = [];
+    if (added.length) parts.push('Added ' + added.length + ' verse' + (added.length === 1 ? '' : 's') + '.');
+    if (dupes.length) parts.push('Already in the chain: ' + dupes.slice(0, 4).join(', ') + (dupes.length > 4 ? '…' : '') + '.');
+    return parts;
+  }
   $('#ws-add-current', overlay).onclick = () => {
     const key = getNearestVerseKey();
     if (!key) { setMsg('No verse is in view.'); return; }
-    if (chain.nodes.some((n) => n.key === key)) { setMsg('Already in the chain.'); return; }
-    chain.nodes.push(makeHop(key, 'workshop'));
-    setMsg('');
+    setMsg(addKeys([key], 'workshop').join(' '));
+  };
+  const addRefs = () => {
+    const inp = $('#ws-ref', overlay);
+    const r = parseChainRefs(inp.value);
+    if (!r.keys.length && !r.bad.length) return;
+    const parts = addKeys(r.keys, 'workshop');
+    if (r.bad.length) parts.push('Could not read: ' + r.bad.join(', ') + '.');
+    else inp.value = '';
+    setMsg(parts.join(' '));
+  };
+  $('#ws-add-ref', overlay).onclick = addRefs;
+  $('#ws-ref', overlay).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addRefs(); } };
+  $('#ce-sort-bible', overlay).onclick = () => {
+    snapshot();
+    chain.nodes.sort((a, b) => chainKeyRank(a.key) - chainKeyRank(b.key));
+    noteOpen = -1;
+    setMsg('Put in Bible order. Undo restores your order.');
     drawHops();
   };
-  $('#ws-add-ref', overlay).onclick = () => {
-    const raw = ($('#ws-ref', overlay).value || '').trim();
-    if (!raw) return;
-    const parsed = parseUserRef(raw);
-    if (!parsed || !parsed.key) { setMsg('Could not read that reference.'); return; }
-    if (chain.nodes.some((n) => n.key === parsed.key)) { setMsg('Already in the chain.'); return; }
-    chain.nodes.push(makeHop(parsed.key, 'workshop'));
-    $('#ws-ref', overlay).value = '';
+  $('#ce-reverse', overlay).onclick = () => { snapshot(); chain.nodes.reverse(); noteOpen = -1; drawHops(); };
+  $('#ce-undo', overlay).onclick = () => {
+    const prev = undoStack.pop();
+    if (prev == null) return;
+    chain.nodes = JSON.parse(prev);
+    noteOpen = -1;
     setMsg('');
     drawHops();
   };
   $('#chain-save-meta', overlay).onclick = async () => {
+    if ($('#ce-tag-in', overlay).value.trim()) addTag();
     chain.title = ($('#chain-title', overlay).value || '').trim() || 'Untitled chain';
     chain.note = ($('#chain-note', overlay).value || '').trim();
-    chain.imageIds = wsImgs.getIds();
-    await storage.saveChain(chain);
-    setOpenChain(chain);
-    closeOverlay(overlay);
-    openSavedChainReader(chain.id);
+    chain.imageIds = imgs.getIds();
+    chain.pinned = $('#ce-pin', overlay).checked;
+    chain.nodes.forEach((n) => { n.note = String(n.note || '').trim(); n.label = n.label || formatKeyLabel(n.key); });
+    try {
+      const saved = await storage.saveChain(chain);
+      if (chainRead.id === saved.id) {
+        chainRead.title = saved.title;
+        chainRead.count = chainNodeList(saved).length;
+        if (chainRead.index >= chainRead.count) chainRead.index = Math.max(0, chainRead.count - 1);
+        persistChainRead();
+        updateChainReadBar();
+      }
+      closeOverlay(overlay);
+      showAppStatus('Saved: ' + saved.title, 'ok');
+      if (currentBookId) await renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+      openSavedChainReader(saved.id);
+    } catch (err) {
+      showAppStatus('Could not save the chain.', 'fail');
+    }
   };
+  const del = $('#ce-del', overlay);
+  if (del) {
+    del.onclick = async () => {
+      if (!confirm('Delete this saved chain? The verses themselves stay in the Bible.')) return;
+      await deleteChainFully(chain.id);
+      closeOverlay(overlay);
+      if (currentBookId) await renderChapter(currentBookId, currentChapter, { preserveScroll: true });
+      openSavedChainsList();
+    };
+  }
+  drawTags();
+  drawHops();
+  if (isNew) $('#chain-title', overlay).focus();
 }
 
 function openStartChainFromVerse(key) {
@@ -15692,18 +16460,21 @@ function narrNextAfter(piece) {
 
 // A chain (or the trail): title, explanation, and for each hop the reference, the verse or the
 // whole structure section it sits in, and your hop note (in the notes voice).
-async function narrChainSegments(chain) {
+async function narrChainSegments(chain, unitBase, multi) {
+  unitBase = unitBase || 0;
   const segs = [];
   const skipped = [];
   const nodes = (chain.nodes || []).filter((n) => n && /^[a-z0-9]+\.\d+\.\d+$/i.test(String(n.key || '')));
   const title = chain.title || 'Untitled chain';
-  if (narrOn('chainTitle')) segs.push({ text: (chain.isTrail ? '' : 'Chain: ') + title + '.', voice: 'note', unit: 0, label: title, meta: { hop: -1 } });
-  if (narrOn('chainExpl') && String(chain.note || '').trim()) segs.push({ text: String(chain.note).trim(), voice: 'note', unit: 0, label: 'Explanation', meta: { hop: -1 } });
+  const chainId = chain.id || '';
+  const chainTag = multi ? ' · chain ' + multi.n + ' of ' + multi.of : '';
+  if (narrOn('chainTitle') || multi) segs.push({ text: (chain.isTrail ? '' : (multi ? 'Chain ' + multi.n + ' of ' + multi.of + ': ' : 'Chain: ')) + title + '.', voice: 'note', unit: unitBase, label: title + chainTag, meta: { hop: -1, chainId } });
+  if (narrOn('chainExpl') && String(chain.note || '').trim()) segs.push({ text: String(chain.note).trim(), voice: 'note', unit: unitBase, label: 'Explanation · ' + title, meta: { hop: -1, chainId } });
   const structCache = new Map();
   const useSection = narrGet('hopContext') === 'section';
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
-    const unit = i + 1;
+    const unit = unitBase + i + 1;
     const { bookId, chapter, verse } = bible.parseKey(node.key);
     const book = narrBookObj(bookId);
     const chObj = narrChapterObj(bookId, chapter);
@@ -15712,7 +16483,7 @@ async function narrChainSegments(chain) {
       skipped.push((node.label || formatKeyLabel(node.key)) + (book ? ' (verse not found)' : ' (book not loaded)'));
       continue;
     }
-    const hopTag = 'hop ' + (i + 1) + ' of ' + nodes.length;
+    const hopTag = 'hop ' + (i + 1) + ' of ' + nodes.length + chainTag;
     // v7.0.50: a hop on a split verse (13 = B′ 13a + A′ 13b–14) reads every section the verse is in,
     // each announced, each part once. Reading only the first section dropped the second half.
     let groups = [];
@@ -15780,7 +16551,8 @@ async function narrChainSegments(chain) {
       segs.push({ text: String(node.note).trim(), voice: 'note', unit, label: 'Your note · ' + hopTag, meta: { hop: i, note: true } });
     }
   }
-  return { segs, skipped, hops: nodes.length };
+  segs.forEach((sg) => { sg.meta = sg.meta || {}; sg.meta.chainId = chainId; });
+  return { segs, skipped, hops: nodes.length, units: nodes.length + 1 };
 }
 
 // ----- Starting and restarting -----
@@ -15813,10 +16585,16 @@ async function narrStart(req, how) {
     req.continueTo = lastP ? narrNextAfter(lastP) : null;
     if (req.missing && req.missing.length) req.notes.unshift('Not loaded, so skipped: ' + req.missing.join(', ') + '.');
   } else if (req.kind === 'chain') {
-    const r = await narrChainSegments(req.chain);
-    segs = r.segs;
-    req.hops = r.hops;
-    if (r.skipped.length) req.notes.push('Skipped: ' + r.skipped.join('; ') + '.');
+    const list = Array.isArray(req.chains) && req.chains.length ? req.chains : [req.chain];
+    let unitBase = 0;
+    req.hops = 0;
+    for (let ci = 0; ci < list.length; ci++) {
+      const r = await narrChainSegments(list[ci], unitBase, list.length > 1 ? { n: ci + 1, of: list.length } : null);
+      segs = segs.concat(r.segs);
+      unitBase += r.units;
+      req.hops += r.hops;
+      if (r.skipped.length) req.notes.push('Skipped' + (list.length > 1 ? ' in ' + (list[ci].title || 'a chain') : '') + ': ' + r.skipped.join('; ') + '.');
+    }
     req.continueTo = null;
   }
   if (narrReq !== req) return; // a newer request started while this one was being built
@@ -15907,7 +16685,9 @@ function narrMark(seg, scroll) {
   }
   if (narrReq && narrReq.kind === 'chain' && seg.meta && typeof seg.meta.hop === 'number' && seg.meta.hop >= 0) {
     document.querySelectorAll('.chain-reader .chain-hop[data-i="' + seg.meta.hop + '"]').forEach((b) => {
-      if (narrReq.chainId && b.closest('.chain-reader') && b.closest('.chain-reader').dataset.chainId !== narrReq.chainId) return;
+      const want = seg.meta.chainId || narrReq.chainId;
+      const have = b.dataset.chain || (b.closest('.chain-reader') && b.closest('.chain-reader').dataset.chainId);
+      if (want && have && have !== want) return;
       b.classList.add('narr-now');
       narrMarked.push(b);
     });

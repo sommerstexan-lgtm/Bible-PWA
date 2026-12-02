@@ -1,3 +1,16 @@
+## New in 7.6.0
+**Chains, redesigned**
+- **One Chains page** (sidebar or Menu → Chains) with a card for each chain: title, how many verses, the books it runs through, the first few references, your explanation, tags and when you last used it.
+- **Sort**: recently used, recently edited, newest, oldest, title A–Z / Z–A, most or fewest verses, Bible order (by first verse), or **My order**, where you arrange the chains yourself with ↑ ↓.
+- **Filter**: search titles, verses, verse notes and tags (every word must match); pick a book; tap chips for ★ Pinned, Old or New Testament, Has notes, **In this chapter**, or any of your tags. Your sort and filters are remembered.
+- **Pin** chains to the top, give them **tags** (Prophecy, Lesson 3…), **duplicate** one, or **copy it with the verse text** to send.
+- **Several chains in order**: **Listen all** reads every chain shown, one after another, each announced ("Chain 2 of 5: …"). **Read all** shows them on one page. **Select** lets you pick some chains to listen to, read, step through, tag or delete together.
+- **Reading a chain** shows the verse text under each reference with your note, switches between **Your order** and **Bible order**, and has **Listen** and **Step through** at the top. Tap a verse to open it in the Bible.
+- **Step through** moves verse by verse in the Bible with the bar at the top. The bar now has **‹ Back** as well as **Next**, shows where you are (Chain 2/3 · 4/6), and goes on to the next chain when one ends.
+- **Editing**: drag ⠿ or use ↑ ↓ to arrange verses, add a note to any verse (✎), **Put in Bible order**, **Reverse**, and **Undo**. Add several verses at once: `John 3:16-18; Rom 5:8, 10`. Closing with unsaved changes asks first.
+- **+ New** on the Chains page starts a chain without opening a verse first.
+- Older chains keep everything; the new fields (pinned, tags, arrangement, last used) are added as you use them and are included in Export study data.
+
 ## New in 7.5.2
 **Tapping a verse number no longer moves the verse**
 - Before, tapping a verse number (word coloring suggestions) redrew the chapter and put back the old scroll number. Anything above that changed height (an open Tools row, a note, a badge) slid the verse up, so it had to be found again.

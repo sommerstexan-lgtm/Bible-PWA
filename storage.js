@@ -844,7 +844,7 @@ export async function importAllData(data, { replace = true } = {}) {
   // Saved study chains
   if (Array.isArray(data.chains)) {
     for (const chain of data.chains) {
-      if (chain && chain.id) await saveChain(chain);
+      if (chain && chain.id) await saveChain(chain, { keepUpdatedAt: true });
     }
   }
 
@@ -911,13 +911,14 @@ function newChainId() {
   return 'ch_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
 }
 
-export async function saveChain(chain) {
+// opts.keepUpdatedAt: a change that is not an edit (pin, tag, arrange, last used) keeps "edited" as it was.
+export async function saveChain(chain, opts) {
   await openDB();
   if (!chain.id) chain.id = newChainId();
   if (!Array.isArray(chain.nodes)) chain.nodes = [];
   chain.title = (chain.title || '').trim() || 'Untitled chain';
   chain.note = chain.note || '';
-  chain.updatedAt = new Date().toISOString();
+  if (!(opts && opts.keepUpdatedAt && chain.updatedAt)) chain.updatedAt = new Date().toISOString();
   if (!chain.createdAt) chain.createdAt = chain.updatedAt;
   return new Promise((res, rej) => {
     if (!db.objectStoreNames.contains('chains')) return rej(new Error('Chains store missing'));
