@@ -1,10 +1,10 @@
-/* KJV Study PWA - Service Worker  v7.9.0
+/* KJV Study PWA - Service Worker  v7.9.1
    Network-first for app shell so updates apply on the first reload.
    IndexedDB data is never cached by the SW.
    version.json is never written to Cache Storage.
    Large lexicon files are not in the install shell; they cache on first use.
 */
-const CACHE_NAME = "kjv-study-v7.9.0";
+const CACHE_NAME = "kjv-study-v7.9.1";
 const SHELL = [
   './',
   './index.html',
@@ -39,7 +39,7 @@ const SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(SHELL.map((url) => cache.add(url).catch(() => {})))
+      Promise.all(SHELL.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => {})))
     ).then(() => self.skipWaiting())
   );
 });
@@ -88,8 +88,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // v7.9.1: ask the server whether each app file changed (cheap when it has not), so a new
+  // app.js never runs with an older analyze.js or styles.css from the browser's 10-minute cache.
+  const sameOrigin = new URL(req.url).origin === self.location.origin;
   event.respondWith(
-    fetch(req)
+    fetch(req, sameOrigin ? { cache: 'no-cache' } : undefined)
       .then((response) => {
         if (response && response.ok && (response.type === 'basic' || response.type === 'cors')) {
           const copy = response.clone();

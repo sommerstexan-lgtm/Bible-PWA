@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.9.0';
+const APP_VERSION = '7.9.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -18178,8 +18178,14 @@ function openMenu() {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
+      // v7.9.1: also replace the browser's own copies of the app files, so no older file is reused.
+      const files = ['./', './index.html', './styles.css', './app.js?v=' + APP_VERSION, './storage.js', './bible.js', './analyze.js',
+        './kjv-glossary.js', './subject-lists.js', './search-highlight.js', './narrator.js', './focused-search.js',
+        './then-kind-now.js', './context-data.js', './subject-aliases.js', './name-variants.js', './topics-search.js',
+        './precision.js', './literary-structures.js', './structure-shape.js', './key-words.js', './sw.js'];
+      await Promise.all(files.map((u) => fetch(u, { cache: 'reload' }).catch(() => null)));
     } catch (_) {}
-    location.reload(true);
+    location.reload();
   };
   $('#menu-lock', overlay).onclick = () => {
     localStorage.removeItem('kjv-unlocked');

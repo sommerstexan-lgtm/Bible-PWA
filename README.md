@@ -1,3 +1,7 @@
+## New in 7.9.1
+**Updates arrive all at once**
+- After an update, the browser could keep using an older copy of some app files for up to 10 minutes, so the new version ran with the old color list (no White · Key words). The app now checks each file with the server every time it loads, so a new version always gets its matching files.
+
 ## New in 7.9.0
 **Key words come from your structure (replaces the 7.8.0 Key words buttons)**
 - The phrases your outline and its study notes quote, such as "curse this people for me", are now found in the chapter for you. Nothing to type or select.
