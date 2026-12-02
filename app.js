@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.8.0';
+const APP_VERSION = '7.9.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1718,7 +1718,6 @@ function renderShell() {
       <button type="button" id="notes-return-btn">Back to notes</button>
       <button type="button" id="notes-return-x" aria-label="Dismiss back to notes">×</button>
     </div>
-    <div id="kw-bar" class="kw-bar" role="region" aria-label="Key word" hidden></div>
     <div id="chapter-bar" class="chapter-bar"></div>
     <main id="main"></main>
   `;
@@ -4437,8 +4436,8 @@ function normalizeRanges(raw, textLen) {
  * Marks are per occurrence (character start offset). Text offsets stay intact for selection.
  * @param {Set<number>|number[]} markedStarts – start offsets of user-marked words in this verse
  */
-function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, previewItems = null, kwMarks = null) {
-  if (!ranges.length && !enableTap && !(kwMarks && kwMarks.length)) return escapeHtml(text);
+function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, previewItems = null) {
+  if (!ranges.length && !enableTap) return escapeHtml(text);
   const marked = markedStarts instanceof Set
     ? markedStarts
     : new Set(Array.isArray(markedStarts) ? markedStarts : []);
@@ -4450,41 +4449,21 @@ function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, 
       if (i >= 0 && i < len) cover[i] = r.color;
     }
   }
-  // v7.8.0: key words — an underline in the key word's marker color, a number badge at its first word.
-  const kwAt = (kwMarks && kwMarks.length) ? new Array(len).fill(null) : null;
-  if (kwAt) {
-    for (const m of kwMarks) {
-      for (let i = Math.max(0, m.start); i < Math.min(len, m.end); i++) kwAt[i] = m;
-    }
-  }
-  const kwAttrs = (m, absStart) => {
-    if (!m) return { cls: '', attr: '', style: '' };
-    const first = absStart === m.start;
-    return {
-      cls: ' kw' + (first ? ' kw-first' : ''),
-      attr: ` data-kw="${escapeHtml(m.kw.id)}"` + (first ? ` data-kwn="${m.kw.n || ''}"` : ''),
-      style: `--kw:${kw.markerHex(m.kw.slot)}`
-    };
-  };
   let html = "";
   let i = 0;
   while (i < len) {
     const col = cover[i];
-    const km = kwAt ? kwAt[i] : null;
     let j = i + 1;
-    while (j < len && cover[j] === col && (!kwAt || kwAt[j] === km)) j++;
+    while (j < len && cover[j] === col) j++;
     const rawSlice = text.slice(i, j);
     if (enableTap) {
       // Split run into words (letter + optional apostrophes) and non-word runs
       const wordRe = /[A-Za-z][A-Za-z']*/g;
       let last = 0;
       let m;
-      const gapHtml = (str) => (km
-        ? `<span class="kw kw-gap${col ? ' hl' : ''}" style="--kw:${kw.markerHex(km.kw.slot)}">${escapeHtml(str)}</span>`
-        : escapeHtml(str));
       while ((m = wordRe.exec(rawSlice)) !== null) {
         if (m.index > last) {
-          html += gapHtml(rawSlice.slice(last, m.index));
+          html += escapeHtml(rawSlice.slice(last, m.index));
         }
         const word = m[0];
         const esc = escapeHtml(word);
@@ -4506,7 +4485,6 @@ function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, 
           ? ` title="${escapeHtml(preview.reason)}"`
           : (dropped ? ' title="Dropped. Tap to bring it back."' : "");
         const suggestVar = previewMeta && previewMeta.hex ? `;--suggest-bg:${previewMeta.hex}` : "";
-        const ka = kwAttrs(km, absStart);
         if (col) {
           const meta = analyze.getColorMeta(col);
           const bg = (meta && meta.hex) ? meta.hex : "#666666";
@@ -4515,14 +4493,13 @@ function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, 
           const outlineStyle = isMarked
             ? `;--tap-outline:${analyze.outlineColorForHighlight(bg)}`
             : '';
-          html += `<span class="hl tap-word${markCls}${previewCls}${ka.cls}" data-color="${col}" data-word="${esc}" data-start="${absStart}"${ka.attr}${previewTitle} style="background-color:${bg};color:${fg};-webkit-text-fill-color:${fg}${outlineStyle}${suggestVar}${ka.style ? ';' + ka.style : ''}">${esc}</span>`;
+          html += `<span class="hl tap-word${markCls}${previewCls}" data-color="${col}" data-word="${esc}" data-start="${absStart}"${previewTitle} style="background-color:${bg};color:${fg};-webkit-text-fill-color:${fg}${outlineStyle}${suggestVar}">${esc}</span>`;
         } else {
-          const st = [suggestVar ? suggestVar.slice(1) : '', ka.style].filter(Boolean).join(';');
-          html += `<span class="tap-word${markCls}${previewCls}${ka.cls}" data-word="${esc}" data-start="${absStart}"${ka.attr}${previewTitle}${st ? ` style="${st}"` : ""}>${esc}</span>`;
+          html += `<span class="tap-word${markCls}${previewCls}" data-word="${esc}" data-start="${absStart}"${previewTitle}${suggestVar ? ` style="${suggestVar.slice(1)}"` : ""}>${esc}</span>`;
         }
         last = m.index + word.length;
       }
-      if (last < rawSlice.length) html += gapHtml(rawSlice.slice(last));
+      if (last < rawSlice.length) html += escapeHtml(rawSlice.slice(last));
     } else {
       const slice = escapeHtml(rawSlice);
       if (col) {
@@ -4530,11 +4507,7 @@ function buildColoredHtml(text, ranges, enableTap = false, markedStarts = null, 
         // True solid background fill + mandatory pure black/white text for max contrast
         const bg = (meta && meta.hex) ? meta.hex : "#666666";
         const fg = (meta && meta.text) ? meta.text : analyze.contrastTextColor(bg);
-        const ka = kwAttrs(km, i);
-        html += `<span class="hl${ka.cls}" data-color="${col}"${ka.attr} style="background-color:${bg};color:${fg};-webkit-text-fill-color:${fg}${ka.style ? ';' + ka.style : ''}">${slice}</span>`;
-      } else if (km) {
-        const ka = kwAttrs(km, i);
-        html += `<span class="${ka.cls.trim()}"${ka.attr} style="${ka.style}">${slice}</span>`;
+        html += `<span class="hl" data-color="${col}" style="background-color:${bg};color:${fg};-webkit-text-fill-color:${fg}">${slice}</span>`;
       } else {
         html += slice;
       }
@@ -4550,416 +4523,6 @@ function uniqueColors(ranges) {
     if (!seen.includes(r.color)) seen.push(r.color);
   }
   return seen;
-}
-
-// ---------- Key words (v7.8.0): repeated words and phrases marked in a chapter ----------
-// Saved as words per chapter, so every place they occur is marked. Each key word has its own
-// marker (an underline in its color and a number badge) drawn on top of any subject color.
-let kwState = { key: '', bookId: '', chapter: 0, items: [], byVerse: new Map(), hits: new Map(), notes: null };
-let kwNav = null; // { id, i } — the place the Key word bar is on
-
-function kwChapterKey(bookId, c) { return String(bookId) + '.' + Number(c); }
-function kwShowOn() {
-  try { return localStorage.getItem('kjv-kw-show') !== 'no'; } catch (_) { return true; }
-}
-function kwSetShow(on) {
-  try { localStorage.setItem('kjv-kw-show', on ? 'yes' : 'no'); } catch (_) {}
-}
-function kwNewId() {
-  return 'kw_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-}
-function kwStrip(k) {
-  return { id: k.id, text: k.text, slot: Number(k.slot) || 0, forms: !!k.forms, note: k.note || '', hidden: !!k.hidden, createdAt: k.createdAt || new Date().toISOString() };
-}
-/** Key words of any chapter, found in its verses (does not change the chapter on screen). */
-async function kwFetch(bookId, c) {
-  const key = kwChapterKey(bookId, c);
-  let items = [];
-  try { items = await storage.getKeyWords(key); } catch (_) {}
-  items = items.map(kwStrip);
-  items.forEach((k, i) => { k.n = i + 1; });
-  const book = books.find((b) => b.id === bookId);
-  const res = kw.chapterHits(chapterVerses(book, c), items);
-  let notes = null;
-  try {
-    const rec = await storage.getLiteraryStructureUser(key);
-    if (rec && rec.outlineText) notes = parseStudyNotes(splitOutlineNotes(rec.outlineText).notes);
-  } catch (_) {}
-  return { key, bookId, chapter: Number(c), items, byVerse: res.byVerse, hits: res.hits, notes };
-}
-/** Key words of the chapter on screen. */
-async function kwLoad(bookId, c) {
-  kwState = await kwFetch(bookId, c);
-  return kwState;
-}
-async function kwSave(bookId, c, items) {
-  await storage.setKeyWords(kwChapterKey(bookId, c), items.map(kwStrip));
-  const st = await kwFetch(bookId, c);
-  if (st.key === kwChapterKey(currentBookId, currentChapter)) kwState = st;
-  return st;
-}
-/** Is this the chapter on screen? */
-function kwIsCurrent(bookId, c) {
-  return !!currentBookId && kwChapterKey(bookId, c) === kwChapterKey(currentBookId, currentChapter);
-}
-
-/**
- * A study note with each quoted phrase that is in the chapter word for word made a button:
- * tap it to keep the phrase as a key word.
- */
-function kwQuoteHtml(text, verses, kws) {
-  const raw = String(text || '');
-  let html = escapeHtml(raw);
-  for (const ph of kw.quotedPhrases(raw)) {
-    const n = (kw.chapterHits(verses, [{ id: 'x', text: ph, forms: false }]).hits.get('x') || []).length;
-    if (!n) continue;
-    const esc = escapeHtml(ph);
-    let at = html.indexOf(esc);
-    if (at < 0) continue;
-    let len = esc.length;
-    // Take the quote marks (and words left out after an ellipsis) into the button with the phrase.
-    if (/["\u201c]/.test(html[at - 1] || '')) { at -= 1; len += 1; }
-    if (/["\u201d]/.test(html[at + len] || '')) len += 1;
-    const before = html.slice(0, at);
-    if ((before.match(/<button/g) || []).length !== (before.match(/<\/button>/g) || []).length) continue;
-    const have = kws && kws.items.find((k) => k.text.toLowerCase() === ph.toLowerCase());
-    const btn = '<button type="button" class="kw-quote' + (have ? ' kw-quote-on' : '') + '" data-kwq="' + attrEsc(ph) + '"' +
-      (have ? ' style="--kw:' + kw.markerHex(have.slot) + '"' : '') +
-      ' title="' + (have ? 'Key word ' + have.n : 'Keep as a key word (' + n + (n === 1 ? ' place' : ' places') + ')') + '">' +
-      '\u201c' + esc + '\u201d<span class="kw-quote-n">' + (have ? '\u2605' + have.n : '\u2605 \u00d7' + n) + '</span></button>';
-    html = before + btn + html.slice(at + len);
-  }
-  return html;
-}
-/** Marks for one verse of the chapter whose key words are loaded, or null. */
-function kwMarksFor(bookId, c, verseNum) {
-  if (!kwShowOn() || kwState.key !== kwChapterKey(bookId, c)) return null;
-  return kwState.byVerse.get(Number(verseNum)) || null;
-}
-function kwBadgeHtml(k) {
-  return '<span class="kw-badge" style="--kw:' + kw.markerHex(k.slot) + '">' + (k.n || '') + '</span>';
-}
-/** "6, 17 · B.1, B.2" — the verses, and the sections they are in when the chapter has an outline. */
-function kwWhereText(k) {
-  const vv = kw.verseList(kwState.hits.get(k.id));
-  if (!vv.length) return 'not found in this chapter';
-  let s = (vv.length === 1 ? 'verse ' : 'verses ') + vv.join(', ');
-  if (currentChapterStructure && kwState.bookId === currentBookId && kwState.chapter === Number(currentChapter)) {
-    const labels = [];
-    for (const v of vv) {
-      for (const x of sectionsForVerse(currentChapterStructure, v)) {
-        const lab = subLabelForVerse(x, v) || x.el.label;
-        if (!labels.includes(lab)) labels.push(lab);
-      }
-    }
-    if (labels.length) s += ' · ' + labels.join(', ');
-  }
-  return s;
-}
-/** The part label (B.1) a verse is in, when the section is divided; else ''. */
-function subLabelForVerse(sect, v) {
-  try {
-    const sub = kwState.notes ? subsectionsFor(kwState.notes, sect.el) : null;
-    if (!sub || !sub.items) return '';
-    const it = sub.items.find((x) => {
-      const r = parseNoteRange(x.range, kwState.chapter);
-      return r && v >= r.start && v <= r.end;
-    });
-    return it ? it.label : '';
-  } catch (_) { return ''; }
-}
-
-/**
- * Add a key word to a chapter (or say it is there already). Returns the item.
- * opts.forms: match other endings (curse, cursed, curseth). Default: on for one word, off for a phrase.
- */
-async function kwAdd(bookId, c, text, opts = {}) {
-  const phrase = kw.cleanPhrase(text);
-  if (!phrase || phrase.replace(/[^A-Za-z]/g, '').length < 2) {
-    showAppStatus('Choose a word or phrase first.', 'fail');
-    return null;
-  }
-  const st = (kwState.key === kwChapterKey(bookId, c)) ? kwState : await kwFetch(bookId, c);
-  const same = st.items.find((k) => k.text.toLowerCase() === phrase.toLowerCase());
-  const book = books.find((b) => b.id === bookId);
-  const where = (book ? book.name : bookId) + ' ' + c;
-  if (same) {
-    showAppStatus('“' + phrase + '” is already key word ' + same.n + ' in ' + where + '.', 'ok');
-    return same;
-  }
-  const forms = opts.forms != null ? !!opts.forms : !/\s/.test(phrase);
-  // A name keeps its capital (moab → Moab) when every place it occurs is capitalized.
-  let shown = phrase;
-  if (phrase === phrase.toLowerCase() && book) {
-    const probe = kw.chapterHits(chapterVerses(book, c), [{ id: 'x', text: phrase, forms: false }]).hits.get('x');
-    const verses = chapterVerses(book, c);
-    const surf = probe.map((h) => (verses.find((v) => v.number === h.v) || {}).text.slice(h.start, h.end));
-    if (surf.length && surf.every((t) => /^[A-Z]/.test(t))) shown = surf[0];
-  }
-  const item = { id: kwNewId(), text: shown, slot: kw.nextMarker(st.items), forms, note: opts.note || '', hidden: false, createdAt: new Date().toISOString() };
-  const after = await kwSave(bookId, c, st.items.concat([item]));
-  const saved = after.items.find((k) => k.id === item.id);
-  const n = (after.hits.get(item.id) || []).length;
-  if (!n) {
-    showAppStatus('“' + shown + '” is not in ' + where + ' word for word. Edit it in Key words.', 'fail');
-  } else {
-    showAppStatus('Key word ' + saved.n + ' “' + shown + '”: ' + n + (n === 1 ? ' place.' : ' places.'), 'ok');
-  }
-  updateKeyWordChip();
-  if (kwIsCurrent(bookId, c)) await kwRedraw();
-  return saved;
-}
-
-async function kwRedraw() {
-  if (!currentBookId || !currentChapter) return;
-  const main = document.getElementById('main');
-  const scrollTop = main ? main.scrollTop : 0;
-  pauseChromeHide(600);
-  await renderChapter(currentBookId, currentChapter, { preserveScroll: scrollTop });
-  pauseChromeHide(600);
-}
-
-function updateKeyWordChip() {
-  const chip = document.getElementById('btn-chapter-kw');
-  if (!chip) return;
-  const n = kwState.key === kwChapterKey(currentBookId, currentChapter) ? kwState.items.length : 0;
-  chip.textContent = n ? 'Key words · ' + n : 'Key words';
-  chip.classList.toggle('kw-chip-has', n > 0);
-  chip.classList.toggle('kw-chip-off', n > 0 && !kwShowOn());
-  chip.title = n
-    ? (kwShowOn() ? 'Repeated words and phrases marked in this chapter' : 'Key word marks are hidden. Tap to show them.')
-    : 'Mark repeated words and phrases in this chapter';
-}
-
-/* --- The Key word bar: step through every place a key word occurs --- */
-function kwPlaces(id) {
-  return kwState.hits.get(id) || [];
-}
-function kwFlash(place) {
-  const key = kwState.bookId + '.' + kwState.chapter + '.' + place.v;
-  const verseEl = document.getElementById('v-' + key.replace(/\./g, '-'));
-  if (!verseEl) return;
-  verseEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const words = [...verseEl.querySelectorAll('.tap-word[data-start]')].filter((w) => {
-    const s = +w.dataset.start;
-    return s >= place.start && s < place.end;
-  });
-  document.querySelectorAll('.kw-flash').forEach((w) => w.classList.remove('kw-flash'));
-  words.forEach((w) => w.classList.add('kw-flash'));
-  setTimeout(() => words.forEach((w) => w.classList.remove('kw-flash')), 2200);
-}
-function kwShowBar(id, i, opts = {}) {
-  const k = kwState.items.find((x) => x.id === id);
-  const bar = document.getElementById('kw-bar');
-  if (!k) { kwHideBar(); return; }
-  if (!bar) return;
-  const places = kwPlaces(id);
-  if (!places.length) { kwHideBar(); return; }
-  const at = ((i % places.length) + places.length) % places.length;
-  kwNav = { id, i: at };
-  const p = places[at];
-  bar.style.setProperty('--kw', kw.markerHex(k.slot));
-  bar.innerHTML =
-    '<button type="button" class="kwb-list" title="All key words in this chapter">' + kwBadgeHtml(k) + '</button>' +
-    '<button type="button" class="kwb-prev" aria-label="Previous place">‹</button>' +
-    '<span class="kwb-label">“' + escapeHtml(k.text) + '”</span>' +
-    '<span class="kwb-pos">' + (at + 1) + '/' + places.length + ' · v' + p.v + '</span>' +
-    '<button type="button" class="kwb-next" aria-label="Next place">›</button>' +
-    '<button type="button" class="kwb-word" title="Word study for the word you tapped">Word</button>' +
-    '<button type="button" class="kwb-x" aria-label="Close key word bar">×</button>';
-  bar.hidden = false;
-  const chainBar = document.getElementById('chain-read-bar');
-  bar.classList.toggle('kw-bar-low', !!(chainBar && !chainBar.hidden));
-  $('.kwb-prev', bar).onclick = () => kwShowBar(id, at - 1, { flash: true });
-  $('.kwb-next', bar).onclick = () => kwShowBar(id, at + 1, { flash: true });
-  $('.kwb-list', bar).onclick = () => openKeyWords();
-  $('.kwb-x', bar).onclick = () => kwHideBar();
-  const wordBtn = $('.kwb-word', bar);
-  wordBtn.hidden = !opts.word;
-  if (opts.word) {
-    wordBtn.onclick = () => openWordStudy(opts.word.text, opts.word.key, opts.word.start);
-  }
-  if (opts.flash) kwFlash(p);
-}
-function kwHideBar() {
-  kwNav = null;
-  const bar = document.getElementById('kw-bar');
-  if (bar) { bar.hidden = true; bar.innerHTML = ''; }
-}
-
-/** A tap on a marked word: the bar opens on that place. */
-function onKeyWordTap(wordEl) {
-  const id = wordEl.dataset.kw;
-  const verseEl = wordEl.closest('.verse');
-  const key = verseEl ? verseEl.dataset.key : '';
-  const v = key ? bible.parseKey(key).verse : 0;
-  const start = +wordEl.dataset.start;
-  const places = kwPlaces(id);
-  let i = places.findIndex((p) => p.v === v && start >= p.start && start < p.end);
-  if (i < 0) i = Math.max(0, places.findIndex((p) => p.v === v));
-  kwShowBar(id, i, { word: { text: wordEl.dataset.word, key, start } });
-}
-
-/* --- The Key words panel --- */
-async function openKeyWords(opts = {}) {
-  if (!currentBookId || !currentChapter) return;
-  const book = books.find((b) => b.id === currentBookId);
-  if (!book) return;
-  const bookId = currentBookId;
-  const c = Number(currentChapter);
-  await kwLoad(bookId, c);
-  const title = book.name + ' ' + c;
-  const ov = showOverlay(`
-    <div class="panel kw-panel">
-      <button class="close" type="button" aria-label="Close">×</button>
-      <h2>Key words — ${escapeHtml(title)}</h2>
-      <p class="kw-intro">Mark a word or phrase that repeats. Every place it occurs in this chapter gets its own numbered underline, on top of any color, so the pattern is easy to see when you come back.</p>
-      <div class="kw-add">
-        <input type="text" id="kw-input" placeholder="Word or phrase, e.g. curse me this people" autocomplete="off" enterkeyhint="done">
-        <button type="button" id="kw-add-btn">Add</button>
-      </div>
-      <label class="kw-forms"><input type="checkbox" id="kw-forms"> Other endings too (curse, cursed, curseth)</label>
-      <p class="kw-preview" id="kw-preview"></p>
-      <label class="kw-showall"><input type="checkbox" id="kw-show" ${kwShowOn() ? 'checked' : ''}> Show key word marks in the text</label>
-      <div id="kw-list" class="kw-list"></div>
-      <p class="kw-hint">Other ways to add one: select words in a verse, then <b>Color → ★ Key word</b>. Tap a word, then <b>★ Key word</b>. In <b>Shape</b>, tap a quoted phrase or a repeated word, then <b>★ Keep as key word</b>. Two spellings in one key word: separate them with | (send | sent).</p>
-    </div>
-  `);
-  $('.close', ov).onclick = () => closeOverlay(ov);
-  const input = $('#kw-input', ov);
-  const formsBox = $('#kw-forms', ov);
-  const preview = $('#kw-preview', ov);
-  let formsTouched = false;
-  formsBox.onchange = () => { formsTouched = true; showPreview(); };
-  const verses = chapterVerses(book, c);
-  function showPreview() {
-    const t = kw.cleanPhrase(input.value);
-    if (!formsTouched) formsBox.checked = !!t && !/\s/.test(t);
-    if (!t) { preview.textContent = ''; return; }
-    const res = kw.chapterHits(verses, [{ id: 'x', text: input.value, forms: formsBox.checked }]);
-    const list = res.hits.get('x');
-    preview.textContent = list.length
-      ? 'Found ' + list.length + (list.length === 1 ? ' time' : ' times') + ' in verse' + (kw.verseList(list).length === 1 ? ' ' : 's ') + kw.verseList(list).join(', ') + '.'
-      : 'Not found in ' + title + ' word for word.';
-    preview.classList.toggle('kw-preview-none', !list.length);
-  }
-  input.oninput = showPreview;
-  const add = async () => {
-    const t = input.value;
-    if (!kw.cleanPhrase(t)) { input.focus(); return; }
-    await kwAdd(bookId, c, t, { forms: formsBox.checked });
-    input.value = '';
-    formsTouched = false;
-    showPreview();
-    drawList();
-  };
-  $('#kw-add-btn', ov).onclick = add;
-  input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
-  $('#kw-show', ov).onchange = async (e) => {
-    kwSetShow(e.target.checked);
-    await kwRedraw();
-    updateKeyWordChip();
-  };
-  if (opts.prefill) { input.value = opts.prefill; showPreview(); }
-
-  const listEl = $('#kw-list', ov);
-  let openId = opts.focusId || null;
-  function drawList() {
-    const items = kwState.items;
-    if (!items.length) {
-      listEl.innerHTML = '<p class="kw-empty">No key words in this chapter yet.</p>';
-      return;
-    }
-    listEl.innerHTML = items.map((k, idx) => {
-      const n = (kwState.hits.get(k.id) || []).length;
-      const open = openId === k.id;
-      return '<div class="kw-row' + (k.hidden ? ' kw-row-hidden' : '') + '" data-id="' + escapeHtml(k.id) + '" style="--kw:' + kw.markerHex(k.slot) + '">' +
-        '<div class="kw-row-main">' +
-          kwBadgeHtml(k) +
-          '<button type="button" class="kw-row-text" data-go="' + escapeHtml(k.id) + '" ' + (n ? '' : 'disabled') + ' title="Go to the first place">' +
-            '<span class="kw-row-phrase">' + escapeHtml(k.text) + '</span>' +
-            '<span class="kw-row-where">' + (n ? '×' + n + ' · ' : '') + escapeHtml(kwWhereText(k)) + (k.forms ? ' · other endings' : '') + (k.hidden ? ' · hidden' : '') + '</span>' +
-            (k.note ? '<span class="kw-row-note">' + escapeHtml(k.note) + '</span>' : '') +
-          '</button>' +
-          '<button type="button" class="kw-row-more" data-more="' + escapeHtml(k.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? 'Done' : 'Edit') + '</button>' +
-        '</div>' +
-        (open ? '<div class="kw-row-edit">' +
-          '<div class="kw-swatches" role="radiogroup" aria-label="Marker color">' + kw.KW_MARKERS.map((m) =>
-            '<button type="button" class="kw-swatch' + (m.id === Number(k.slot) ? ' kw-swatch-on' : '') + '" data-slot="' + m.id + '" style="background:' + m.hex + '" aria-label="' + m.name + '" title="' + m.name + '"></button>').join('') + '</div>' +
-          '<label class="kw-edit-lab">Words <input type="text" class="kw-edit-text" value="' + attrEsc(k.text) + '"></label>' +
-          '<label class="kw-edit-lab">Why it matters (optional) <input type="text" class="kw-edit-note" value="' + attrEsc(k.note || '') + '" placeholder="e.g. frames the first embassy"></label>' +
-          '<label class="kw-forms"><input type="checkbox" class="kw-edit-forms" ' + (k.forms ? 'checked' : '') + '> Other endings too</label>' +
-          '<div class="kw-edit-actions">' +
-            '<button type="button" class="kw-up" ' + (idx === 0 ? 'disabled' : '') + ' aria-label="Move up">↑</button>' +
-            '<button type="button" class="kw-down" ' + (idx === items.length - 1 ? 'disabled' : '') + ' aria-label="Move down">↓</button>' +
-            '<button type="button" class="kw-hide">' + (k.hidden ? 'Show marks' : 'Hide marks') + '</button>' +
-            '<button type="button" class="kw-remove">Remove</button>' +
-          '</div>' +
-        '</div>' : '') +
-      '</div>';
-    }).join('');
-
-    $$('[data-go]', listEl).forEach((b) => {
-      b.onclick = () => {
-        const id = b.getAttribute('data-go');
-        closeOverlay(ov);
-        kwShowBar(id, 0, { flash: true });
-      };
-    });
-    $$('[data-more]', listEl).forEach((b) => {
-      b.onclick = async () => {
-        const id = b.getAttribute('data-more');
-        if (openId === id) await saveEdits(id);
-        openId = openId === id ? null : id;
-        drawList();
-      };
-    });
-    const row = openId ? listEl.querySelector('.kw-row[data-id="' + CSS.escape(openId) + '"]') : null;
-    if (!row) return;
-    const id = openId;
-    const update = async (fn) => {
-      const next = kwState.items.map((k) => ({ ...k }));
-      const ix = next.findIndex((k) => k.id === id);
-      if (ix < 0) return;
-      const res = fn(next, ix);
-      await kwSave(bookId, c, res || next);
-      drawList();
-      updateKeyWordChip();
-      await kwRedraw();
-    };
-    $$('.kw-swatch', row).forEach((s) => {
-      s.onclick = () => update((next, ix) => { next[ix].slot = Number(s.getAttribute('data-slot')); });
-    });
-    $('.kw-edit-forms', row).onchange = (e) => update((next, ix) => { next[ix].forms = e.target.checked; });
-    $('.kw-hide', row).onclick = () => update((next, ix) => { next[ix].hidden = !next[ix].hidden; });
-    $('.kw-up', row).onclick = () => update((next, ix) => { if (ix > 0) [next[ix - 1], next[ix]] = [next[ix], next[ix - 1]]; });
-    $('.kw-down', row).onclick = () => update((next, ix) => { if (ix < next.length - 1) [next[ix + 1], next[ix]] = [next[ix], next[ix + 1]]; });
-    $('.kw-remove', row).onclick = async () => {
-      const gone = kwState.items.find((k) => k.id === id);
-      openId = null;
-      if (kwNav && kwNav.id === id) kwHideBar();
-      await update((next) => next.filter((k) => k.id !== id));
-      if (gone) showAppStatus('Removed “' + gone.text + '”.', 'ok');
-    };
-    const textIn = $('.kw-edit-text', row);
-    const noteIn = $('.kw-edit-note', row);
-    textIn.onchange = () => saveEdits(id);
-    noteIn.onchange = () => saveEdits(id);
-  }
-  async function saveEdits(id) {
-    const row = listEl.querySelector('.kw-row[data-id="' + CSS.escape(id) + '"]');
-    if (!row || !$('.kw-edit-text', row)) return;
-    const text = kw.cleanPhrase($('.kw-edit-text', row).value.split('|').map((s) => s.trim()).join(' | ')) ;
-    const note = String($('.kw-edit-note', row).value || '').trim();
-    const cur = kwState.items.find((k) => k.id === id);
-    if (!cur || !text || (text === cur.text && note === (cur.note || ''))) return;
-    const next = kwState.items.map((k) => (k.id === id ? { ...k, text, note } : k));
-    await kwSave(bookId, c, next);
-    updateKeyWordChip();
-    await kwRedraw();
-  }
-  drawList();
-  if (!kwState.items.length && !opts.prefill) setTimeout(() => input.focus(), 50);
 }
 
 
@@ -5676,12 +5239,6 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const verses = chapterVerses(book, chapterNum);
   const shape = shapeOf(structure, { verseCount: verses.length });
   const notes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes);
-  // v7.8.0: key words are marked in the section text; quoted phrases in the notes can be kept as key words.
-  let kws = await kwFetch(book.id, chapterNum);
-  const kwMarksV = (n) => (kwShowOn() ? (kws.byVerse.get(Number(n)) || null) : null);
-  const kwNote = (txt) => kwQuoteHtml(txt, verses, kws);
-  let lastPick = null;
-  let quietPick = false;
   const outlineText = (rec && rec.outlineText) || structure.elements.map((e) => e.label + '  ' + e.range + '  ' + (e.note || '')).join('\n');
   // v7.7.0: the parts inside each section (from the Subsections block of the study notes).
   const subsFor = (r) => (r && !r.ghost && r.el ? subsectionsFor(notes, r.el) : null);
@@ -5766,59 +5323,18 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const el = row.el;
     const vv = sectionVerses(book, chapterNum, el.range);
     const color = shapeColor(row.colorIndex);
-    const text = vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + buildColoredHtml(v.text || '', [], false, null, null, kwMarksV(v.number))).join(' ');
+    const text = vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
     const reps = repeatedWords(vv.map((v) => v.text || '').join(' '), 8);
     return '<div class="shape-card" data-label="' + escapeHtml(el.label) + '" style="border-top-color:' + color + '">' +
       '<div class="shape-card-head"><span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label) + '</span> ' +
       '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
       '<span class="shape-count" hidden></span></div>' +
-      (el.note ? '<div class="shape-card-note">' + kwNote(el.note) + '</div>' : '') +
+      (el.note ? '<div class="shape-card-note">' + escapeHtml(el.note) + '</div>' : '') +
       (reps.length ? '<div class="shape-reps"><span class="shape-reps-lab">Repeated here:</span> ' +
         reps.map((r) => '<button type="button" class="shape-chip shape-rchip" data-stem="' + escapeHtml(r.stem) + '" data-word="' + escapeHtml(r.word) + '" aria-pressed="false">' + escapeHtml(r.word) + ' <span class="shape-rn">' + r.count + '</span></button>').join(' ') + '</div>' : '') +
       '<div class="shape-card-text">' + (text || '<i>Verse text not loaded.</i>') + '</div>' +
       '<button type="button" class="shape-go" data-label="' + escapeHtml(el.label) + '" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + (opts.studyOverlay ? ' in Chapter study' : ' in the text') + '</button>' +
     '</div>';
-  };
-  // v7.8.0: keep a quoted phrase or a repeated word as a key word of this chapter.
-  const kwAfterAdd = async () => {
-    kws = await kwFetch(book.id, chapterNum);
-    if (lastPick) { quietPick = true; try { lastPick(); } finally { quietPick = false; } }
-  };
-  const wireKwShape = (root) => {
-    $$('.kw-quote', root).forEach((b) => {
-      b.onclick = async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        await kwAdd(book.id, chapterNum, b.getAttribute('data-kwq') || '', { forms: false });
-        await kwAfterAdd();
-      };
-    });
-    const chips = $$('.shape-chip[data-stem]', root);
-    if (!chips.length) return;
-    const keep = document.createElement('div');
-    keep.className = 'kw-keep-row';
-    keep.hidden = true;
-    keep.innerHTML = '<button type="button" class="kw-keep-btn"></button>';
-    const first = $('.shape-echo', root) || $('.shape-reps', root);
-    if (first) first.insertAdjacentElement('afterend', keep);
-    const btn = $('.kw-keep-btn', keep);
-    const refresh = () => {
-      const on = $('.shape-chip.shape-chip-on', root);
-      const word = on ? (on.getAttribute('data-word') || (on.firstChild ? on.firstChild.textContent : '') || '').trim() : '';
-      if (!word) { keep.hidden = true; return; }
-      // Show the button under the row of words the tapped one is in.
-      const host = on.closest('.shape-reps') || on.closest('.shape-echo');
-      if (host && host.nextElementSibling !== keep) host.insertAdjacentElement('afterend', keep);
-      const have = kws.items.find((k) => k.text.toLowerCase() === word.toLowerCase());
-      btn.textContent = have ? '\u2605 Key word ' + have.n + ': \u201c' + word + '\u201d' : '\u2605 Keep \u201c' + word + '\u201d as a key word';
-      btn.disabled = !!have;
-      btn.onclick = async () => {
-        await kwAdd(book.id, chapterNum, word, { forms: true });
-        await kwAfterAdd();
-      };
-      keep.hidden = false;
-    };
-    chips.forEach((c) => c.addEventListener('click', () => setTimeout(refresh, 0)));
   };
   const pick = (i) => {
     $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
@@ -5833,7 +5349,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     let html = '';
     if (row.isCenter) {
       html = '<div class="shape-sub">The center</div>' + sectionCard(row) +
-        (notes.center ? '<p class="shape-why"><b>Why it is the center:</b> ' + kwNote(notes.center) + '</p>' : '');
+        (notes.center ? '<p class="shape-why"><b>Why it is the center:</b> ' + escapeHtml(notes.center) + '</p>' : '');
     } else if (partnerPos >= 0) {
       const a = row.index < shape.rows[partnerPos].index ? row : shape.rows[partnerPos];
       const b = a === row ? shape.rows[partnerPos] : row;
@@ -5841,7 +5357,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         sectionVerses(book, chapterNum, b.el.range).map((v) => v.text).join(' '));
       const pairNote = notes.pairs[row.base] || '';
       html = '<div class="shape-sub">' + escapeHtml(a.el.label) + ' and ' + escapeHtml(b.el.label) + ' side by side</div>' +
-        (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + kwNote(pairNote) + '</p>' : '') +
+        (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + escapeHtml(pairNote) + '</p>' : '') +
         '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
         (echoes.length ? '<p class="shape-hint shape-echo-hint">Tap a word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' : '') +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
@@ -5851,8 +5367,6 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     }
     cmp.innerHTML = html;
     wireEchoChips(cmp);
-    lastPick = () => pick(i);
-    wireKwShape(cmp);
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
         closeOverlay(ov);
@@ -5866,7 +5380,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
       };
     });
-    if (!quietPick) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-row[data-row]', ov).forEach((b) => { b.onclick = () => pick(Number(b.getAttribute('data-row'))); });
   // v7.7.0: open / close a section's parts; tap a part to read it.
@@ -5890,15 +5404,13 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const it = sub.items[k];
     const pat = subPatternLabel(sub.pattern);
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
-      (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + kwNote(sub.inner) + '</p>' : '') +
+      (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
       sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex }) +
       '<div class="shape-actions" style="margin-top:0"><button type="button" class="shape-listen">▶ Listen to ' + escapeHtml(it.label) + '</button></div>' +
       (k + 1 < sub.items.length ? '<p class="shape-hint">When it ends, Continue reads ' + escapeHtml(sub.items[k + 1].label) + '.</p>' : '') +
       '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
         '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
     wireEchoChips(cmp);
-    lastPick = () => pickSub(rowPos, k);
-    wireKwShape(cmp);
     $$('.shape-subjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, Number(j.getAttribute('data-subk'))); });
     const listen = $('.shape-listen', cmp);
     if (listen) listen.onclick = () => narrStart({
@@ -5912,7 +5424,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
       };
     });
-    if (!quietPick) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-subrow[data-subof]', ov).forEach((b) => { b.onclick = () => pickSub(Number(b.getAttribute('data-subof')), Number(b.getAttribute('data-subk'))); });
   const backBtn = $('#shape-back', ov);
@@ -7170,7 +6682,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   if (chapterBar) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
     chapterBar.innerHTML = '<span class="chapter-bar-title">' + escapeHtml(barTitle) + '</span>' +
-      '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-kw" class="chapter-struct-chip kw-chip">Key words</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
+      '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
       '<button type="button" id="btn-chapter-structure" class="chapter-struct-chip">Structure</button></span>';
   }
 
@@ -7245,9 +6757,6 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   const enableTap = true;
   currentChapterStructure = await resolveChapterStructure(bookId, chapterNum).catch(() => null);
   updateStructureSidebar();
-  await kwLoad(bookId, chapterNum);
-  if (leavingChapter) kwHideBar();
-  updateKeyWordChip();
 
   const bracketByVerse = new Map();
   const addBracket = (rangeStr) => {
@@ -7296,7 +6805,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     const previewItems = (verseSuggestPreview && verseSuggestPreview.key === key)
       ? verseSuggestPreview.items
       : null;
-    const coloredText = buildColoredHtml(v.text, ranges, enableTap, wordMarkMap[key] || [], previewItems, kwMarksFor(bookId, chapterNum, v.number));
+    const coloredText = buildColoredHtml(v.text, ranges, enableTap, wordMarkMap[key] || [], previewItems);
     const noteCls = noteMap[key] ? ' has-content' : '';
     const xrefCls = xrefMap[key] ? ' has-content' : '';
     const chainCls = chainCountMap[key] ? ' has-content' : '';
@@ -7406,9 +6915,6 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   const shapeChip = document.getElementById('btn-chapter-shape');
   if (shapeChip) shapeChip.onclick = () => openStructureShape(book, chapterNum);
-  const kwChip = document.getElementById('btn-chapter-kw');
-  if (kwChip) kwChip.onclick = () => openKeyWords();
-  if (kwNav && kwState.key === kwChapterKey(bookId, chapterNum)) kwShowBar(kwNav.id, kwNav.i);
   const indexChip = document.getElementById('btn-back-index');
   if (indexChip) indexChip.onclick = () => restoreStudyIndex();
   refreshStudyIndexReturn();
@@ -7523,11 +7029,6 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       if (sel && !sel.isCollapsed) return; // user is selecting text for highlight
       e.preventDefault();
       e.stopPropagation();
-      // v7.8.0: a key word opens the Key word bar on this place (Word in the bar opens word study).
-      if (wordEl.dataset.kw && !(colorSession && colorSession.mode === 'suggest')) {
-        onKeyWordTap(wordEl);
-        return;
-      }
       const verseEl = wordEl.closest('.verse');
       const start = wordEl.dataset.start != null ? +wordEl.dataset.start : null;
       openWordStudy(wordEl.dataset.word, verseEl ? verseEl.dataset.key : null, start);
@@ -8466,7 +7967,7 @@ function refreshColorTrayLabel() {
     const item = verseSuggestPreview.items.find((it) => it.keep && it.start === colorSession.selectedStart);
     if (item) {
       const words = plain.slice(item.start, item.end);
-      const meaning = item.lookup ? " = " + item.lookup.meaning + "." : (item.subject ? " = " + item.subject.meaning + "." : "");
+      const meaning = item.keyword ? " = key words in your structure." : (item.lookup ? " = " + item.lookup.meaning + "." : (item.subject ? " = " + item.subject.meaning + "." : ""));
       el.textContent = "Not saved. This group: \u201c" + words.slice(0, 70) + "\u201d" + meaning + " Tap a color, or tap it again to drop.";
       return;
     }
@@ -8685,12 +8186,14 @@ function mountColorTray(main) {
     // Study subjects: each word with its meaning, and the passages this verse sits in
     const subjects = suggest && verseSuggestPreview ? verseSuggestPreview.items.filter((it) => it.subject) : [];
     const subjectHtml = suggest ? subjectTrayHtml(subjects, parsed) : "";
+    const keyWordHtml = suggest && verseSuggestPreview ? keyWordTrayHtml(verseSuggestPreview.items.filter((it) => it.keyword), parsed) : "";
     tray.innerHTML = `
       <div class="color-tray-top">
         <p id="color-tray-sel" class="color-tray-sel"></p>
         ${suggest ? "" : '<button type="button" id="color-tray-done">Done</button>'}
       </div>
       <p class="color-tray-ref">${escapeHtml(ref)}${suggest ? " \u00b7 not saved" : " \u00b7 same tray for the next group"}</p>
+      ${keyWordHtml}
       ${subjectHtml}
       ${lookupHtml}
       <div class="color-tray-chips">${chips}</div>
@@ -8698,7 +8201,6 @@ function mountColorTray(main) {
         ${suggest
           ? `<button type="button" id="color-tray-keep" ${verseSuggestPreview && verseSuggestPreview.items.some((it) => it.keep) ? "" : "disabled"}>Keep</button><button type="button" id="color-tray-clear">Clear</button>`
           : '<button type="button" id="color-tray-clear-sel">Clear selected</button><button type="button" id="color-tray-clear-all">Clear verse</button>'}
-        <button type="button" id="color-tray-kw" class="color-tray-kw" title="Mark the selected words everywhere they occur in this chapter">★ Key word</button>
       </div>`;
   }
   document.body.appendChild(tray);
@@ -8708,6 +8210,18 @@ function mountColorTray(main) {
     btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openWordList({ query: btn.dataset.q || "" }); };
   });
   bindSubjectTrayButtons(tray);
+  // A verse number in the Key words box shows where the phrase repeats (the tray stays open).
+  tray.querySelectorAll(".ctk-verse").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const el = document.getElementById("v-" + (currentBookId + "." + currentChapter + "." + btn.dataset.v).replace(/\./g, "-"));
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("struct-jump-hit");
+      setTimeout(() => el.classList.remove("struct-jump-hit"), 2200);
+    };
+  });
 
   const done = document.getElementById("color-tray-done");
   if (done) done.onclick = () => {
@@ -8809,21 +8323,6 @@ function mountColorTray(main) {
     };
   }
 
-  const kwBtn = document.getElementById("color-tray-kw");
-  if (kwBtn) {
-    kwBtn.onclick = async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const sel = lockSelectionForKey(colorSession.key);
-      if (!sel || !sel.text) {
-        showAppStatus("Select the repeated words in this verse, then tap \u2605 Key word.", "ok");
-        return;
-      }
-      pendingSelection = null;
-      try { window.getSelection().removeAllRanges(); } catch (_) {}
-      await kwAdd(currentBookId, currentChapter, sel.text);
-    };
-  }
   const keepBtn = document.getElementById("color-tray-keep");
   if (keepBtn) keepBtn.onclick = () => keepSuggestPreview();
   const clearPreviewBtn = document.getElementById("color-tray-clear");
@@ -15543,8 +15042,7 @@ function chapterStudyColoredHtml(text, key) {
   const plain = text || '';
   const raw = (chapterStudy && chapterStudy.highlightMap && chapterStudy.highlightMap[key]) || [];
   const ranges = normalizeRanges(raw, plain.length);
-  const p = key ? bible.parseKey(key) : null;
-  return buildColoredHtml(plain, ranges, false, null, null, p ? kwMarksFor(p.bookId, p.chapter, p.verse) : null);
+  return buildColoredHtml(plain, ranges, false);
 }
 
 async function ensureChapterStudyHighlights(force) {
@@ -20362,22 +19860,6 @@ async function openWordStudy(word, verseKey, startOffset) {
       : `<button type="button" id="strong-mark-btn" class="strong-mark-btn">Mark this word</button>`)
     : '';
 
-  // v7.8.0: mark this word as a key word in its chapter (every place it occurs).
-  let kwStudyHtml = '';
-  const kwWord = (look && /\s/.test(look.text) && markStart === look.start) ? look.text : clean;
-  if (verseKey) {
-    const p = bible.parseKey(verseKey);
-    const bk = books.find((b) => b.id === p.bookId);
-    if (bk && kwState.key === kwChapterKey(p.bookId, p.chapter)) {
-      const res = kw.chapterHits(chapterVerses(bk, p.chapter), [{ id: 'x', text: kwWord, forms: !/\s/.test(kwWord) }]);
-      const n = res.hits.get('x').length;
-      const have = kwState.items.find((k) => k.text.toLowerCase() === kwWord.toLowerCase());
-      kwStudyHtml = have
-        ? `<p class="kw-study-have">${kwBadgeHtml(have)} Key word ${have.n} in ${escapeHtml(bk.name)} ${p.chapter}: ${escapeHtml(kwWhereText(have))}</p>`
-        : `<button type="button" id="strong-kw-btn" class="strong-mark-btn kw-study-btn">\u2605 Key word: mark \u201c${escapeHtml(kwWord)}\u201d in all of ${escapeHtml(bk.name)} ${p.chapter}${n > 1 ? ' (' + n + ' places)' : ''}</button>`;
-    }
-  }
-
   // Fuller lexicon (BDB for Hebrew, Thayer's for Greek)
   let fullerBlock = '';
   if (ids && ids.length) {
@@ -20403,18 +19885,9 @@ async function openWordStudy(word, verseKey, startOffset) {
       ${strongsBlock}
       ${fullerBlock}
       ${markHtml}
-      ${kwStudyHtml}
     </div>
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
-  const kwStudyBtn = $('#strong-kw-btn', overlay);
-  if (kwStudyBtn) {
-    kwStudyBtn.onclick = async () => {
-      closeOverlay(overlay);
-      const p = bible.parseKey(verseKey);
-      await kwAdd(p.bookId, p.chapter, kwWord);
-    };
-  }
   bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset) });
   bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset) });
 
@@ -20442,11 +19915,83 @@ async function openWordStudy(word, verseKey, startOffset) {
   bindOccClicks(overlay);
 }
 
+// v7.9.0: key words from the structure. The phrases your outline and its study notes quote
+// ("curse this people for me"), found in the chapter, suggested in White on a verse-number tap.
+let structureKeyWordCache = { key: '', saved: '', list: [] };
+async function structureKeyWords(bookId, chapterNum) {
+  const key = bookId + '.' + Number(chapterNum);
+  let outline = '';
+  let saved = '';
+  try {
+    const rec = await storage.getLiteraryStructureUser(key);
+    if (rec && rec.outlineText) { outline = rec.outlineText; saved = String(rec.savedAt || '') + outline.length; }
+  } catch (_) {}
+  if (!outline) {
+    const st = await resolveChapterStructure(bookId, chapterNum).catch(() => null);
+    if (st && st.elements) outline = st.elements.map((e) => (e.note || '')).join('\n');
+    saved = 'built-in' + outline.length;
+  }
+  if (structureKeyWordCache.key === key && structureKeyWordCache.saved === saved) return structureKeyWordCache.list;
+  const book = books.find((b) => b.id === bookId);
+  const ch = book ? book.chapters.find((c) => c.number === Number(chapterNum)) : null;
+  const list = outline && ch ? kw.structurePhrases(outline, ch.verses) : [];
+  structureKeyWordCache = { key, saved, list };
+  return list;
+}
+
+/** The key-word spans in one verse, as suggestions for the color tray. */
+async function structureKeyWordSpans(parsed) {
+  const list = await structureKeyWords(parsed.bookId, parsed.chapter).catch(() => []);
+  const out = [];
+  for (const k of list) {
+    for (const p of k.places) {
+      if (p.v !== Number(parsed.verse)) continue;
+      const others = k.verses.filter((n) => n !== Number(parsed.verse));
+      out.push({
+        start: p.start,
+        end: p.end,
+        colorId: 'kword',
+        reason: 'Key words in your structure' + (others.length ? ', also in verse' + (others.length === 1 ? ' ' : 's ') + others.join(', ') : ''),
+        keyword: { text: k.text, quoted: k.quoted, loose: k.loose, verses: k.verses }
+      });
+    }
+  }
+  return out;
+}
+
+/** "Key words in this verse" box at the top of the color tray. */
+function keyWordTrayHtml(items, parsed) {
+  const seen = new Set();
+  const rows = items.filter((it) => {
+    if (seen.has(it.keyword.text)) return false;
+    seen.add(it.keyword.text);
+    return true;
+  });
+  if (!rows.length) return '';
+  const meta = analyze.getColorMeta('kword');
+  return `
+    <div class="color-tray-keywords">
+      <p class="ctl-head"><span class="swatch" style="background:${meta.hex}"></span><span>Key words in this verse <span class="ctk-from">\u00b7 from your structure</span></span></p>
+      ${rows.map((it) => {
+        const k = it.keyword;
+        const others = k.verses.filter((n) => n !== Number(parsed.verse));
+        return `<div class="ctl-row${it.keep ? '' : ' ctl-dropped'}">
+          <span class="ctk-phrase">${escapeHtml(k.text)}</span>
+          <span class="ctl-meaning">${others.length ? 'repeats in ' + (others.length === 1 ? 'verse ' : 'verses ') + others.map((n) => `<button type="button" class="ctk-verse" data-v="${n}">${n}</button>`).join(', ') : 'once in this chapter'}${k.loose ? ` · your note: \u201c${escapeHtml(k.quoted)}\u201d` : ''}</span>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
 async function openVerseSuggestions(key) {
   const parsed = bible.parseKey(key);
   const text = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse);
   if (!text) return;
-  const spans = analyze.suggestWordSpans(text, parsed);
+  let spans = analyze.suggestWordSpans(text, parsed);
+  // Key words from the structure sit on top of any other suggestion on the same words.
+  const keySpans = await structureKeyWordSpans(parsed);
+  for (const k of keySpans) spans = punchPreview(spans, k);
+  spans.sort((a, b) => a.start - b.start);
 
   document.querySelectorAll('.suggest-empty-note').forEach(n => n.remove());
 
