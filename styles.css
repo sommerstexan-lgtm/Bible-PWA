@@ -4674,3 +4674,144 @@ mark.shape-hit { background: #f4c430; color: #111; border-radius: 3px; padding: 
   .panel .ce-hop .ws-hop-row button { min-width: 36px; padding: 0.2rem; }
   .ce-hop .ws-hop-label { font-size: 0.92rem; overflow-wrap: anywhere; }
 }
+
+/* ===== v7.8.0 Key words: repeated words and phrases marked in a chapter =====
+   An underline in the key word's marker color (--kw) and a number badge on its first word.
+   Drawn with border and ::before, so they sit on top of subject fills and add no characters
+   to the text (selection and tap offsets are unchanged). */
+.kw {
+  border-bottom: 0.17em solid var(--kw, #ffd54f);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.verse-text .kw-gap { padding: 0.05em 0; }
+.kw-first::before {
+  content: attr(data-kwn);
+  display: inline-block;
+  min-width: 1.25em;
+  margin-right: 0.18em;
+  padding: 0 0.22em;
+  border-radius: 999px;
+  background: var(--kw, #ffd54f);
+  color: #111;
+  -webkit-text-fill-color: #111;
+  font-size: 0.56em;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: 0.55em;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  pointer-events: none;
+}
+.verse-text .tap-word.kw-flash {
+  outline: 2px solid var(--kw, #ffd54f);
+  outline-offset: 1px;
+  animation: kw-pulse 0.7s ease-in-out 3;
+}
+@keyframes kw-pulse { 50% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .verse-text .tap-word.kw-flash { animation: none; } }
+
+.kw-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.6em; height: 1.6em; padding: 0 0.3em;
+  border-radius: 999px; background: var(--kw, #ffd54f); color: #111;
+  font-size: 0.8rem; font-weight: 800; flex-shrink: 0;
+}
+
+/* Chapter bar chip */
+.chapter-struct-chip.kw-chip { background: #2a3a5a; color: #e8e8e8; border: 1px solid #6a7a9a; }
+.chapter-struct-chip.kw-chip.kw-chip-has { background: #ffd54f; color: #111; border-color: #ffd54f; }
+.chapter-struct-chip.kw-chip.kw-chip-off { background: #2a3a5a; color: #ffd54f; border: 1px dashed #ffd54f; }
+.chapter-struct-chips { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.25rem; }
+
+/* Key word bar: step through every place */
+.kw-bar {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 43;
+  display: flex; align-items: center; gap: 0.3rem;
+  width: max-content;
+  max-width: min(94vw, 560px);
+  min-height: 42px;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.85rem;
+  border-radius: 999px;
+  background: #16213e;
+  color: var(--text);
+  border: 2px solid var(--kw, #ffd54f);
+  box-shadow: 0 3px 14px rgba(0,0,0,0.45);
+}
+.kw-bar.kw-bar-low { top: calc(max(4px, env(safe-area-inset-top, 0px)) + 48px); }
+.kw-bar[hidden] { display: none !important; }
+.kw-bar button {
+  min-height: 34px; min-width: 40px; padding: 0.15rem 0.5rem;
+  font-size: 0.85rem; font-weight: 700; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--btn); color: var(--text);
+}
+.kw-bar .kwb-list { min-width: 0; padding: 0.15rem 0.25rem; background: transparent; border: none; }
+.kw-bar .kwb-prev, .kw-bar .kwb-next { font-size: 1.15rem; line-height: 1; }
+.kw-bar .kwb-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.15rem; }
+.kw-bar .kwb-pos { color: var(--text-dim); font-weight: 600; }
+.kw-bar .kwb-x { min-width: 34px; background: transparent; border: none; font-size: 1.2rem; }
+
+/* Key words panel */
+.kw-panel { max-width: 560px; }
+.kw-panel h2 { padding-right: 2.5rem; }
+.kw-intro, .kw-hint { color: var(--text-dim); font-size: 0.9rem; line-height: 1.45; margin: 0.2rem 0 0.6rem; }
+.kw-hint { margin-top: 0.9rem; }
+.kw-add { display: flex; gap: 0.4rem; }
+.kw-add input { flex: 1; min-width: 0; min-height: 44px; font-size: 1rem; padding: 0.35rem 0.6rem; border-radius: 8px; }
+.kw-add button { min-height: 44px; padding: 0 1rem; font-weight: 700; background: #ffd54f; color: #111; border: none; border-radius: 8px; }
+.kw-forms, .kw-showall { display: flex; align-items: center; gap: 0.45rem; font-size: 0.92rem; margin: 0.45rem 0; cursor: pointer; }
+.kw-forms input, .kw-showall input { width: 20px; height: 20px; }
+.kw-showall { padding-top: 0.5rem; border-top: 1px solid var(--border); }
+.kw-preview { min-height: 1.2em; font-size: 0.88rem; color: var(--success); margin: 0.1rem 0 0.3rem; }
+.kw-preview.kw-preview-none { color: var(--danger); }
+.kw-list { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.4rem; }
+.kw-empty { color: var(--text-dim); font-style: italic; }
+.kw-row { border: 1px solid var(--border); border-left: 5px solid var(--kw); border-radius: 8px; background: var(--bg-alt); }
+.kw-row.kw-row-hidden { opacity: 0.6; border-left-style: dashed; }
+.kw-row-main { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.4rem 0.35rem 0.55rem; }
+.kw-row-text {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem;
+  text-align: left; background: transparent; border: none; color: var(--text); padding: 0.2rem; min-height: 44px; cursor: pointer;
+}
+.kw-row-text:disabled { cursor: default; }
+.kw-row-phrase { font-weight: 700; font-size: 1rem; border-bottom: 3px solid var(--kw); }
+.kw-row-where { font-size: 0.82rem; color: var(--text-dim); }
+.kw-row-note { font-size: 0.85rem; font-style: italic; }
+.kw-row-more { min-height: 40px; padding: 0 0.8rem; border-radius: 8px; }
+.kw-row-edit { padding: 0.3rem 0.6rem 0.6rem; border-top: 1px solid var(--border); }
+.kw-swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0 0.5rem; }
+.kw-swatch { width: 36px; height: 36px; min-height: 0; border-radius: 50%; border: 3px solid transparent; padding: 0; cursor: pointer; }
+.kw-swatch.kw-swatch-on { border-color: #fff; box-shadow: 0 0 0 2px #111 inset; }
+.kw-edit-lab { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.85rem; color: var(--text-dim); margin: 0.35rem 0; }
+.kw-edit-lab input { min-height: 40px; font-size: 1rem; padding: 0.3rem 0.5rem; border-radius: 8px; color: var(--text); }
+.kw-edit-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.kw-edit-actions button { min-height: 40px; padding: 0 0.8rem; border-radius: 8px; }
+.kw-edit-actions .kw-remove { margin-left: auto; color: var(--danger); }
+
+/* Color tray and word study entry points */
+.color-tray-extra .color-tray-kw { background: #ffd54f; color: #111; font-weight: 700; border: none; }
+.strong-mark-btn.kw-study-btn { background: #3a3420; color: #ffd54f; border: 1px solid #ffd54f; }
+.kw-study-have { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: var(--text-dim); margin: 0.6rem 0 0; }
+
+/* Shape: quoted phrases in notes, and Keep as key word under the word chips */
+.panel button.kw-quote, button.kw-quote {
+  display: inline; min-height: 0; padding: 0 0.3em; margin: 0 0.05em;
+  font: inherit; color: inherit; background: rgba(255, 213, 79, 0.1);
+  border: none; border-bottom: 2px dashed #ffd54f; border-radius: 3px; cursor: pointer; text-align: left;
+}
+.panel button.kw-quote.kw-quote-on, button.kw-quote.kw-quote-on { border-bottom: 3px solid var(--kw); background: transparent; }
+.kw-quote-n { margin-left: 0.3em; font-size: 0.75em; font-weight: 800; color: #ffd54f; white-space: nowrap; }
+.kw-quote-on .kw-quote-n { color: var(--kw); }
+.kw-keep-row { margin: 0.35rem 0 0.2rem; }
+.kw-keep-row[hidden] { display: none; }
+.panel .kw-keep-btn { min-height: 40px; padding: 0.2rem 0.9rem; border-radius: 999px; background: #ffd54f; color: #111; font-weight: 700; border: none; }
+.panel .kw-keep-btn:disabled { background: transparent; color: #ffd54f; border: 1px solid #ffd54f; opacity: 1; }
+.kw-bar .kwb-label { font-weight: 700; }
+.kw-bar .kwb-pos { flex-shrink: 0; white-space: nowrap; font-size: 0.8rem; }
+.panel button.kw-quote, button.kw-quote { white-space: normal; min-width: 0; width: auto; vertical-align: baseline; line-height: inherit; }
+.verse-text .tap-word.kw, .verse-text .kw-gap { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
