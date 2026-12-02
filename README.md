@@ -1,3 +1,11 @@
+## New in 7.6.2
+**Play the section a verse is in**
+- In a verse's **Tools**, the play buttons are now one control: **▶ Verse · From here · B 5–19**. The last part names the literary-structure section the verse is in and reads that section aloud from its first verse to its last, whichever verse you opened it from.
+- A verse split between two sections (B′ 13a and A′ 13b–14) shows both, **B′** and **A′**; each reads only its own half of the verse.
+- When the section ends, **Continue** offers the next section (Continue: Section C (20–35)), so you can go through a chapter one section at a time. After the last section it offers the next chapter.
+- "Say chapter names" or "Say section names" in Narrator settings announces it first: "Numbers, chapter 22, section B, verses 5 to 19."
+- The Tools panel is no taller than before at any screen width: the control takes exactly the room the two old buttons took. Chapters without a structure keep **▶ This verse** and **▶ From here** as they were.
+
 ## New in 7.6.1
 **Copy a chain to share it**
 - **Copy** in a chain (and **⋯ → Copy / share…** on the Chains page) now offers three choices:

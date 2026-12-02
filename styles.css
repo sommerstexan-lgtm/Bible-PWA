@@ -4211,6 +4211,42 @@ body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h,
 /* Listen buttons */
 .btn-listen { border-color: var(--success) !important; }
 .toolbar .btn-listen { background: #1f4a2c; color: #e8ffe8; font-weight: 700; }
+/* Verse tools: ▶ Verse · From here · B 5–19 as one control (v7.6.2). The hidden sizer is the two
+   old buttons, so the group is exactly as wide as they were and the rows never grow taller. */
+.verse-actions .listen-group {
+  position: relative;
+  flex: 2 1 auto;
+  min-width: calc(144px + 0.4rem);
+  display: flex;
+}
+.verse-actions .listen-sizer {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.verse-actions .listen-sizer button { white-space: nowrap; }
+.verse-actions .listen-segs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.verse-actions .listen-segs button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.4rem 0.4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 0;
+}
+.verse-actions .listen-segs button:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+.verse-actions .listen-segs button:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+.verse-actions .listen-segs button + button { border-left: 1px solid var(--border) !important; margin-left: -1px; }
+.verse-actions .listen-segs .listen-sect { font-weight: 700; flex-shrink: 2; }
 .ch-listen-book { display: block; width: 100%; margin: 0 0 0.6rem; min-height: 44px; font-weight: 700; }
 .saved-chain-listen { min-width: 44px; }
 

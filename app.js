@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.6.1';
+const APP_VERSION = '7.6.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6204,6 +6204,34 @@ function sectionForVerse(structure, verseNum) {
   return best;
 }
 
+// Verse tools: the play buttons as one segmented control (v7.6.2).
+// ▶ This verse · From here · B 5–19 (the section this verse is in, first verse to last; a split
+// verse gets one segment per part). The hidden sizer holds the two buttons as they were before, so
+// the group takes exactly their width and the tools rows wrap where they always did: adding the
+// section button never makes the panel taller. Labels that do not fit are cut with an ellipsis.
+// "22:5-19" in Numbers 22 → "5-19" (a chapter that is not this one is kept: "22:41-23:3" → "41-23:3").
+function sectRangeShort(range, key) {
+  const c = String(bible.parseKey(key).chapter);
+  return String(range || '').trim().replace(/(^|[-–]\s*)(\d+):/g, (m, pre, ch) => (ch === c ? pre : m));
+}
+function listenGroupHtml(key, verseNum, sects) {
+  const segs = [];
+  const withSect = sects && sects.length;
+  segs.push(`<button type="button" data-act="listen-verse" data-key="${key}" class="btn-listen" title="Read this verse aloud">${withSect ? '▶ Verse' : '▶ This verse'}</button>`);
+  segs.push(`<button type="button" data-act="listen-from" data-key="${key}" class="btn-listen" title="Read from this verse to the end of the chapter">${withSect ? 'From here' : '▶ From here'}</button>`);
+  (sects || []).forEach((x) => {
+    const lab = x.el.label;
+    const rng = sectRangeShort(x.el.range, key);
+    const txt = sects.length > 1 ? lab : (lab + (rng ? ' ' + rng : ''));
+    const title = 'Read section ' + lab + (rng ? ' (' + rng + ')' : '') + ' aloud, from its first verse to its last' +
+      (sects.length > 1 ? ' (verse ' + verseNum + x.part + ' is in it)' : '');
+    segs.push(`<button type="button" data-act="listen-section" data-key="${key}" data-sect-idx="${x.idx}" data-sect-label="${escapeHtml(lab)}" class="btn-listen listen-sect" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${escapeHtml(txt)}</button>`);
+  });
+  return '<div class="listen-group" role="group" aria-label="Listen">' +
+    '<span class="listen-sizer" aria-hidden="true"><button type="button" tabindex="-1" class="btn-listen">▶ This verse</button><button type="button" tabindex="-1" class="btn-listen">▶ From here</button></span>' +
+    '<span class="listen-segs">' + segs.join('') + '</span></div>';
+}
+
 // Every section that owns a part of verse n, in text order (v7.0.49).
 // A split verse (B′ 12–13a, A′ 13b–14) returns both: [{ el: B′, part: 'a' }, { el: A′, part: 'b' }].
 // A whole verse returns one entry with part ''. In each part the most specific section wins,
@@ -6705,8 +6733,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
           <button type="button" class="search-go" title="Search">Search</button>
           <select class="nav-verse-select" aria-label="Select verse">${verseOptionsHtml}</select>
         </div>
-        <button type="button" data-act="listen-verse" data-key="${key}" class="btn-listen" title="Read this verse aloud">▶ This verse</button>
-        <button type="button" data-act="listen-from" data-key="${key}" class="btn-listen" title="Read from this verse to the end of the chapter">▶ From here</button>
+        ${listenGroupHtml(key, v.number, sects)}
         <button type="button" data-act="analyze" data-key="${key}">Analyze</button>
         <button type="button" data-act="anchor" data-key="${key}">Set Anchor</button>
         <button type="button" data-act="color" data-key="${key}">Color</button>
@@ -6928,6 +6955,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     else if (act === 'analyze') openAnalyze(key);
     else if (act === 'listen-verse') narrListenVerse(key, false);
     else if (act === 'listen-from') narrListenVerse(key, true);
+    else if (act === 'listen-section') narrListenSection(key, Number(btn.dataset.sectIdx), btn.dataset.sectLabel || '');
     else if (act === 'anchor') setAnchorFromVerse(key);
     else if (act === 'color') openColorSession(key);
     else if (act === 'note') openNote(key);
@@ -16652,6 +16680,12 @@ async function narrStart(req, how) {
       if (r.skipped.length) req.notes.push('Skipped' + (list.length > 1 ? ' in ' + (list[ci].title || 'a chain') : '') + ': ' + r.skipped.join('; ') + '.');
     }
     req.continueTo = null;
+  } else if (req.kind === 'section') {
+    const r = await narrSectionSegments(req);
+    segs = r.segs;
+    req.notes = r.notes;
+    req.title = r.title;
+    req.continueTo = r.continueTo;
   }
   if (narrReq !== req) return; // a newer request started while this one was being built
   if (!segs.some((s) => s.verseKey)) {
@@ -16698,6 +16732,77 @@ function narrListenVerse(key, onward) {
   const name = narrBookName(bookId);
   narrListenPieces([{ bookId, c: chapter, from: verse, to: onward ? 999 : verse }],
     name + ' ' + chapter + ':' + verse + (onward ? ' to the end of the chapter' : ''));
+}
+// v7.6.2: read one literary-structure section, its first verse to its last (half verses honored).
+function narrListenSection(key, idx, label) {
+  const { bookId, chapter } = bible.parseKey(key);
+  narrStart({ kind: 'section', bookId, c: Number(chapter), elIdx: idx, elLabel: label || '', title: narrBookName(bookId) + ' ' + chapter });
+}
+async function narrSectionSegments(req) {
+  const out = { segs: [], notes: [], title: req.title, continueTo: null };
+  const book = narrBookObj(req.bookId);
+  const chObj = narrChapterObj(req.bookId, req.c);
+  if (!book || !chObj) return out;
+  const st = await resolveChapterStructure(book.id, req.c).catch(() => null);
+  const els = (st && st.elements) || [];
+  let idx = req.elIdx;
+  let el = els[idx];
+  if (!el || (req.elLabel && el.label !== req.elLabel)) {
+    idx = els.findIndex((e) => e.label === req.elLabel);
+    el = els[idx];
+  }
+  if (!el) { out.notes.push('That section is no longer in this chapter’s structure.'); return out; }
+  const shortR = (r) => sectRangeShort(r, book.id + '.' + req.c + '.1');
+  out.title = book.name + ' ' + req.c + ' · Section ' + el.label + (el.range ? ' (' + shortR(el.range) + ')' : '');
+  const have = (chObj.verses || []).map((v) => Number(v.number));
+  const max = have.length ? have[have.length - 1] : 0;
+  const unsure = [];
+  const items = narrSectionItems(el, have, max).map((y) => {
+    let sl = y.slice;
+    const v = chObj.verses.find((x) => Number(x.number) === y.n);
+    let halves = null;
+    if (sl === 'a' || sl === 'b') halves = splitVerseHalves(v ? v.text : '', st, y.n);
+    if (sl === '?' || ((sl === 'a' || sl === 'b') && !halves)) { sl = ''; unsure.push(y.n); }
+    return { n: y.n, slice: sl, v, halves };
+  }).filter((y) => y.v);
+  const o = spanOrds(el.range);
+  const center = (st && st.center) || '';
+  const isCenter = !!center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(center));
+  const tag = ' · section ' + el.label + ' (' + narrShortItems(items) + ')';
+  let unit = 0;
+  if (items.length && (narrOn('chapterNames') || narrOn('sectionMarks'))) {
+    out.segs.push({
+      text: spokenChapter(book.name, req.c).replace(/\.$/, '') + ', ' + (isCenter ? 'the center, ' : 'section ') + spokenLabel(el.label) + ', ' + narrSpokenItems(items) + '.',
+      voice: 'main', unit, label: book.name + ' ' + req.c + tag, meta: { marker: true }
+    });
+  }
+  items.forEach((y) => {
+    const seg = narrVerseSeg(book, req.c, y.v, '', unit++);
+    if (y.slice && y.halves) { seg.text = y.halves[y.slice === 'a' ? 0 : 1]; seg.label += y.slice; }
+    seg.label += tag;
+    out.segs.push(seg);
+  });
+  if (unsure.length) out.notes.push('No clear break in verse' + (unsure.length === 1 ? ' ' : 's ') + unsure.join(', ') + ', so ' + (unsure.length === 1 ? 'it is' : 'they are') + ' read whole.');
+  if (o && o.b === 9999) out.notes.push('Section ' + el.label + ' runs on into the next chapter; this reads it to the end of chapter ' + req.c + '.');
+  // Continue: the next section in the text (the most specific one if a heading starts there too),
+  // else the next chapter.
+  let next = -1;
+  let nextO = null;
+  if (o && o.b !== 9999) {
+    els.forEach((e, j) => {
+      const eo = spanOrds(e.range);
+      if (!eo || eo.a <= o.b) return;
+      if (!nextO || eo.a < nextO.a || (eo.a === nextO.a && eo.b - eo.a < nextO.b - nextO.a)) { next = j; nextO = eo; }
+    });
+  }
+  if (next >= 0) {
+    const ne = els[next];
+    out.continueTo = { label: 'Section ' + ne.label + (ne.range ? ' (' + shortR(ne.range) + ')' : ''), section: { bookId: book.id, c: req.c, elIdx: next, elLabel: ne.label, title: book.name + ' ' + req.c } };
+  } else {
+    const last = narrLastVerse(chObj);
+    out.continueTo = narrNextAfter({ bookId: book.id, c: req.c, from: 1, to: last });
+  }
+  return out;
 }
 function narrListenBook(bookId) {
   const r = narrPiecesFromRanges([{ book: bookId, c1: 1, v1: 1, c2: 999, v2: 999 }]);
@@ -16820,7 +16925,8 @@ function ensureNarrBar() {
   $('#narr-continue', bar).onclick = () => {
     const c = narrReq && narrReq.continueTo;
     if (!c) return;
-    narrListenPieces([c.piece], c.label);
+    if (c.section) narrStart(Object.assign({ kind: 'section' }, c.section));
+    else narrListenPieces([c.piece], c.label);
   };
   narr.onChange(() => narrRenderBar());
   if (window.ResizeObserver) new ResizeObserver(() => narrSyncBodyPad()).observe(bar);
