@@ -3605,6 +3605,7 @@ textarea.cs-answer {
   border: 1px solid var(--border, #333);
   color: inherit;
 }
+.study-sidebar .sb-struct-btns button.sb-struct-sub { font-size: 0.78rem; border-style: dashed; padding: 0.3rem 0.35rem; }
 .study-sidebar .sb-struct-btns button.sb-struct-on {
   background: var(--accent, #4fc3f7);
   color: #111;
@@ -4379,6 +4380,7 @@ body.narr-on .cs-panel {
 .panel .shape-row.shape-partner { outline: 2px dashed var(--accent); }
 .shape-subtoggle { align-self: flex-start; background: none; border: none; padding: 0.15rem 0.4rem; min-height: 36px; font-size: 0.88rem; font-weight: 700; cursor: pointer; text-align: left; width: auto; }
 .shape-sublist { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.2rem; }
+.shape-sublist[hidden] { display: none; }
 .panel .shape-row.shape-subrow { font-size: 0.9rem; min-height: 40px; border-left-style: dotted; background: transparent; }
 .shape-subinner { font-size: 0.86rem; color: var(--text-dim); margin: 0 0 0.15rem; }
 .shape-sublist .shape-issues { font-size: 0.85rem; margin-top: 0.1rem; }

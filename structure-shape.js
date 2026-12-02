@@ -10,10 +10,19 @@
 // three dashes. Only the lines above that line are outline sections.
 const NOTES_MARK_RE = /^\s*(?:-{3,}|—{2,}|–{3,}|_{3,}|study notes\s*:?)\s*$/i;
 
+// v7.7.1: an answer copied from a chat page often loses its --- line (the page draws it as a
+// divider, which does not copy). Then the notes start at their first labelled line. None of
+// these can be an outline line, which always has a label and then verses.
+const NOTES_START_RE = /^\s*(?:[-*•]\s*)?(?:\*\*)?(?:pair\s+[^:\n]{1,20}:|(?:center|centre|confidence|balance)\s*:|sub-?sections\s*:|sub\s+\S+?\.\d+\s|inner(?:\s+shape)?\s+[^:\n]{1,12}:)/i;
+
 export function splitOutlineNotes(text) {
   const lines = String(text || '').split(/\n/);
   const i = lines.findIndex((l) => NOTES_MARK_RE.test(l));
-  if (i < 0) return { outline: lines.join('\n'), notes: '', markLine: -1 };
+  if (i < 0) {
+    const j = lines.findIndex((l) => NOTES_START_RE.test(l));
+    if (j < 0) return { outline: lines.join('\n'), notes: '', markLine: -1 };
+    return { outline: lines.slice(0, j).join('\n'), notes: lines.slice(j).join('\n').trim(), markLine: j };
+  }
   return {
     outline: lines.slice(0, i).join('\n'),
     notes: lines.slice(i + 1).join('\n').trim(),

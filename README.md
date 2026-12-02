@@ -1,3 +1,9 @@
+## New in 7.7.1
+**Subsections show up even when the --- line is lost**
+- An AI answer copied from a chat page often loses its `---` line, because the page draws it as a divider that does not copy. The app then read no study notes at all: no Pair notes, no Center, no Subsections. Now the notes start at their first labelled line (Pair, Center, Confidence, Balance, Subsections, Sub, Inner) whether or not the `---` line is there. Outlines you already saved this way are read correctly with no need to paste them again.
+- In **Shape**, a section's parts now really stay folded until you tap **▸ parts** (in 7.7.0 they always showed).
+- The **Structure** letters in the sidebar now show each section's parts right after it (B, B.1, B.2), in smaller dashed buttons. Tap one to go to its first verse.
+
 ## New in 7.7.0
 **Subsections: the parts inside a section**
 - The **AI prompt** in Structure now asks for a third part after Balance: **Subsections**. The AI looks inside each section and divides it only where the text itself marks the parts (repeated words, the same words opening and closing it, or a clear step-by-step build). Most sections stay whole.

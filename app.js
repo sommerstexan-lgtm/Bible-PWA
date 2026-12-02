@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.7.0';
+const APP_VERSION = '7.7.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1753,7 +1753,7 @@ function renderShell() {
         if (!label) return;
         sidebarSection = { key: currentBookId + '.' + currentChapter, label };
         paintSidebarSection();
-        highlightFirstVerseOfSection(label);
+        highlightFirstVerseOfSection(label, letter.getAttribute('data-struct-range') || '');
         closeSidebarOnPhone();
         return;
       }
@@ -6442,9 +6442,10 @@ function clearStructJumpHits() {
   document.querySelectorAll('.verse.struct-jump-hit').forEach(el => el.classList.remove('struct-jump-hit'));
 }
 
-function highlightFirstVerseOfSection(label) {
+function highlightFirstVerseOfSection(label, range) {
   if (!currentChapterStructure) return;
-  const el = currentChapterStructure.elements.find(e => e.label === label);
+  // v7.7.1: a part of a section (B.1) is not an element; it carries its own verses.
+  const el = currentChapterStructure.elements.find(e => e.label === label) || (range ? { label, range } : null);
   if (!el) return;
   const num = firstVerseOfSection(el);
   if (!num) return;
@@ -6475,6 +6476,22 @@ function updateStructureSidebar() {
     return '<button type="button" class="sb-struct-btn" data-struct-label="' + escapeHtml(el.label) + '" title="Go to ' + escapeHtml(el.range || el.label) + '">' + escapeHtml(el.label) + '</button>';
   }).join('');
   paintSidebarSection();
+  // v7.7.1: the parts inside each section (Subsections in the study notes), right after it.
+  const subKey = currentBookId + '.' + currentChapter;
+  const st = currentChapterStructure;
+  storage.getLiteraryStructureUser(subKey).then((rec) => {
+    if (currentBookId + '.' + currentChapter !== subKey || currentChapterStructure !== st || !rec) return;
+    const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
+    const btns = [...box.querySelectorAll('.sb-struct-btn[data-struct-label]')];
+    st.elements.forEach((el, i) => {
+      const sub = subsectionsFor(notes, el);
+      const after = btns[i];
+      if (!sub || !after) return;
+      after.insertAdjacentHTML('afterend', sub.items.map((it) =>
+        '<button type="button" class="sb-struct-btn sb-struct-sub" data-struct-label="' + escapeHtml(it.label) + '" data-struct-range="' + escapeHtml(it.range) + '" title="Go to ' + escapeHtml(it.range) + '">' + escapeHtml(it.label) + '</button>').join(''));
+    });
+    paintSidebarSection();
+  }).catch(() => {});
   // Also refresh any open verse-tools scope rows
   refreshVerseStructureScopes();
 }
