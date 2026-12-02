@@ -4683,3 +4683,8 @@ mark.shape-hit { background: #f4c430; color: #111; border-radius: 3px; padding: 
 .ctk-phrase { font-weight: 700; background: #f2f2f2; color: #000; -webkit-text-fill-color: #000; padding: 0 0.3em; border-radius: 3px; flex-shrink: 0; max-width: 60%; }
 .color-tray-keywords .ctl-row { flex-wrap: wrap; }
 button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35em; margin: 0; font: inherit; font-weight: 700; color: var(--accent); background: transparent; border: none; text-decoration: underline; cursor: pointer; }
+
+/* v7.10.0 Full screen button */
+.btn-fullscreen { font-size: 1.15rem; min-width: 44px; }
+.btn-fullscreen[hidden] { display: none !important; }
+.btn-fullscreen.is-on { background: var(--accent); color: #111; }

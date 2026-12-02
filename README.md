@@ -1,3 +1,7 @@
+## New in 7.10.0
+**Full screen**
+- A **⛶** button at the top right (beside Menu) fills the whole screen with the app: no tabs, address bar, bookmarks or taskbar. Tap it again or press **Esc** to leave. Shown on Chromebook, Windows, Mac and Android; Safari on iPhone does not allow it, so the button is hidden there (installing the app to the Home Screen gives nearly the same room).
+
 ## New in 7.9.1
 **Updates arrive all at once**
 - After an update, the browser could keep using an older copy of some app files for up to 10 minutes, so the new version ran with the old color list (no White · Key words). The app now checks each file with the server every time it loads, so a new version always gets its matching files.

@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.9.1';
+const APP_VERSION = '7.10.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1594,6 +1594,38 @@ function updateChapterStructChip() {
   if (shapeChip) shapeChip.hidden = !n;
 }
 
+// v7.10.0: full screen. Hides the browser and the taskbar; Esc or the same button leaves.
+// Hidden where the browser does not allow it (Safari on iPhone).
+function wireFullscreenButton() {
+  const btn = document.getElementById('btn-fullscreen');
+  const root = document.documentElement;
+  const request = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!btn || !request || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return;
+  btn.hidden = false;
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const paint = () => {
+    const on = isFull();
+    btn.classList.toggle('is-on', on);
+    btn.title = on ? 'Leave full screen (Esc)' : 'Full screen';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  btn.onclick = async () => {
+    try {
+      if (isFull()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else await request.call(root);
+    } catch (_) {
+      showAppStatus('Full screen is not available here.', 'fail');
+    }
+  };
+  if (!wireFullscreenButton.listening) {
+    document.addEventListener('fullscreenchange', () => paint());
+    document.addEventListener('webkitfullscreenchange', () => paint());
+    wireFullscreenButton.listening = true;
+  }
+  paint();
+}
+
 function renderShell() {
   installTypingScrollGuard();
   const app = $('#app');
@@ -1604,6 +1636,7 @@ function renderShell() {
         <button type="button" id="btn-nav" title="Books" aria-label="Books">Books</button>
         <div class="title" id="header-title">KJV Study</div>
         <button type="button" id="btn-search" title="Search" aria-label="Search">Search</button>
+        <button type="button" id="btn-fullscreen" class="btn-fullscreen" title="Full screen" aria-label="Full screen" hidden>⛶</button>
         <button type="button" id="btn-menu" title="Menu" aria-label="Menu">Menu</button>
       </header>
       <div class="toolbar" id="toolbar">
@@ -1721,6 +1754,7 @@ function renderShell() {
     <div id="chapter-bar" class="chapter-bar"></div>
     <main id="main"></main>
   `;
+  wireFullscreenButton();
 
   // Toolbar, sidebar and Menu all run the same named actions (see SHELL_ACTIONS).
   const sbToggle = $('#btn-sidebar-toggle');
