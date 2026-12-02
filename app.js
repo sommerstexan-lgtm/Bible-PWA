@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.11.0';
+const APP_VERSION = '7.11.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5477,6 +5477,8 @@ async function openShapeFromChapterStudy(overlay) {
   let label = '';
   const on = overlay.querySelector('#cs-section-bar .cs-sect.cs-sect-on');
   if (on && on.dataset.label) label = on.dataset.label.split('/')[0];
+  // A part (D′.1) opens Shape on its section (D′).
+  if (on && on.classList.contains('cs-subsect')) label = label.replace(/\.\d+$/, '');
   if (!label && overlay._csStruct && Array.isArray(overlay._csStruct.elements)) {
     const v = Number(chapterStudy.verse) || 0;
     const el = overlay._csStruct.elements.find((e) => sectionVerses(book, chapterStudy.chapter, e.range).some((x) => Number(x.number) === v));
@@ -15535,6 +15537,7 @@ async function paintChapterStudyBody(overlay) {
         box.addEventListener('focus', () => {
           const kind = box.dataset.kind;
           const id = kind === 'el' ? ('el-' + box.dataset.ei) : kind === 'sub' ? ('sub-' + box.dataset.ei + '-' + box.dataset.k) : ('grp-' + box.dataset.gi);
+          overlay._csOn = id;
           rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
           updateSectionBar(overlay);
         });
@@ -16188,6 +16191,20 @@ function updateChapterStudyChip() {
   updateSidebarActive();
 }
 
+// v7.11.1: the letter (section or part) you are on is lit in gold; a part's section gets a gold ring.
+function paintSectionBarOn(overlay, last) {
+  const bar = overlay && overlay.querySelector('#cs-section-bar');
+  if (!bar) return;
+  const on = overlay._csOn != null && overlay._csOn !== undefined && overlay._csOn !== false ? (overlay._csOn || '') : (last || '');
+  const parent = /^sub-(\d+)-/.test(on) ? 'el-' + on.match(/^sub-(\d+)-/)[1] : '';
+  bar.querySelectorAll('.cs-sect[data-sect]').forEach((b) => {
+    const id = b.dataset.sect;
+    b.classList.toggle('cs-sect-on', !!on && id === on);
+    b.classList.toggle('cs-sect-parent', !!parent && id === parent);
+    if (id === on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+}
+
 function updateSectionBar(overlay) {
   const bar = overlay.querySelector('#cs-section-bar');
   if (!bar || !chapterStudy) return;
@@ -16206,8 +16223,7 @@ function updateSectionBar(overlay) {
     if (hasStructure) {
       s.elements.forEach((el, ei) => {
         const id = 'el-' + ei;
-        const on = id === last ? ' cs-sect-on' : '';
-        html += '<button type="button" class="cs-sect' + on + '" data-sect="' + id + '" data-label="' + escapeHtml(el.label) + '">' + escapeHtml(el.label) + '</button>';
+        html += '<button type="button" class="cs-sect" data-sect="' + id + '" data-label="' + escapeHtml(el.label) + '">' + escapeHtml(el.label) + '</button>';
         const sub = csNotes ? subsectionsFor(csNotes, el) : null;
         if (sub) sub.items.forEach((it, k) => {
           const sid = 'sub-' + ei + '-' + k;
@@ -16217,8 +16233,7 @@ function updateSectionBar(overlay) {
       });
       (s.groups || []).forEach((g, gi) => {
         const id = 'grp-' + gi;
-        const on = id === last ? ' cs-sect-on' : '';
-        html += '<button type="button" class="cs-sect' + on + '" data-sect="' + id + '" data-label="' + escapeHtml(g.labels.join('/')) + '">' + escapeHtml(g.labels.join('/')) + '</button>';
+        html += '<button type="button" class="cs-sect" data-sect="' + id + '" data-label="' + escapeHtml(g.labels.join('/')) + '">' + escapeHtml(g.labels.join('/')) + '</button>';
       });
     } else {
       // Always-visible placeholders when no structure is loaded
@@ -16229,17 +16244,37 @@ function updateSectionBar(overlay) {
     }
     html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
-    bar.innerHTML = html;
+    // v7.11.1: rebuild the bar only when its buttons change. Saving an answer used to rebuild it
+    // while a letter was being tapped, so the tap was lost and a second tap was needed.
+    const rebuild = bar._csSig !== html;
+    if (rebuild) {
+      bar.innerHTML = html;
+      bar._csSig = html;
+    }
     bar.hidden = false;
+    paintSectionBarOn(overlay, last);
+    if (overlay._csMsgIsDefault !== false) chapterStudyRefreshMsg(overlay);
+    if (!bar._csKeepFocus) {
+      // A letter tap does not take focus from the box being typed in, so the keyboard does not
+      // close and move the buttons under the finger. The box saves when the next box opens.
+      bar.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
+      bar._csKeepFocus = true;
+    }
+    if (!rebuild) return;
     const csShape = bar.querySelector('#cs-shape-btn');
     if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
-    if (overlay._csMsgIsDefault !== false) chapterStudyRefreshMsg(overlay);
     bar.querySelectorAll('.cs-sect').forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.sect;
         const label = btn.dataset.label || btn.textContent.trim();
         if (overlay._narr && overlay._narr.toggleSection(id, label)) return;
+        if (/^(el|sub|grp)-/.test(id)) {
+          overlay._csOn = id;
+          paintSectionBarOn(overlay, id);
+        }
         if (id === 'clear') {
+          overlay._csOn = '';
+          paintSectionBarOn(overlay, '');
           chapterStudy.sectionPickedVerse = 0;
           clearLastSection(chapterStudy.bookId, chapterStudy.chapter);
           updateSectionBar(overlay);
@@ -16311,6 +16346,7 @@ function updateSectionBar(overlay) {
     let html = placeholders.map(lab => '<button type="button" class="cs-sect cs-sect-ghost" data-sect="empty" data-label="' + escapeHtml(lab) + '">' + escapeHtml(lab) + '</button>').join('');
     html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
     bar.innerHTML = html;
+    bar._csSig = null;
     bar.hidden = false;
     bar.querySelectorAll('.cs-sect').forEach((btn) => {
       btn.onclick = () => {
