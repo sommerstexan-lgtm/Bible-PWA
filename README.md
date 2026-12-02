@@ -1,3 +1,11 @@
+## New in 7.6.1
+**Copy a chain to share it**
+- **Copy** in a chain (and **⋯ → Copy / share…** on the Chains page) now offers three choices:
+  - **References only**: one line, such as `Isaiah 58:6; Matthew 17:21; John 1:1-3; Romans 5:8`, to paste into any Bible app or website (Bible Gateway, YouVersion and others open them all at once, in the reader's own translation), a text or an email. Verses next to each other become a range (John 1:1-3).
+  - **References and my notes**: the title, your explanation, a numbered list and your note under each verse.
+  - **With the verse text (KJV)**: all of that plus the words of each verse.
+- It follows the order you are reading in (your order or Bible order). Reading several chains together copies them all.
+
 ## New in 7.6.0
 **Chains, redesigned**
 - **One Chains page** (sidebar or Menu → Chains) with a card for each chain: title, how many verses, the books it runs through, the first few references, your explanation, tags and when you last used it.

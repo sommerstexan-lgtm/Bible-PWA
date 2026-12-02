@@ -4608,6 +4608,17 @@ mark.shape-hit { background: #f4c430; color: #111; border-radius: 3px; padding: 
 
 .chain-read-bar { max-width: min(94vw, 640px); }
 .panel .cl-foot.is-selecting button { flex: 1 1 30%; }
+.modal.chain-copy-pick { max-width: 480px; padding: 1rem; }
+.modal.chain-copy-pick .search-header-top { margin-bottom: 0.6rem; gap: 0.5rem; }
+.modal button.cc-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; width: 100%;
+  text-align: left; margin: 0 0 0.5rem; padding: 0.7rem 0.8rem; line-height: 1.35;
+}
+.cc-opt span { font-size: 0.88rem; color: var(--text-dim); }
+.cc-opt code {
+  display: block; width: 100%; margin-top: 0.25rem; padding: 0.35rem 0.5rem; border-radius: 6px;
+  background: var(--bg); color: var(--accent); font-size: 0.85rem; white-space: normal; word-break: break-word;
+}
 @media (min-width: 560px) {
   .cl-card .cl-menu { grid-template-columns: repeat(3, 1fr); }
 }

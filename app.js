@@ -21,7 +21,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.6.0';
+const APP_VERSION = '7.6.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3113,6 +3113,67 @@ async function markChainUsed(chainOrId) {
   } catch (_) { return null; }
 }
 
+/** One line of references for any Bible app or site: "Exodus 34:28; John 1:1-3; Romans 5:8".
+ *  Verses that follow each other in the chain and in the chapter are joined into a range. */
+function formatChainRefs(chain, order) {
+  const hops = chainHopsInOrder(chain, order);
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    out.push(chainBookName(run.b) + ' ' + run.c + ':' + run.v1 + (run.v2 > run.v1 ? '-' + run.v2 : ''));
+    run = null;
+  };
+  hops.forEach((n) => {
+    let p;
+    try { p = bible.parseKey(n.key); } catch (_) { return; }
+    const v = Number(p.verse);
+    if (run && run.b === p.bookId && run.c === p.chapter && v === run.v2 + 1) { run.v2 = v; return; }
+    flush();
+    run = { b: p.bookId, c: p.chapter, v1: v, v2: v };
+  });
+  flush();
+  return out.join('; ');
+}
+
+/** Copy one or more chains: references on one line, references with notes, or with the verse text. */
+function openChainCopyChooser(chains, order) {
+  const refsLine = chains.map((c) => formatChainRefs(c, order)).filter(Boolean).join('; ');
+  const pick = showOverlay(`
+    <div class="modal chain-copy-pick">
+      <div class="search-header-top">
+        <h2 class="search-title" style="margin:0;border:none;padding:0">Copy ${chains.length > 1 ? chains.length + ' chains' : '“' + escapeHtml(chains[0].title || 'Untitled chain') + '”'}</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div>
+      <button type="button" class="cc-opt" data-k="refs">
+        <strong>References only</strong>
+        <span>One line to paste into any Bible app or website, or a message.</span>
+        <code>${escapeHtml(refsLine.length > 160 ? refsLine.slice(0, 157) + '…' : refsLine)}</code>
+      </button>
+      <button type="button" class="cc-opt" data-k="notes">
+        <strong>References and my notes</strong>
+        <span>Title, your explanation, a numbered list, and your note under each verse.</span>
+      </button>
+      <button type="button" class="cc-opt" data-k="text">
+        <strong>With the verse text (KJV)</strong>
+        <span>Everything above plus the words of each verse.</span>
+      </button>
+    </div>
+  `, { center: true });
+  $('.search-close', pick).onclick = () => closeOverlay(pick);
+  $$('.cc-opt', pick).forEach((b) => {
+    b.onclick = async () => {
+      const k = b.dataset.k;
+      const text = k === 'refs' ? refsLine
+        : chains.map((c) => formatChainLetter(c, { withText: k === 'text', order })).join('\n\n');
+      const ok = await copyText(text);
+      closeOverlay(pick);
+      const what = k === 'refs' ? 'References copied' : k === 'text' ? 'Copied with verse text' : 'Copied with your notes';
+      showAppStatus(ok ? what + '. Paste it anywhere.' : 'Could not copy.', ok ? 'ok' : 'fail');
+    };
+  });
+}
+
 function formatChainLetter(chain, opts) {
   opts = opts || {};
   const title = (chain && chain.title) ? chain.title : 'Untitled chain';
@@ -3370,7 +3431,7 @@ async function openSavedChainsList() {
           <button type="button" data-act="edit">Edit</button>
           <button type="button" data-act="pin">${c.pinned ? 'Unpin' : '★ Pin to top'}</button>
           <button type="button" data-act="use">${isOpen ? 'Verses you add go here ✓' : 'Add verses to this one'}</button>
-          <button type="button" data-act="copy">Copy with verse text</button>
+          <button type="button" data-act="copy">Copy / share…</button>
           <button type="button" data-act="dup">Duplicate</button>
           <button type="button" data-act="del" class="cl-danger">Delete</button>
         </div>` : ''}`}
@@ -3521,9 +3582,8 @@ async function openSavedChainsList() {
       return;
     }
     if (act === 'copy') {
-      const ok = await copyText(formatChainLetter(c, { withText: true }));
-      showAppStatus(ok ? 'Copied with verse text. Paste into Gmail or Messages.' : 'Could not copy.', ok ? 'ok' : 'fail');
       render();
+      openChainCopyChooser([c], prefs.hopOrder);
       return;
     }
     if (act === 'dup') {
@@ -3717,11 +3777,7 @@ async function openChainReadThrough(ids) {
   $('#cr-listen', overlay).onclick = () => narrListenChains(chains.map((c) => c.id), { order: prefs.hopOrder });
   $('#cr-step', overlay).onclick = () => { close(); startChainSteps(chains.map((c) => c.id), { order: prefs.hopOrder }); };
   $('#chain-lib', overlay).onclick = () => { close(); openSavedChainsList(); };
-  $('#chain-copy', overlay).onclick = async () => {
-    const text = chains.map((c) => formatChainLetter(c, { withText: prefs.showText, order: prefs.hopOrder })).join('\n\n');
-    const ok = await copyText(text);
-    showAppStatus(ok ? 'Copied' + (prefs.showText ? ' with verse text' : '') + '. Paste into Gmail or Messages.' : 'Could not copy.', ok ? 'ok' : 'fail');
-  };
+  $('#chain-copy', overlay).onclick = () => openChainCopyChooser(chains, prefs.hopOrder);
   if (single) {
     $('#chain-edit', overlay).onclick = () => { close(); openChainWorkshop(single.id); };
     $('#chain-del', overlay).onclick = async () => {
