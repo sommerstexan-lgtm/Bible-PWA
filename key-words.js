@@ -133,3 +133,69 @@ export function quotedPhrases(note) {
   }
   return [...new Set(out)];
 }
+
+/* ----- v7.9.0: key words taken from the chapter's structure notes ----- */
+
+/**
+ * A quote that is not word for word: the longest run of verse words that are all words of the
+ * quote, not crossing punctuation. "curse this people for me" finds "curse me this people".
+ */
+export function findLoose(verseText, phrase) {
+  const want = (String(phrase || '').toLowerCase().match(/[a-z][a-z']*/g) || []);
+  if (want.length < 2) return [];
+  const set = new Set(want);
+  const need = Math.max(2, Math.ceil(want.length * 0.6));
+  const text = String(verseText || '');
+  const out = [];
+  const re = /[A-Za-z][A-Za-z']*|[^A-Za-z'\s]+/g;
+  let run = [];
+  const flush = () => {
+    if (run.length >= need && run.some((w) => w.w.length >= 4) && new Set(run.map((w) => w.w)).size >= need) {
+      out.push({ start: run[0].start, end: run[run.length - 1].end });
+    }
+    run = [];
+  };
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const w = m[0].toLowerCase();
+    if (/^[a-z]/.test(w) && set.has(w)) run.push({ w, start: m.index, end: m.index + m[0].length });
+    else flush();
+  }
+  flush();
+  return out;
+}
+
+/**
+ * The phrases quoted in a chapter's structure notes, with every place each occurs in the chapter.
+ * outlineText: the saved outline and its study notes. verses: [{number, text}].
+ * Returns [{ text, quoted, loose, places: [{v, start, end}], verses: [n...] }], first-quoted first.
+ */
+export function structurePhrases(outlineText, verses) {
+  const out = [];
+  const seen = new Set();
+  for (const q of quotedPhrases(outlineText)) {
+    let places = [];
+    let loose = false;
+    for (const v of (verses || [])) {
+      for (const r of findInVerse(v.text, { text: q, forms: false })) places.push({ v: v.number, ...r });
+    }
+    if (!places.length) {
+      loose = true;
+      for (const v of (verses || [])) {
+        for (const r of findLoose(v.text, q)) places.push({ v: v.number, ...r });
+      }
+    }
+    if (!places.length) continue;
+    // Name it by the words of the text itself (the first place it occurs).
+    const first = places[0];
+    const firstText = (verses.find((v) => v.number === first.v) || {}).text || '';
+    const text = loose ? firstText.slice(first.start, first.end) : q;
+    const id = text.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ text, quoted: q, loose, places, verses: verseList(places) });
+  }
+  // A shorter phrase inside a longer one at the same place gives way to the longer one.
+  return out.filter((a) => !out.some((b) => b !== a && b.text.length > a.text.length &&
+    a.places.every((p) => b.places.some((q) => q.v === p.v && q.start <= p.start && q.end >= p.end))));
+}

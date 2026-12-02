@@ -1,3 +1,11 @@
+## New in 7.9.0
+**Key words come from your structure (replaces the 7.8.0 Key words buttons)**
+- The phrases your outline and its study notes quote, such as "curse this people for me", are now found in the chapter for you. Nothing to type or select.
+- **Tap a verse number.** Any key words in that verse are suggested in a new color, **White · Key words (structure)**, alongside the usual suggestions. The tray shows a **Key words in this verse** box with each phrase and the other verses it repeats in (tap a number to see that verse). **Keep** saves them like any other color.
+- A quote that is not word for word still works: "curse this people for me" finds the KJV words "curse me this people" in verses 6 and 17, and the tray shows your note's wording beside it.
+- White is also in the color palette, so you can paint any words as key words by hand.
+- The 7.8.0 **Key words** button on the chapter bar, **★ Key word** in the Color tray, the numbered underlines and the Shape buttons are gone.
+
 ## New in 7.8.0
 **Key words: mark the words and phrases that repeat**
 - A new kind of mark for the repeated words and phrases that tie a chapter's sections together, like "curse me this people" (6, 17). It does not replace the subject colors. Each key word gets its own **marker**: an underline in its color with a small **numbered badge** on its first word. It draws on top of any subject color, so a word can be orange (Observation) and key word 1 at the same time.

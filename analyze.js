@@ -72,7 +72,9 @@ export const COLORS = [
   { id: 'aqua',    label: 'Aqua Green',   meaning: 'Rapture',                       hex: '#00ced1' },
   { id: 'pink',    label: 'Pink',         meaning: 'Antichrist',                   hex: '#ff69b4' },
   { id: 'grey',    label: 'Grey',         meaning: 'Satan',                         hex: '#808080' },
-  { id: 'violet',  label: 'Violet',       meaning: 'Questions of importance',       hex: '#8a2be2' }
+  { id: 'violet',  label: 'Violet',       meaning: 'Questions of importance',       hex: '#8a2be2' },
+  // v7.9.0: repeated words and phrases your chapter structure quotes (suggested on a verse-number tap)
+  { id: 'kword',   label: 'White',        meaning: 'Key words (structure)',         hex: '#f2f2f2' }
 ];
 
 const COLOR_MAP = Object.fromEntries(COLORS.map(c => [c.id, c]));
