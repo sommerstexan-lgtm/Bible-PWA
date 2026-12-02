@@ -1,3 +1,12 @@
+## New in 7.7.0
+**Subsections: the parts inside a section**
+- The **AI prompt** in Structure now asks for a third part after Balance: **Subsections**. The AI looks inside each section and divides it only where the text itself marks the parts (repeated words, the same words opening and closing it, or a clear step-by-step build). Most sections stay whole.
+- Each part is a line like `Sub D.2  24-25  the narrow path, a wall on either side`, and each divided section gets one line naming its inner shape: `Inner D: triad | anger kindled (22) / (27) | …`. The shape is one of chiasm, parallel, triad or inclusio (a frame).
+- In **Shape**, a section with parts shows **▸ 3 parts · triad** under its row. Tap it to open the parts, then tap a part to read its verses with its note and the inner shape. Buttons along the bottom step between the parts.
+- Shape checks the parts against their section: a part outside the section's verses, a verse in no part, or a verse in two parts is flagged with ⚠.
+- **Copy fix prompt** keeps your subsections and asks the AI to redo the parts of any section whose verses it changes.
+- Outlines saved before 7.7.0, and outlines with no subsections, look and work exactly as before. The subsections live in the study notes below the --- line, so nothing about your sections, labels or Chapter study answers changes.
+
 ## New in 7.6.2
 **Play the section a verse is in**
 - In a verse's **Tools**, the play buttons are now one control: **▶ Verse · From here · B 5–19**. The last part names the literary-structure section the verse is in and reads that section aloud from its first verse to its last, whichever verse you opened it from.

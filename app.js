@@ -15,13 +15,13 @@ import { suggestSubjectHeadings, getSubjectHeading, formatSubjectRef } from './s
 import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.6.2';
+const APP_VERSION = '7.7.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5073,8 +5073,26 @@ function shapeLadderHtml(shape, opts = {}) {
     return '<button type="button" class="shape-row' + (r.isCenter ? ' shape-center' : '') + '" role="listitem" data-row="' + i + '" style="margin-left:' + indent + 'rem;border-left-color:' + color + '">' +
       '<span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label || '') + '</span>' +
       '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
-      '<span class="shape-note">' + (r.isCenter ? '<b>Center.</b> ' + escapeHtml(stripCenterWord(el.note || '')) : escapeHtml(el.note || '')) + '</span></button>';
+      '<span class="shape-note">' + (r.isCenter ? '<b>Center.</b> ' + escapeHtml(stripCenterWord(el.note || '')) : escapeHtml(el.note || '')) + '</span></button>' +
+      (opts.subsFor ? shapeSubsHtml(opts.subsFor(r), i, indent, color) : '');
   }).join('') + '</div>';
+}
+// v7.7.0: a section's parts, folded under its row. Tap "▸ 3 parts" to open them.
+function shapeSubsHtml(sub, rowPos, indent, color) {
+  if (!sub) return '';
+  const pat = subPatternLabel(sub.pattern);
+  const head = sub.items.length + ' parts' + (pat ? ' · ' + pat : '') + (sub.issues.length ? ' · ⚠' : '');
+  return '<button type="button" class="shape-subtoggle" data-subtoggle="' + rowPos + '" aria-expanded="false" style="margin-left:' + (indent + 0.9) + 'rem;color:' + color + '">' +
+      '<span class="shape-subarrow">▸</span> ' + escapeHtml(head) + '</button>' +
+    '<div class="shape-sublist" data-sublist="' + rowPos + '" hidden>' +
+      (sub.inner ? '<div class="shape-subinner" style="margin-left:' + (indent + 0.9) + 'rem"><b>Inner shape:</b> ' + escapeHtml(sub.inner) + '</div>' : '') +
+      sub.items.map((it, k) =>
+        '<button type="button" class="shape-row shape-subrow" data-subof="' + rowPos + '" data-subk="' + k + '" style="margin-left:' + (indent + 1.6) + 'rem;border-left-color:' + color + '">' +
+          '<span class="shape-lab" style="color:' + color + '">' + escapeHtml(it.label) + '</span>' +
+          '<span class="shape-range">' + escapeHtml(String(it.range || '').replace(/-/g, '–')) + '</span>' +
+          '<span class="shape-note">' + escapeHtml(it.note || '') + '</span></button>').join('') +
+      (sub.issues.length ? '<ul class="shape-issues" style="margin-left:' + (indent + 1.6) + 'rem">' + sub.issues.map((x) => '<li>' + escapeHtml(x) + '</li>').join('') + '</ul>' : '') +
+    '</div>';
 }
 function shapeIssuesHtml(shape) {
   const head = '<div class="shape-kind">' + escapeHtml(shapeKindLabel(shape.kind)) + ' · <b>' + escapeHtml(balanceSummary(shape)) + '</b></div>';
@@ -5221,6 +5239,9 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const shape = shapeOf(structure, { verseCount: verses.length });
   const notes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes);
   const outlineText = (rec && rec.outlineText) || structure.elements.map((e) => e.label + '  ' + e.range + '  ' + (e.note || '')).join('\n');
+  // v7.7.0: the parts inside each section (from the Subsections block of the study notes).
+  const subsFor = (r) => (r && !r.ghost && r.el ? subsectionsFor(notes, r.el) : null);
+  const hasSubs = shape.rows.some((r) => subsFor(r));
   // Where this chapter sits in the book's own structure (v7.1.1).
   let placeHtml = '';
   try {
@@ -5260,8 +5281,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (shape.issues.length ? '<div class="shape-actions" style="margin-top:0.2rem"><button type="button" id="shape-fix">Copy fix prompt</button></div>' +
           '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
         (opts.studyOverlay ? '<button type="button" id="shape-back" class="shape-back">← Back to Chapter study</button>' : '') +
-        '<p class="shape-hint">Tap a section to see it beside its partner.</p>' +
-        shapeLadderHtml(shape) +
+        '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') + '</p>' +
+        shapeLadderHtml(shape, { subsFor }) +
         '<div id="shape-compare"></div>' +
         studyNotesHtml(notes) +
         setAsideHtml +
@@ -5361,6 +5382,43 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-row[data-row]', ov).forEach((b) => { b.onclick = () => pick(Number(b.getAttribute('data-row'))); });
+  // v7.7.0: open / close a section's parts; tap a part to read it.
+  $$('.shape-subtoggle', ov).forEach((t) => {
+    t.onclick = () => {
+      const list = ov.querySelector('.shape-sublist[data-sublist="' + t.getAttribute('data-subtoggle') + '"]');
+      if (!list) return;
+      list.hidden = !list.hidden;
+      t.setAttribute('aria-expanded', list.hidden ? 'false' : 'true');
+      const arrow = t.querySelector('.shape-subarrow');
+      if (arrow) arrow.textContent = list.hidden ? '▸' : '▾';
+    };
+  });
+  const pickSub = (rowPos, k) => {
+    const row = shape.rows[rowPos];
+    const sub = subsFor(row);
+    if (!sub || !sub.items[k]) return;
+    $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
+    const btn = ov.querySelector('.shape-subrow[data-subof="' + rowPos + '"][data-subk="' + k + '"]');
+    if (btn) btn.classList.add('shape-on');
+    const it = sub.items[k];
+    const pat = subPatternLabel(sub.pattern);
+    cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
+      (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
+      sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex }) +
+      '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
+        '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
+    wireEchoChips(cmp);
+    $$('.shape-subjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, Number(j.getAttribute('data-subk'))); });
+    $$('.shape-go', cmp).forEach((g) => {
+      g.onclick = () => {
+        closeOverlay(ov);
+        if (opts.studyOverlay && opts.studyOverlay.isConnected) { setChapterStudyVerse(opts.studyOverlay, Number(g.getAttribute('data-go')) || 1); return; }
+        jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
+      };
+    });
+    cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $$('.shape-subrow[data-subof]', ov).forEach((b) => { b.onclick = () => pickSub(Number(b.getAttribute('data-subof')), Number(b.getAttribute('data-subk'))); });
   const backBtn = $('#shape-back', ov);
   if (backBtn) backBtn.onclick = () => closeOverlay(ov);
   if (opts.focusLabel) {

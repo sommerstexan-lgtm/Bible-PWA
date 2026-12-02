@@ -22,14 +22,45 @@ export function splitOutlineNotes(text) {
 }
 
 // Study notes as data: "Pair A/A′: …", "Center: …", "Confidence: …", "Balance: …".
+// v7.7.0: subsections inside a section — "Subsections:", "Sub D.1  23  note", "Inner D: triad | …".
 // Anything else is kept as plain lines.
+const SUB_PATTERNS = ['chiasm', 'parallel', 'triad', 'inclusio'];
+const SUB_RANGE = '(?:\\d+\\s*:\\s*)?\\d+[a-d]?(?:\\s*[-–—]\\s*(?:\\d+\\s*:\\s*)?\\d+[a-d]?)?';
+const SUB_LINE_RE = new RegExp('^sub\\s+(\\S+?)\\s*\\.\\s*(\\d+)\\s*[:.)]?\\s+(' + SUB_RANGE + ')(?=\\s|$|[—–-])\\s*(?:[—–-]\\s*)?(.*)$', 'i');
+// The section a subsection belongs to, as a key: "d′" → "D′".
+export function subParentKey(label) {
+  return fixPrimes(String(label || '').trim()).toUpperCase();
+}
 export function parseStudyNotes(notesText) {
-  const out = { pairs: {}, center: '', confidence: '', balance: '', other: [] };
+  const out = { pairs: {}, center: '', confidence: '', balance: '', other: [], subs: {} };
   let last = null;
+  const subOf = (key) => {
+    if (!out.subs[key]) out.subs[key] = { items: [], pattern: '', inner: '' };
+    return out.subs[key];
+  };
   String(notesText || '').split(/\n/).forEach((raw) => {
     const line = raw.trim().replace(/^[-*•]\s*/, '').replace(/\*\*/g, '');
     if (!line) { last = null; return; }
     if (/^study notes\s*:?$/i.test(line)) return;
+    // "Subsections:" / "Subsections: none" only opens the block; it is not shown as a note.
+    if (/^sub-?sections\s*:?\s*(?:none\.?)?\s*$/i.test(line)) { last = null; return; }
+    let s = line.match(SUB_LINE_RE);
+    if (s) {
+      const key = subParentKey(s[1]);
+      const item = { label: key + '.' + s[2], range: s[3].replace(/\s+/g, '').replace(/[–—]/g, '-'), note: s[4].trim() };
+      subOf(key).items.push(item);
+      last = { kind: 'sub', item };
+      return;
+    }
+    s = line.match(/^inner(?:\s+shape)?\s+([^:]+?)\s*:\s*(.*)$/i);
+    if (s) {
+      const g = subOf(subParentKey(s[1]));
+      g.inner = s[2].trim();
+      const first = g.inner.split('|')[0].trim().toLowerCase();
+      g.pattern = SUB_PATTERNS.find((p) => first.startsWith(p)) || '';
+      last = { kind: 'inner', g };
+      return;
+    }
     let m = line.match(/^pair\s+([^:]+?)\s*:\s*(.*)$/i);
     if (m) {
       const key = pairKey(m[1].split(/\s*(?:\/|↔|<->|-|–|—|&|and)\s*/i)[0]);
@@ -44,6 +75,8 @@ export function parseStudyNotes(notesText) {
     }
     // A wrapped line continues the item above it.
     if (last && last.kind === 'pair') out.pairs[last.key] += ' ' + line;
+    else if (last && last.kind === 'sub') last.item.note += (last.item.note ? ' ' : '') + line;
+    else if (last && last.kind === 'inner') last.g.inner += ' ' + line;
     else if (last) out[last.kind] += ' ' + line;
     else out.other.push(line);
   });
@@ -87,6 +120,48 @@ export function rangeSpan(range) {
   const crosses = parts.length > 1 && String(parts[0]).includes(':') && String(parts[parts.length - 1]).includes(':') &&
     String(parts[0]).split(':')[0] !== String(parts[parts.length - 1]).split(':')[0];
   return { start: a, end: crosses ? { v: 9999, part: '' } : (b.v < a.v ? a : b) };
+}
+
+// ---------- Subsections (v7.7.0) ----------
+// The parts of one outline section, from the study notes, checked against the section's verses.
+// Returns null when the section has no subsections, else
+// { items: [{ label, range, note }], pattern, inner, issues: [text] }.
+export function subsectionsFor(notes, el) {
+  if (!notes || !notes.subs || !el) return null;
+  const parts = labelPartsOf(el.label);
+  let g = notes.subs[subParentKey(el.label)];
+  if (!g) for (const p of parts) { if (notes.subs[subParentKey(p)]) { g = notes.subs[subParentKey(p)]; break; } }
+  if (!g || g.items.length < 2) return null;
+  const issues = [];
+  const parent = rangeSpan(el.range);
+  if (parent) {
+    const pa = parent.start.v;
+    const pb = parent.end.v;
+    const owners = new Map();
+    g.items.forEach((it) => {
+      const sp = rangeSpan(it.range);
+      if (!sp) { issues.push(it.label + ': verses not understood (' + it.range + ').'); return; }
+      if (sp.start.v < pa || sp.end.v > pb) issues.push(it.label + ' (' + it.range.replace(/-/g, '–') + ') reaches outside ' + el.label + ' (' + String(el.range).replace(/-/g, '–') + ').');
+      for (let v = Math.max(sp.start.v, pa); v <= Math.min(sp.end.v, pb); v++) {
+        const part = v === sp.start.v && sp.start.part ? sp.start.part : (v === sp.end.v && sp.end.part ? sp.end.part : '');
+        if (!owners.has(v)) owners.set(v, []);
+        owners.get(v).push(part);
+      }
+    });
+    const gaps = [];
+    for (let v = pa; v <= pb && pb < 9999; v++) if (!owners.has(v)) gaps.push(v);
+    if (gaps.length) issues.push('Not in any part of ' + el.label + ': ' + runs(gaps) + '.');
+    const doubles = [];
+    owners.forEach((list, v) => {
+      if (list.length < 2) return;
+      if (!(list.length === 2 && list[0] && list[1] && list[0] !== list[1])) doubles.push('v.' + v);
+    });
+    if (doubles.length) issues.push('In two parts of ' + el.label + ': ' + doubles.join(', ') + '.');
+  }
+  return { items: g.items, pattern: g.pattern, inner: g.inner, issues };
+}
+export function subPatternLabel(pattern) {
+  return pattern === 'chiasm' ? 'chiasm' : pattern === 'parallel' ? 'parallel' : pattern === 'triad' ? 'triad' : pattern === 'inclusio' ? 'framed (inclusio)' : '';
 }
 
 // ---------- Shape ----------
@@ -314,6 +389,22 @@ export function stripCenterWord(text) {
 }
 
 // ---------- AI prompts ----------
+// v7.7.0: the inner shape of a section (subsections), written after Balance so older
+// versions of the app, and outlines saved before it, read exactly as before.
+const SUBSECTIONS_PART =
+  'PART 3 — SUBSECTIONS. After the Balance line write a line:\n' +
+  'Subsections:\n' +
+  'Then look inside each section. Subdivide a section ONLY if its own text shows clear internal structure marked by at least two signals in the text (repeated words, a frame where the same words open and close the section, or a clear step-by-step progression). Most sections will not qualify. Subdivide one level only.\n' +
+  'List each part on its own line, with the section label, a dot and the part number, then the verses, then a short note in the KJV\'s own words:\n' +
+  'Sub D.1  23  short note\n' +
+  'Sub D.2  24-25  short note\n' +
+  'Sub D.3  26-27  short note\n' +
+  'The parts of a section must cover exactly that section\'s verses, in reading order, with no gaps or overlaps (use 13a and 13b to split a verse). For a primed section write Sub B′.1 and so on.\n' +
+  'Then one line for each subdivided section:\n' +
+  'Inner D: pattern | the words or steps that mark it | one short sentence on what the inner shape adds to the chapter\n' +
+  'pattern is exactly one of: chiasm, parallel, triad, inclusio. For chiasm or parallel, say which parts match (e.g. 1/2 parallel; or 1/4, 2/3 chiasm).\n' +
+  'If no section qualifies, write: Subsections: none\n\n';
+
 export function chapterPrompt(bookName, chapter, chapterText) {
   return 'You are a careful biblical literary analyst. Study the following KJV chapter for literary structure (concentric / chiastic / other clear patterns).\n\n' +
     'PART 1 — THE OUTLINE. One section per line, in this exact format:\n' +
@@ -336,7 +427,8 @@ export function chapterPrompt(bookName, chapter, chapterText) {
     'Center: one or two sentences on why the center is the focal point of the chapter\n' +
     'Confidence: strong, likely or tentative, with a short reason\n' +
     'Balance: whether every section has its partner; if one stands alone, why\n\n' +
-    'Write nothing before the outline and nothing after the Balance line.\n\n' +
+    SUBSECTIONS_PART +
+    'Write nothing before the outline and nothing after the Subsections block.\n\n' +
     'Chapter: ' + bookName + ' ' + chapter + '\n\n' +
     chapterText;
 }
@@ -387,7 +479,9 @@ export function fixPrompt(bookName, chapter, outlineText, issues, chapterText) {
     'Pair A/A′: the KJV words or ideas that tie these two sections (one line per pair)\n' +
     'Center: why the center is the focal point of the chapter\n' +
     'Confidence: strong, likely or tentative, with a short reason\n' +
-    'Balance: what you changed from my outline and why, and any section that still stands alone\n\n' +
+    'Balance: what you changed from my outline and why, and any section that still stands alone\n' +
+    'PART 3 — Subsections: keep my Subsections block as it is for every section whose verses you did not change. For a section you changed, redo its parts so they cover its new verses exactly, or drop them. If there are none, write: Subsections: none\n' +
+    'Use the same lines: Sub D.1  23  short note … and Inner D: pattern | markers | short sentence (pattern is one of chiasm, parallel, triad, inclusio).\n\n' +
     '=== MY OUTLINE ===\n' + String(outlineText || '').trim() + '\n\n' +
     '=== ' + bookName + ' ' + chapter + ' (KJV) ===\n' + chapterText;
 }
