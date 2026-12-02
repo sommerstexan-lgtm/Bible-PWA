@@ -5,6 +5,9 @@
 - In **Shape**, a section with parts shows **▸ 3 parts · triad** under its row. Tap it to open the parts, then tap a part to read its verses with its note and the inner shape. Buttons along the bottom step between the parts.
 - Shape checks the parts against their section: a part outside the section's verses, a verse in no part, or a verse in two parts is flagged with ⚠.
 - **Copy fix prompt** keeps your subsections and asks the AI to redo the parts of any section whose verses it changes.
+- **Listen to the parts:** in Shape, a part has **▶ Listen to D.2**; when it ends, **Continue** offers the next part (D.3), then the next section. The narrator says "section D, part 2".
+- **Chapter study:** the parts appear in the letter bar right after their section (D, D.1, D.2, D.3), in a smaller dashed button. In Reader mode a part jumps to its first verse. In Narrator mode you can queue parts like letters, in any order, mixed with whole sections and single verses. **Save this order** keeps the parts too.
+- **Save as picture** draws each section's parts just under it, and lists each inner shape with the study notes.
 - Outlines saved before 7.7.0, and outlines with no subsections, look and work exactly as before. The subsections live in the study notes below the --- line, so nothing about your sections, labels or Chapter study answers changes.
 
 ## New in 7.6.2

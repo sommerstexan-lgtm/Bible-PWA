@@ -2839,6 +2839,8 @@ textarea.cs-struct-answer {
   border: 1px solid var(--border);
 }
 .cs-sect-on { background: #f4c430; color: #111; }
+/* v7.7.0: a part inside a section (D.1, D.2 …), shown right after its letter */
+.cs-sect.cs-subsect { font-size: 0.8rem; font-weight: 600; min-height: 32px; padding: 0.1rem 0.4rem; border-style: dashed; opacity: 0.9; }
 .sect-jump, .cs-sect-note, .note-sect-jump {
   display: inline-block;
   margin: 0.15rem 0.3rem 0.15rem 0;

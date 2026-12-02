@@ -5302,7 +5302,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   $('#shape-pic', ov).onclick = () => openStructurePicture({
     title: title,
     subtitle: shapeKindLabel(shape.kind) + ' · ' + balanceSummary(shape) + ' · ' + structure.elements.length + ' sections',
-    shape, notes, footer: pictureFooter(title), filename: title + ' structure'
+    shape, notes, subsFor, footer: pictureFooter(title), filename: title + ' structure'
   });
   const fixBtn = $('#shape-fix', ov);
   if (fixBtn) {
@@ -5405,10 +5405,17 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
       sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex }) +
+      '<div class="shape-actions" style="margin-top:0"><button type="button" class="shape-listen">▶ Listen to ' + escapeHtml(it.label) + '</button></div>' +
+      (k + 1 < sub.items.length ? '<p class="shape-hint">When it ends, Continue reads ' + escapeHtml(sub.items[k + 1].label) + '.</p>' : '') +
       '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
         '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
     wireEchoChips(cmp);
     $$('.shape-subjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, Number(j.getAttribute('data-subk'))); });
+    const listen = $('.shape-listen', cmp);
+    if (listen) listen.onclick = () => narrStart({
+      kind: 'section', bookId: book.id, c: Number(chapterNum), elIdx: row.index, elLabel: row.el.label,
+      subList: sub.items.map((x) => ({ label: x.label, range: x.range })), subK: k, title: book.name + ' ' + chapterNum
+    });
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
         closeOverlay(ov);
@@ -5652,14 +5659,28 @@ function drawStructurePicture(opts) {
   const labelW = 72;
   const rangeW = 150;
   const lineH = 34;
-  const rows = shape.rows.map((r) => {
+  const rows = [];
+  const inners = [];
+  shape.rows.forEach((r) => {
     const x = M + 26 + Math.min(r.depth, 12) * step;
     const noteX = x + 18 + labelW + rangeW;
     const noteW = W - M - 16 - noteX;
     meas.font = (r.isCenter ? 'bold ' : '') + '25px ' + font;
     const text = r.ghost ? 'missing partner (no ' + r.label + ')' : (r.isCenter ? stripCenterWord(r.el.note || '') : (r.el.note || ''));
     const lines = wrapCanvasText(meas, text, noteW);
-    return { r, x, noteX, lines, h: Math.max(1, lines.length) * lineH + 22 };
+    rows.push({ r, x, noteX, lines, h: Math.max(1, lines.length) * lineH + 22 });
+    // v7.7.0: the parts inside a section, drawn just under it, one step further in.
+    const sub = opts.subsFor && !r.ghost ? opts.subsFor(r) : null;
+    if (!sub) return;
+    if (sub.inner) inners.push({ label: r.label, text: sub.inner });
+    sub.items.forEach((it) => {
+      const sx = x + 34;
+      const sNoteX = sx + 18 + labelW + rangeW;
+      meas.font = '23px ' + font;
+      const sl = wrapCanvasText(meas, it.note || '', W - M - 16 - sNoteX);
+      rows.push({ r: { sub: true, label: it.label, el: { range: it.range, note: it.note }, colorIndex: r.colorIndex, ghost: false, isCenter: false, partnerIndex: -1, index: -1 },
+        x: sx, noteX: sNoteX, lines: sl, h: Math.max(1, sl.length) * 30 + 16 });
+    });
   });
   meas.font = '23px ' + font;
   const noteLines = [];
@@ -5671,6 +5692,7 @@ function drawStructurePicture(opts) {
     addNote('Center:', notes.center);
     addNote('Confidence:', notes.confidence);
   }
+  inners.forEach((x) => addNote('Inner ' + x.label + ':', x.text));
   const issueLines = [];
   shape.issues.forEach((x) => wrapCanvasText(meas, '⚠ ' + x.text, W - 2 * M).forEach((l) => issueLines.push(l)));
 
@@ -5702,6 +5724,28 @@ function drawStructurePicture(opts) {
     const strong = hue == null ? '#9a7400' : 'hsl(' + hue + ' 70% 36%)';
     const pale = hue == null ? '#fff4c2' : 'hsl(' + hue + ' 70% 95%)';
     const boxW = W - M - row.x;
+    if (r.sub) {
+      // A part: white box, thin coloured edge, smaller type.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(row.x, y, boxW, row.h);
+      ctx.strokeStyle = pale;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(row.x + 1, y + 1, boxW - 2, row.h - 2);
+      ctx.fillStyle = strong;
+      ctx.fillRect(row.x, y, 5, row.h);
+      ctx.font = 'bold 24px ' + font;
+      ctx.fillText(r.label, row.x + 16, y + 9);
+      ctx.font = '22px ' + font;
+      ctx.fillStyle = '#444444';
+      ctx.fillText(String(r.el.range || '').replace(/-/g, '–'), row.x + 18 + labelW, y + 10);
+      ctx.font = '23px ' + font;
+      ctx.fillStyle = '#1a1a1a';
+      row.lines.forEach((l, i) => ctx.fillText(l, row.noteX, y + 9 + i * 30));
+      row.mid = y + row.h / 2;
+      row.strong = strong;
+      y += row.h + 6;
+      return;
+    }
     ctx.fillStyle = r.isCenter ? '#fff1b8' : (r.ghost ? '#ffffff' : pale);
     ctx.fillRect(row.x, y, boxW, row.h);
     if (r.ghost) {
@@ -5732,7 +5776,7 @@ function drawStructurePicture(opts) {
   // Brackets joining each pair; a dashed one runs to a missing partner's place.
   rows.forEach((row, i) => {
     const { r } = row;
-    if (r.ghost || r.isCenter) return;
+    if (r.ghost || r.isCenter || r.sub) return;
     let j = r.partnerIndex >= 0 ? rows.findIndex((o, k) => k > i && !o.r.ghost && o.r.index === r.partnerIndex) : -1;
     let dashed = false;
     if (j < 0) {
@@ -16044,12 +16088,22 @@ function updateSectionBar(overlay) {
     const last = recallLastSection(chapterStudy.bookId, chapterStudy.chapter);
     overlay._csStruct = hasStructure ? s : null;
     overlay._csStructCount = hasStructure ? s.elements.length : 0;
+    // v7.7.0: the parts inside a section (Subsections in the study notes): id "sub-<section>-<part>".
+    overlay._csSubs = {};
+    let csNotes = null;
+    try { csNotes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes); } catch (_) {}
     let html = '';
     if (hasStructure) {
       s.elements.forEach((el, ei) => {
         const id = 'el-' + ei;
         const on = id === last ? ' cs-sect-on' : '';
         html += '<button type="button" class="cs-sect' + on + '" data-sect="' + id + '" data-label="' + escapeHtml(el.label) + '">' + escapeHtml(el.label) + '</button>';
+        const sub = csNotes ? subsectionsFor(csNotes, el) : null;
+        if (sub) sub.items.forEach((it, k) => {
+          const sid = 'sub-' + ei + '-' + k;
+          overlay._csSubs[sid] = { label: it.label, range: it.range, parent: ei };
+          html += '<button type="button" class="cs-sect cs-subsect" data-sect="' + sid + '" data-label="' + escapeHtml(it.label) + '" title="Part ' + (k + 1) + ' of ' + escapeHtml(el.label) + ' (' + escapeHtml(it.range) + ')">' + escapeHtml(it.label) + '</button>';
+        });
       });
       (s.groups || []).forEach((g, gi) => {
         const id = 'grp-' + gi;
@@ -16088,6 +16142,21 @@ function updateSectionBar(overlay) {
           } else {
             showAppStatus(chapterStudyTitle().trim() + ' has no literary structure yet, so letter ' + label + ' has nowhere to go. Open Literary structure in the first menu and tap Define literary structure.', 'todo');
           }
+          return;
+        }
+        // v7.7.0: a part of a section goes to its first verse (the place stays on the section).
+        if (id.indexOf('sub-') === 0) {
+          const sp = overlay._csSubs && overlay._csSubs[id];
+          const firstN = sp ? parseRangeStart(sp.range) : 0;
+          if (!firstN) return;
+          const view = chapterStudy.view || 'verses';
+          chapterStudy.sectionPickedVerse = firstN;
+          if (view === 'verses' || view === 'notes') setChapterStudyVerse(overlay, firstN);
+          else {
+            chapterStudy.verse = firstN;
+            if (view === 'structure') scrollToStructSection(overlay, 'el-' + sp.parent);
+          }
+          showAppStatus('Jumped to part ' + label + ' (' + sp.range + '). Now on verse ' + firstN + '.', 'info');
           return;
         }
         rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
@@ -16354,6 +16423,11 @@ function structureReadingPlan(structure, verses, saved) {
       if (!it) return;
       if (it.type === 'verse') {
         if (have.includes(Number(it.n))) sections.push({ label: '', single: true, items: [{ n: Number(it.n), slice: '' }] });
+        return;
+      }
+      // v7.7.0: a part of a section (subsection), saved with its own verses.
+      if (it.type === 'sub') {
+        if (it.range) sections.push({ label: it.label || '', range: it.range, center: false, items: narrSectionItems({ range: it.range }, have, max) });
         return;
       }
       const labs = it.type === 'grp' ? (it.labels || []) : [it.label];
@@ -16811,11 +16885,14 @@ async function narrSectionSegments(req) {
   }
   if (!el) { out.notes.push('That section is no longer in this chapter’s structure.'); return out; }
   const shortR = (r) => sectRangeShort(r, book.id + '.' + req.c + '.1');
-  out.title = book.name + ' ' + req.c + ' · Section ' + el.label + (el.range ? ' (' + shortR(el.range) + ')' : '');
+  // v7.7.0: req.subList / req.subK read one part (subsection) of the section.
+  const sub = Array.isArray(req.subList) && req.subList[req.subK] ? req.subList[req.subK] : null;
+  const rd = sub ? { label: sub.label, range: sub.range } : el;
+  out.title = book.name + ' ' + req.c + ' · Section ' + rd.label + (rd.range ? ' (' + shortR(rd.range) + ')' : '');
   const have = (chObj.verses || []).map((v) => Number(v.number));
   const max = have.length ? have[have.length - 1] : 0;
   const unsure = [];
-  const items = narrSectionItems(el, have, max).map((y) => {
+  const items = narrSectionItems(rd, have, max).map((y) => {
     let sl = y.slice;
     const v = chObj.verses.find((x) => Number(x.number) === y.n);
     let halves = null;
@@ -16825,12 +16902,12 @@ async function narrSectionSegments(req) {
   }).filter((y) => y.v);
   const o = spanOrds(el.range);
   const center = (st && st.center) || '';
-  const isCenter = !!center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(center));
-  const tag = ' · section ' + el.label + ' (' + narrShortItems(items) + ')';
+  const isCenter = !sub && !!center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(center));
+  const tag = ' · section ' + rd.label + ' (' + narrShortItems(items) + ')';
   let unit = 0;
   if (items.length && (narrOn('chapterNames') || narrOn('sectionMarks'))) {
     out.segs.push({
-      text: spokenChapter(book.name, req.c).replace(/\.$/, '') + ', ' + (isCenter ? 'the center, ' : 'section ') + spokenLabel(el.label) + ', ' + narrSpokenItems(items) + '.',
+      text: spokenChapter(book.name, req.c).replace(/\.$/, '') + ', ' + (isCenter ? 'the center, ' : 'section ') + spokenLabel(rd.label) + ', ' + narrSpokenItems(items) + '.',
       voice: 'main', unit, label: book.name + ' ' + req.c + tag, meta: { marker: true }
     });
   }
@@ -16841,7 +16918,13 @@ async function narrSectionSegments(req) {
     out.segs.push(seg);
   });
   if (unsure.length) out.notes.push('No clear break in verse' + (unsure.length === 1 ? ' ' : 's ') + unsure.join(', ') + ', so ' + (unsure.length === 1 ? 'it is' : 'they are') + ' read whole.');
-  if (o && o.b === 9999) out.notes.push('Section ' + el.label + ' runs on into the next chapter; this reads it to the end of chapter ' + req.c + '.');
+  if (o && o.b === 9999 && !sub) out.notes.push('Section ' + el.label + ' runs on into the next chapter; this reads it to the end of chapter ' + req.c + '.');
+  // v7.7.0: after a part, Continue offers the next part of the same section.
+  if (sub && req.subK + 1 < req.subList.length) {
+    const np = req.subList[req.subK + 1];
+    out.continueTo = { label: 'Part ' + np.label + ' (' + shortR(np.range) + ')', section: { bookId: book.id, c: req.c, elIdx: idx, elLabel: el.label, subList: req.subList, subK: req.subK + 1, title: book.name + ' ' + req.c } };
+    return out;
+  }
   // Continue: the next section in the text (the most specific one if a heading starts there too),
   // else the next chapter.
   let next = -1;
@@ -17259,12 +17342,16 @@ function setupChapterStudyNarrator(overlay) {
   // ----- Structure order and saved orders (v7.0.48) -----
   const hasStruct = () => !!(overlay._csStruct && Array.isArray(overlay._csStruct.elements) && overlay._csStruct.elements.length);
   const savedHere = () => (chapterStudy ? narrSavedOrder(chapterStudy.bookId, chapterStudy.chapter) : null);
+  function rangeOfId(id) {
+    if (id.indexOf('sub-') === 0) { const sp = overlay._csSubs && overlay._csSubs[id]; return sp ? sp.range : ''; }
+    const s = overlay._csStruct;
+    const el = id.indexOf('el-') === 0 && s ? s.elements[Number(id.slice(3))] : null;
+    return el ? el.range : '';
+  }
   function queueSection(id, label) {
     const info = sectionInfo(id);
     if (!info.nums.length) return;
-    const s = overlay._csStruct;
-    const el = id.indexOf('el-') === 0 && s ? s.elements[Number(id.slice(3))] : null;
-    N.queue.push({ type: 'sect', id, label, nums: info.nums, parts: info.parts, range: el ? el.range : '' });
+    N.queue.push({ type: 'sect', id, label, nums: info.nums, parts: info.parts, range: rangeOfId(id) });
   }
   function fillFromPlan(plan) {
     const s = overlay._csStruct;
@@ -17293,6 +17380,13 @@ function setupChapterStudyNarrator(overlay) {
     N.queue = [];
     saved.forEach((it) => {
       if (it.type === 'verse') { N.queue.push({ type: 'verse', n: Number(it.n) }); return; }
+      if (it.type === 'sub') {
+        const subs = overlay._csSubs || {};
+        const sid = Object.keys(subs).find((k) => subs[k].label === it.label && subs[k].range === it.range) ||
+          Object.keys(subs).find((k) => subs[k].label === it.label);
+        if (sid) queueSection(sid, subs[sid].label);
+        return;
+      }
       if (it.type === 'grp') {
         const gi = (s.groups || []).findIndex((g) => g.labels.join('/') === (it.labels || []).join('/'));
         if (gi >= 0) queueSection('grp-' + gi, (it.labels || []).join('/'));
@@ -17310,6 +17404,7 @@ function setupChapterStudyNarrator(overlay) {
     if (!N.queue.length || !chapterStudy) return;
     const items = N.queue.map((it) => {
       if (it.type === 'verse') return { type: 'verse', n: it.n };
+      if (String(it.id).indexOf('sub-') === 0) return { type: 'sub', label: it.label, range: it.range };
       if (String(it.id).indexOf('grp-') === 0) return { type: 'grp', labels: String(it.label).split('/') };
       return { type: 'sect', label: it.label };
     });
@@ -17385,6 +17480,7 @@ function setupChapterStudyNarrator(overlay) {
     if (!s || !Array.isArray(s.elements)) return { nums: [], parts: {} };
     let els = [];
     if (id.indexOf('el-') === 0) els = [s.elements[Number(id.slice(3))]];
+    else if (id.indexOf('sub-') === 0) els = [overlay._csSubs && overlay._csSubs[id]];
     else if (id.indexOf('grp-') === 0) {
       const g = (s.groups || [])[Number(id.slice(4))];
       if (g && Array.isArray(g.labels)) els = g.labels.map((l) => findElByLabel(s, l));
@@ -17433,9 +17529,7 @@ function setupChapterStudyNarrator(overlay) {
         say('error', '<b>Section ' + escapeHtml(label) + ' has no verses in this chapter.</b> Check its range in Literary structure.');
         return true;
       }
-      const s = overlay._csStruct;
-      const el = id.indexOf('el-') === 0 && s ? s.elements[Number(id.slice(3))] : null;
-      N.queue.push({ type: 'sect', id, label, nums, parts: info.parts, range: el ? el.range : '' });
+      N.queue.push({ type: 'sect', id, label, nums, parts: info.parts, range: rangeOfId(id) });
     }
     N.lastDone = null;
     paintBadges();

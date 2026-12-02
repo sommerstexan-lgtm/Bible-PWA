@@ -85,10 +85,16 @@ export function spokenLabel(label) {
     .split('/')
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => p
-      .replace(/(?:″|′′)$/, ' double prime')
-      .replace(/′$/, ' prime')
-      .replace(/['’]$/, ' prime'))
+    .map((p) => {
+      // v7.7.0: a subsection label "D′.2" is said "D prime, part 2".
+      const sub = p.match(/^(.*?)\.(\d+)$/);
+      const base = sub ? sub[1] : p;
+      const said = base
+        .replace(/(?:″|′′)$/, ' double prime')
+        .replace(/′$/, ' prime')
+        .replace(/['’]$/, ' prime');
+      return sub ? said + ', part ' + sub[2] : said;
+    })
     .join(' and ');
 }
 
