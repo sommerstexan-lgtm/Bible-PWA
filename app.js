@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.11.1';
+const APP_VERSION = '7.12.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15828,6 +15828,7 @@ async function paintChapterStudyBody(overlay) {
     });
   }
   wireChapterStudyColorButtons(overlay);
+  applyChapterStudySectionFilter(overlay);
   markChapterStudyVerse(overlay);
   overlay.querySelectorAll('.cs-tab').forEach((tab) => {
     tab.classList.toggle('cs-tab-on', tab.dataset.view === view);
@@ -15852,7 +15853,18 @@ function setChapterStudyVerse(overlay, verseNum, fromNoteFocus) {
   if (!verses.length || !chapterStudy) return;
   const nums = verses.map((v) => Number(v.number));
   if (!nums.includes(Number(verseNum))) return;
+  // v7.12.0: a verse outside the section on screen (opened from Go to, a search or a verse's
+  // Tools) moves the place to the section that holds it, so the verse is never hidden.
+  const shown = csSectionFilter(overlay);
+  const curView = chapterStudy.view || 'verses';
+  if (shown && (curView === 'verses' || curView === 'notes') && !shown.nums.includes(Number(verseNum))) {
+    const owner = sectionsForVerse(overlay._csStruct, Number(verseNum))[0];
+    overlay._csOn = owner ? 'el-' + owner.idx : '';
+    if (owner) rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, overlay._csOn);
+    paintSectionBarOn(overlay, overlay._csOn);
+  }
   chapterStudy.verse = Number(verseNum);
+  applyChapterStudySectionFilter(overlay);
   paintChapterStudyStrip(overlay);
   markChapterStudyVerse(overlay, !!fromNoteFocus);
   chapterStudyRefreshMsg(overlay);
@@ -15895,6 +15907,108 @@ function firstVerseForSectId(structure, id) {
     return firstVerseOfSection(el);
   }
   return 0;
+}
+
+// v7.12.0: one section at a time. While a letter is lit (A, a part such as C′.1, or a pair such as
+// A/A′), Verses and Verse notes show only that section's verses, and Prev, Next, First, Last, ▲ ▼
+// and the verse menu stay inside it, so you cannot scroll into the section above or below and
+// write a note against the wrong verses. Clear place shows the whole chapter again.
+function csLitSectionId(overlay) {
+  if (!overlay || !chapterStudy) return '';
+  const on = overlay._csOn;
+  if (on !== undefined && on !== null && on !== false) return on || '';
+  return recallLastSection(chapterStudy.bookId, chapterStudy.chapter);
+}
+function csRangeHolds(range, n, max) {
+  const a = parseRangeStart(range);
+  let b = parseRangeEnd(range);
+  if (!a) return false;
+  if (b < a) b = max; // range runs into the next chapter
+  return n >= a && n <= b;
+}
+// { id, label, range, nums } for the lit section, or null when the whole chapter is shown.
+function csSectionFilter(overlay) {
+  const s = overlay && overlay._csStruct;
+  if (!s || !chapterStudy) return null;
+  // Narrator mode picks a reading order from every verse button, so the whole chapter stays shown.
+  if (overlay._narr && overlay._narr.isOn && overlay._narr.isOn()) return null;
+  const id = csLitSectionId(overlay);
+  if (!/^(el|sub|grp)-/.test(id)) return null;
+  let label = '';
+  let ranges = [];
+  if (id.indexOf('el-') === 0) {
+    const el = s.elements[Number(id.slice(3))];
+    if (!el) return null;
+    label = el.label;
+    ranges = [el.range];
+  } else if (id.indexOf('sub-') === 0) {
+    const sp = overlay._csSubs && overlay._csSubs[id];
+    if (!sp) return null;
+    label = sp.label;
+    ranges = [sp.range];
+  } else {
+    const g = (s.groups || [])[Number(id.slice(4))];
+    if (!g || !g.labels) return null;
+    label = g.labels.join('/');
+    ranges = g.labels.map((l) => { const el = findElByLabel(s, l); return el ? el.range : ''; }).filter(Boolean);
+  }
+  const all = chapterStudyVerses().map((v) => Number(v.number));
+  const max = all.length ? all[all.length - 1] : 0;
+  const nums = all.filter((n) => ranges.some((r) => csRangeHolds(r, n, max)));
+  if (!nums.length) return null;
+  return { id, label, range: ranges.map((r) => sectRangeShort(r, chapterStudyKey(nums[0]))).join(', '), nums };
+}
+// The verses Prev, Next, First, Last, ▲ ▼ and the verse menu move through.
+function csNavVerseNums(overlay) {
+  const view = chapterStudy ? (chapterStudy.view || 'verses') : 'verses';
+  const f = (view === 'verses' || view === 'notes') ? csSectionFilter(overlay) : null;
+  return f ? f.nums.slice() : chapterStudyVerses().map((v) => Number(v.number));
+}
+function applyChapterStudySectionFilter(overlay) {
+  if (!overlay || !chapterStudy) return;
+  const view = chapterStudy.view || 'verses';
+  let f = (view === 'verses' || view === 'notes') ? csSectionFilter(overlay) : null;
+  // A letter remembered from last time (none tapped yet) gives way to the verse Chapter study
+  // opened on: the place moves to that verse's section instead of the verse jumping away.
+  if (f && overlay._csOn === undefined && !f.nums.includes(Number(chapterStudy.verse))) {
+    const owner = sectionsForVerse(overlay._csStruct, Number(chapterStudy.verse))[0];
+    overlay._csOn = owner ? 'el-' + owner.idx : '';
+    if (owner) rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, overlay._csOn);
+    paintSectionBarOn(overlay, overlay._csOn);
+    f = csSectionFilter(overlay);
+  }
+  const body = overlay.querySelector('#cs-body');
+  if (body) {
+    body.querySelectorAll('.cs-row').forEach((row) => {
+      row.style.display = (f && !f.nums.includes(Number(row.dataset.verse))) ? 'none' : '';
+    });
+    let note = body.querySelector('#cs-sect-only');
+    if (f) {
+      if (!note) {
+        note = document.createElement('p');
+        note.id = 'cs-sect-only';
+        note.className = 'cs-sect-only';
+        body.insertBefore(note, body.firstChild);
+      }
+      note.innerHTML = 'Section <b>' + escapeHtml(f.label) + '</b> · verse' + (f.nums.length === 1 ? ' ' : 's ') + escapeHtml(f.range) +
+        ' only. Tap another letter to move, or <b>Clear place</b> to see the whole chapter.';
+    } else if (note) {
+      note.remove();
+    }
+  }
+  const sel = overlay.querySelector('#cs-verse-select');
+  const nums = f ? f.nums : chapterStudyVerses().map((v) => Number(v.number));
+  if (sel) {
+    if (Array.from(sel.options).map((o) => o.value).join(',') !== nums.join(',')) {
+      sel.innerHTML = nums.map((n) => '<option value="' + n + '">' + n + '</option>').join('');
+    }
+  }
+  if (f && !f.nums.includes(Number(chapterStudy.verse))) {
+    chapterStudy.verse = f.nums[0];
+    paintChapterStudyStrip(overlay);
+    markChapterStudyVerse(overlay);
+  }
+  if (sel) sel.value = String(chapterStudy.verse);
 }
 
 async function switchChapterStudyView(overlay, view) {
@@ -16016,6 +16130,8 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
   chapterStudy.bookId = bookId;
   chapterStudy.chapter = Number(chapter);
   chapterStudy.verse = Number(ch.verses[0].number) || 1;
+  studyOverlay._csOn = undefined; // the new chapter's own remembered letter (v7.12.0)
+  studyOverlay._csStruct = null;
   chapterStudy.noteMap = null;
   chapterStudy.summaryLoaded = null;
   chapterStudy.summaryDraft = null;
@@ -16253,6 +16369,7 @@ function updateSectionBar(overlay) {
     }
     bar.hidden = false;
     paintSectionBarOn(overlay, last);
+    applyChapterStudySectionFilter(overlay);
     if (overlay._csMsgIsDefault !== false) chapterStudyRefreshMsg(overlay);
     if (!bar._csKeepFocus) {
       // A letter tap does not take focus from the box being typed in, so the keyboard does not
@@ -16271,10 +16388,12 @@ function updateSectionBar(overlay) {
         if (/^(el|sub|grp)-/.test(id)) {
           overlay._csOn = id;
           paintSectionBarOn(overlay, id);
+          applyChapterStudySectionFilter(overlay);
         }
         if (id === 'clear') {
           overlay._csOn = '';
           paintSectionBarOn(overlay, '');
+          applyChapterStudySectionFilter(overlay);
           chapterStudy.sectionPickedVerse = 0;
           clearLastSection(chapterStudy.bookId, chapterStudy.chapter);
           updateSectionBar(overlay);
@@ -16478,7 +16597,9 @@ function chapterStudyDefaultMessage(overlay) {
   const lastNum = verses.length ? Number(verses[verses.length - 1].number) : 0;
   const name = escapeHtml(chapterStudyTitle().trim());
   let head = name + ' · ' + (CS_VIEW_LABELS[view] || view);
-  if ((view === 'verses' || view === 'notes') && lastNum) head += ' · verse ' + chapterStudy.verse + ' of ' + lastNum;
+  const inSect = (view === 'verses' || view === 'notes') ? csSectionFilter(overlay) : null;
+  if (inSect) head += ' · verse ' + chapterStudy.verse + ' · section ' + escapeHtml(inSect.label) + ' (' + escapeHtml(inSect.range) + ')';
+  else if ((view === 'verses' || view === 'notes') && lastNum) head += ' · verse ' + chapterStudy.verse + ' of ' + lastNum;
   head = '<b>' + head + '.</b> ';
 
   const unsaved = chapterStudyUnsaved(overlay);
@@ -16515,6 +16636,7 @@ function chapterStudyDefaultMessage(overlay) {
 function chapterStudyRefreshMsg(overlay) {
   if (!overlay || !chapterStudy) return;
   const N = overlay._narr;
+  applyChapterStudySectionFilter(overlay);
   const m = (N && N.isOn()) ? N.status() : chapterStudyDefaultMessage(overlay);
   if (m) csSay(overlay, m.kind, m.html, m.actions, true);
 }
@@ -18133,13 +18255,13 @@ async function openChapterStudy(startKey, initialView) {
   }
   const firstBtn = $('#cs-first', overlay);
   if (firstBtn) firstBtn.onclick = () => {
-    const vs = chapterStudyVerses();
-    if (vs.length) setChapterStudyVerse(overlay, Number(vs[0].number));
+    const vs = csNavVerseNums(overlay);
+    if (vs.length) setChapterStudyVerse(overlay, vs[0]);
   };
   const lastBtn = $('#cs-last', overlay);
   if (lastBtn) lastBtn.onclick = () => {
-    const vs = chapterStudyVerses();
-    if (vs.length) setChapterStudyVerse(overlay, Number(vs[vs.length - 1].number));
+    const vs = csNavVerseNums(overlay);
+    if (vs.length) setChapterStudyVerse(overlay, vs[vs.length - 1]);
   };
   setupChapterStudyNarrator(overlay);
   let csTypeTimer = null;
@@ -18187,10 +18309,16 @@ async function openChapterStudy(startKey, initialView) {
 function stepChapterStudyVerse(overlay, dir) {
   const verses = chapterStudyVerses();
   if (!verses.length || !chapterStudy) return;
-  const nums = verses.map((v) => Number(v.number));
+  const nums = csNavVerseNums(overlay);
   let idx = nums.indexOf(Number(chapterStudy.verse));
   if (idx < 0) idx = 0;
   const next = idx + dir;
+  const f = csSectionFilter(overlay);
+  if ((next < 0 || next >= nums.length) && f && nums.length < verses.length) {
+    showAppStatus('Verse ' + nums[next < 0 ? 0 : nums.length - 1] + ' is the ' + (next < 0 ? 'first' : 'last') +
+      ' verse of section ' + f.label + ' (' + f.range + '). Tap another letter to move on, or Clear place to see the whole chapter.', 'info');
+    return;
+  }
   if (next < 0 || next >= nums.length) {
     showAppStatus(next < 0
       ? 'Verse ' + nums[0] + ' is the first verse of ' + chapterStudyTitle().trim() + '. Use Switch Chapter to go to another chapter.'
@@ -18213,7 +18341,7 @@ async function stepChapterStudyNote(overlay, dir) {
       if (box.dataset.key) live[box.dataset.key] = box.value || '';
     });
   }
-  const nums = verses.map((v) => Number(v.number));
+  const nums = csNavVerseNums(overlay);
   let idx = nums.indexOf(Number(chapterStudy.verse));
   if (idx < 0) idx = 0;
   let found = -1;
@@ -18226,7 +18354,9 @@ async function stepChapterStudyNote(overlay, dir) {
     }
   }
   if (found < 0) {
-    showAppStatus(dir < 0 ? 'No verse note before verse ' + chapterStudy.verse + ' in this chapter.' : 'No verse note after verse ' + chapterStudy.verse + ' in this chapter.', 'info');
+    const inSect = csSectionFilter(overlay);
+    const where = inSect ? ' in section ' + inSect.label : ' in this chapter';
+    showAppStatus(dir < 0 ? 'No verse note before verse ' + chapterStudy.verse + where + '.' : 'No verse note after verse ' + chapterStudy.verse + where + '.', 'info');
     return;
   }
   setChapterStudyVerse(overlay, nums[found]);
