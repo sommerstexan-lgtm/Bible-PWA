@@ -1,3 +1,10 @@
+## New in 7.12.0
+**Chapter study shows one section at a time**
+- When a letter is lit on the letter bar (A, a part such as C′.1, or a pair such as A/A′), **Verses** and **Verse notes** show only that section's verses. You can no longer scroll into the section above or below it and write a note against the wrong verses.
+- A line at the top says which section and verses you are on (Section A · verses 1–2 only). **Prev verse**, **Next verse**, **First**, **Last**, ▲ ▼ and the verse menu stay inside the section; at its first or last verse the message tells you to tap another letter.
+- **Clear place** shows the whole chapter again. Opening Chapter study on a verse in another section (from Tools, Go to or a search) moves the place to that verse's section.
+- In Narrator mode the whole chapter stays shown, so you can still pick any verse for the reading order.
+
 ## New in 7.11.1
 **One tap moves between sections**
 - In Chapter study, tapping a letter or part while typing an answer used to need a second tap: saving the answer redrew the letter bar under your finger. Now one tap moves you, and the answer you left is saved as the next one opens.
