@@ -1,3 +1,7 @@
+## New in 7.12.1
+**Chapter study shows colors you added while it was minimized**
+- Chapter study read the chapter's colors only when it first opened. If you minimized it and colored words in the reading area, those colors were missing when you came back (the words were colored in the text but plain in Chapter study). It now reads the colors again every time it comes back, without touching your notes, answers or place.
+
 ## New in 7.12.0
 **Chapter study shows one section at a time**
 - When a letter is lit on the letter bar (A, a part such as C′.1, or a pair such as A/A′), **Verses** and **Verse notes** show only that section's verses. You can no longer scroll into the section above or below it and write a note against the wrong verses.

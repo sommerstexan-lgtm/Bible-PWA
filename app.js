@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.12.0';
+const APP_VERSION = '7.12.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16503,9 +16503,33 @@ function minimizeChapterStudy(overlay) {
   showAppStatus('Chapter study minimized.', 'ok');
 }
 
+// v7.12.1: Chapter study reads the chapter's colors once, when it opens. Colors painted in the
+// reading area while it was minimized were missing when it came back (the verse was plain in
+// Chapter study but colored in the text). Read them again and redraw only the verse text, so
+// typed notes, answers and the place in the study are kept.
+async function refreshChapterStudyColors(overlay) {
+  if (!overlay || !chapterStudy) return;
+  const want = chapterStudy.bookId + '.' + chapterStudy.chapter;
+  try { await ensureChapterStudyHighlights(true); } catch (_) { return; }
+  if (!chapterStudy || chapterStudy.bookId + '.' + chapterStudy.chapter !== want) return;
+  const verses = chapterStudyVerses();
+  overlay.querySelectorAll('#cs-body .cs-row').forEach((row) => {
+    const n = Number(row.dataset.verse);
+    const p = row.querySelector('.cs-verse-text');
+    const v = verses.find((x) => Number(x.number) === n);
+    if (!p || !v) return;
+    const html = chapterStudyColoredHtml(v.text || '', chapterStudyKey(n));
+    const hadParts = !!p.querySelector('.vpart');
+    p.innerHTML = html;
+    if (hadParts && overlay._csStruct) markVerseParts(p, v.text, overlay._csStruct, n);
+  });
+  paintChapterStudyStrip(overlay);
+}
+
 function restoreChapterStudy() {
   if (!minimizedChapterStudyOverlay) return;
   const overlay = minimizedChapterStudyOverlay;
+  refreshChapterStudyColors(overlay);
   if (chapterStudy && chapterStudy.view === 'notes' && !chapterStudy.sectionPickedVerse) {
     const n = lastLookedAtVerseNum();
     if (n) chapterStudy.verse = n;
