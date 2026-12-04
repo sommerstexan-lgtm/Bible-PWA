@@ -1,3 +1,9 @@
+## New in 7.15.1
+**Shape has a minimize button**
+- Shape now has **–** (minimize) beside **×** in its top bar, so it is always in reach without scrolling to the top.
+- **–** hides Shape and puts you straight back in Chapter study. Tap **Shape** again and the same screen comes back exactly as you left it: the same pair, the marked word and its highlights, open parts and the same scroll, even if you moved to another section in Chapter study meanwhile. It is kept even if the app reloads.
+- **×** closes Shape for good; the next Shape opens new on the section you are on.
+
 ## New in 7.15.0
 **Shape keeps your place**
 - Going back and forth between Chapter study and Shape used to start Shape over every time: the pair you were comparing, the word you had marked (and its yellow highlights and ×4 count), the parts you had opened and how far you had scrolled were all gone.

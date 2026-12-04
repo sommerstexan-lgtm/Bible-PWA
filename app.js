@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.15.0';
+const APP_VERSION = '7.15.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5274,11 +5274,30 @@ function setShapePlace(userKey, place) {
   } catch (_) {}
 }
 
+// v7.15.1: the minimized Shape screen. Tapping Shape again for the same chapter shows this
+// exact screen again (nothing is rebuilt), at the same scroll, marks and open parts.
+let minimizedShape = null; // { key, ov }
+function dropMinimizedShape() {
+  if (minimizedShape && minimizedShape.ov) closeOverlay(minimizedShape.ov);
+  minimizedShape = null;
+}
+
 // opts.focusLabel: open with this section beside its partner.
 // opts.studyOverlay: opened from Chapter study; closing Shape returns there, and Go to … moves Chapter study.
 async function openStructureShape(book, chapterNum, opts = {}) {
   if (!book) return;
   const userKey = book.id + '.' + chapterNum;
+  if (minimizedShape) {
+    const m = minimizedShape;
+    if (m.key === userKey && m.ov && m.ov.isConnected) {
+      minimizedShape = null;
+      m.ov.style.display = '';
+      m.ov.classList.remove('is-minimized');
+      if (typeof m.ov._restoreScroll === 'function') m.ov._restoreScroll();
+      return;
+    }
+    dropMinimizedShape();
+  }
   const structure = await resolveChapterStructure(book.id, chapterNum).catch(() => null);
   const rec = await storage.getLiteraryStructureUser(userKey).catch(() => null);
   const title = book.name + ' ' + chapterNum;
@@ -5332,7 +5351,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const ov = showOverlay(
     '<div class="panel shape-panel" style="max-width:640px">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
-      '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
+      '<button type="button" class="close search-close" id="shape-min" aria-label="Minimize" title="Minimize — tap Shape to come back right here">–</button>' +
+      '<button type="button" class="close search-close" id="shape-close" aria-label="Close">×</button></div></div>' +
       '<div class="search-body shape-body">' +
         placeHtml +
         shapeIssuesHtml(shape) +
@@ -5351,7 +5371,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
           '<button type="button" id="shape-bookbtn" class="quiet">Book structure</button>' +
         '</div>' +
       '</div></div>');
-  $('.search-close', ov).onclick = () => closeOverlay(ov);
+  $('#shape-close', ov).onclick = () => { setShapePlace(userKey, null); closeOverlay(ov); };
   $('#shape-edit', ov).onclick = () => {
     closeOverlay(ov);
     if (rec && rec.outlineText) openChapterStructureEditor(book, chapterNum, rec.outlineText);
@@ -5535,18 +5555,40 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const save = () => {
     if (restoring) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (ov.isConnected && !restoring) setShapePlace(userKey, snapshot()); }, 150);
+    saveTimer = setTimeout(() => { if (ov.isConnected && ov.style.display !== 'none' && !restoring) setShapePlace(userKey, snapshot()); }, 150);
   };
   // Save before any button closes the overlay; clicks and scrolling keep it current.
   ov.addEventListener('click', (e) => {
     if (restoring) return;
-    if (e.target.closest('.search-close, #shape-back, .shape-go, #shape-edit, #shape-bookbtn') || e.target === ov) {
+    if (e.target.closest('#shape-close')) return;
+    if (e.target.closest('#shape-min, #shape-back, .shape-go, #shape-edit, #shape-bookbtn') || e.target === ov) {
       clearTimeout(saveTimer);
       setShapePlace(userKey, snapshot());
     } else save();
   }, true);
   ov.addEventListener('click', () => save());
   ov.addEventListener('scroll', save, true);
+
+  // Minimize: hide this screen as it is; tapping Shape again shows it back.
+  const applyScroll = (place) => {
+    if (!place) return;
+    $$('.shape-card[data-label]', cmp).forEach((card) => {
+      const top = place.cards && place.cards[card.getAttribute('data-label')];
+      const t = $('.shape-card-text', card);
+      if (t) t.scrollTop = top || 0;
+    });
+    if (panel) panel.scrollTop = Number(place.scroll) || 0;
+    if (body) body.scrollTop = Number(place.bodyScroll) || 0;
+  };
+  $('#shape-min', ov).onclick = () => {
+    const place = Object.assign(snapshot(), { min: true });
+    setShapePlace(userKey, place);
+    ov._restoreScroll = () => requestAnimationFrame(() => applyScroll(place));
+    ov.style.display = 'none';
+    ov.classList.add('is-minimized');
+    minimizedShape = { key: userKey, ov };
+    showAppStatus('Shape minimized. Tap Shape to come back right here.', 'ok');
+  };
 
   const partnerLabel = (label) => {
     const pos = rowPosOf(label);
@@ -5557,7 +5599,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const saved = getShapePlace(userKey);
   const savedLabel = saved && saved.sel ? (saved.sel.row || saved.sel.sub || '') : '';
   // Opened from Chapter study on another section: go there instead of the old place.
-  const sameSpot = saved && (!opts.focusLabel || saved.focus === opts.focusLabel ||
+  const sameSpot = saved && (saved.min || !opts.focusLabel || saved.focus === opts.focusLabel ||
     savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel)));
   const resumed = $('.shape-resumed', ov);
   if (sameSpot && (saved.sel || (saved.open || []).length || saved.scroll || saved.bodyScroll)) {
@@ -5581,18 +5623,9 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         if (chip) chip.click();
       }
     } catch (_) {}
-    requestAnimationFrame(() => {
-      $$('.shape-card[data-label]', cmp).forEach((card) => {
-        const top = saved.cards && saved.cards[card.getAttribute('data-label')];
-        const t = $('.shape-card-text', card);
-        if (t && top) t.scrollTop = top;
-      });
-      if (panel) panel.scrollTop = Number(saved.scroll) || 0;
-      if (body) body.scrollTop = Number(saved.bodyScroll) || 0;
-      restoring = false;
-    });
+    requestAnimationFrame(() => { applyScroll(saved); restoring = false; });
     if (resumed) resumed.hidden = false;
-    showAppStatus('Shape: picked up where you left off. Start fresh is at the top.', 'ok');
+    showAppStatus('Shape: back where you left off.', 'ok');
   } else if (opts.focusLabel) {
     const i = rowPosOf(opts.focusLabel);
     if (i >= 0) pick(i);
