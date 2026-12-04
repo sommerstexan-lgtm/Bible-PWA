@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.14.2';
+const APP_VERSION = '7.14.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16157,6 +16157,11 @@ async function studyLoadOutline(overlay, unit) {
     if (box) box.value = text;
     try { await paintVerseNoteState(key); } catch (_) {}
     added++;
+  }
+  // v7.14.3: redraw the chapter in the reading area so the new note ranges get their brackets
+  // at once, the same as saving from the Note dialog does.
+  if (added && currentBookId === chapterStudy.bookId && Number(currentChapter) === Number(chapterStudy.chapter)) {
+    try { await renderChapter(currentBookId, currentChapter, { preserveScroll: true }); } catch (_) {}
   }
   return { added, skipped };
 }

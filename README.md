@@ -1,3 +1,7 @@
+## New in 7.14.3
+**Brackets show as soon as the outline is loaded**
+- After **Outline** in Study steps filled the verse notes and ranges, the brackets beside those verses in the reading area appeared only after the chapter was opened again. The chapter is now redrawn right away, as saving from the Note dialog already did.
+
 ## New in 7.14.2
 **Ticking Outline loads it**
 - In Study steps, ticking the circle beside **Outline** used to mark it done without putting the outline in the verse notes. Now the circle does the same as tapping the word: each section's outline line goes into the note of its first verse, with the verse range, and only then is it ticked.
