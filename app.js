@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.12.1';
+const APP_VERSION = '7.13.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5357,7 +5357,12 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const el = row.el;
     const vv = sectionVerses(book, chapterNum, el.range);
     const color = shapeColor(row.colorIndex);
-    const text = vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
+    // v7.13.0: a verse the section holds only part of (15b) is marked so its other part is dimmed.
+    const text = vv.map((v) => {
+      const keep = rangePartOfVerse([el.range], v.number);
+      return '<span class="shape-vn">' + v.number + (keep ? keep : '') + '</span> ' +
+        (keep ? '<span class="shape-vtext" data-n="' + v.number + '" data-keep="' + keep + '">' + escapeHtml(v.text || '') + '</span>' : escapeHtml(v.text || ''));
+    }).join(' ');
     const reps = repeatedWords(vv.map((v) => v.text || '').join(' '), 8);
     return '<div class="shape-card" data-label="' + escapeHtml(el.label) + '" style="border-top-color:' + color + '">' +
       '<div class="shape-card-head"><span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label) + '</span> ' +
@@ -5400,6 +5405,13 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
     }
     cmp.innerHTML = html;
+    $$('.shape-vtext[data-keep]', cmp).forEach((sp) => {
+      const n = Number(sp.dataset.n);
+      const v = chapterVerses(book, chapterNum).find((x) => Number(x.number) === n);
+      const ck = book.id + '.' + chapterNum;
+      if (v && structure && markVerseParts(sp, v.text || '', splitStructByChapter.has(ck) ? ck : structure, n)) tagVerseHalves(sp);
+      else sp.removeAttribute('data-keep');
+    });
     wireEchoChips(cmp);
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
@@ -6170,6 +6182,39 @@ function markVerseParts(textEl, text, structure, n) {
   textEl.insertBefore(mark('a'), textEl.firstChild);
   textEl.classList.add('has-vparts');
   return true;
+}
+// v7.13.0: after markVerseParts, tag every piece of text as the verse's first part (vhalf-a) or
+// second part (vhalf-b). A parent with data-keep="a" or "b" then dims the other part with CSS, so
+// a section that holds 15b shows the whole verse with 15a faded: the structure is the bright
+// part, the context stays readable. Only characters' wrappers change, never the text itself.
+function tagVerseHalves(textEl) {
+  if (!textEl || textEl.querySelector('.vhalf-a, .vhalf-b')) return false;
+  const markB = textEl.querySelector('.vpart-b');
+  if (!markB) return false;
+  const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) { if (walker.currentNode.nodeValue) nodes.push(walker.currentNode); }
+  nodes.forEach((node) => {
+    const after = !!(markB.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const w = document.createElement('span');
+    w.className = after ? 'vhalf-b' : 'vhalf-a';
+    node.parentNode.insertBefore(w, node);
+    w.appendChild(node);
+  });
+  return true;
+}
+// The part letter ('a', 'b' or '') that a verse range such as "15b", "13b-15a" or "14:15b" gives
+// verse n at its start or end. With several ranges (a pair A/A′), the first that names n wins.
+function rangePartOfVerse(ranges, n) {
+  for (const r of [].concat(ranges || [])) {
+    const toks = String(r || '').replace(/\s+/g, '').replace(/[–—]/g, '-').split('-').filter(Boolean);
+    if (!toks.length) continue;
+    for (const t of [toks[0], toks[toks.length - 1]]) {
+      const m = (t.includes(':') ? t.split(':').pop() : t).match(/^(\d+)([ab])$/);
+      if (m && Number(m[1]) === Number(n)) return m[2];
+    }
+  }
+  return '';
 }
 function labelParts(label) {
   return String(label || '').split('/').map((p) => p.trim()).filter(Boolean);
@@ -15395,6 +15440,7 @@ async function paintChapterStudyBody(overlay) {
           const pEl = art && art.querySelector('.cs-verse-text');
           const vv = chapterStudyVerses().find((x) => Number(x.number) === vnum);
           if (pEl && vv && !pEl.querySelector('.vpart')) markVerseParts(pEl, vv.text, s, vnum);
+          if (pEl) tagVerseHalves(pEl);
         }
         const go = (x) => () => {
           const id = 'el-' + x.idx;
@@ -15956,7 +16002,7 @@ function csSectionFilter(overlay) {
   const max = all.length ? all[all.length - 1] : 0;
   const nums = all.filter((n) => ranges.some((r) => csRangeHolds(r, n, max)));
   if (!nums.length) return null;
-  return { id, label, range: ranges.map((r) => sectRangeShort(r, chapterStudyKey(nums[0]))).join(', '), nums };
+  return { id, label, range: ranges.map((r) => sectRangeShort(r, chapterStudyKey(nums[0]))).join(', '), nums, ranges };
 }
 // The verses Prev, Next, First, Last, ▲ ▼ and the verse menu move through.
 function csNavVerseNums(overlay) {
@@ -15981,6 +16027,10 @@ function applyChapterStudySectionFilter(overlay) {
   if (body) {
     body.querySelectorAll('.cs-row').forEach((row) => {
       row.style.display = (f && !f.nums.includes(Number(row.dataset.verse))) ? 'none' : '';
+      // v7.13.0: a verse this section holds only part of shows the other part dimmed.
+      const p = row.querySelector('.cs-verse-text');
+      const keep = f ? rangePartOfVerse(f.ranges, Number(row.dataset.verse)) : '';
+      if (p) { if (keep) p.dataset.keep = keep; else delete p.dataset.keep; }
     });
     let note = body.querySelector('#cs-sect-only');
     if (f) {
@@ -16521,7 +16571,7 @@ async function refreshChapterStudyColors(overlay) {
     const html = chapterStudyColoredHtml(v.text || '', chapterStudyKey(n));
     const hadParts = !!p.querySelector('.vpart');
     p.innerHTML = html;
-    if (hadParts && overlay._csStruct) markVerseParts(p, v.text, overlay._csStruct, n);
+    if (hadParts && overlay._csStruct && markVerseParts(p, v.text, overlay._csStruct, n)) tagVerseHalves(p);
   });
   paintChapterStudyStrip(overlay);
 }
@@ -16867,6 +16917,30 @@ function narrVerseSeg(book, c, v, slice, unit, extra) {
   }, extra || {});
 }
 
+// v7.13.0: a section that holds only half of a verse (15b) is read with the rest of that verse
+// in the notes voice, so the half is never heard without its context: for a "b" part the first
+// half comes before it, for an "a" part the second half comes after it. The structure decides
+// what belongs to the section; the whole verse decides what it means.
+function narrSplitContext(halves, slice, base, isBefore) {
+  if (!narrOn('splitContext') || !halves || (slice !== 'a' && slice !== 'b')) return null;
+  if (isBefore !== (slice === 'b')) return null;
+  const other = halves[slice === 'a' ? 1 : 0];
+  if (!String(other || '').trim()) return null;
+  return Object.assign({}, base, {
+    text: other,
+    voice: 'note',
+    label: base.label.replace(/(:\d+)[ab](?![a-z])/, '$1' + (slice === 'a' ? 'b' : 'a')) + ' (context)',
+    meta: Object.assign({}, base.meta || {}, { context: true })
+  });
+}
+function narrPushWithContext(list, seg, halves, slice) {
+  const before = narrSplitContext(halves, slice, seg, true);
+  if (before) list.push(before);
+  list.push(seg);
+  const after = narrSplitContext(halves, slice, seg, false);
+  if (after) list.push(after);
+}
+
 // One piece of a chapter: { bookId, c, from, to }. Returns { segs, unit, structured, fromSaved, notes }.
 async function narrPieceSegments(piece, unit, useStructure) {
   const book = narrBookObj(piece.bookId);
@@ -16921,7 +16995,8 @@ async function narrPieceSegments(piece, unit, useStructure) {
       if (!v) return;
       const seg = narrVerseSeg(book, piece.c, v, x.slice, out.unit++);
       if (tag) seg.label += ' · ' + tag;
-      out.segs.push(seg);
+      const halves = (x.slice === 'a' || x.slice === 'b') ? splitVerseHalves(v.text, book.id + '.' + piece.c, Number(v.number)) : null;
+      narrPushWithContext(out.segs, seg, halves, x.slice);
     });
   });
   const ref = book.name + ' ' + piece.c;
@@ -17213,7 +17288,7 @@ async function narrSectionSegments(req) {
     const seg = narrVerseSeg(book, req.c, y.v, '', unit++);
     if (y.slice && y.halves) { seg.text = y.halves[y.slice === 'a' ? 0 : 1]; seg.label += y.slice; }
     seg.label += tag;
-    out.segs.push(seg);
+    narrPushWithContext(out.segs, seg, y.slice ? y.halves : null, y.slice);
   });
   if (unsure.length) out.notes.push('No clear break in verse' + (unsure.length === 1 ? ' ' : 's ') + unsure.join(', ') + ', so ' + (unsure.length === 1 ? 'it is' : 'they are') + ' read whole.');
   if (o && o.b === 9999 && !sub) out.notes.push('Section ' + el.label + ' runs on into the next chapter; this reads it to the end of chapter ' + req.c + '.');
@@ -17471,6 +17546,7 @@ function openNarratorSettings() {
       '<label class="narr-chk"><input type="checkbox" id="narr-structure"' + (narrGet('order') === 'structure' ? ' checked' : '') + '> <span>Read whole chapters in structure order<small>Outside in, center last (A, A′, B, B′ … X) when the chapter has a saved literary structure. Your saved order from Chapter study comes first.</small></span></label>' +
       chk('chapterNames', 'Say the chapter name', '“John, chapter 4.” at the start of each chapter or passage.') +
       chk('sectionMarks', 'Say section names', '“Section A prime, verses 39 to 50.” before each section in structure order.') +
+      chk('splitContext', 'Read split verses whole', 'When a section holds only part of a verse (15b), the rest of the verse is read too, in the notes voice, so the part is never heard without its context.') +
       '<h3 class="narr-h">Chains</h3>' +
       chk('chainTitle', 'Say the chain title') +
       chk('chainExpl', 'Read the explanation', 'In the notes voice.') +
@@ -17989,15 +18065,16 @@ function setupChapterStudyNarrator(overlay) {
         }
         let text = v.text;
         let half = '';
+        let halves = null;
         const slice = it.parts ? it.parts[n] : '';
         if (slice === 'a' || slice === 'b') {
-          const halves = splitVerseHalves(v.text, chapterStudy.bookId + '.' + chapterStudy.chapter, n);
+          halves = splitVerseHalves(v.text, chapterStudy.bookId + '.' + chapterStudy.chapter, n);
           if (halves) { text = halves[slice === 'a' ? 0 : 1]; half = slice; }
           else half = 'whole';
         } else if (slice === '?') {
           half = 'whole';
         }
-        segs.push({
+        const csSeg = {
           text,
           voice: 'main',
           unit: unit++,
@@ -18005,7 +18082,8 @@ function setupChapterStudyNarrator(overlay) {
           label: bookName() + ' ' + chap() + ':' + n + (half === 'a' || half === 'b' ? half : '') +
             (it.type === 'sect' ? ' · ' + it.label : ''),
           meta: { qi, n, half }
-        });
+        };
+        narrPushWithContext(segs, csSeg, halves, half);
       });
     });
     const opts = {

@@ -4705,3 +4705,12 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
 /* v7.11.1 The letter or part you are on, in Chapter study */
 .cs-panel .cs-sect.cs-sect-on, .cs-sect.cs-sect-on { background: #f4c430; color: #111; border-color: #fff; box-shadow: 0 0 0 2px #f4c430; font-weight: 800; }
 .cs-panel .cs-sect.cs-sect-parent, .cs-sect.cs-sect-parent { box-shadow: inset 0 0 0 2px #f4c430; color: #f4c430; }
+
+/* v7.13.0: split verses. A section that holds only part of a verse (15b) shows the whole verse,
+   with the part that belongs to the neighboring section dimmed: bright is the structure, faded
+   is the context. */
+[data-keep="b"] .vhalf-a,
+[data-keep="a"] .vhalf-b {
+  opacity: 0.45;
+  font-style: italic;
+}

@@ -1,3 +1,10 @@
+## New in 7.13.0
+**Split verses keep their context**
+- When a section holds only part of a verse (15b), that part was read and shown on its own. In 2 Chronicles 14, A′ is just "and returned to Jerusalem", so it could sound like a spiritual return instead of the army coming home with the plunder from the first half of the verse. The structure decides what belongs to a section; the whole verse decides what it means. Now both are kept.
+- **Narrator:** in structure order, Chapter study and a single section, the rest of a split verse is read too, in the **notes voice**: before the part for a "b" part, after it for an "a" part. Turn it off in Narrator settings with **Read split verses whole**. ◀◀ ▶▶ skip the part and its context together.
+- **Shape:** a section card shows the whole verse, with the section's own part bright and the part that belongs to the neighboring section faded. The verse number shows the part (15b).
+- **Chapter study:** with a section lit on the letter bar, a split verse shows the other part faded the same way.
+
 ## New in 7.12.1
 **Chapter study shows colors you added while it was minimized**
 - Chapter study read the chapter's colors only when it first opened. If you minimized it and colored words in the reading area, those colors were missing when you came back (the words were colored in the text but plain in Chapter study). It now reads the colors again every time it comes back, without touching your notes, answers or place.

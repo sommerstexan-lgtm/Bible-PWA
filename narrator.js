@@ -24,6 +24,7 @@ export const NARR_KEYS = {
   order: 'kjv-narrator-order',           // 'structure' | 'text'
   chapterNames: 'kjv-narrator-chapter-names',
   sectionMarks: 'kjv-narrator-section-marks',
+  splitContext: 'kjv-narrator-split-context', // read the rest of a split verse (13a/13b) for context
   chainTitle: 'kjv-narrator-chain-title',
   chainExpl: 'kjv-narrator-chain-expl',
   hopNotes: 'kjv-narrator-hop-notes',
@@ -34,6 +35,7 @@ const DEFAULTS = {
   order: 'structure',
   chapterNames: '1',
   sectionMarks: '1',
+  splitContext: '1',
   chainTitle: '1',
   chainExpl: '0',
   hopNotes: '1',
