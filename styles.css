@@ -4715,30 +4715,57 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
   font-style: italic;
 }
 
-/* v7.14.0: Study steps, under the letter bar in Chapter study */
+/* v7.14.1: Study steps — one slim line under the letter bar. It never wraps: on a narrow
+   screen it scrolls sideways, so the reading area below keeps its room. */
 .study-steps[hidden] { display: none !important; }
 .study-steps {
   flex-shrink: 0;
-  padding: 0.3rem 0.7rem 0.4rem;
+  padding: 0 0.7rem;
   background: var(--bg-alt);
   border-bottom: 1px solid var(--border);
-  font-size: 0.95rem;
 }
-.study-steps-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.study-toggle { background: none; border: none; color: var(--text); font-weight: 700; padding: 0.2rem 0; min-height: 36px; cursor: pointer; }
-.study-progress, .study-listen { color: var(--text-muted, inherit); opacity: 0.85; }
-.study-listen-add, .study-start { min-height: 32px; padding: 0 0.6rem; }
-.study-pick { margin: 0.3rem 0 0; }
-.study-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.3rem; }
-.study-unit-lab { margin-right: 0.2rem; }
-.study-step { display: inline-flex; align-items: center; gap: 0.2rem; border: 1px solid var(--border); border-radius: 8px; padding: 0 0.15rem 0 0.35rem; }
-.study-step input { width: 18px; height: 18px; margin: 0; }
-.study-act { background: none; border: none; color: var(--text); min-height: 36px; padding: 0 0.4rem; cursor: pointer; }
-.study-step.study-done { border-color: #2e8b57; }
-.study-step.study-done .study-act { text-decoration: line-through; opacity: 0.7; }
-.study-foot { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
-.study-next { min-height: 40px; font-weight: 700; background: var(--accent); color: #111; border: none; border-radius: 8px; padding: 0 0.9rem; }
-.study-reset { min-height: 40px; }
+.study-line {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 34px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 0.85rem;
+}
+.study-line::-webkit-scrollbar { display: none; }
+.study-line > * { flex-shrink: 0; }
+.study-toggle {
+  background: none; border: none; color: var(--text); opacity: 0.75;
+  font-size: 0.85rem; font-weight: 600; padding: 0 0.3rem 0 0; min-height: 30px; cursor: pointer;
+}
+.study-unit-lab { margin: 0 0.15rem; font-size: 0.9rem; }
+.study-muted { opacity: 0.7; }
+.study-sep { flex: 1 1 auto; min-width: 0.4rem; }
+.study-pill {
+  display: inline-flex; align-items: center;
+  border: 1px solid var(--border); border-radius: 999px;
+  height: 26px; padding: 0 0.1rem 0 0.2rem;
+}
+.study-chk {
+  width: 18px; height: 18px; min-height: 0; padding: 0;
+  border: 1.5px solid currentColor; border-radius: 50%;
+  background: none; color: var(--text); opacity: 0.6;
+  font-size: 0.7rem; line-height: 1; cursor: pointer;
+}
+.study-act {
+  background: none; border: none; color: var(--text);
+  font-size: 0.85rem; height: 24px; min-height: 0; padding: 0 0.45rem 0 0.3rem; cursor: pointer;
+}
+.study-pill.study-done { border-color: #2e8b57; }
+.study-pill.study-done .study-chk { background: #2e8b57; border-color: #2e8b57; color: #fff; opacity: 1; }
+.study-pill.study-done .study-act { opacity: 0.6; }
+.study-pill-btn {
+  height: 26px; min-height: 0; padding: 0 0.6rem;
+  font-size: 0.85rem; border-radius: 999px;
+}
+.study-next { background: var(--accent); color: #111; border: none; font-weight: 700; }
 .cs-sect.cs-sect-studied::after { content: " \2713"; color: #2e8b57; font-weight: 700; }
 .study-cmp-panel { max-width: 900px; }
 .study-cmp { padding: 0.6rem 0.9rem 1rem; }
@@ -4753,3 +4780,18 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
 .study-cmp-done { margin-top: 0.6rem; width: 100%; min-height: 48px; font-weight: 700; background: var(--accent); color: #111; border: none; border-radius: 8px; }
 .study-cmp p, .study-cmp-q { font-size: 1rem; line-height: 1.5; }
 .study-cmp-q b { font-size: 0.9rem; opacity: 0.85; }
+/* The app's general button size (48px touch targets) must not apply inside the slim line. */
+.study-steps .study-line button {
+  min-height: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+.study-steps .study-line .study-toggle,
+.study-steps .study-line .study-act { background: none !important; height: 24px; padding: 0 0.45rem 0 0.3rem !important; }
+.study-steps .study-line .study-toggle { padding-left: 0 !important; }
+.study-steps .study-line .study-chk { width: 18px !important; height: 18px !important; padding: 0 !important; background: none; }
+.study-steps .study-line .study-done .study-chk { background: #2e8b57 !important; }
+.study-steps .study-line .study-pill-btn { height: 26px !important; padding: 0 0.65rem !important; }
+.study-steps .study-line .study-next { background: var(--accent) !important; color: #111 !important; }
+.study-steps .study-line button { min-width: 0 !important; font-size: 0.85rem !important; }
+.study-steps .study-line .study-chk { flex: 0 0 18px; font-size: 0.7rem !important; border-radius: 50% !important; border: 1.5px solid currentColor !important; }

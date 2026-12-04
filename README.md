@@ -1,3 +1,8 @@
+## New in 7.14.1
+**Study steps take one slim line**
+- The Study steps strip took two tall rows and pushed the verse down. It is now a single short line under the letter bar that never wraps (on a narrow screen it slides sideways): **▾ Steps · A/A′ · ○ Outline · ○ Read A · ○ Read A′ · ○ Shape · ○ Write · ○ Compare · Done → B/B′**, then the pairs count, 🎧 listens and ↺ start over.
+- Tap the circle to tick a step; tap the word to do it. **▸ Steps** folds the line to just the pair, how many steps are done and a **Next:** button for the next step. The app remembers which way you left it.
+
 ## New in 7.14.0
 **Study steps: the same path for every pair**
 - Chapter study has a **Study steps** strip under the letter bar. The letter you tap is the section you are studying; its pair (A/A′), or the center, gets its own checklist: **Load outline · Read A · Read A′ · Shape · Commentary · Compare**, then **Mark done → B/B′** moves you to the next pair. Pairs come outside in, with the center last.
