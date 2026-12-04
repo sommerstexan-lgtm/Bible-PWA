@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.14.3';
+const APP_VERSION = '7.15.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5251,6 +5251,29 @@ function wireEchoChips(cmp) {
   });
 }
 
+// v7.15.0: Shape keeps your place. Closing it (×, ← Back, Go to …) and opening it again on the
+// same chapter brings back the section or part you were on, the word you had marked, the parts
+// you had opened and how far you had scrolled. Kept per chapter on this device (the last 30).
+const SHAPE_PLACE_KEY = 'kjv-shape-place';
+const SHAPE_PLACE_MAX = 30;
+function shapePlaces() {
+  try { const m = JSON.parse(localStorage.getItem(SHAPE_PLACE_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (_) { return {}; }
+}
+function getShapePlace(userKey) {
+  const p = shapePlaces()[userKey];
+  return p && typeof p === 'object' ? p : null;
+}
+function setShapePlace(userKey, place) {
+  try {
+    const all = shapePlaces();
+    if (place) all[userKey] = Object.assign({}, place, { ts: Date.now() });
+    else delete all[userKey];
+    const keys = Object.keys(all).sort((a, b) => (all[b].ts || 0) - (all[a].ts || 0));
+    keys.slice(SHAPE_PLACE_MAX).forEach((k) => { delete all[k]; });
+    localStorage.setItem(SHAPE_PLACE_KEY, JSON.stringify(all));
+  } catch (_) {}
+}
+
 // opts.focusLabel: open with this section beside its partner.
 // opts.studyOverlay: opened from Chapter study; closing Shape returns there, and Go to … moves Chapter study.
 async function openStructureShape(book, chapterNum, opts = {}) {
@@ -5316,6 +5339,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (shape.issues.length ? '<div class="shape-actions" style="margin-top:0.2rem"><button type="button" id="shape-fix">Copy fix prompt</button></div>' +
           '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
         (opts.studyOverlay ? '<button type="button" id="shape-back" class="shape-back">← Back to Chapter study</button>' : '') +
+        '<p class="shape-hint shape-resumed" hidden>Picked up where you left off. <button type="button" class="shape-fresh">↺ Start fresh</button></p>' +
         '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') + '</p>' +
         shapeLadderHtml(shape, { subsFor }) +
         '<div id="shape-compare"></div>' +
@@ -5375,7 +5399,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       '<button type="button" class="shape-go" data-label="' + escapeHtml(el.label) + '" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + (opts.studyOverlay ? ' in Chapter study' : ' in the text') + '</button>' +
     '</div>';
   };
-  const pick = (i) => {
+  const pick = (i, noScroll) => {
     $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
     const row = shape.rows[i];
     if (!row || row.ghost) return;
@@ -5426,7 +5450,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
       };
     });
-    cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-row[data-row]', ov).forEach((b) => { b.onclick = () => pick(Number(b.getAttribute('data-row'))); });
   // v7.7.0: open / close a section's parts; tap a part to read it.
@@ -5440,7 +5464,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       if (arrow) arrow.textContent = list.hidden ? '▸' : '▾';
     };
   });
-  const pickSub = (rowPos, k) => {
+  const pickSub = (rowPos, k, noScroll) => {
     const row = shape.rows[rowPos];
     const sub = subsFor(row);
     if (!sub || !sub.items[k]) return;
@@ -5470,15 +5494,116 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         jumpToRef(book.id + '.' + chapterNum + '.' + g.getAttribute('data-go'));
       };
     });
-    cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-subrow[data-subof]', ov).forEach((b) => { b.onclick = () => pickSub(Number(b.getAttribute('data-subof')), Number(b.getAttribute('data-subk'))); });
   const backBtn = $('#shape-back', ov);
   if (backBtn) backBtn.onclick = () => closeOverlay(ov);
-  if (opts.focusLabel) {
-    const i = shape.rows.findIndex((r) => !r.ghost && r.el && r.el.label === opts.focusLabel);
+
+  // v7.15.0: remember the place as you use Shape, and bring it back next time.
+  const body = $('.shape-body', ov);
+  const panel = $('.shape-panel', ov);
+  const rowPosOf = (label) => shape.rows.findIndex((r) => !r.ghost && r.el && r.el.label === label);
+  const snapshot = () => {
+    const place = { focus: opts.focusLabel || '', open: [], cards: {}, scroll: panel ? panel.scrollTop : 0, bodyScroll: body ? body.scrollTop : 0 };
+    const on = ov.querySelector('.shape-row.shape-on[data-row]');
+    const subOn = ov.querySelector('.shape-subrow.shape-on[data-subof]');
+    if (subOn) {
+      const row = shape.rows[Number(subOn.getAttribute('data-subof'))];
+      if (row && row.el) place.sel = { sub: row.el.label, k: Number(subOn.getAttribute('data-subk')) };
+    } else if (on) {
+      const row = shape.rows[Number(on.getAttribute('data-row'))];
+      if (row && row.el) place.sel = { row: row.el.label };
+    }
+    $$('.shape-subtoggle[aria-expanded="true"]', ov).forEach((t) => {
+      const row = shape.rows[Number(t.getAttribute('data-subtoggle'))];
+      if (row && row.el) place.open.push(row.el.label);
+    });
+    const chip = cmp.querySelector('.shape-chip-on');
+    if (chip) {
+      const card = chip.closest('.shape-card');
+      place.chip = { stem: chip.getAttribute('data-stem') || '', rep: chip.classList.contains('shape-rchip'), card: card ? card.getAttribute('data-label') || '' : '' };
+    }
+    $$('.shape-card[data-label]', cmp).forEach((card) => {
+      const t = $('.shape-card-text', card);
+      if (t && t.scrollTop) place.cards[card.getAttribute('data-label')] = t.scrollTop;
+    });
+    return place;
+  };
+  let saveTimer = 0;
+  let restoring = false;
+  const save = () => {
+    if (restoring) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { if (ov.isConnected && !restoring) setShapePlace(userKey, snapshot()); }, 150);
+  };
+  // Save before any button closes the overlay; clicks and scrolling keep it current.
+  ov.addEventListener('click', (e) => {
+    if (restoring) return;
+    if (e.target.closest('.search-close, #shape-back, .shape-go, #shape-edit, #shape-bookbtn') || e.target === ov) {
+      clearTimeout(saveTimer);
+      setShapePlace(userKey, snapshot());
+    } else save();
+  }, true);
+  ov.addEventListener('click', () => save());
+  ov.addEventListener('scroll', save, true);
+
+  const partnerLabel = (label) => {
+    const pos = rowPosOf(label);
+    const row = pos >= 0 ? shape.rows[pos] : null;
+    const p = row ? shape.rows.find((r) => !r.ghost && r.index === row.partnerIndex) : null;
+    return p && p.el ? p.el.label : '';
+  };
+  const saved = getShapePlace(userKey);
+  const savedLabel = saved && saved.sel ? (saved.sel.row || saved.sel.sub || '') : '';
+  // Opened from Chapter study on another section: go there instead of the old place.
+  const sameSpot = saved && (!opts.focusLabel || saved.focus === opts.focusLabel ||
+    savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel)));
+  const resumed = $('.shape-resumed', ov);
+  if (sameSpot && (saved.sel || (saved.open || []).length || saved.scroll || saved.bodyScroll)) {
+    restoring = true;
+    try {
+      (saved.open || []).forEach((label) => {
+        const t = ov.querySelector('.shape-subtoggle[data-subtoggle="' + rowPosOf(label) + '"]');
+        if (t && t.getAttribute('aria-expanded') !== 'true') t.click();
+      });
+      if (saved.sel && saved.sel.sub) {
+        const pos = rowPosOf(saved.sel.sub);
+        if (pos >= 0) pickSub(pos, Number(saved.sel.k) || 0, true);
+      } else if (saved.sel && saved.sel.row) {
+        const pos = rowPosOf(saved.sel.row);
+        if (pos >= 0) pick(pos, true);
+      }
+      if (saved.chip && saved.chip.stem) {
+        const chips = $$(saved.chip.rep ? '.shape-rchip' : '.shape-chip:not(.shape-rchip):not(.shape-subjump)', cmp);
+        const cardOf = (c) => { const card = c.closest('.shape-card'); return card ? card.getAttribute('data-label') || '' : ''; };
+        const chip = chips.find((c) => c.getAttribute('data-stem') === saved.chip.stem && (!saved.chip.rep || cardOf(c) === saved.chip.card));
+        if (chip) chip.click();
+      }
+    } catch (_) {}
+    requestAnimationFrame(() => {
+      $$('.shape-card[data-label]', cmp).forEach((card) => {
+        const top = saved.cards && saved.cards[card.getAttribute('data-label')];
+        const t = $('.shape-card-text', card);
+        if (t && top) t.scrollTop = top;
+      });
+      if (panel) panel.scrollTop = Number(saved.scroll) || 0;
+      if (body) body.scrollTop = Number(saved.bodyScroll) || 0;
+      restoring = false;
+    });
+    if (resumed) resumed.hidden = false;
+    showAppStatus('Shape: picked up where you left off. Start fresh is at the top.', 'ok');
+  } else if (opts.focusLabel) {
+    const i = rowPosOf(opts.focusLabel);
     if (i >= 0) pick(i);
   }
+  const fresh = $('.shape-fresh', ov);
+  if (fresh) fresh.onclick = (e) => {
+    e.stopPropagation();
+    setShapePlace(userKey, null);
+    closeOverlay(ov);
+    openStructureShape(book, chapterNum, opts);
+  };
 }
 
 // v7.4.0: Shape from inside Chapter study, opened on the section you are in.

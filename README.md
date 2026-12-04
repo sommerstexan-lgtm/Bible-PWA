@@ -1,3 +1,11 @@
+## New in 7.15.0
+**Shape keeps your place**
+- Going back and forth between Chapter study and Shape used to start Shape over every time: the pair you were comparing, the word you had marked (and its yellow highlights and ×4 count), the parts you had opened and how far you had scrolled were all gone.
+- Now closing Shape (×, **← Back to Chapter study**, **Go to …** or tapping outside it) works like minimizing. Open it again on the same chapter and it comes back exactly as you left it, with a short message saying so.
+- If Chapter study has moved to a different pair since, Shape opens on that pair instead, because that is the one you are studying now.
+- **↺ Start fresh**, at the top of Shape, clears the saved place and opens it new.
+- The place is kept per chapter on this device (the last 30 chapters), so it is still there after the app is closed or reloaded.
+
 ## New in 7.14.3
 **Brackets show as soon as the outline is loaded**
 - After **Outline** in Study steps filled the verse notes and ranges, the brackets beside those verses in the reading area appeared only after the chapter was opened again. The chapter is now redrawn right away, as saving from the Note dialog already did.
