@@ -1,3 +1,7 @@
+## New in 7.14.2
+**Ticking Outline loads it**
+- In Study steps, ticking the circle beside **Outline** used to mark it done without putting the outline in the verse notes. Now the circle does the same as tapping the word: each section's outline line goes into the note of its first verse, with the verse range, and only then is it ticked.
+
 ## New in 7.14.1
 **Study steps take one slim line**
 - The Study steps strip took two tall rows and pushed the verse down. It is now a single short line under the letter bar that never wraps (on a narrow screen it slides sideways): **▾ Steps · A/A′ · ○ Outline · ○ Read A · ○ Read A′ · ○ Shape · ○ Write · ○ Compare · Done → B/B′**, then the pairs count, 🎧 listens and ↺ start over.

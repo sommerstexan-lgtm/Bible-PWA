@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.14.1';
+const APP_VERSION = '7.14.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16294,6 +16294,11 @@ function renderStudySteps(overlay) {
   box.querySelectorAll('.study-chk').forEach((c) => {
     c.onclick = () => {
       const st = list.find((x) => x.id === c.dataset.step);
+      // v7.14.2: ticking Outline loads it, so the circle and the word never disagree.
+      if (c.dataset.step === 'outline' && !(st && isDone(st))) {
+        const act = box.querySelector('.study-act[data-step="outline"]');
+        if (act) { act.click(); return; }
+      }
       mark(c.dataset.step, !(st && isDone(st)));
     };
   });
