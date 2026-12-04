@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.13.0';
+const APP_VERSION = '7.14.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16059,6 +16059,266 @@ function applyChapterStudySectionFilter(overlay) {
     markChapterStudyVerse(overlay);
   }
   if (sel) sel.value = String(chapterStudy.verse);
+  renderStudySteps(overlay);
+}
+
+// ===== v7.14.0: Study steps — one checklist per pair, at the top of Chapter study =====
+// The lit letter on the letter bar is the section being studied. Its pair (A/A′), or the center,
+// is a "unit" with its own steps. Progress is kept by the unit's labels on the chapter's saved
+// outline (storage.setStudySteps), so it survives saving the outline again and is exported.
+const STUDY_STEPS = [
+  { id: 'outline', label: 'Load outline', hint: 'Put each section’s outline line in the verse note of its first verse, with the verse range.' },
+  { id: 'readA', label: 'Read', hint: 'Read the section, tapping each verse number for its key words.' },
+  { id: 'readB', label: 'Read', hint: 'Read the matching section the same way.' },
+  { id: 'shape', label: 'Shape', hint: 'Open Shape on this pair, side by side.' },
+  { id: 'answers', label: 'Commentary', hint: 'Write what happens first, then what it means, in the answer boxes.' },
+  { id: 'compare', label: 'Compare', hint: 'Your pair answers beside what the outline says ties them.' }
+];
+function studyStepUnits(s) {
+  if (!s || !Array.isArray(s.elements)) return [];
+  const units = [];
+  const used = new Set();
+  (s.groups || []).forEach((g, gi) => {
+    const els = (g.labels || []).map((l) => findElByLabel(s, l)).filter(Boolean);
+    if (!els.length) return;
+    els.forEach((e) => used.add(e));
+    units.push({ key: g.labels.join('/'), label: g.labels.join('/'), els, groupIdx: gi, sectId: 'grp-' + gi });
+  });
+  const centerNorm = s.center ? primeNorm(s.center) : '';
+  const isCenter = (e) => !!centerNorm && labelParts(e.label).some((p) => primeNorm(p) === centerNorm);
+  s.elements.forEach((e, ei) => {
+    if (used.has(e) || isCenter(e)) return;
+    units.push({ key: e.label, label: e.label, els: [e], groupIdx: -1, sectId: 'el-' + ei });
+  });
+  s.elements.forEach((e, ei) => {
+    if (!used.has(e) && isCenter(e)) units.push({ key: e.label, label: e.label, els: [e], groupIdx: -1, sectId: 'el-' + ei, center: true });
+  });
+  return units;
+}
+function studyStepUnitFor(overlay) {
+  const s = overlay && overlay._csStruct;
+  if (!s) return null;
+  const units = studyStepUnits(s);
+  const id = csLitSectionId(overlay);
+  let el = null;
+  let m;
+  if ((m = /^grp-(\d+)$/.exec(id))) return units.find((u) => u.groupIdx === Number(m[1])) || null;
+  if ((m = /^el-(\d+)$/.exec(id))) el = s.elements[Number(m[1])];
+  else if ((m = /^sub-(\d+)-/.exec(id))) el = s.elements[Number(m[1])];
+  if (!el) return null;
+  return units.find((u) => u.els.includes(el)) || null;
+}
+function studyStepsData(overlay) {
+  if (!overlay._csSteps) overlay._csSteps = { listened: 0, units: {} };
+  if (!overlay._csSteps.units) overlay._csSteps.units = {};
+  return overlay._csSteps;
+}
+async function saveStudySteps(overlay) {
+  if (!chapterStudy) return;
+  try { await storage.setStudySteps(chapterStudy.bookId + '.' + chapterStudy.chapter, studyStepsData(overlay)); }
+  catch (_) { showAppStatus('Could not save the study steps.', 'fail'); }
+}
+function studyUnitAnswered(overlay, unit) {
+  const s = (chapterStudy && chapterStudy.structDraft) || overlay._csStruct;
+  if (!s) return false;
+  const has = (a) => Array.isArray(a) && a.some((x) => String(x || '').trim());
+  const els = unit.els.map((e) => findElByLabel(s, e.label)).filter(Boolean);
+  const g = unit.groupIdx >= 0 ? (s.groups || [])[unit.groupIdx] : null;
+  return els.length > 0 && els.every((e) => has(e.answers)) && (!g || has(g.answers));
+}
+function studyNoteRange(range) {
+  const r = String(range || '').replace(/\s+/g, '').replace(/[–—]/g, '-');
+  if (!r) return '';
+  return r.includes(':') ? r : chapterStudy.chapter + ':' + r;
+}
+// Step 1: each section's outline line goes into the note of its first verse, with the range.
+async function studyLoadOutline(overlay, unit) {
+  const notes = overlay._csOutlineNotes;
+  let added = 0;
+  const skipped = [];
+  for (const el of unit.els) {
+    const n = parseRangeStart(el.range);
+    if (!n) continue;
+    const key = chapterStudyKey(n);
+    const head = el.label + ' (' + String(el.range || '').replace(/-/g, '–') + ')' + (el.note ? ' — ' + el.note : '');
+    const parts = notes ? subsectionsFor(notes, el) : null;
+    const block = head + (parts ? '\n' + parts.items.map((it) => '  ' + it.label + ' (' + it.range + ')' + (it.note ? ' — ' + it.note : '')).join('\n') : '');
+    let rec = null;
+    try { rec = await storage.getNoteRecord(key); } catch (_) {}
+    const cached = chapterStudy.noteMap && chapterStudy.noteMap[key];
+    if (cached && cached.mode === 'shared') { skipped.push(el.label + ' (shared note)'); continue; }
+    const box = overlay.querySelector('textarea.cs-note[data-key="' + key + '"]');
+    const current = box ? box.value : ((rec && rec.text) || '');
+    if (current.includes(head)) { skipped.push(el.label + ' (already there)'); continue; }
+    const text = current.trim() ? block + '\n\n' + current : block;
+    await storage.setNote(key, text, (rec && rec.imageIds) || [], studyNoteRange(el.range));
+    if (cached) { cached.text = text; cached.range = studyNoteRange(el.range); }
+    else if (chapterStudy.noteMap) chapterStudy.noteMap[key] = { mode: 'private', text, range: studyNoteRange(el.range), imageIds: (rec && rec.imageIds) || [], linkCount: 0 };
+    if (box) box.value = text;
+    try { await paintVerseNoteState(key); } catch (_) {}
+    added++;
+  }
+  return { added, skipped };
+}
+function studyCompareOverlay(overlay, unit) {
+  const s = (chapterStudy && chapterStudy.structDraft) || overlay._csStruct;
+  const notes = overlay._csOutlineNotes || { pairs: {}, center: '' };
+  const base = String(unit.els[0].label || '').split('/')[0].replace(/[′″'’]+/g, '').replace(/\.\d+$/, '').trim().toUpperCase();
+  const tie = unit.center ? (notes.center || '') : ((notes.pairs || {})[base] || '');
+  const g = unit.groupIdx >= 0 && s ? (s.groups || [])[unit.groupIdx] : null;
+  const ans = (list, qs) => qs.map((q, i) => '<p class="study-cmp-q"><b>' + escapeHtml(q) + '</b><br>' +
+    (String((list || [])[i] || '').trim() ? escapeHtml(list[i]).replace(/\n/g, '<br>') : '<i>Not written yet.</i>') + '</p>').join('');
+  let mine = '';
+  unit.els.forEach((e) => {
+    const live = s ? findElByLabel(s, e.label) : e;
+    mine += '<h3 class="study-cmp-h">' + escapeHtml(e.label) + ' · ' + escapeHtml(e.range || '') + '</h3>' + ans(live && live.answers, INDIVIDUAL_PROMPTS.slice(0, 1));
+  });
+  if (g) mine += '<h3 class="study-cmp-h">' + escapeHtml(unit.label) + ' together</h3>' + ans(g.answers, COMBINED_PROMPTS);
+  const outl = unit.els.map((e) => '<p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>').join('');
+  const data = studyStepsData(overlay);
+  const u = data.units[unit.key] || {};
+  const ov = showOverlay(
+    '<div class="panel study-cmp-panel">' +
+      '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Compare — ' + escapeHtml(unit.label) + '</h2>' +
+      '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
+      '<div class="search-body study-cmp">' +
+        '<div class="study-cmp-cols">' +
+          '<section><h3 class="study-cmp-title">What you wrote</h3>' + mine + '</section>' +
+          '<section><h3 class="study-cmp-title">What the outline says</h3>' + outl +
+            (tie ? '<p class="shape-why"><b>' + (unit.center ? 'Why it is the center:' : 'What ties them:') + '</b> ' + escapeHtml(tie) + '</p>' : '<p><i>The outline has no ' + (unit.center ? 'center' : 'pair') + ' note for this.</i></p>') +
+          '</section>' +
+        '</div>' +
+        '<p class="study-cmp-tip">Check the plain sense first: does what you wrote match what is happening in the whole verse, including any half that belongs to the next section?</p>' +
+        '<label class="study-cmp-missed">What I missed or got wrong <small>(optional)</small>' +
+          '<textarea id="study-missed" rows="4">' + escapeHtml(u.missed || '') + '</textarea></label>' +
+        '<button type="button" id="study-cmp-done" class="study-cmp-done">Compared ✓</button>' +
+      '</div>' +
+    '</div>', { center: true });
+  const close = async (mark) => {
+    const t = ov.querySelector('#study-missed');
+    const cur = data.units[unit.key] || (data.units[unit.key] = {});
+    cur.missed = t ? t.value : cur.missed;
+    if (mark) cur.compare = true;
+    await saveStudySteps(overlay);
+    closeOverlay(ov);
+    renderStudySteps(overlay);
+  };
+  ov.querySelector('.search-close').onclick = () => close(false);
+  ov.querySelector('#study-cmp-done').onclick = () => close(true);
+}
+function studyGoSect(overlay, sectId) {
+  const bar = overlay.querySelector('#cs-section-bar');
+  const btn = bar && bar.querySelector('.cs-sect[data-sect="' + sectId + '"]');
+  if (btn) btn.click();
+}
+function renderStudySteps(overlay) {
+  const box = overlay && overlay.querySelector('#cs-steps');
+  if (!box || !chapterStudy) return;
+  const s = overlay._csStruct;
+  const narrOnMode = overlay._narr && overlay._narr.isOn && overlay._narr.isOn();
+  if (!s || narrOnMode) { box.hidden = true; return; }
+  const data = studyStepsData(overlay);
+  const units = studyStepUnits(s);
+  const unit = studyStepUnitFor(overlay);
+  const doneCount = units.filter((x) => data.units[x.key] && data.units[x.key].done).length;
+  const open = overlay._csStepsOpen !== false;
+  let html = '<div class="study-steps-head">' +
+    '<button type="button" class="study-toggle" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + ' Study steps</button>' +
+    '<span class="study-progress">' + doneCount + ' of ' + units.length + ' done</span>' +
+    '<span class="study-listen">Listened <b>' + (data.listened || 0) + '</b>× <button type="button" class="study-listen-add" title="Count one more full listen">+1</button></span>' +
+    '</div>';
+  if (open) {
+    if (!unit) {
+      html += '<p class="study-pick">Tap a letter (A, or the pair A/A′) to start its steps.' +
+        (units.length ? ' <button type="button" class="study-start" data-sect="' + escapeHtml((units.find((x) => !(data.units[x.key] && data.units[x.key].done)) || units[0]).sectId) + '">Start with ' +
+          escapeHtml((units.find((x) => !(data.units[x.key] && data.units[x.key].done)) || units[0]).label) + '</button>' : '') + '</p>';
+    } else {
+      const u = data.units[unit.key] || {};
+      const answered = studyUnitAnswered(overlay, unit);
+      const names = unit.els.map((e) => e.label);
+      const steps = STUDY_STEPS.filter((st) => !(st.id === 'readB' && unit.els.length < 2)).map((st) => {
+        const done = st.id === 'answers' ? (answered || !!u.answers) : !!u[st.id];
+        let label = st.label;
+        if (st.id === 'readA') label = 'Read ' + names[0];
+        if (st.id === 'readB') label = 'Read ' + names[1];
+        return '<span class="study-step' + (done ? ' study-done' : '') + '">' +
+          '<input type="checkbox" data-step="' + st.id + '"' + (done ? ' checked' : '') + ' aria-label="' + escapeHtml(label) + ' done">' +
+          '<button type="button" class="study-act" data-step="' + st.id + '" title="' + escapeHtml(st.hint) + '">' + escapeHtml(label) + '</button></span>';
+      }).join('');
+      const idx = units.findIndex((x) => x.key === unit.key);
+      const next = units.slice(idx + 1).concat(units.slice(0, idx)).find((x) => !(data.units[x.key] && data.units[x.key].done));
+      html += '<div class="study-unit"><b class="study-unit-lab">' + escapeHtml(unit.label) + (unit.center ? ' · center' : '') + (u.done ? ' ✓' : '') + '</b>' + steps + '</div>' +
+        '<div class="study-foot">' +
+          '<button type="button" class="study-next">' + (u.done ? 'Done' : 'Mark done') + (next ? ' → ' + escapeHtml(next.label) : '') + '</button>' +
+          '<button type="button" class="study-reset" title="Clear every checkmark for this chapter. Notes and answers stay.">Start over</button>' +
+        '</div>';
+    }
+  }
+  box.innerHTML = html;
+  box.hidden = false;
+  // Letters whose unit is done get a check on the letter bar.
+  const doneLabels = new Set();
+  units.forEach((x) => { if (data.units[x.key] && data.units[x.key].done) { doneLabels.add(x.label); x.els.forEach((e) => doneLabels.add(e.label)); } });
+  overlay.querySelectorAll('#cs-section-bar .cs-sect[data-label]').forEach((b) => b.classList.toggle('cs-sect-studied', doneLabels.has(b.dataset.label)));
+
+  box.querySelector('.study-toggle').onclick = () => { overlay._csStepsOpen = !open; renderStudySteps(overlay); };
+  box.querySelector('.study-listen-add').onclick = async () => { data.listened = (data.listened || 0) + 1; await saveStudySteps(overlay); renderStudySteps(overlay); };
+  const start = box.querySelector('.study-start');
+  if (start) start.onclick = () => studyGoSect(overlay, start.dataset.sect);
+  if (!unit) return;
+  const mark = async (step, val) => {
+    const cur = data.units[unit.key] || (data.units[unit.key] = {});
+    cur[step] = val;
+    await saveStudySteps(overlay);
+    renderStudySteps(overlay);
+  };
+  box.querySelectorAll('input[data-step]').forEach((c) => { c.onchange = () => mark(c.dataset.step, c.checked); });
+  box.querySelectorAll('.study-act').forEach((b) => {
+    b.onclick = async () => {
+      const step = b.dataset.step;
+      if (step === 'outline') {
+        const r = await studyLoadOutline(overlay, unit);
+        showAppStatus(r.added ? 'Outline added to the verse note' + (r.added > 1 ? 's' : '') + ' of ' + unit.label + ', with the verse range.' + (r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') + '.' : '') :
+          'Nothing added' + (r.skipped.length ? ': ' + r.skipped.join(', ') : '') + '.', r.added ? 'done' : 'info');
+        if (r.added || r.skipped.length) await mark('outline', true);
+      } else if (step === 'readA' || step === 'readB') {
+        const el = unit.els[step === 'readA' ? 0 : 1];
+        const ei = overlay._csStruct.elements.indexOf(el);
+        if ((chapterStudy.view || 'verses') !== 'verses') await switchChapterStudyView(overlay, 'verses');
+        if (ei >= 0) studyGoSect(overlay, 'el-' + ei);
+      } else if (step === 'shape') {
+        await mark('shape', true);
+        openShapeFromChapterStudy(overlay);
+      } else if (step === 'answers') {
+        rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, unit.sectId);
+        await switchChapterStudyView(overlay, 'structure');
+        setTimeout(() => scrollToStructSection(overlay, unit.sectId), 120);
+      } else if (step === 'compare') {
+        try { await flushStructureAnalysis(overlay); } catch (_) {}
+        studyCompareOverlay(overlay, unit);
+      }
+    };
+  });
+  box.querySelector('.study-next').onclick = async () => {
+    const cur = data.units[unit.key] || (data.units[unit.key] = {});
+    cur.done = true;
+    await saveStudySteps(overlay);
+    const idx = units.findIndex((x) => x.key === unit.key);
+    const next = units.slice(idx + 1).concat(units.slice(0, idx)).find((x) => !(data.units[x.key] && data.units[x.key].done));
+    if (next) {
+      studyGoSect(overlay, next.sectId);
+      showAppStatus(unit.label + ' done. Now on ' + next.label + '.', 'done');
+    } else {
+      renderStudySteps(overlay);
+      showAppStatus('Every pair in ' + chapterStudyTitle().trim() + ' is done.', 'done');
+    }
+  };
+  box.querySelector('.study-reset').onclick = async () => {
+    if (!confirm('Clear every study checkmark for ' + chapterStudyTitle().trim() + '? Your notes and answers stay.')) return;
+    overlay._csSteps = { listened: 0, units: {} };
+    await saveStudySteps(overlay);
+    renderStudySteps(overlay);
+  };
 }
 
 async function switchChapterStudyView(overlay, view) {
@@ -16380,11 +16640,17 @@ function updateSectionBar(overlay) {
     const hasStructure = !!(s && Array.isArray(s.elements) && s.elements.length);
     const last = recallLastSection(chapterStudy.bookId, chapterStudy.chapter);
     overlay._csStruct = hasStructure ? s : null;
+    // v7.14.0: the study checklist for this chapter (kept on the saved outline).
+    if (overlay._csStepsFor !== userKey) {
+      overlay._csSteps = (rec && rec.studySteps) ? JSON.parse(JSON.stringify(rec.studySteps)) : { listened: 0, units: {} };
+      overlay._csStepsFor = userKey;
+    }
     overlay._csStructCount = hasStructure ? s.elements.length : 0;
     // v7.7.0: the parts inside a section (Subsections in the study notes): id "sub-<section>-<part>".
     overlay._csSubs = {};
     let csNotes = null;
     try { csNotes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes); } catch (_) {}
+    overlay._csOutlineNotes = csNotes;
     let html = '';
     if (hasStructure) {
       s.elements.forEach((el, ei) => {
@@ -18278,6 +18544,7 @@ async function openChapterStudy(startKey, initialView) {
       '</div>' +
 
       '<div id="cs-section-bar" class="cs-section-bar" hidden></div>' +
+      '<div id="cs-steps" class="study-steps" hidden></div>' +
       '<div id="cs-status-msg" class="cs-msg cs-msg-info" role="status" aria-live="polite"><span class="cs-msg-icon" aria-hidden="true">i</span><span class="cs-msg-text">Opening Chapter study…</span></div>' +
       '<div class="cs-scroll">' +
         '<p id="cs-strip" class="cs-strip"></p>' +

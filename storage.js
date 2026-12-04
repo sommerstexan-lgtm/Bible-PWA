@@ -1117,10 +1117,41 @@ export async function saveLiteraryStructure(key, outlineText, structure) {
     structure: structure || null,
     savedAt: new Date().toISOString()
   };
+  // v7.14.0: the study checklist (studySteps) is kept when the outline or answers are saved again.
   return new Promise((res, rej) => {
-    const r = tx('literaryStructures', 'readwrite').put(rec);
-    r.onsuccess = () => res(rec);
-    r.onerror = () => rej(r.error);
+    const t = db.transaction('literaryStructures', 'readwrite');
+    const store = t.objectStore('literaryStructures');
+    const g = store.get(key);
+    g.onsuccess = () => {
+      if (g.result && g.result.studySteps) rec.studySteps = g.result.studySteps;
+      store.put(rec);
+    };
+    g.onerror = () => rej(g.error);
+    t.oncomplete = () => res(rec);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('Structure save did not finish'));
+  });
+}
+
+// v7.14.0: the chapter's study checklist ({ listened, units: { "A/A′": { outline, readA, ... } } }),
+// stored on the chapter's saved outline so it travels with it in Export study data.
+export async function setStudySteps(key, steps) {
+  await openDB();
+  return new Promise((res, rej) => {
+    const t = db.transaction('literaryStructures', 'readwrite');
+    const store = t.objectStore('literaryStructures');
+    const g = store.get(key);
+    let ok = false;
+    g.onsuccess = () => {
+      if (!g.result) return;
+      const rec = Object.assign({}, g.result);
+      if (steps) rec.studySteps = steps; else delete rec.studySteps;
+      store.put(rec);
+      ok = true;
+    };
+    g.onerror = () => rej(g.error);
+    t.oncomplete = () => res(ok);
+    t.onerror = () => rej(t.error);
   });
 }
 

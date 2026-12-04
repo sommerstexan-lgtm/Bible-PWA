@@ -1,3 +1,12 @@
+## New in 7.14.0
+**Study steps: the same path for every pair**
+- Chapter study has a **Study steps** strip under the letter bar. The letter you tap is the section you are studying; its pair (A/A′), or the center, gets its own checklist: **Load outline · Read A · Read A′ · Shape · Commentary · Compare**, then **Mark done → B/B′** moves you to the next pair. Pairs come outside in, with the center last.
+- **Load outline** does the copy and paste for you: each section's outline line (and its parts) goes into the verse note of its first verse, with the verse range filled in (A′ gets 14:15b). A note you already wrote is kept below it; a shared note is left alone.
+- **Read A / Read A′** open that section's verses. **Shape** opens Shape on the pair. **Commentary** opens the answer boxes, and checks itself once they have text: write what happens first, then what it means.
+- **Compare** shows what you wrote beside what the outline says (the section lines and **What ties them**, or **Why it is the center**), with an optional box for **What I missed or got wrong**.
+- **Listened ×** counts full listens of the chapter (tap +1). Finished pairs get a ✓ on the letter bar. **Start over** clears the checkmarks only; notes and answers stay. ▾ folds the strip away.
+- The checklist is saved with the chapter's outline, so it stays when you save the outline again and is included in Export study data.
+
 ## New in 7.13.0
 **Split verses keep their context**
 - When a section holds only part of a verse (15b), that part was read and shown on its own. In 2 Chronicles 14, A′ is just "and returned to Jerusalem", so it could sound like a spiritual return instead of the army coming home with the plunder from the first half of the verse. The structure decides what belongs to a section; the whole verse decides what it means. Now both are kept.
