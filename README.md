@@ -1,3 +1,7 @@
+## New in 7.15.2
+**Version beside Study in the sidebar**
+- The app version (v7.15.2) now shows at the top of the sidebar, next to **Study**, so you can check you have the newest app without opening Menu.
+
 ## New in 7.15.1
 **Shape has a minimize button**
 - Shape now has **–** (minimize) beside **×** in its top bar, so it is always in reach without scrolling to the top.

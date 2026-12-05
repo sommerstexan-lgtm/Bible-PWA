@@ -3485,6 +3485,7 @@ textarea.cs-answer {
   border-bottom: 1px solid var(--border, #333);
   margin-bottom: 0.4rem;
 }
+.study-sidebar .sb-title .sb-version { font-weight: 400; font-size: 0.8rem; color: var(--text-dim, #9aa); margin-left: 0.4rem; }
 .study-sidebar details {
   margin: 0.25rem 0;
   border-radius: 6px;

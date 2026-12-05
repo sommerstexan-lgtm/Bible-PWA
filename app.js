@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.15.1';
+const APP_VERSION = '7.15.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1657,7 +1657,7 @@ function renderShell() {
       <div class="version-bar">v${APP_VERSION}</div>
     </div>
     <aside id="study-sidebar" class="study-sidebar">
-      <div class="sb-title">Study</div>
+      <div class="sb-title">Study <span class="sb-version">v${APP_VERSION}</span></div>
       <details open>
         <summary>Chapter Tools</summary>
         <button type="button" data-sb="chapter-study">Chapter study</button>
