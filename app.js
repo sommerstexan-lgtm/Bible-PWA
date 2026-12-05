@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.15.2';
+const APP_VERSION = '7.16.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1592,6 +1592,9 @@ function updateChapterStructChip() {
   chip.title = n ? 'Open the literary structure for this chapter' : 'This chapter has no literary structure yet. Tap to add one.';
   const shapeChip = document.getElementById('btn-chapter-shape');
   if (shapeChip) shapeChip.hidden = !n;
+  const cmChip = document.getElementById('btn-chapter-commentary');
+  if (cmChip && !n) cmChip.hidden = true;
+  else if (cmChip) refreshCommentaryChip();
 }
 
 // v7.10.0: full screen. Hides the browser and the taskbar; Esc or the same button leaves.
@@ -2788,6 +2791,18 @@ async function pageChapterNotes() {
   return { title, kind: 'Chapter notes', blocks };
 }
 
+// Print or copy: the commentary with your saved Labels / Hide empty choices, verses off.
+async function pageChapterCommentary() {
+  const book = openChapterBook();
+  if (!book) return null;
+  const m = await commentaryModel(book.id, currentChapter, null);
+  if (!m || !m.s || !structureHasCommentary(m.s)) {
+    return { title: book.name + ' ' + currentChapter, kind: 'Literary commentary', blocks: [{ heading: '', body: 'No commentary written for this chapter yet.' }] };
+  }
+  const p = cmPrefs();
+  return commentaryPage(m, { labels: p.labels, hideEmpty: p.hideEmpty, verses: false });
+}
+
 async function pageChapterSummary(live) {
   const book = openChapterBook();
   const title = live && live.title ? live.title : (book ? (book.name + ' ' + currentChapter) : '');
@@ -2897,6 +2912,8 @@ function openPrintCopyMenu() {
       <button type="button" id="pc-text-copy" style="width:100%;margin-bottom:0.7rem;min-height:48px">Copy this chapter’s text</button>
       <button type="button" id="pc-notes-print" style="width:100%;min-height:52px">Print this chapter’s notes</button>
       <button type="button" id="pc-notes-copy" style="width:100%;margin-bottom:0.7rem;min-height:48px">Copy this chapter’s notes</button>
+      <button type="button" id="pc-cm-print" style="width:100%;min-height:52px">Print this chapter’s commentary</button>
+      <button type="button" id="pc-cm-copy" style="width:100%;margin-bottom:0.7rem;min-height:48px">Copy this chapter’s commentary</button>
       <button type="button" id="pc-ch-print" style="width:100%;min-height:52px">Print this chapter’s summary</button>
       <button type="button" id="pc-ch-copy" style="width:100%;margin-bottom:0.7rem;min-height:48px">Copy this chapter’s summary</button>
       <button type="button" id="pc-set-print" style="width:100%;min-height:52px">Print this book’s chapter summaries</button>
@@ -2910,6 +2927,8 @@ function openPrintCopyMenu() {
   $('#pc-text-copy', overlay).onclick = () => runCopy(pageChapterText());
   $('#pc-notes-print', overlay).onclick = () => runPrint(pageChapterNotes());
   $('#pc-notes-copy', overlay).onclick = () => runCopy(pageChapterNotes());
+  $('#pc-cm-print', overlay).onclick = () => runPrint(pageChapterCommentary());
+  $('#pc-cm-copy', overlay).onclick = () => runCopy(pageChapterCommentary());
   $('#pc-ch-print', overlay).onclick = () => runPrint(pageChapterSummary());
   $('#pc-ch-copy', overlay).onclick = () => runCopy(pageChapterSummary());
   $('#pc-set-print', overlay).onclick = () => runPrint(pageBookChapterSummaries());
@@ -6923,6 +6942,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
     chapterBar.innerHTML = '<span class="chapter-bar-title">' + escapeHtml(barTitle) + '</span>' +
       '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
+      '<button type="button" id="btn-chapter-commentary" class="chapter-struct-chip chapter-commentary-chip" title="Read your literary commentary for this chapter as one page, in outline order" hidden>Commentary</button>' +
       '<button type="button" id="btn-chapter-structure" class="chapter-struct-chip">Structure</button></span>';
   }
 
@@ -7155,6 +7175,8 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   const shapeChip = document.getElementById('btn-chapter-shape');
   if (shapeChip) shapeChip.onclick = () => openStructureShape(book, chapterNum);
+  const cmChip = document.getElementById('btn-chapter-commentary');
+  if (cmChip) cmChip.onclick = () => openCommentary(book.id, chapterNum);
   const indexChip = document.getElementById('btn-back-index');
   if (indexChip) indexChip.onclick = () => restoreStudyIndex();
   refreshStudyIndexReturn();
@@ -15004,6 +15026,361 @@ async function checkForAppUpdate() {
 
 // ---------- Menu (Import, Settings, About) ----------
 
+// ---------- Commentary (v7.16.0): your literary-structure answers read as one flowing page ----------
+// Read-only. Sections in text order (sub-parts inside them), then the pairs from the outside in,
+// ending back at the center. Empty answers are left out; Chapter study stays the one place to type.
+const CM_LEADS = ['', 'Stands out', 'Connects', 'Still open', 'Shows'];
+const CM_PAIR_LEADS = ['How they correspond', 'Read together', 'Toward the center'];
+const CM_OVERVIEW_LEADS = ['Key verse', 'Before the key', 'After the key', 'Still unresolved'];
+const CM_PREFS_KEY = 'kjv-commentary-prefs';
+
+function cmPrefs() {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(CM_PREFS_KEY) || '{}') || {}; } catch (_) { p = {}; }
+  return { labels: p.labels !== false, hideEmpty: !!p.hideEmpty, size: Number(p.size) || 1.05 };
+}
+function cmSavePrefs(p) {
+  try { localStorage.setItem(CM_PREFS_KEY, JSON.stringify({ labels: p.labels, hideEmpty: p.hideEmpty, size: p.size })); } catch (_) {}
+}
+function cmFilled(list) {
+  return (Array.isArray(list) ? list : []).map((t, i) => ({ i, text: String(t || '').trim() })).filter((a) => a.text);
+}
+// True when a saved structure has at least one written answer (section, part or pair).
+function structureHasCommentary(s) {
+  if (!s || !Array.isArray(s.elements)) return false;
+  if (s.elements.some((el) => cmFilled(el.answers).length)) return true;
+  if (Object.keys(s.partAnswers || {}).some((k) => cmFilled(s.partAnswers[k]).length)) return true;
+  return (s.groups || []).some((g) => cmFilled(g.answers).length);
+}
+function cmRangeText(range) {
+  const r = String(range || '').replace(/-/g, '–');
+  if (!r) return '';
+  return (/[–,]/.test(r) ? 'vv. ' : 'v. ') + r;
+}
+
+// Everything the page shows, in reading order. draft: Chapter study's unsaved copy, when opened from there.
+async function commentaryModel(bookId, chapter, draft) {
+  const book = books.find((b) => b.id === bookId);
+  if (!book) return null;
+  const userKey = bookId + '.' + chapter;
+  const rec = await getStructureRec(userKey).catch(() => null);
+  let s = draft || (rec && rec.structure);
+  if ((!s || !Array.isArray(s.elements) || !s.elements.length) && rec && String(rec.outlineText || '').trim()) {
+    s = parseStructureFromOutline(rec.outlineText);
+  }
+  if (!s || !Array.isArray(s.elements) || !s.elements.length) return { book, chapter, s: null };
+  let notes = null;
+  try { notes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes); } catch (_) {}
+  const partAnswers = s.partAnswers || {};
+  const units = studyStepUnits(s);
+  const centerEls = new Set(units.filter((u) => u.center).flatMap((u) => u.els));
+  const sections = s.elements.map((el, ei) => {
+    const sub = notes ? subsectionsFor(notes, el) : null;
+    const parts = sub && sub.items.length ? sub.items.map((it, k) => ({
+      id: 'sub-' + ei + '-' + k, label: it.label, range: it.range, title: it.note || '',
+      answers: cmFilled(partAnswers[it.label])
+    })) : [];
+    return {
+      id: 'el-' + ei, label: el.label, range: el.range, title: stripCenterWord(el.note || '') || el.note || '',
+      center: centerEls.has(el), answers: cmFilled(el.answers), parts
+    };
+  });
+  sections.forEach((x) => { x.empty = !x.answers.length && !x.parts.some((p) => p.answers.length); });
+  const pairs = units.filter((u) => u.groupIdx >= 0).map((u) => {
+    const g = s.groups[u.groupIdx] || {};
+    return { id: 'grp-' + u.groupIdx, label: (g.labels || []).join(' / '), answers: cmFilled(g.answers) };
+  });
+  const centers = sections.filter((x) => x.center);
+  let overview = [];
+  try {
+    const title = (book.name + ' ' + chapter).toLowerCase();
+    const list = await storage.getAllSummaryNotes();
+    const found = (list || []).find((n) => n && n.kind !== 'book' && String(n.title || '').trim().toLowerCase() === title);
+    overview = found ? cmFilled(found.answers) : [];
+  } catch (_) {}
+  return { book, chapter, s, sections, pairs, centers, overview };
+}
+
+function cmParas(text) {
+  return String(text).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+}
+function cmAnswersHtml(answers, leads) {
+  return answers.map((a) => {
+    const lead = leads[a.i];
+    return cmParas(a.text).map((p, pi) =>
+      '<p class="cm-p">' + (lead && pi === 0 ? '<span class="cm-lead">' + escapeHtml(lead) + ' — </span>' : '') +
+      escapeHtml(p).replace(/\n/g, '<br>') + '</p>').join('');
+  }).join('');
+}
+function cmVersesHtml(book, chapter, range) {
+  const vv = sectionVerses(book, chapter, range);
+  if (!vv.length) return '';
+  return '<div class="cm-verses">' + vv.map((v) => '<span class="cm-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ') + '</div>';
+}
+function cmTagHtml(label, range, editId, extra) {
+  return '<div class="cm-tag"><span>' + escapeHtml(label) + (range ? ' · ' + escapeHtml(cmRangeText(range)) : '') + (extra || '') + '</span>' +
+    '<button type="button" class="cm-edit" data-edit="' + attrEsc(editId) + '" title="Open Chapter study here to edit">Edit</button></div>';
+}
+
+function commentaryHtml(m) {
+  const { book, chapter } = m;
+  let html = '';
+  if (m.overview.length) {
+    html += '<section class="cm-block cm-overview" data-cm="overview"><h3 class="cm-h">Overview</h3>' + cmAnswersHtml(m.overview, CM_OVERVIEW_LEADS) + '</section>';
+  }
+  html += '<h2 class="cm-part-h">The story</h2>';
+  m.sections.forEach((x) => {
+    const hasParts = x.parts.length > 0;
+    html += '<section class="cm-block cm-sect' + (x.empty ? ' cm-empty' : '') + (x.center ? ' cm-center' : '') + '" data-cm="' + x.id + '">' +
+      cmTagHtml(x.label, x.range, x.id, x.center ? ' <b class="cm-center-badge">center</b>' : '') +
+      (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
+      (hasParts ? '' : cmVersesHtml(book, chapter, x.range)) +
+      (x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
+    x.parts.forEach((p) => {
+      html += '<div class="cm-sub' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
+        cmTagHtml(p.label, p.range, p.id) +
+        (p.title ? '<h4 class="cm-h4">' + escapeHtml(p.title) + '</h4>' : '') +
+        cmVersesHtml(book, chapter, p.range) +
+        (p.answers.length ? cmAnswersHtml(p.answers, CM_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</div>';
+    });
+    html += '</section>';
+  });
+  if (m.pairs.length || m.centers.length) {
+    html += '<h2 class="cm-part-h" data-cm="shape">Seeing the shape</h2>';
+    m.pairs.forEach((p) => {
+      html += '<section class="cm-block cm-pair' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
+        cmTagHtml(p.label + ' together', '', p.id) +
+        (p.answers.length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</section>';
+    });
+    m.centers.forEach((x) => {
+      const main = x.answers.find((a) => a.i === 0);
+      html += '<section class="cm-block cm-pair cm-center' + (main ? '' : ' cm-empty') + '" data-cm="back-' + x.id + '">' +
+        cmTagHtml('Back to the center: ' + x.label, x.range, x.id) +
+        (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
+        (main ? cmAnswersHtml([main], CM_LEADS) : '<p class="cm-none">No main point written for the center yet.</p>') + '</section>';
+    });
+  }
+  return html;
+}
+
+// What Print and Copy give: the page as it is shown (labels, verses and empty sections as switched).
+function commentaryPage(m, view) {
+  const blocks = [];
+  const body = (answers, leads) => answers.map((a) => (view.labels && leads[a.i] ? leads[a.i] + ' — ' : '') + a.text).join('\n\n');
+  const verses = (range) => view.verses ? sectionVerses(m.book, m.chapter, range).map((v) => v.number + ' ' + (v.text || '')).join(' ') : '';
+  const push = (heading, text) => { if (heading || text) blocks.push({ heading, body: text }); };
+  if (m.overview.length) push('Overview', body(m.overview, CM_OVERVIEW_LEADS));
+  push('The story', '');
+  m.sections.forEach((x) => {
+    if (x.empty && view.hideEmpty) return;
+    const head = x.label + (x.range ? ' · ' + cmRangeText(x.range) : '') + (x.title ? ' — ' + x.title : '');
+    const vt = x.parts.length ? '' : verses(x.range);
+    push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS)].filter(Boolean).join('\n\n'));
+    x.parts.forEach((p) => {
+      if (!p.answers.length && view.hideEmpty) return;
+      push(p.label + (p.range ? ' · ' + cmRangeText(p.range) : '') + (p.title ? ' — ' + p.title : ''),
+        [verses(p.range), p.answers.length ? body(p.answers, CM_LEADS) : 'No commentary yet.'].filter(Boolean).join('\n\n'));
+    });
+  });
+  if (m.pairs.length || m.centers.length) push('Seeing the shape', '');
+  m.pairs.forEach((p) => {
+    if (!p.answers.length && view.hideEmpty) return;
+    push(p.label + ' together', p.answers.length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.');
+  });
+  m.centers.forEach((x) => {
+    const main = x.answers.find((a) => a.i === 0);
+    if (!main && view.hideEmpty) return;
+    push('Back to the center: ' + x.label + (x.title ? ' — ' + x.title : ''), main ? main.text : 'No main point written for the center yet.');
+  });
+  return { title: m.book.name + ' ' + m.chapter, kind: 'Literary commentary', blocks };
+}
+
+// What Listen reads, in page order. Headings in the reading voice, your words in the Notes voice.
+function commentarySegments(m, view) {
+  const segs = [];
+  const head = (unit, label, range, title) => segs.push({
+    unit, label: label + (range ? ' (' + String(range).replace(/-/g, '–') + ')' : ''), voice: 'main',
+    text: spokenLabel(label) + (range ? ', ' + (/[-–,]/.test(range) ? 'verses ' : 'verse ') + String(range).replace(/[-–]/g, ' to ') : '') + '.' + (title ? ' ' + title + '.' : ''),
+    meta: { cm: unit }
+  });
+  const say = (unit, label, answers, leads) => answers.forEach((a) => segs.push({
+    unit, label, voice: 'note', text: (view.labels && leads[a.i] ? leads[a.i] + '. ' : '') + a.text, meta: { cm: unit }
+  }));
+  const verses = (unit, label, range) => {
+    if (!view.verses) return;
+    sectionVerses(m.book, m.chapter, range).forEach((v) => segs.push({ unit, label, voice: 'main', text: v.text || '', meta: { cm: unit } }));
+  };
+  if (m.overview.length) {
+    segs.push({ unit: 'overview', label: 'Overview', voice: 'main', text: 'Overview.', meta: { cm: 'overview' } });
+    say('overview', 'Overview', m.overview, CM_OVERVIEW_LEADS);
+  }
+  m.sections.forEach((x) => {
+    if (x.empty && view.hideEmpty) return;
+    head(x.id, x.label, x.range, x.title);
+    if (!x.parts.length) verses(x.id, x.label, x.range);
+    say(x.id, x.label, x.answers, CM_LEADS);
+    x.parts.forEach((p) => {
+      if (!p.answers.length && view.hideEmpty) return;
+      head(p.id, p.label, p.range, p.title);
+      verses(p.id, p.label, p.range);
+      say(p.id, p.label, p.answers, CM_LEADS);
+    });
+  });
+  m.pairs.forEach((p) => {
+    if (!p.answers.length) return;
+    segs.push({ unit: p.id, label: p.label, voice: 'main', text: spokenLabel(p.label.replace(/\s*\/\s*/g, '/')) + ', together.', meta: { cm: p.id } });
+    say(p.id, p.label, p.answers, CM_PAIR_LEADS);
+  });
+  m.centers.forEach((x) => {
+    const main = x.answers.find((a) => a.i === 0);
+    if (!main) return;
+    const unit = 'back-' + x.id;
+    segs.push({ unit, label: 'Center ' + x.label, voice: 'main', text: 'Back to the center, ' + spokenLabel(x.label) + '.', meta: { cm: unit } });
+    say(unit, 'Center ' + x.label, [main], CM_LEADS);
+  });
+  return segs;
+}
+
+// opts.csOverlay: opened from Chapter study (its unsaved answers are shown; Edit and × go back to it).
+async function openCommentary(bookId, chapter, opts = {}) {
+  const draft = opts.csOverlay && chapterStudy && chapterStudy.structDraft ? chapterStudy.structDraft : null;
+  const m = await commentaryModel(bookId, chapter, draft);
+  if (!m) { showAppStatus('Open a chapter first.', 'fail'); return; }
+  const title = m.book.name + ' ' + chapter;
+  if (!m.s || !structureHasCommentary(m.s)) {
+    showAppStatus('No commentary for ' + title + ' yet. Write it in Chapter study, Literary structure.', 'info');
+    return;
+  }
+  document.querySelectorAll('.cm-panel').forEach((p) => { const ov = p.closest('.overlay'); if (ov) closeOverlay(ov); });
+  const prefs = cmPrefs();
+  const view = { labels: prefs.labels, hideEmpty: prefs.hideEmpty, verses: false, size: prefs.size };
+  const jump = m.sections.map((x) => '<button type="button" class="cm-jump" data-go="' + x.id + '"' + (x.empty ? ' data-empty="1"' : '') + '>' + escapeHtml(x.label) + '</button>').join('') +
+    (m.pairs.length || m.centers.length ? '<button type="button" class="cm-jump" data-go="shape" title="Jump to Seeing the shape: the pairs, then back to the center">Pairs</button>' : '');
+  const overlay = showOverlay(
+    '<div class="panel cm-panel">' +
+      '<div class="cm-head">' +
+        '<div class="search-header-top"><h2 class="search-title" style="margin:0">Commentary · <span style="white-space:nowrap">' + escapeHtml(title) + '</span></h2>' +
+          '<button type="button" id="cm-listen" class="cm-btn" title="Read the commentary aloud, in this order">▶ Listen</button>' +
+          '<button type="button" id="cm-shape" class="cm-btn" title="Open Shape">Shape</button>' +
+          '<button type="button" id="cm-print" class="cm-btn">Print</button>' +
+          '<button type="button" id="cm-copy" class="cm-btn">Copy</button>' +
+          '<button type="button" class="close search-close" id="cm-close" aria-label="Close">×</button></div>' +
+        '<div class="cm-tools">' +
+          '<div class="cm-jumps">' + jump + '</div>' +
+          '<div class="cm-switches">' +
+            '<label><input type="checkbox" id="cm-verses"> Verses</label>' +
+            '<label><input type="checkbox" id="cm-labels"' + (view.labels ? ' checked' : '') + '> Labels</label>' +
+            '<label><input type="checkbox" id="cm-hide-empty"' + (view.hideEmpty ? ' checked' : '') + '> Hide empty</label>' +
+            '<button type="button" id="cm-smaller" class="cm-btn" aria-label="Smaller text">A−</button>' +
+            '<button type="button" id="cm-larger" class="cm-btn" aria-label="Larger text">A+</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(m) + '</article></div>' +
+    '</div>'
+  );
+  const scroller = $('.cm-scroll', overlay);
+  const article = $('.cm-article', overlay);
+  const paint = () => {
+    article.classList.toggle('cm-show-verses', view.verses);
+    article.classList.toggle('cm-no-labels', !view.labels);
+    article.classList.toggle('cm-hide-empty', view.hideEmpty);
+    article.style.fontSize = view.size.toFixed(2) + 'rem';
+    overlay.querySelectorAll('.cm-jump[data-empty]').forEach((b) => { b.hidden = view.hideEmpty; });
+  };
+  paint();
+  const remember = () => cmSavePrefs(view);
+  const close = () => {
+    if (narr.opts && narr.opts.source === 'commentary') narrClose();
+    closeOverlay(overlay);
+  };
+  $('#cm-close', overlay).onclick = close;
+  overlay.addEventListener('click', (e) => { if (e.target === overlay && narr.opts && narr.opts.source === 'commentary') narrClose(); });
+  $('#cm-verses', overlay).onchange = (e) => { view.verses = e.target.checked; paint(); };
+  $('#cm-labels', overlay).onchange = (e) => { view.labels = e.target.checked; paint(); remember(); };
+  $('#cm-hide-empty', overlay).onchange = (e) => { view.hideEmpty = e.target.checked; paint(); remember(); };
+  $('#cm-smaller', overlay).onclick = () => { view.size = Math.max(0.85, view.size - 0.1); paint(); remember(); };
+  $('#cm-larger', overlay).onclick = () => { view.size = Math.min(1.75, view.size + 0.1); paint(); remember(); };
+  const goTo = (id) => {
+    const el = overlay.querySelector('[data-cm="' + id + '"]');
+    if (!el) return;
+    scroller.scrollTop = Math.max(0, el.offsetTop - scroller.offsetTop - 6);
+  };
+  overlay.querySelectorAll('.cm-jump').forEach((b) => { b.onclick = () => goTo(b.dataset.go); });
+  $('#cm-print', overlay).onclick = () => printStudyPage(commentaryPage(m, view));
+  $('#cm-copy', overlay).onclick = () => copyStudyPage(commentaryPage(m, view));
+  $('#cm-shape', overlay).onclick = () => {
+    if (opts.csOverlay) { close(); openShapeFromChapterStudy(opts.csOverlay); }
+    else openStructureShape(m.book, chapter);
+  };
+  $('#cm-listen', overlay).onclick = () => {
+    const segs = commentarySegments(m, view);
+    if (!segs.length) { showAppStatus('Nothing to read.', 'fail'); return; }
+    if (opts.csOverlay && opts.csOverlay._narr) opts.csOverlay._narr.stop(true);
+    narrReq = null;
+    narrBarOpen = true;
+    const mark = (seg) => {
+      overlay.querySelectorAll('.cm-reading').forEach((n) => n.classList.remove('cm-reading'));
+      const el = seg && seg.meta ? overlay.querySelector('[data-cm="' + seg.meta.cm + '"]') : null;
+      if (!el) return;
+      el.classList.add('cm-reading');
+      const top = el.offsetTop - scroller.offsetTop;
+      if (top < scroller.scrollTop || top > scroller.scrollTop + scroller.clientHeight - 60) scroller.scrollTop = Math.max(0, top - 6);
+    };
+    const problem = narr.play(segs, {
+      source: 'commentary',
+      title: 'Commentary · ' + title,
+      onSegment: (seg) => { if (document.body.contains(overlay)) mark(seg); },
+      onEnd: () => { overlay.querySelectorAll('.cm-reading').forEach((n) => n.classList.remove('cm-reading')); narrRenderBar(); },
+      onStop: () => { overlay.querySelectorAll('.cm-reading').forEach((n) => n.classList.remove('cm-reading')); }
+    });
+    narrRenderBar();
+    if (problem && /voice/i.test(problem) && narr.hasSpeech()) openNarratorSettings();
+  };
+  overlay.querySelectorAll('.cm-edit').forEach((b) => {
+    b.onclick = () => commentaryEdit(bookId, chapter, b.dataset.edit, opts.csOverlay, close);
+  });
+  return overlay;
+}
+
+// Edit: Chapter study, Literary structure, at that section, part or pair.
+async function commentaryEdit(bookId, chapter, id, csOverlay, closeReader) {
+  closeReader();
+  const show = async (ov) => {
+    if (!ov || !chapterStudy) return;
+    if (chapterStudy.view !== 'structure') await switchChapterStudyView(ov, 'structure');
+    setTimeout(() => {
+      rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
+      ov._csOn = id;
+      updateSectionBar(ov);
+      scrollToStructSection(ov, id);
+    }, 120);
+  };
+  if (csOverlay && document.body.contains(csOverlay)) { await show(csOverlay); return; }
+  const firstVerse = (() => {
+    const m = /^(?:el|sub)-(\d+)/.exec(id);
+    const el = m && currentChapterStructure && currentChapterStructure.elements ? currentChapterStructure.elements[Number(m[1])] : null;
+    const sp = el ? parseVerseSpan(el.range) : null;
+    return sp ? sp.start.v : 1;
+  })();
+  await openChapterStudyFromVerse(bible.verseKey(bookId, chapter, firstVerse), 'structure');
+  const panel = document.querySelector('.overlay .cs-panel');
+  await show(panel ? panel.closest('.overlay') : null);
+}
+
+async function refreshCommentaryChip() {
+  const chip = document.getElementById('btn-chapter-commentary');
+  if (!chip) return;
+  const key = currentBookId + '.' + currentChapter;
+  let has = false;
+  try {
+    const rec = await getStructureRec(key);
+    has = structureHasCommentary(rec && rec.structure);
+  } catch (_) { has = false; }
+  if (key !== currentBookId + '.' + currentChapter) return;
+  chip.hidden = !has;
+}
+
 // ---------- Chapter study (one session: verses, verse notes, chapter summary) ----------
 let chapterStudy = null;
 
@@ -17917,7 +18294,7 @@ function narrRenderBar() {
   narrSyncBodyPad();
   if (!show) return;
   const seg = narr.current();
-  const cs = narr.opts && narr.opts.source === 'cs';
+  const cs = narr.opts && (narr.opts.source === 'cs' || narr.opts.source === 'commentary');
   let title = cs ? (narr.opts.title || 'Chapter study') : (narrReq ? narrReq.title : 'Narrator');
   if (!cs && narrReq && narrReq.kind === 'pieces' && narrReq.structureCapable) {
     title += narrGet('order') === 'structure' ? (narrReq.usedSaved ? ' · your saved order' : ' · structure order') : ' · text order';
@@ -18697,6 +19074,7 @@ async function openChapterStudy(startKey, initialView) {
           '<h2 class="search-title" style="margin:0">Chapter study · ' + escapeHtml(book.name + ' ' + currentChapter) + '</h2>' +
           '<button type="button" id="cs-show-map" style="min-height:36px;margin-right:0.3rem;">Open map</button>' +
           '<button type="button" id="cs-switch-chapter" style="min-height:36px;margin-right:0.3rem;">Switch Chapter</button>' +
+          '<button type="button" id="cs-read-commentary" style="min-height:36px;margin-right:0.3rem;" title="Read your literary commentary as one page, in outline order. Unsaved answers are included.">Read</button>' +
           '<button type="button" id="cs-save-btn" class="cs-save-tab" style="min-height:36px;margin-right:0.4rem;">Save</button>' +
           '<button type="button" id="cs-tools-toggle" class="cs-tools-toggle" aria-expanded="true" title="Hide or show the tool rows to give the study more room">Hide tools</button>' +
           '<button type="button" class="close search-close" id="cs-min" aria-label="Minimize" title="Minimize">–</button>' +
@@ -18775,6 +19153,8 @@ async function openChapterStudy(startKey, initialView) {
   if (csMapBtn) csMapBtn.onclick = () => restoreActiveMap();
   const csSwitchBtn = $('#cs-switch-chapter', overlay);
   if (csSwitchBtn) csSwitchBtn.onclick = () => openSwitchChapter(overlay);
+  const csReadBtn = $('#cs-read-commentary', overlay);
+  if (csReadBtn) csReadBtn.onclick = () => { if (chapterStudy) openCommentary(chapterStudy.bookId, chapterStudy.chapter, { csOverlay: overlay }); };
   overlay.querySelectorAll('.cs-tab').forEach((tab) => {
     tab.onclick = () => switchChapterStudyView(overlay, tab.dataset.view);
   });

@@ -1,3 +1,11 @@
+## New in 7.16.0
+
+- **Commentary**: your Literary structure answers read as one page, like a story being told, not a form. Open it with the green **Commentary** chip next to Shape and Structure above a chapter (shown once you have written something), with **Read** in Chapter study's top bar (unsaved answers included), or from Menu → **Print or copy** → *Print / Copy this chapter's commentary*.
+- Order: **The story** first: every section in text order (A, B, X, B′, A′) with its parts (X.1, X.2 …) inside it. Then **Seeing the shape**: the pair reflections from the outside in (A/A′, then B/B′), ending **Back to the center** with the center's main point.
+- Empty answer boxes are left out. A section with nothing written shows only its heading with *No commentary yet*; **Hide empty** removes those too.
+- Tools: letter buttons to jump to a section (**Pairs** jumps to Seeing the shape), **Verses** (off when the page opens) shows the KJV text of each section, **Labels** shows or hides the short lead-ins (*Stands out*, *Connects*, *Still open*, *Shows*), **A− / A+**, **▶ Listen** (the Narrator reads the page in this order, your words in the Notes voice), **Shape**, **Print**, **Copy**.
+- **Edit** beside any section, part or pair opens Chapter study, Literary structure, right at that place. The Commentary page is read-only, so your answers are only ever typed in one place.
+
 ## New in 7.15.2
 **Version beside Study in the sidebar**
 - The app version (v7.15.2) now shows at the top of the sidebar, next to **Study**, so you can check you have the newest app without opening Menu.
