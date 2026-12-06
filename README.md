@@ -1,3 +1,13 @@
+## New in 7.19.3
+**Fixes from testing**
+- **Study trail**: after **Clear trail** the red *Study trail is full (50)* message stayed on screen. It now goes away as soon as the trail is emptied.
+- **Coverage grid, chapter panel** is simpler and only shows what applies:
+  - One line says whether the chapter has a note, is covered by Chapter study, or has nothing yet, and one line lists what is in Chapter study.
+  - **Found**: a note for that chapter filed under another category, with **Move it to …**.
+  - **Maybe**: only notes that mention that book but have no chapter in the title. Notes about other books (such as a Romans note) no longer appear under 2 Chronicles, and the one-tap **Make it …** rename is gone: **Edit title…** lets you change the title yourself.
+- A book and chapter anywhere in a note's title now places it: *ONE CHAPTER: ROMANS 8 – …* counts for Romans 8. Only full book names (or 3-letter-plus short forms) count there, so ordinary words are not taken for books.
+- Shorter hint under the grid.
+
 ## New in 7.19.2
 **Books and ☰ stay on screen**
 - The chapter-name row now reads **☰  Books  2 Kings 3 ▾**. This row stays on screen when you scroll, so **Books** and the sidebar **☰** are always in reach, not only in the header that scrolls away. On a phone the ☰ there slides the sidebar over the text.
