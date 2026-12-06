@@ -1,3 +1,12 @@
+## New in 7.22.0
+**A new Study sidebar: find any tool, pin your favourites**
+- **Find a tool** at the top: type what you want in your own words and the matching tools appear; Enter opens the first. Other words work (*meaning*, *hebrew* → Dictionary; *map*, *where* → Places; *read aloud* → Listen; *xref*, *related verses* → Cross-references; *bookmark* → Anchor; *backup* → Export; *what did I write* → Search my study), and so do near spellings (*dictonary*, *serch*). Press **/** anywhere to jump to the box.
+- **★ Pinned**: tap ☆ beside any tool to keep it at the top; tap ★ to unpin. **Recent** shows the last tools you used.
+- Tools are grouped by what you want to do, and only one group is open at a time (the last one you opened is remembered):
+  **Go to** (Books, Switch chapter, Previous / Next chapter, Anchor, Study trail) · **Find** (Search the Bible, Focused search, Search my study, Chapter study search) · **Study this chapter** (Chapter study, Key verse summary, Verse notes, Structure, Shape, Commentary, Book structure, Cross-references, Context, Research, and the section letters) · **Listen** · **Words** (Dictionary, KJV word list, Study subjects, Biblical measures) · **Maps** · **My notes & marks** (General notes, Book summary, Colors, Review by color, Chains) · **Save & share** (Print or copy, Export) · **Display** (text size, Spelling help, Show controls, Clear markers, Help, Menu).
+- Hover over a tool for one line on what it does. **Commentary** is now in the sidebar too.
+- Spelling help also works in note **Title** boxes (7.21.1).
+
 ## New in 7.21.1
 - Spelling help now also works in note **Title** boxes (general notes and chapter summaries), not only in the larger writing boxes.
 

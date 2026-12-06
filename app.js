@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.21.1';
+const APP_VERSION = '7.22.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1510,6 +1510,10 @@ const SHELL_ACTIONS = {
   'font-down': () => changeFont(-0.1),
   'font-up': () => changeFont(0.1),
   'clear-markers': () => clearSidebarMarkers(),
+  'commentary': () => {
+    if (!currentBookId) { showAppStatus('Open a chapter first.', 'fail'); return; }
+    openCommentary(currentBookId, currentChapter);
+  },
   'print-copy': () => openPrintCopyMenu(),
   'export': () => doExportData(),
   'show-controls': () => showChrome(),
@@ -1533,8 +1537,7 @@ function sidebarIsOverlay() {
   return !!(window.matchMedia && window.matchMedia('(max-width: 520px)').matches);
 }
 function paintSpellHelpButton() {
-  const b = document.getElementById('sb-spell-help');
-  if (b) b.textContent = 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off');
+  document.querySelectorAll('[data-sb="spell-help"]').forEach((b) => { b.textContent = 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off'); });
 }
 function closeSidebarOnPhone() {
   if (!sidebarIsOverlay()) return;
@@ -1647,6 +1650,227 @@ function wireFullscreenButton() {
   paint();
 }
 
+// ---------- Study sidebar: one list of tools (groups, ★ Pinned, Recent, Find a tool) ----------
+// a = action (SHELL_ACTIONS), l = label, t = what it does, k = other words for it (for Find a tool).
+const SB_GROUPS = [
+  { id: 'go', label: 'Go to', tools: [
+    { a: 'books', l: 'Books', t: 'Go to a book, chapter or verse (type 2 chr 20:15)', k: 'go to open book chapter verse jump navigate reference passage pick' },
+    { a: 'switch-chapter', l: 'Switch chapter', t: 'Go to another chapter', k: 'change chapter move open another chapter jump' },
+    { a: 'prev', l: '◀ Previous chapter', t: 'The chapter before this one', k: 'back previous last before earlier chapter' },
+    { a: 'next', l: 'Next chapter ▶', t: 'The chapter after this one', k: 'forward next following after chapter' },
+    { a: 'anchor', l: 'Go to Anchor', t: 'Return to the verse you anchored', k: 'anchor bookmark return home marked place saved spot' },
+    { a: 'set-anchor', l: 'Set Anchor here', t: 'Anchor the verse you are on, to come back to it', k: 'anchor bookmark mark place save spot pin verse' },
+    { a: 'trail', l: 'Study trail', t: 'The places you have been, newest first', k: 'history trail path visited places recent where was i breadcrumbs' }
+  ] },
+  { id: 'find', label: 'Find', tools: [
+    { a: 'search', l: 'Search the Bible', t: 'Find words or a reference in the KJV', k: 'search find look up word phrase verse text kjv concordance where does it say' },
+    { a: 'focused', l: 'Focused search', t: 'Search within chosen books or passages', k: 'search narrow limit scope range books passage filter' },
+    { a: 'study-index', l: 'Search my study (Study Index)', t: 'One search through your notes, summaries and structures', k: 'study index my notes what did i write search notes find my work everything' },
+    { a: 'cs-search', l: 'Chapter study search', t: 'Search your Chapter study notes and summaries', k: 'search chapter study notes summaries answers find' }
+  ] },
+  { id: 'study', label: 'Study this chapter', structure: true, tools: [
+    { a: 'chapter-study', l: 'Chapter study', t: 'Verses, notes, Key verse and structure for this chapter', k: 'chapter study workspace study notes analyse analyze' },
+    { a: 'notes', l: 'Key verse summary', t: 'The chapter’s key verse and four-question summary', k: 'key verse summary chapter summary overview main point four questions' },
+    { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
+    { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
+    { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
+    { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
+    { a: 'book-structure', l: 'Book structure', t: 'Every chapter outline in this book', k: 'book structure outline overview whole book chapters' },
+    { a: 'crossrefs', l: 'Cross-references', t: 'Related verses for the verse you are on', k: 'cross references xref tsk related verses parallel passages links' },
+    { a: 'context', l: 'Context', t: 'Background for this book and chapter', k: 'context background history setting author date who when' },
+    { a: 'research', l: 'Research', t: 'Commentary and research notes', k: 'research commentary scholars notes study helps' }
+  ] },
+  { id: 'listen', label: 'Listen', tools: [
+    { a: 'listen', l: '▶ This chapter', t: 'Read this chapter aloud', k: 'listen read aloud audio speak voice narrator hear play chapter' },
+    { a: 'listen-book', l: '▶ This book', t: 'Read the whole book aloud', k: 'listen read aloud audio book narrator hear play' },
+    { a: 'listen-to', l: '▶ Listen to…', t: 'Type books, chapters or verses to hear', k: 'listen choose passages verses audio hear play' },
+    { a: 'cs-narrator', l: 'Pick the order', t: 'Chapter study with the Narrator, in your own order', k: 'narrator order listen sequence custom' },
+    { a: 'narr-settings', l: 'Narrator settings', t: 'Voices, speed and what is read', k: 'narrator voice speed settings audio rate' }
+  ] },
+  { id: 'words', label: 'Words', tools: [
+    { a: 'dict', l: 'Dictionary', t: 'Meaning of a word, with Hebrew and Greek', k: 'dictionary meaning definition define word hebrew greek strongs lexicon original language' },
+    { a: 'word-list', l: 'KJV word list', t: 'Old KJV words and what they mean', k: 'kjv word list old words archaic glossary thee thou meaning' },
+    { a: 'subjects', l: 'Study subjects', t: 'Figures, prophecy, end times and more', k: 'subjects topics themes figures prophecy end times satan types' },
+    { a: 'measures', l: 'Biblical measures', t: 'Cubits, shekels and other measures', k: 'measures weights money cubit shekel talent distance units convert' }
+  ] },
+  { id: 'maps', label: 'Maps', tools: [
+    { a: 'places', l: 'Places / Map', t: 'Places in this chapter on a map', k: 'map places geography location city where land route' },
+    { a: 'new-route', l: 'New route map', t: 'Draw a journey on a map', k: 'route journey travel path map trip' }
+  ] },
+  { id: 'mine', label: 'My notes & marks', tools: [
+    { a: 'general-notes', l: 'General notes', t: 'Your notes by category, with the Coverage grid', k: 'general notes my notes overview categories coverage grid write' },
+    { a: 'book-summary', l: 'Book summary', t: 'Your summary of the whole book', k: 'book summary overview whole book' },
+    { a: 'colors', l: 'Colors', t: 'Your color marks and what each color means', k: 'colors colours highlight marks legend' },
+    { a: 'review', l: 'Review by color', t: 'Every verse marked with a color', k: 'review colors highlights marked verses list' },
+    { a: 'chains', l: 'Chains', t: 'Saved lists of verses', k: 'chains verse lists saved series links topical' }
+  ] },
+  { id: 'save', label: 'Save & share', tools: [
+    { a: 'print-copy', l: 'Print or copy', t: 'Print or copy a chapter, notes or summaries', k: 'print copy share paper pdf send' },
+    { a: 'export', l: 'Export study data', t: 'Save a backup file of all your study', k: 'export backup save file download copy data' }
+  ] },
+  { id: 'display', label: 'Display', tools: [
+    { a: 'font-down', l: 'A− Smaller text', t: 'Smaller text', k: 'font size smaller text zoom out' },
+    { a: 'font-up', l: 'A+ Larger text', t: 'Larger text', k: 'font size larger bigger text zoom in' },
+    { a: 'spell-help', l: 'Spelling help: on', t: 'Spelling suggestions while you write', k: 'spelling spell check suggestions' },
+    { a: 'show-controls', l: 'Show controls', t: 'Show the header and toolbar again', k: 'show controls toolbar header buttons hidden' },
+    { a: 'clear-markers', l: 'Clear markers', t: 'Clear minimized markers, then optionally the trail', k: 'clear markers reset' },
+    { a: 'help', l: 'Help', t: 'How to use the app', k: 'help how to guide instructions manual' },
+    { a: 'menu', l: 'Menu', t: 'Import, settings, updates and more', k: 'menu settings import update about lock' }
+  ] }
+];
+const SB_TOOLS = new Map();
+SB_GROUPS.forEach((g) => g.tools.forEach((t) => SB_TOOLS.set(t.a, Object.assign({ group: g.label }, t))));
+const SB_NO_RECENT = new Set(['prev', 'next', 'font-up', 'font-down', 'back', 'menu']);
+
+function sbGet(key, fallback) { try { return JSON.parse(localStorage.getItem(key) || 'null') || fallback; } catch (_) { return fallback; } }
+function sbSet(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (_) {} }
+const sbPinned = () => sbGet('kjv-sb-pinned', []).filter((a) => SB_TOOLS.has(a));
+const sbRecent = () => sbGet('kjv-sb-recent', []).filter((a) => SB_TOOLS.has(a));
+
+function sbItemHtml(t, pinned) {
+  const label = t.a === 'spell-help' ? 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off') : t.l;
+  return '<div class="sb-item"><button type="button" class="sb-tool" data-sb="' + t.a + '"' + (t.a === 'spell-help' ? ' id="sb-spell-help"' : '') +
+    ' title="' + escapeHtml(t.t || '') + '">' + escapeHtml(label) + '</button>' +
+    '<button type="button" class="sb-pin' + (pinned ? ' is-pinned' : '') + '" data-pin="' + t.a + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + escapeHtml(t.l) + '" title="' + (pinned ? 'Unpin' : 'Pin to the top') + '">' + (pinned ? '★' : '☆') + '</button></div>';
+}
+
+function sidebarHtml() {
+  const open = sbGet('kjv-sb-open', 'go');
+  const pins = new Set(sbPinned());
+  const groups = SB_GROUPS.map((g) =>
+    '<details class="sb-group" data-group="' + g.id + '"' + (g.id === open ? ' open' : '') + '><summary>' + escapeHtml(g.label) + '</summary>' +
+      (g.id === 'go' ? '<div class="sb-item"><button type="button" class="sb-tool" data-sb="back" id="sb-back" hidden>← Back</button></div>' : '') +
+      (g.structure ? '<div id="sb-structure-wrap"><div class="sb-struct-label">Sections</div><div id="sb-structure-btns" class="sb-struct-btns"></div></div>' : '') +
+      g.tools.map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
+    '</details>').join('');
+  return '<div class="sb-title">Study <span class="sb-version">v' + APP_VERSION + '</span></div>' +
+    '<div class="sb-find"><input type="search" id="sb-find" class="sb-find-input" placeholder="Find a tool  ( / )" autocomplete="off" spellcheck="false" aria-label="Find a tool"></div>' +
+    '<div id="sb-results" class="sb-results" hidden></div>' +
+    '<div id="sb-top"></div>' +
+    '<div id="sb-groups">' + groups + '</div>';
+}
+
+// ★ Pinned and Recent, at the top of the sidebar.
+function paintSidebarTop() {
+  const top = document.getElementById('sb-top');
+  if (!top) return;
+  const pins = sbPinned();
+  const pinSet = new Set(pins);
+  const recent = sbRecent().filter((a) => !pinSet.has(a)).slice(0, 4);
+  let html = '<div class="sb-sec"><div class="sb-sec-label">★ Pinned</div>' +
+    (pins.length ? pins.map((a) => sbItemHtml(SB_TOOLS.get(a), true)).join('') : '<p class="sb-hint">Tap ☆ beside any tool to pin it here.</p>') + '</div>';
+  if (recent.length) html += '<div class="sb-sec"><div class="sb-sec-label">Recent</div>' + recent.map((a) => sbItemHtml(SB_TOOLS.get(a), false)).join('') + '</div>';
+  top.innerHTML = html;
+  // Keep the stars in the groups in step.
+  document.querySelectorAll('#sb-groups .sb-pin').forEach((b) => {
+    const on = pinSet.has(b.dataset.pin);
+    b.classList.toggle('is-pinned', on);
+    b.textContent = on ? '★' : '☆';
+    b.title = on ? 'Unpin' : 'Pin to the top';
+  });
+  updateSidebarActive();
+  if (typeof updateNavBackButton === 'function') { try { updateNavBackButton(); } catch (_) {} }
+}
+
+function sbRememberUse(action) {
+  if (!SB_TOOLS.has(action) || SB_NO_RECENT.has(action)) return;
+  const list = sbRecent().filter((a) => a !== action);
+  list.unshift(action);
+  sbSet('kjv-sb-recent', list.slice(0, 8));
+}
+function sbTogglePin(action) {
+  const pins = sbPinned();
+  const i = pins.indexOf(action);
+  if (i >= 0) pins.splice(i, 1); else pins.push(action);
+  sbSet('kjv-sb-pinned', pins);
+  paintSidebarTop();
+  showAppStatus((i >= 0 ? 'Unpinned ' : 'Pinned ') + SB_TOOLS.get(action).l + '.', 'done');
+}
+
+// Find a tool: names, other words for it, and near spellings ("dictonary").
+function sbFindTools(query) {
+  const qWords = String(query || '').toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!qWords.length) return [];
+  const out = [];
+  let order = 0;
+  SB_TOOLS.forEach((t) => {
+    order++;
+    const label = t.l.toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ');
+    const lw = label.split(/\s+/).filter(Boolean);
+    const kw = String(t.k || '').toLowerCase().split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const q of qWords) {
+      let best = 0;
+      if (label.startsWith(q)) best = 100;
+      else if (lw.some((w) => w.startsWith(q))) best = 80;
+      else if (label.includes(q)) best = 60;
+      else if (kw.some((w) => w.startsWith(q))) best = 50;
+      else if (q.length >= 4) {
+        const max = q.length >= 7 ? 2 : 1;
+        if (lw.length && editDistanceAtMost(q, lw[0], max)) best = 45;
+        else if (lw.some((w) => editDistanceAtMost(q, w, max))) best = 40;
+        else if (kw.some((w) => editDistanceAtMost(q, w, max))) best = 30;
+      }
+      if (!best) { total = 0; break; }
+      total += best;
+    }
+    if (total) out.push({ t, score: total, order });
+  });
+  // Equal matches keep the sidebar's own order (Places / Map before New route map).
+  return out.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 10).map((x) => x.t);
+}
+
+function wireSidebarFind() {
+  const input = document.getElementById('sb-find');
+  const res = document.getElementById('sb-results');
+  const top = document.getElementById('sb-top');
+  const groups = document.getElementById('sb-groups');
+  if (!input || !res) return;
+  const paint = () => {
+    const q = input.value.trim();
+    const searching = !!q;
+    res.hidden = !searching;
+    if (top) top.hidden = searching;
+    if (groups) groups.hidden = searching;
+    if (!searching) { res.innerHTML = ''; return; }
+    const found = sbFindTools(q);
+    const pins = new Set(sbPinned());
+    res.innerHTML = found.length
+      ? found.map((t) => '<div class="sb-result-group">' + escapeHtml(t.group) + '</div>' + sbItemHtml(t, pins.has(t.a))).join('')
+      : '<p class="sb-hint">No tool matches “' + escapeHtml(q) + '”. Try another word, e.g. meaning, map, listen, notes.</p>';
+  };
+  input.addEventListener('input', paint);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { input.value = ''; paint(); input.blur(); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const first = res.querySelector('.sb-tool');
+      if (first) first.click();
+    }
+  });
+  // After a tool is opened from the results, clear the box.
+  res.addEventListener('click', (e) => { if (e.target.closest('.sb-tool')) setTimeout(() => { input.value = ''; paint(); }, 0); });
+  // "/" anywhere (not while typing) jumps to Find a tool.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const el = e.target;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+    e.preventDefault();
+    const sb = document.getElementById('study-sidebar');
+    if (sidebarIsOverlay()) { if (sb) sb.classList.add('open'); }
+    else if (document.body.classList.contains('sb-collapsed')) { const t = document.getElementById('btn-sidebar-toggle'); if (t) t.click(); }
+    input.focus();
+  });
+  // One group open at a time; the open one is remembered.
+  document.querySelectorAll('#sb-groups details.sb-group').forEach((d) => {
+    d.addEventListener('toggle', () => {
+      if (!d.open) return;
+      document.querySelectorAll('#sb-groups details.sb-group').forEach((o) => { if (o !== d) o.open = false; });
+      sbSet('kjv-sb-open', d.dataset.group);
+    });
+  });
+}
+
 function renderShell() {
   installTypingScrollGuard();
   installSpellHelper();
@@ -1678,80 +1902,7 @@ function renderShell() {
       </div>
       <div class="version-bar">v${APP_VERSION}</div>
     </div>
-    <aside id="study-sidebar" class="study-sidebar">
-      <div class="sb-title">Study <span class="sb-version">v${APP_VERSION}</span></div>
-      <details open>
-        <summary>Chapter Tools</summary>
-        <button type="button" data-sb="chapter-study">Chapter study</button>
-        <button type="button" data-sb="listen" title="Read this chapter aloud">▶ Listen to this chapter</button>
-        <button type="button" data-sb="listen-book" title="Read this whole book aloud">▶ Listen to this book</button>
-        <button type="button" data-sb="listen-to" title="Type books, chapters or verses to hear">▶ Listen to…</button>
-        <button type="button" data-sb="cs-narrator" title="Open Chapter study with the Narrator on, to pick your own order">Narrator: pick the order</button>
-        <button type="button" data-sb="narr-settings" title="Voices, speed and what is read">Narrator settings</button>
-        <button type="button" data-sb="notes" title="Chapter study, Key verse and summary">Chapter summary</button>
-        <button type="button" data-sb="verse-notes">Verse notes</button>
-        <button type="button" data-sb="study-index" title="One search: your study, the Bible book by book and chapter by chapter, and the meaning">Study Index</button>
-        <button type="button" data-sb="book-summary">Book summary</button>
-        <button type="button" data-sb="context">Context</button>
-        <button type="button" data-sb="research">Research</button>
-        <button type="button" data-sb="crossrefs" title="Cross-references for the verse you are on">Cross-references</button>
-        <button type="button" data-sb="anchor">Anchor</button>
-        <button type="button" data-sb="set-anchor" title="Set the Anchor to the verse you are on">Set Anchor here</button>
-        <div id="sb-structure-wrap">
-          <div class="sb-struct-label">Structure</div>
-          <div id="sb-structure-btns" class="sb-struct-btns"></div>
-          <button type="button" data-sb="edit-structure" id="sb-edit-structure">Add structure</button>
-          <button type="button" data-sb="structure-shape" id="sb-structure-shape" title="See this chapter's outline as a ladder of matching pairs">Shape of this chapter</button>
-          <button type="button" data-sb="book-structure" title="Every chapter outline in this book, and the book's own structure">Book structure</button>
-        </div>
-      </details>
-      <details>
-        <summary>Geography</summary>
-        <button type="button" data-sb="places">Places / Map</button>
-        <button type="button" data-sb="new-route">New route map</button>
-        <button type="button" data-sb="measures">Biblical measures</button>
-      </details>
-      <details>
-        <summary>Word Study</summary>
-        <button type="button" data-sb="dict">Dictionary</button>
-        <button type="button" data-sb="word-list">KJV word list</button>
-        <button type="button" data-sb="subjects">Study subjects</button>
-      </details>
-      <details>
-        <summary>Marks</summary>
-        <button type="button" data-sb="colors">Colors</button>
-        <button type="button" data-sb="review">Review by color</button>
-      </details>
-      <details>
-        <summary>Path</summary>
-        <button type="button" data-sb="trail">Study trail</button>
-        <button type="button" data-sb="chains">Chains</button>
-        <button type="button" data-sb="search">Search</button>
-        <button type="button" data-sb="focused">Focused Search</button>
-        <button type="button" data-sb="cs-search">Chapter study search</button>
-        <button type="button" data-sb="general-notes">General notes</button>
-      </details>
-      <details>
-        <summary>Navigation</summary>
-        <button type="button" data-sb="back" id="sb-back" hidden>← Back</button>
-        <button type="button" data-sb="books">Books</button>
-        <button type="button" data-sb="switch-chapter" title="Go to another chapter. In Chapter study it switches Chapter study's chapter.">Switch chapter</button>
-        <button type="button" data-sb="prev">◀ Previous</button>
-        <button type="button" data-sb="next">▶ Next</button>
-      </details>
-      <details>
-        <summary>Display</summary>
-        <button type="button" data-sb="font-down">A− Smaller</button>
-        <button type="button" data-sb="font-up">A+ Larger</button>
-        <button type="button" data-sb="spell-help" id="sb-spell-help" title="Spelling suggestions while you write">Spelling help: on</button>
-      </details>
-      <button type="button" data-sb="clear-markers" class="sb-standalone" title="Clear minimized markers, then optionally clear the trail">Clear markers</button>
-      <button type="button" data-sb="print-copy" class="sb-standalone">Print or copy</button>
-      <button type="button" data-sb="export" class="sb-standalone" title="Save a backup file of your notes, colors and studies">Export study data</button>
-      <button type="button" data-sb="show-controls" class="sb-standalone">Show controls</button>
-      <button type="button" data-sb="help" class="sb-standalone">Help</button>
-      <button type="button" data-sb="menu" class="sb-standalone">Menu</button>
-    </aside>
+    <aside id="study-sidebar" class="study-sidebar">${sidebarHtml()}</aside>
     <div id="left-pills" class="left-pills" hidden>
       <button type="button" id="chrome-reveal" class="pill-btn chrome-reveal" aria-label="Show controls">☰ Controls</button>
       <button type="button" id="nav-back" class="pill-btn nav-back" aria-label="Back to previous verse" hidden>← Back</button>
@@ -1778,6 +1929,8 @@ function renderShell() {
     <main id="main"></main>
   `;
   wireFullscreenButton();
+  wireSidebarFind();
+  paintSidebarTop();
   paintSpellHelpButton();
 
   // Toolbar, sidebar and Menu all run the same named actions (see SHELL_ACTIONS).
@@ -1853,9 +2006,14 @@ function renderShell() {
         closeSidebarOnPhone();
         return;
       }
+      const pin = e.target.closest('[data-pin]');
+      if (pin) { sbTogglePin(pin.getAttribute('data-pin')); return; }
       const btn = e.target.closest('[data-sb]');
       if (!btn) return;
-      runShellAction(btn.getAttribute('data-sb'));
+      const act = btn.getAttribute('data-sb');
+      sbRememberUse(act);
+      runShellAction(act);
+      paintSidebarTop();
       closeSidebarOnPhone();
     });
     // Phone: a tap on the reading area closes the open sidebar.
@@ -2100,8 +2258,7 @@ function updateSidebarActive() {
   const sb = document.getElementById('study-sidebar');
   if (!sb) return;
   const setActive = (action, on) => {
-    const btn = sb.querySelector('[data-sb="' + action + '"]');
-    if (btn) btn.classList.toggle('sb-active', !!on);
+    sb.querySelectorAll('[data-sb="' + action + '"]').forEach((btn) => btn.classList.toggle('sb-active', !!on));
   };
   setActive('trail', studyTrail && studyTrail.nodes && studyTrail.nodes.length > 0);
   setActive('anchor', !!readingAnchor);
@@ -2116,8 +2273,7 @@ function updateSidebarActive() {
   // Minimized summary returns via Chapter notes button
   setActive('notes', !!minimizedSummary);
   // Show controls is always useful when chrome is hidden
-  const showBtn = sb.querySelector('[data-sb="show-controls"]');
-  if (showBtn) showBtn.classList.toggle('sb-active', chromeHidden);
+  sb.querySelectorAll('[data-sb="show-controls"]').forEach((b) => b.classList.toggle('sb-active', chromeHidden));
 }
 
 function updateLeftPills() {
