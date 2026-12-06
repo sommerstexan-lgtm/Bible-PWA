@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.24.0';
+const APP_VERSION = '7.25.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1499,6 +1499,7 @@ const SHELL_ACTIONS = {
   'back': () => goNavBack(),
   'books': () => openBookNav(),
   'switch-chapter': () => openSwitchChapterFromShell(),
+  'fullscreen': () => toggleFullscreen(),
   'spell-help': () => {
     const on = !spellHelpOn();
     try { localStorage.setItem('kjv-spell-help', on ? 'on' : 'off'); } catch (_) {}
@@ -1535,6 +1536,29 @@ function runShellAction(name) {
 // The sidebar slides over the text only on narrow screens (see styles.css, max-width 520px).
 function sidebarIsOverlay() {
   return !!(window.matchMedia && window.matchMedia('(max-width: 520px)').matches);
+}
+// v7.25.0: Full screen from the toolbar ⛶ or the sidebar (Display). The label follows the state.
+function fullscreenSupported() {
+  const root = document.documentElement;
+  return !!((root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+}
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function fullscreenLabel() { return isFullscreen() ? '⛶ Leave full screen' : '⛶ Full screen'; }
+async function toggleFullscreen() {
+  if (!fullscreenSupported()) {
+    showAppStatus('This browser does not allow full screen. On iPhone or iPad: Share → Add to Home Screen, then open the app from that icon.', 'fail');
+    return;
+  }
+  const root = document.documentElement;
+  try {
+    if (isFullscreen()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+  } catch (_) {
+    showAppStatus('Full screen is not available here.', 'fail');
+  }
+}
+function paintFullscreenItems() {
+  document.querySelectorAll('[data-sb="fullscreen"]').forEach((b) => { b.textContent = fullscreenLabel(); });
 }
 function paintSpellHelpButton() {
   document.querySelectorAll('[data-sb="spell-help"]').forEach((b) => { b.textContent = 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off'); });
@@ -1622,31 +1646,23 @@ function updateChapterStructChip() {
 // Hidden where the browser does not allow it (Safari on iPhone).
 function wireFullscreenButton() {
   const btn = document.getElementById('btn-fullscreen');
-  const root = document.documentElement;
-  const request = root.requestFullscreen || root.webkitRequestFullscreen;
-  if (!btn || !request || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return;
+  if (!btn || !fullscreenSupported()) return;
   btn.hidden = false;
-  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const paint = () => {
-    const on = isFull();
+    paintFullscreenItems();
+    const on = isFullscreen();
     btn.classList.toggle('is-on', on);
     btn.title = on ? 'Leave full screen (Esc)' : 'Full screen';
     btn.setAttribute('aria-label', btn.title);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   };
-  btn.onclick = async () => {
-    try {
-      if (isFull()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      else await request.call(root);
-    } catch (_) {
-      showAppStatus('Full screen is not available here.', 'fail');
-    }
-  };
+  btn.onclick = () => toggleFullscreen();
   if (!wireFullscreenButton.listening) {
-    document.addEventListener('fullscreenchange', () => paint());
-    document.addEventListener('webkitfullscreenchange', () => paint());
+    document.addEventListener('fullscreenchange', () => wireFullscreenButton.paint());
+    document.addEventListener('webkitfullscreenchange', () => wireFullscreenButton.paint());
     wireFullscreenButton.listening = true;
   }
+  wireFullscreenButton.paint = paint;
   paint();
 }
 
@@ -1711,6 +1727,7 @@ const SB_GROUPS = [
   { id: 'display', label: 'Display', tools: [
     { a: 'font-down', l: 'A− Smaller text', t: 'Smaller text', k: 'font size smaller text zoom out' },
     { a: 'font-up', l: 'A+ Larger text', t: 'Larger text', k: 'font size larger bigger text zoom in' },
+    { a: 'fullscreen', l: '⛶ Full screen', t: 'Hide the browser bars and use the whole screen (Esc to leave)', k: 'full screen fullscreen whole screen maximize maximise bigger hide bars expand' },
     { a: 'spell-help', l: 'Spelling help: on', t: 'Spelling suggestions while you write', k: 'spelling spell check suggestions' },
     { a: 'show-controls', l: 'Show controls', t: 'Show the header and toolbar again', k: 'show controls toolbar header buttons hidden' },
     { a: 'clear-markers', l: 'Clear markers', t: 'Clear minimized markers, then optionally the trail', k: 'clear markers reset' },
@@ -1728,7 +1745,7 @@ const sbPinned = () => sbGet('kjv-sb-pinned', []).filter((a) => SB_TOOLS.has(a))
 const sbRecent = () => sbGet('kjv-sb-recent', []).filter((a) => SB_TOOLS.has(a));
 
 function sbItemHtml(t, pinned) {
-  const label = t.a === 'spell-help' ? 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off') : t.l;
+  const label = t.a === 'spell-help' ? 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off') : t.a === 'fullscreen' ? fullscreenLabel() : t.l;
   return '<div class="sb-item"><button type="button" class="sb-tool" data-sb="' + t.a + '"' + (t.a === 'spell-help' ? ' id="sb-spell-help"' : '') +
     ' title="' + escapeHtml(t.t || '') + '">' + escapeHtml(label) + '</button>' +
     '<button type="button" class="sb-pin' + (pinned ? ' is-pinned' : '') + '" data-pin="' + t.a + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + escapeHtml(t.l) + '" title="' + (pinned ? 'Unpin' : 'Pin to the top') + '">' + (pinned ? '★' : '☆') + '</button></div>';

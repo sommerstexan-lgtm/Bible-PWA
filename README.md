@@ -1,3 +1,8 @@
+## New in 7.25.0
+**Full screen in the sidebar**
+- **⛶ Full screen** is now in the sidebar's **Display** group, so you can pin it with ☆ or find it by typing *full screen* or *maximize* in Find a tool. It reads **⛶ Leave full screen** while you are in full screen.
+- On iPhone or iPad, where browsers do not allow full screen, tapping it explains how to use Add to Home Screen instead.
+
 ## New in 7.24.0
 **One name everywhere**
 - Toolbar buttons now use the same names as the sidebar: **Dict** is now **Dictionary**, **Review** is now **Review by color**.
