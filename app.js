@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.19.0';
+const APP_VERSION = '7.19.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1571,9 +1571,18 @@ async function openChapterStudyNarrator() {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 }
+// Sidebar "Switch chapter": inside Chapter study it switches Chapter study's chapter;
+// from the main page it stays on the main page and just opens the chosen chapter there.
 async function openSwitchChapterFromShell() {
-  const ov = await openChapterStudyForShell();
-  if (ov) openSwitchChapter(ov);
+  const csOpen = chapterStudyOverlayEl();
+  if (csOpen && chapterStudy) { openSwitchChapter(csOpen); return; }
+  openChapterPicker({
+    title: 'Switch chapter',
+    currentLabel: currentBookId ? (gnBookName(currentBookId) + ' ' + currentChapter) : '',
+    startBookId: currentBookId,
+    startChapter: currentChapter,
+    onPick: (t) => renderChapter(t.bookId, t.chapter)
+  });
 }
 
 function paintSidebarSection() {
@@ -1716,7 +1725,7 @@ function renderShell() {
         <summary>Navigation</summary>
         <button type="button" data-sb="back" id="sb-back" hidden>← Back</button>
         <button type="button" data-sb="books">Books</button>
-        <button type="button" data-sb="switch-chapter" title="Chapter study, Switch Chapter">Switch chapter</button>
+        <button type="button" data-sb="switch-chapter" title="Go to another chapter. In Chapter study it switches Chapter study's chapter.">Switch chapter</button>
         <button type="button" data-sb="prev">◀ Previous</button>
         <button type="button" data-sb="next">▶ Next</button>
       </details>
@@ -1766,6 +1775,7 @@ function renderShell() {
     const paintSbToggle = () => {
       const collapsed = document.body.classList.contains('sb-collapsed');
       sbToggle.title = sidebarIsOverlay() ? 'Study sidebar' : (collapsed ? 'Show the study sidebar' : 'Hide the study sidebar (more room for the text)');
+      document.querySelectorAll('.sb-reopen-chip').forEach((c) => { c.title = sbToggle.title; c.setAttribute('aria-label', sbToggle.title); });
     };
     try { if (localStorage.getItem('kjv-sidebar-collapsed') === 'yes') document.body.classList.add('sb-collapsed'); } catch (_) {}
     paintSbToggle();
@@ -6983,7 +6993,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   const chapterBar = document.getElementById('chapter-bar');
   if (chapterBar) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
-    chapterBar.innerHTML = '<button type="button" class="sb-reopen-chip" aria-label="Show the study sidebar" title="Show the study sidebar">☰</button>' +
+    chapterBar.innerHTML = '<button type="button" class="sb-reopen-chip" aria-label="Show or hide the study sidebar" title="' + (document.body.classList.contains('sb-collapsed') ? 'Show the study sidebar' : 'Hide the study sidebar (more room for the text)') + '">☰</button>' +
       '<span class="chapter-bar-title" role="button" tabindex="0" title="Go to another book, chapter or verse">' + escapeHtml(barTitle) + ' <span class="title-caret" aria-hidden="true">▾</span></span>' +
       '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
       '<button type="button" id="btn-chapter-commentary" class="chapter-struct-chip chapter-commentary-chip" title="Read your literary commentary for this chapter as one page, in outline order" hidden>Commentary</button>' +
@@ -7513,9 +7523,11 @@ async function openBookNav(opts = {}) {
   const nt = bible.CANONICAL_BOOKS.filter(b => b.testament === 'NT').map(rowHtml).join('');
 
   const overlay = showOverlay(`
-    <div class="panel">
-      <button class="close" type="button" aria-label="Close">×</button>
-      <h2>Books</h2>
+    <div class="panel books-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem">
+        <h2 style="margin:0;border:none;padding:0">Books</h2>
+        <button class="close" type="button" aria-label="Close" style="float:none;min-width:48px;min-height:48px;font-size:1.4rem">×</button>
+      </div>
       <input type="search" id="book-search" placeholder="Book or reference (e.g. 2 chr 20:15, jn 3, rom)…"
         style="width:100%;padding:0.7rem 0.85rem;font-size:1.05rem;border-radius:8px;border:1px solid var(--border);
                background:var(--bg);color:var(--text);margin-bottom:0.5rem;min-height:48px;box-sizing:border-box"
@@ -7815,8 +7827,14 @@ async function openBookNav(opts = {}) {
     $$('button[data-ch]', grid).forEach(btn => {
       btn.onclick = () => showVerses(book, +btn.dataset.ch);
     });
+    // Start at the top so ← All books stays in view; scroll only if your chapter is below the fold (Psalms).
+    const panelEl = $('.panel', overlay);
+    if (panelEl) panelEl.scrollTop = 0;
     const cur = $('button.is-current', grid);
-    if (cur) requestAnimationFrame(() => { try { cur.scrollIntoView({ block: 'center' }); } catch (_) {} });
+    if (cur && panelEl) requestAnimationFrame(() => {
+      const pr = panelEl.getBoundingClientRect(), cr = cur.getBoundingClientRect();
+      if (cr.bottom > pr.bottom) { try { cur.scrollIntoView({ block: 'nearest' }); } catch (_) {} }
+    });
   }
 
   // Third step: the whole chapter (one big button) or a single verse.

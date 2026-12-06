@@ -1,3 +1,9 @@
+## New in 7.19.1
+**Fixes from testing**
+- **☰ on the chapter-name row**: on a tablet, laptop or Chromebook a ☰ now always sits at the left of the chapter name (*☰ 2 Chronicles 20 ▾*). That row stays on screen when you scroll, so you can hide or show the sidebar from anywhere in the chapter. The ☰ next to Books does the same.
+- **Switch chapter** in the sidebar, used from the main page, now stays on the main page: pick a chapter (or type *1 sam 17*) and it opens there. Inside Chapter study it still switches Chapter study's chapter.
+- **Books**: **← All books** and **← Chapters** stay in view at large text sizes. The Books title and × now share one row, and the window no longer scrolls your chapter to the middle (it only scrolls when your chapter is further down, as in the Psalms).
+
 ## New in 7.19.0
 **Coverage grid tells you why a chapter is empty**
 - Tapping an empty chapter no longer jumps straight into a blank note. A small panel shows, for that chapter:

@@ -4879,7 +4879,8 @@ body.narr-on .cm-panel { height: calc(96dvh - var(--narr-h, 0px)); max-height: c
 .book-goto[hidden], .book-recent[hidden] { display: none; }
 /* Collapsed sidebar: a ☰ in the sticky chapter bar brings it back after the header has scrolled away. */
 .sb-reopen-chip { display: none; flex-shrink: 0; min-height: 32px; min-width: 36px; padding: 0.1rem 0.5rem; margin-right: 0.5rem; border-radius: 8px; }
-@media (min-width: 521px) { body.sb-collapsed .sb-reopen-chip { display: inline-flex; align-items: center; justify-content: center; } }
+/* Wide screens: always on the chapter-name row (which stays put when the header scrolls away), hiding or showing the sidebar. */
+@media (min-width: 521px) { .sb-reopen-chip { display: inline-flex; align-items: center; justify-content: center; } }
 
 /* Shared book / chapter picker (Switch Chapter, note reference, …) (v7.18.0) */
 .cp-panel { max-width: 560px; }
