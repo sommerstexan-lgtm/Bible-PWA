@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.23.0';
+const APP_VERSION = '7.24.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1681,7 +1681,7 @@ const SB_GROUPS = [
     { a: 'research', l: 'Research', t: 'Commentary and research notes', k: 'research commentary scholars notes study helps' }
   ] },
   { id: 'listen', label: 'Listen', tools: [
-    { a: 'listen', l: '▶ This chapter', t: 'Read this chapter aloud', k: 'listen read aloud audio speak voice narrator hear play chapter' },
+    { a: 'listen', l: '▶ Listen to this chapter', t: 'Read this chapter aloud', k: 'listen read aloud audio speak voice narrator hear play chapter' },
     { a: 'listen-book', l: '▶ This book', t: 'Read the whole book aloud', k: 'listen read aloud audio book narrator hear play' },
     { a: 'listen-to', l: '▶ Listen to…', t: 'Type books, chapters or verses to hear', k: 'listen choose passages verses audio hear play' },
     { a: 'cs-narrator', l: 'Pick the order', t: 'Chapter study with the Narrator, in your own order', k: 'narrator order listen sequence custom' },
@@ -1890,10 +1890,10 @@ function renderShell() {
         <button type="button" id="btn-font-down" aria-label="Smaller text">A−</button>
         <button type="button" id="btn-font-up" aria-label="Larger text">A+</button>
         <button type="button" id="btn-colors" title="Color Index">Colors</button>
-        <button type="button" id="btn-review" title="Review by color">Review</button>
+        <button type="button" id="btn-review" title="Review by color">Review by color</button>
         <button type="button" id="btn-help" title="Help">Help</button>
         <button type="button" id="btn-summary" title="Chapter study">Chapter study</button>
-        <button type="button" id="btn-dict" title="Dictionary">Dict</button>
+        <button type="button" id="btn-dict" title="Dictionary">Dictionary</button>
         <button type="button" id="btn-research" title="Commentary / Research">Research</button>
         <button type="button" id="btn-context" title="Book / Chapter Context">Context</button>
         <span class="spacer"></span>
@@ -1987,7 +1987,11 @@ function renderShell() {
     ['btn-prev-ch', 'prev'], ['btn-next-ch', 'next'], ['btn-listen', 'listen']
   ].forEach(([id, act]) => {
     const btn = document.getElementById(id);
-    if (btn) btn.onclick = () => runShellAction(act);
+    if (!btn) return;
+    btn.onclick = () => runShellAction(act);
+    // v7.24.0: one name everywhere: hover text comes from the sidebar's description of the same tool.
+    const tool = SB_TOOLS.get(act);
+    if (tool) btn.title = tool.l.replace(/^[◀▶]\s*|\s*[◀▶]$/g, '') + ' — ' + tool.t;
   });
 
   // Study sidebar actions

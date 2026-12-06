@@ -1,3 +1,9 @@
+## New in 7.24.0
+**One name everywhere**
+- Toolbar buttons now use the same names as the sidebar: **Dict** is now **Dictionary**, **Review** is now **Review by color**.
+- Hovering over a toolbar button shows the same one-line description as the sidebar (for example, Research no longer says "Commentary / Research", since Commentary has its own button).
+- In the sidebar, Listen's first item is now **▶ Listen to this chapter**.
+
 ## New in 7.23.0
 **Menu is now only for setup**
 - Menu keeps the setup items: Export / Import study data, the Import and Load buttons, Settings, Check for update, Force refresh, About, Lock, and Remove sample book.
