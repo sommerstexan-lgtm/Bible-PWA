@@ -1,3 +1,8 @@
+## New in 7.19.2
+**Books and ☰ stay on screen**
+- The chapter-name row now reads **☰  Books  2 Kings 3 ▾**. This row stays on screen when you scroll, so **Books** and the sidebar **☰** are always in reach, not only in the header that scrolls away. On a phone the ☰ there slides the sidebar over the text.
+- ☰ and Books on that row now look like the other buttons (the ☰ showed as a small white box).
+
 ## New in 7.19.1
 **Fixes from testing**
 - **☰ on the chapter-name row**: on a tablet, laptop or Chromebook a ☰ now always sits at the left of the chapter name (*☰ 2 Chronicles 20 ▾*). That row stays on screen when you scroll, so you can hide or show the sidebar from anywhere in the chapter. The ☰ next to Books does the same.

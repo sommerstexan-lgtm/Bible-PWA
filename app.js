@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.19.1';
+const APP_VERSION = '7.19.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1807,7 +1807,7 @@ function renderShell() {
   if (chBar) {
     chBar.addEventListener('click', (e) => {
       if (e.target.closest('.sb-reopen-chip')) { const t = document.getElementById('btn-sidebar-toggle'); if (t) t.click(); return; }
-      if (e.target.closest('.chapter-bar-title')) runShellAction('books');
+      if (e.target.closest('.chapter-bar-title') || e.target.closest('.bar-books-chip')) runShellAction('books');
     });
     chBar.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.chapter-bar-title')) { e.preventDefault(); runShellAction('books'); }
@@ -6993,8 +6993,12 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   const chapterBar = document.getElementById('chapter-bar');
   if (chapterBar) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
-    chapterBar.innerHTML = '<button type="button" class="sb-reopen-chip" aria-label="Show or hide the study sidebar" title="' + (document.body.classList.contains('sb-collapsed') ? 'Show the study sidebar' : 'Hide the study sidebar (more room for the text)') + '">☰</button>' +
+    // Left: ☰ (sidebar, wide screens) · Books · chapter name. This row stays on screen when the header scrolls away.
+    chapterBar.innerHTML = '<span class="chapter-bar-left">' +
+      '<button type="button" class="sb-reopen-chip bar-chip" aria-label="Show or hide the study sidebar" title="' + (document.body.classList.contains('sb-collapsed') ? 'Show the study sidebar' : 'Hide the study sidebar (more room for the text)') + '">☰</button>' +
+      '<button type="button" class="bar-books-chip bar-chip" title="Books: go to another book, chapter or verse">Books</button>' +
       '<span class="chapter-bar-title" role="button" tabindex="0" title="Go to another book, chapter or verse">' + escapeHtml(barTitle) + ' <span class="title-caret" aria-hidden="true">▾</span></span>' +
+      '</span>' +
       '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
       '<button type="button" id="btn-chapter-commentary" class="chapter-struct-chip chapter-commentary-chip" title="Read your literary commentary for this chapter as one page, in outline order" hidden>Commentary</button>' +
       '<button type="button" id="btn-chapter-structure" class="chapter-struct-chip">Structure</button></span>';
