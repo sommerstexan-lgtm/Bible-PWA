@@ -1,3 +1,17 @@
+## New in 7.21.0
+**Spelling help while you write**
+- In any box you write in (Chapter study answers, verse notes, general notes, outlines), a small row of suggestions appears under the box when it can help:
+  - typing the start of a word that is not yet a KJV word (*Jehosh*) offers whole words, most common first: **Jehoshaphat**, **Jehoshua** …;
+  - finishing a word the KJV does not have (*Jehosaphat*) offers **Did you mean: Jehoshaphat**.
+- Tap a suggestion and it replaces the word. Ordinary words you spell right show nothing. **×** or Esc hides the row; sidebar → Display → **Spelling help: on/off** turns it off or on.
+
+**Book dropdowns take typing**
+- The Book choice in the Coverage grid, the General notes filter, Chapter study search and Chains opens the same kind of picker as Books: type *2ch*, *jn*, *rom* (or part of a name, or a group such as *minor*) and press Enter, or tap a book. The book you have now is marked.
+
+**Study trail never fills up**
+- The trail keeps your last 50 places. When it is full the oldest drops off the bottom; the trail no longer pops up on every move with *Study trail is full*.
+- **Undo last edit** after a new place now removes that new place (it used to remove the oldest) and brings back the one that dropped off. Undo after **Delete range…** now puts the range back.
+
 ## New in 7.20.0
 **Find (and spell) a word in Commentary**
 - **Find** in Commentary's top bar opens a find box. Type part of a word: every match is highlighted, **1 of 5** shows where you are, and **‹ ›** (or Enter / Shift+Enter) step through them. The page scrolls to each one.

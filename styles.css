@@ -4947,3 +4947,19 @@ body.narr-on .cm-panel { height: calc(96dvh - var(--narr-h, 0px)); max-height: c
 .find-word { min-height: 34px; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.95rem; }
 mark.find-hit { background: rgba(244, 196, 48, 0.45); color: inherit; border-radius: 2px; padding: 0 1px; }
 mark.find-hit.find-on { background: #f4c430; color: #111; outline: 2px solid #f4c430; }
+
+/* Book dropdowns as typed pickers (v7.21.0) */
+select.book-select-hidden { display: none !important; }
+.book-select-btn { width: 100%; min-height: 44px; text-align: left; padding: 0.35rem 0.7rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; cursor: pointer; }
+.book-select-btn:hover { border-color: var(--accent); }
+.bs-list .cp-book-grid { margin-bottom: 0.3rem; }
+.bs-list .cp-book-grid:empty { display: none; }
+
+/* Spelling help while writing (v7.21.0) */
+.spell-strip { position: fixed; z-index: 400; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.3rem 0.4rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-alt); box-shadow: 0 4px 16px rgba(0,0,0,0.45); }
+.spell-strip[hidden] { display: none; }
+.spell-label { font-size: 0.82rem; color: var(--text-dim); margin: 0 0.15rem; }
+.spell-word { min-height: 34px; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.95rem; }
+.spell-x { min-height: 32px; min-width: 32px; padding: 0; margin-left: 0.1rem; }
+.spell-strip button { background: var(--bg); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
+.spell-strip .spell-word:hover { border-color: var(--accent); }

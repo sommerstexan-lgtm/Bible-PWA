@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.20.0';
+const APP_VERSION = '7.21.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1197,6 +1197,7 @@ function makePlaceId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
+const TRAIL_MAX = 50;
 function recordPlace(label, type, data) {
   if (!label) return;
   const node = {
@@ -1210,11 +1211,9 @@ function recordPlace(label, type, data) {
   const top = studyTrail.nodes[0];
   if (top && top.label === node.label && top.type === node.type) return;
 
-  if (studyTrail.nodes.length >= 50) {
-    openStudyTrail();
-    return;
-  }
-  studyTrail.undo.push({ type: 'push' });
+  // Full (50): the oldest place drops off the bottom; Undo puts it back.
+  const dropped = studyTrail.nodes.length >= TRAIL_MAX ? studyTrail.nodes.pop() : null;
+  studyTrail.undo.push({ type: 'push', dropped });
   studyTrail.nodes.unshift(node);
   persistTrail();
   updateTrailChip();
@@ -1500,6 +1499,12 @@ const SHELL_ACTIONS = {
   'back': () => goNavBack(),
   'books': () => openBookNav(),
   'switch-chapter': () => openSwitchChapterFromShell(),
+  'spell-help': () => {
+    const on = !spellHelpOn();
+    try { localStorage.setItem('kjv-spell-help', on ? 'on' : 'off'); } catch (_) {}
+    paintSpellHelpButton();
+    showAppStatus('Spelling help is ' + (on ? 'on' : 'off') + '.', 'done');
+  },
   'prev': () => changeChapter(-1),
   'next': () => changeChapter(1),
   'font-down': () => changeFont(-0.1),
@@ -1526,6 +1531,10 @@ function runShellAction(name) {
 // The sidebar slides over the text only on narrow screens (see styles.css, max-width 520px).
 function sidebarIsOverlay() {
   return !!(window.matchMedia && window.matchMedia('(max-width: 520px)').matches);
+}
+function paintSpellHelpButton() {
+  const b = document.getElementById('sb-spell-help');
+  if (b) b.textContent = 'Spelling help: ' + (spellHelpOn() ? 'on' : 'off');
 }
 function closeSidebarOnPhone() {
   if (!sidebarIsOverlay()) return;
@@ -1640,6 +1649,7 @@ function wireFullscreenButton() {
 
 function renderShell() {
   installTypingScrollGuard();
+  installSpellHelper();
   const app = $('#app');
   app.innerHTML = `
     <div id="chrome" class="chrome">
@@ -1733,6 +1743,7 @@ function renderShell() {
         <summary>Display</summary>
         <button type="button" data-sb="font-down">A− Smaller</button>
         <button type="button" data-sb="font-up">A+ Larger</button>
+        <button type="button" data-sb="spell-help" id="sb-spell-help" title="Spelling suggestions while you write">Spelling help: on</button>
       </details>
       <button type="button" data-sb="clear-markers" class="sb-standalone" title="Clear minimized markers, then optionally clear the trail">Clear markers</button>
       <button type="button" data-sb="print-copy" class="sb-standalone">Print or copy</button>
@@ -1767,6 +1778,7 @@ function renderShell() {
     <main id="main"></main>
   `;
   wireFullscreenButton();
+  paintSpellHelpButton();
 
   // Toolbar, sidebar and Menu all run the same named actions (see SHELL_ACTIONS).
   const sbToggle = $('#btn-sidebar-toggle');
@@ -2477,7 +2489,9 @@ function trailUndo() {
   const act = studyTrail.undo.pop();
   if (!act) return false;
   if (act.type === 'push') {
-    studyTrail.nodes.pop();
+    // New places go on top (unshift), so undo removes the top one and restores any that dropped off.
+    studyTrail.nodes.shift();
+    if (act.dropped) studyTrail.nodes.push(act.dropped);
   } else if (act.type === 'remove' && act.node) {
     const i = Math.min(act.index, studyTrail.nodes.length);
     studyTrail.nodes.splice(i, 0, act.node);
@@ -2485,6 +2499,8 @@ function trailUndo() {
     studyTrail.nodes[act.index] = act.node;
   } else if (act.type === 'clear' && Array.isArray(act.nodes)) {
     studyTrail.nodes = act.nodes.slice();
+  } else if (act.type === 'range' && Array.isArray(act.nodes)) {
+    studyTrail.nodes.splice(Math.min(act.index, studyTrail.nodes.length), 0, ...act.nodes);
   }
   persistTrail();
   updateTrailChip();
@@ -2496,10 +2512,10 @@ function trailUndo() {
 function updateTrailIntro(overlay) {
   const intro = overlay && overlay.querySelector('#trail-intro');
   if (!intro) return;
-  if (studyTrail.nodes.length >= 50) {
-    intro.textContent = 'Study trail is full (50). Delete some entries or save a chain before adding more.';
-    intro.style.color = '#c0392b';
-    intro.style.fontWeight = '600';
+  if (studyTrail.nodes.length >= TRAIL_MAX) {
+    intro.textContent = 'The trail keeps your last ' + TRAIL_MAX + ' places. The oldest drops off the bottom as you go; Save as chain keeps a copy.';
+    intro.style.color = 'var(--text-dim)';
+    intro.style.fontWeight = '';
   } else {
     intro.innerHTML = 'Today&rsquo;s workbench. Save a named copy to keep your explanation and share it. Opening a saved chain to read does not replace this list.';
     intro.style.color = 'var(--text-dim)';
@@ -2508,9 +2524,7 @@ function updateTrailIntro(overlay) {
 }
 
 function openStudyTrail() {
-  if (studyTrail.nodes.length < 50) {
-    recordPlace('Study trail', 'trail', {});
-  }
+  recordPlace('Study trail', 'trail', {});
   // Close any existing trail overlay so we do not stack
   document.querySelectorAll('.trail-panel').forEach(panel => {
     const ov = panel.closest('.overlay');
@@ -3437,6 +3451,7 @@ async function openSavedChainsList() {
   const qBox = $('#cl-q', overlay);
   const sortSel = $('#cl-sort', overlay);
   const bookSel = $('#cl-book', overlay);
+  enhanceBookSelect(bookSel);
   const chipsEl = $('#cl-chips', overlay);
   const listEl = $('#cl-list', overlay);
   const footEl = $('#cl-foot', overlay);
@@ -10045,6 +10060,106 @@ function mountChapterPicker(box, opts = {}) {
   return { focus: () => { try { input.focus(); } catch (_) {} } };
 }
 
+/**
+ * Turn a Book <select> into a button that opens a typed picker: type "2ch", "jn", "minor" and press Enter,
+ * or tap a book. The <select> stays (hidden) and keeps working for the code around it: its value, its
+ * options (filled now or later) and its change event are unchanged.
+ */
+function enhanceBookSelect(sel) {
+  if (!sel || sel._bookPicker) return;
+  sel._bookPicker = true;
+  const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'book-select-btn';
+  btn.setAttribute('aria-label', sel.getAttribute('aria-label') || 'Book');
+  sel.insertAdjacentElement('afterend', btn);
+  sel.classList.add('book-select-hidden');
+  const sync = () => {
+    const o = sel.options[sel.selectedIndex];
+    btn.textContent = (o ? o.textContent : 'Choose…') + ' ▾';
+  };
+  Object.defineProperty(sel, 'value', {
+    configurable: true,
+    get() { return proto.get.call(this); },
+    set(v) { proto.set.call(this, v); sync(); }
+  });
+  sel.addEventListener('change', sync);
+  new MutationObserver(sync).observe(sel, { childList: true, subtree: true });
+  sync();
+
+  btn.onclick = () => {
+    const items = [];
+    Array.from(sel.children).forEach((ch) => {
+      if (ch.tagName === 'OPTGROUP') {
+        items.push({ head: ch.label });
+        Array.from(ch.children).forEach((o) => items.push({ value: o.value, text: o.textContent }));
+      } else if (ch.tagName === 'OPTION') {
+        items.push({ value: ch.value, text: ch.textContent });
+      }
+    });
+    const cur = proto.get.call(sel);
+    const ov = showOverlay(
+      '<div class="panel cp-panel">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem">' +
+          '<h2 style="margin:0;border:none;padding:0">Choose a book</h2>' +
+          '<button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem" aria-label="Close">×</button>' +
+        '</div>' +
+        '<input type="search" class="search-box cp-input bs-input" placeholder="Type a book (2ch, jn, rom) and press Enter" autocomplete="off" enterkeyhint="go">' +
+        '<div class="bs-list"></div>' +
+      '</div>');
+    const close = () => closeOverlay(ov);
+    ov.querySelector('.close').onclick = close;
+    const input = ov.querySelector('.bs-input');
+    const listEl = ov.querySelector('.bs-list');
+    const pick = (v) => {
+      proto.set.call(sel, v);
+      sync();
+      close();
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const matches = (it, q, ref) => {
+      if (!q) return true;
+      const nt = navNormBook(it.text);
+      return nt.includes(navNormBook(q)) || !!(ref && (it.value === ref.bookId || nt === navNormBook(ref.name)));
+    };
+    let shown = [];
+    const paint = () => {
+      const q = input.value.trim();
+      const ref = q ? navParseRef(q) : null;
+      shown = [];
+      // Groups as in the dropdown (Old Testament, New Testament, groups of books); ungrouped options first.
+      const groups = [{ head: '', items: [] }];
+      items.forEach((it) => {
+        if (it.head) { groups.push({ head: it.head, items: [] }); return; }
+        if (matches(it, q, ref)) groups[groups.length - 1].items.push(it);
+      });
+      let html = '';
+      groups.forEach((g) => {
+        if (!g.items.length) return;
+        if (g.head) html += '<div class="cp-test">' + escapeHtml(g.head) + '</div>';
+        html += '<div class="cp-book-grid">' + g.items.map((it) => {
+          shown.push(it);
+          return '<button type="button" class="cp-book bs-item' + (it.value === cur ? ' is-current' : '') + '" data-v="' + escapeHtml(it.value) + '">' + escapeHtml(it.text) + '</button>';
+        }).join('') + '</div>';
+      });
+      listEl.innerHTML = html || '<p class="book-step-hint">No book matches “' + escapeHtml(q) + '”.</p>';
+      listEl.querySelectorAll('.bs-item').forEach((b) => { b.onclick = () => pick(b.dataset.v); });
+    };
+    input.addEventListener('input', paint);
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const ref = navParseRef(input.value.trim());
+      const exact = ref && shown.find((it) => it.value === ref.bookId);
+      if (exact) pick(exact.value);
+      else if (shown.length === 1) pick(shown[0].value);
+    });
+    paint();
+    setTimeout(() => { try { input.focus(); } catch (_) {} }, 60);
+  };
+}
+
 function openChapterPicker(opts = {}) {
   const ov = showOverlay(
     '<div class="panel cp-panel">' +
@@ -14864,6 +14979,7 @@ async function openGeneralNotesList() {
   const filterBox = $('#gn-filter', overlay);
   const catFilter = $('#gn-cat-filter', overlay);
   const bookFilter = $('#gn-book-filter', overlay);
+  enhanceBookSelect(bookFilter);
   const sortSel = $('#gn-sort', overlay);
   const scopeSel = $('#gn-scope', overlay);
   const countEl = $('#gn-count', overlay);
@@ -15211,6 +15327,7 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
     </div>
   `);
   const bookSel = $('#gng-book', overlay);
+  enhanceBookSelect(bookSel);
   const catSel = $('#gng-cat', overlay);
   const tiles = $('#gng-tiles', overlay);
   const progress = $('#gng-progress', overlay);
@@ -15581,6 +15698,7 @@ async function openChapterStudySearch() {
   overlay.classList.add('gn-work');
 
   const bookSel = $('#csq-book', overlay);
+  enhanceBookSelect(bookSel);
   bookSel.innerHTML = '<option value="">All books</option>' + canon.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
   const chBox = $('#csq-ch', overlay);
   const qBox = $('#csq-q', overlay);
@@ -16064,11 +16182,122 @@ async function openCommentary(bookId, chapter, opts = {}) {
   return overlay;
 }
 
+// ---------- Spelling help while writing (any text box you write in) ----------
+// Typing the start of a word that is not yet a KJV word ("Jehosh") offers whole KJV words; finishing a word the KJV
+// does not have ("Jehosaphat") offers close spellings. One tap replaces the word. Off/on: sidebar → Display.
+function spellHelpOn() {
+  try { return localStorage.getItem('kjv-spell-help') !== 'off'; } catch (_) { return true; }
+}
+function installSpellHelper() {
+  if (installSpellHelper.done) return;
+  installSpellHelper.done = true;
+  const strip = document.createElement('div');
+  strip.id = 'spell-strip';
+  strip.className = 'spell-strip';
+  strip.hidden = true;
+  document.body.appendChild(strip);
+  let target = null, range = null, skipNext = false;
+  // Keep the text box focused when a suggestion is tapped.
+  strip.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  const hide = () => { strip.hidden = true; range = null; };
+  const isWritingBox = (el) => el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && !el.closest('[data-nospell]');
+  function place() {
+    if (!target) return;
+    const r = target.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const h = strip.offsetHeight || 44;
+    let top = r.bottom + 4;
+    if (top + h > viewBottom - 4) top = Math.max(r.top + 4, viewBottom - h - 6);   // tall box: sit at the bottom of the screen
+    strip.style.top = Math.max(4, top) + 'px';
+    strip.style.left = Math.max(4, r.left) + 'px';
+    strip.style.maxWidth = Math.max(240, Math.min(r.width, window.innerWidth - 8)) + 'px';
+  }
+  function show(label, words, start, end) {
+    range = { start, end };
+    strip.innerHTML = '<span class="spell-label">' + escapeHtml(label) + '</span>' +
+      words.map((w) => '<button type="button" class="spell-word" data-w="' + escapeHtml(w) + '">' + escapeHtml(w) + '</button>').join('') +
+      '<button type="button" class="spell-x" aria-label="Hide" title="Hide (turn spelling help off in the sidebar, Display)">×</button>';
+    strip.hidden = false;
+    place();
+    strip.querySelectorAll('.spell-word').forEach((b) => {
+      b.onclick = () => {
+        if (!target || !range) return;
+        const ta = target;
+        ta.setRangeText(b.dataset.w, range.start, range.end, 'end');
+        skipNext = true;
+        ta.dispatchEvent(new Event('input', { bubbles: true }));   // drafts and autosave see the change
+        hide();
+        ta.focus();
+      };
+    });
+    strip.querySelector('.spell-x').onclick = () => { hide(); if (target) target.focus(); };
+  }
+  const byFreq = (freq) => (a, b) => (freq.get(b.toLowerCase()) || 0) - (freq.get(a.toLowerCase()) || 0) || a.localeCompare(b);
+  function check(ta) {
+    if (!spellHelpOn() || !isWritingBox(ta)) { hide(); return; }
+    target = ta;
+    const caret = ta.selectionStart;
+    if (caret == null || caret !== ta.selectionEnd) { hide(); return; }
+    const val = ta.value;
+    const before = val.slice(0, caret);
+    const nextCh = val.charAt(caret);
+    const { lower, freq } = kjvVocabulary();
+    // 1. The word being typed (cursor at its end).
+    const m = /([A-Za-z][A-Za-z']*)$/.exec(before);
+    if (m && !/[A-Za-z']/.test(nextCh)) {
+      const part = m[1];
+      const k = part.toLowerCase();
+      if (part.length >= 3 && !lower.has(k)) {
+        const out = [];
+        lower.forEach((w, l) => { if (l.length > k.length && l.startsWith(k)) out.push(w); });
+        if (out.length) {
+          const cap = /^[A-Z]/.test(part);
+          const list = out.sort(byFreq(freq)).slice(0, 6).map((w) => (cap ? w.charAt(0).toUpperCase() + w.slice(1) : w));
+          show('Spellings:', list, caret - part.length, caret);
+          return;
+        }
+      }
+      hide();
+      return;
+    }
+    // 2. The word just finished (followed by a space or punctuation).
+    const f = /([A-Za-z][A-Za-z']*)[^A-Za-z']$/.exec(before);
+    if (f) {
+      const w = f[1].replace(/'s$/i, '');
+      const k = w.toLowerCase();
+      if (w.length >= 4 && !lower.has(k)) {
+        const max = k.length >= 7 ? 2 : 1;
+        const near = [];
+        lower.forEach((x, l) => { if (l[0] === k[0] && editDistanceAtMost(k, l, max)) near.push(x); });
+        if (near.length) {
+          const start = caret - 1 - f[1].length;
+          const cap = /^[A-Z]/.test(w);
+          const list = near.sort(byFreq(freq)).slice(0, 5).map((x) => (cap ? x.charAt(0).toUpperCase() + x.slice(1) : x));
+          show('Did you mean:', list, start, start + w.length);
+          return;
+        }
+      }
+    }
+    hide();
+  }
+  document.addEventListener('input', (e) => {
+    if (skipNext) { skipNext = false; return; }
+    if (isWritingBox(e.target)) check(e.target);
+  }, true);
+  document.addEventListener('focusout', (e) => { if (e.target === target) setTimeout(() => { if (document.activeElement !== target) hide(); }, 150); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !strip.hidden) { hide(); } }, true);
+  window.addEventListener('resize', place);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', place);
+  document.addEventListener('scroll', () => { if (!strip.hidden) place(); }, true);
+}
+
 // ---------- Find bar: find a word on a reading screen, with spelling help ----------
 let kjvVocabCache = null;   // { words: [...], lower: Map(lower → display) } built once from the loaded books
 function kjvVocabulary() {
   if (kjvVocabCache && kjvVocabCache.n === books.length) return kjvVocabCache;
   const lower = new Map();
+  const freq = new Map();
   for (const b of books) {
     for (const c of (b.chapters || [])) {
       for (const v of (c.verses || [])) {
@@ -16077,11 +16306,12 @@ function kjvVocabulary() {
           const k = w.toLowerCase();
           // Names keep their capital (Jehoshaphat); a word ever seen in lower case is shown in lower case ("And" → "and").
           if (!lower.has(k) || w === k) lower.set(k, w);
+          freq.set(k, (freq.get(k) || 0) + 1);
         }
       }
     }
   }
-  kjvVocabCache = { n: books.length, lower };
+  kjvVocabCache = { n: books.length, lower, freq };
   return kjvVocabCache;
 }
 function editDistanceAtMost(a, b, max) {
