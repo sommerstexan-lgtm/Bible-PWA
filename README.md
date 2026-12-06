@@ -1,3 +1,9 @@
+## New in 7.23.0
+**Menu is now only for setup**
+- Menu keeps the setup items: Export / Import study data, the Import and Load buttons, Settings, Check for update, Force refresh, About, Lock, and Remove sample book.
+- The study tools that used to be in both places (Verse notes, Chapter study, General notes, KJV word list, Study subjects, Biblical measures, Study Index, Book summary, Print or copy, Chains, Help) are now only in the sidebar. A line at the top of Menu says where they went.
+- Help text now says "Sidebar →" for these tools instead of "Menu →".
+
 ## New in 7.22.0
 **A new Study sidebar: find any tool, pin your favourites**
 - **Find a tool** at the top: type what you want in your own words and the matching tools appear; Enter opens the first. Other words work (*meaning*, *hebrew* → Dictionary; *map*, *where* → Places; *read aloud* → Listen; *xref*, *related verses* → Cross-references; *bookmark* → Anchor; *backup* → Export; *what did I write* → Search my study), and so do near spellings (*dictonary*, *serch*). Press **/** anywhere to jump to the box.

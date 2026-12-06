@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.22.0';
+const APP_VERSION = '7.23.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1715,7 +1715,7 @@ const SB_GROUPS = [
     { a: 'show-controls', l: 'Show controls', t: 'Show the header and toolbar again', k: 'show controls toolbar header buttons hidden' },
     { a: 'clear-markers', l: 'Clear markers', t: 'Clear minimized markers, then optionally the trail', k: 'clear markers reset' },
     { a: 'help', l: 'Help', t: 'How to use the app', k: 'help how to guide instructions manual' },
-    { a: 'menu', l: 'Menu', t: 'Import, settings, updates and more', k: 'menu settings import update about lock' }
+    { a: 'menu', l: 'Menu', t: 'Import, backup, settings, updates, lock', k: 'menu settings import update about lock' }
   ] }
 ];
 const SB_TOOLS = new Map();
@@ -12057,7 +12057,7 @@ function summaryQuestionsHtml() {
   return `<div class="summary-qs">
     <p><strong>Chapter note — these four</strong></p>
     <ol>${lines}</ol>
-    <p><strong>Book summary — Menu → Book summary. These five, after the chapter summaries are read in order</strong></p>
+    <p><strong>Book summary — Sidebar → Book summary. These five, after the chapter summaries are read in order</strong></p>
     <ol>${bookLines}</ol>
   </div>`;
 }
@@ -13865,7 +13865,7 @@ async function openSummaryNotesList(resume) {
       </div>
       ${summaryQuestionsHtml()}
       <p style="color:var(--text-dim);font-size:0.92em;margin:0.45rem 0 0.5rem">
-        Chapter notes lock the four questions, each with its own answer box. Book summary is Menu → Book summary. No length limit. Saved on this device until you delete them.
+        Chapter notes lock the four questions, each with its own answer box. Book summary is in the sidebar (My notes &amp; marks). No length limit. Saved on this device until you delete them.
       </p>
       <input id="sn-filter" class="search-box" type="search" placeholder="Filter title or note" autocomplete="off" style="margin:0.2rem 0 0.4rem">
       <p id="sn-hint" style="color:var(--text-dim);font-size:0.92em;margin:0.2rem 0 0.55rem">
@@ -20535,17 +20535,7 @@ function openMenu() {
         <h2 style="margin:0;border:none;padding:0">Menu</h2>
         <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
       </div>
-      <button type="button" id="menu-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">Verse notes</button>
-      <button type="button" id="menu-chapter-study" style="width:100%;margin-bottom:0.5rem;min-height:52px">Chapter study</button>
-      <button type="button" id="menu-general-notes" style="width:100%;margin-bottom:0.5rem;min-height:52px">General notes</button>
-      <button type="button" id="menu-word-list" style="width:100%;margin-bottom:0.5rem;min-height:52px">KJV word list (words requiring look up)</button>
-      <button type="button" id="menu-subjects" style="width:100%;margin-bottom:0.5rem;min-height:52px">Study subjects (figures, prophecy, end times, Satan)</button>
-      <button type="button" id="menu-measures" style="width:100%;margin-bottom:0.5rem;min-height:52px">Biblical measures</button>
-      <button type="button" id="menu-study-index" style="width:100%;margin-bottom:0.5rem;min-height:52px">Study Index</button>
-      <button type="button" id="menu-book-summary" style="width:100%;margin-bottom:0.5rem;min-height:52px">Book summary</button>
-      <button type="button" id="menu-print-copy" style="width:100%;margin-bottom:0.5rem;min-height:52px">Print or copy</button>
-      <button type="button" id="menu-chains" style="width:100%;margin-bottom:0.5rem;min-height:52px">Chains</button>
-      <button type="button" id="menu-help" style="width:100%;margin-bottom:0.5rem;min-height:52px">Help / How to use</button>
+      <p class="menu-hint" style="margin:0 0 0.7rem;color:var(--text-dim);font-size:0.9em;line-height:1.4">Study tools (notes, Chapter study, word lists, Chains, Help…) are in the sidebar: tap ☰ and type in <b>Find a tool</b>.</p>
       <button type="button" id="menu-export" style="width:100%;margin-bottom:0.5rem;min-height:52px">Export study data</button>
       <button type="button" id="menu-import-data" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import study data</button>
       <button type="button" id="menu-import-lex" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import Dictionary (Strong's)</button>
@@ -20564,11 +20554,7 @@ function openMenu() {
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   [
-    ['menu-notes', 'verse-notes'], ['menu-chapter-study', 'chapter-study'],
-    ['menu-general-notes', 'general-notes'], ['menu-measures', 'measures'], ['menu-word-list', 'word-list'], ['menu-subjects', 'subjects'],
-    ['menu-study-index', 'study-index'], ['menu-book-summary', 'book-summary'],
-    ['menu-print-copy', 'print-copy'], ['menu-chains', 'chains'],
-    ['menu-help', 'help'], ['menu-export', 'export']
+    ['menu-export', 'export']
   ].forEach(([id, act]) => {
     const btn = $('#' + id, overlay);
     if (btn) btn.onclick = () => { closeOverlay(overlay); runShellAction(act); };
@@ -23569,7 +23555,7 @@ function openHelp() {
         <p style="margin-bottom:1rem"><strong>Verse tools</strong><br>
         Each verse keeps a compact row: colored dots if a note, cross-ref, chain, or color is stored. Tap <strong>Tools</strong> for Analyze, Color, Note, Cross-refs, Chains, Then-Now, Places, <strong>Chapter notes</strong>, and <strong>Chapter study</strong>. Tap a green/color dot to open that tool directly.<br>
         <strong>Chapter notes</strong> opens this chapter’s verse-note list in one tap (filter already set). Gold <strong>Back to verse</strong> returns to the verse you left. From the list, <strong>Edit this note</strong> (in Read mode) or a row opens the note so you can correct it then and there.<br>
-        <strong>Chapter study</strong> opens the same Chapter study screen as Menu → Chapter study, from the same Tools row.</p>
+        <strong>Chapter study</strong> opens the same Chapter study screen as Sidebar → Chapter study, from the same Tools row.</p>
         <p style="margin-bottom:1rem"><strong>Color a few words (segment)</strong><br>
         1. Long-press the verse and drag to select only the words you want.<br>
         2. Lift your finger (keep the selection visible a moment).<br>
@@ -23580,10 +23566,10 @@ function openHelp() {
         Note → type → add other refs (gen.1.3 or Genesis 1:3) → Add links → Save Note.</p>
 
         <p style="margin-bottom:1rem"><strong>Chapter study</strong><br>
-        Menu → <strong>Chapter study</strong> opens the chapter on screen as one session. Verses, verse notes, and the chapter summary stay on that session. Use Prev, Next, First, Last, or the verse number menu to move. The working verse stays the same in all three views. A private note saved empty is cleared. A shared note edited here updates every verse it is linked to. Images stay on the note. Close returns to that verse in reading. Menu → Verse notes, Summary notes, and Book summary are unchanged.</p>
+        Sidebar → <strong>Chapter study</strong> opens the chapter on screen as one session. Verses, verse notes, and the chapter summary stay on that session. Use Prev, Next, First, Last, or the verse number menu to move. The working verse stays the same in all three views. A private note saved empty is cleared. A shared note edited here updates every verse it is linked to. Images stay on the note. Close returns to that verse in reading. Sidebar → Verse notes, Key verse summary, and Book summary are unchanged.</p>
 
         <p style="margin-bottom:1rem"><strong>Find your verse notes</strong><br>
-        Menu → <strong>Verse notes</strong>. Filter matches the note text and the verse reference.
+        Sidebar → <strong>Verse notes</strong>. Filter matches the note text and the verse reference.
         Tap a row to open that verse and the note. Shared notes appear once with every linked verse listed.<br>
         <strong>Read these notes</strong> shows that same page on screen. <strong>Copy these notes</strong> and <strong>Print these notes</strong> use it too. Each note keeps its verse number, then the note as written, with a blank line between notes.<br>
         <strong>Open</strong> under a note goes to that verse. <strong>Back to notes</strong> returns to the same place in the list or the reading page.<br>
@@ -23597,13 +23583,13 @@ function openHelp() {
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
-        Sidebar or Menu → <strong>Study Index</strong>. Type a name, place, word or subject once. <strong>In your study</strong> lists every outline line, Chapter study answer (section and pair), verse note, summary, general note and chain that uses it, in Bible order; tap one to open it. <strong>Chapter by chapter</strong> lists each chapter it is in, with the letters of your outline it falls in (or not outlined). <strong>In the Bible</strong> counts it book by book, with the first and last mention. <strong>Meaning</strong> shows the Strong's entry under the word in these verses, the KJV word list, and topics. When the same Hebrew or Greek word is given another way in the KJV (Huram and Hiram), tap + to add it to the search. Your confirmed name spellings are always included. Summary notes are still at the bottom of Study Index.</p>
+        Sidebar → <strong>Study Index</strong>. Type a name, place, word or subject once. <strong>In your study</strong> lists every outline line, Chapter study answer (section and pair), verse note, summary, general note and chain that uses it, in Bible order; tap one to open it. <strong>Chapter by chapter</strong> lists each chapter it is in, with the letters of your outline it falls in (or not outlined). <strong>In the Bible</strong> counts it book by book, with the first and last mention. <strong>Meaning</strong> shows the Strong's entry under the word in these verses, the KJV word list, and topics. When the same Hebrew or Greek word is given another way in the KJV (Huram and Hiram), tap + to add it to the search. Your confirmed name spellings are always included. Summary notes are still at the bottom of Study Index.</p>
         <p style="margin-bottom:1rem"><strong>Summary notes</strong><br>
-        Menu → <strong>Summary notes</strong>. A chapter note locks the four questions, each with this chapter’s reference, and each has its own answer box. The question lines do not change.<br>
+        Sidebar → <strong>Key verse summary</strong>. A chapter note locks the four questions, each with this chapter’s reference, and each has its own answer box. The question lines do not change.<br>
         <strong>Read these notes</strong>, <strong>Copy these notes</strong>, and <strong>Print these notes</strong> use the notes on screen, in order. Each note keeps its title, then the note as written, with a blank line between notes.<br>
         <strong>Edit this note</strong> opens that summary. Save or Cancel returns to the same place in the reading page.<br>
-        Menu → <strong>Book summary</strong> opens this book. The five questions use the same locked lines and answer boxes. Chapter summaries stay on that screen, in order. A missing chapter stays marked not written.<br>
-        Menu → <strong>Print or copy</strong>. Title, size, and bold are already set. Chapter notes print as one document. A general note prints alone, with its image. A chapter summary, a book’s chapter summaries, and the book summary each have their own page.<br>
+        Sidebar → <strong>Book summary</strong> opens this book. The five questions use the same locked lines and answer boxes. Chapter summaries stay on that screen, in order. A missing chapter stays marked not written.<br>
+        Sidebar → <strong>Print or copy</strong>. Title, size, and bold are already set. Chapter notes print as one document. A general note prints alone, with its image. A chapter summary, a book’s chapter summaries, and the book summary each have their own page.<br>
         <strong>Summary</strong> in Controls opens this chapter’s note. <strong>Minimize</strong> saves it and leaves a chip beside Controls. Tap the chip to return to the same answer box.<br>
         No length limit. Saved on this device until you delete them. They go out with Export study data.</p>
 
@@ -23650,7 +23636,7 @@ function openHelp() {
         Tap a verse number. Faint groups open on the same color tray. Nothing is saved. Tap a group, then a color, to recolor it. Tap that group again to drop it. Select words the app missed, then tap a color, to add them. Keep writes the set once. Clear throws the preview away. If nothing qualifies, the note quotes the verse and says why it was left alone.<br>
         Brown (Words requiring look up) offers every word and phrase in the KJV word list, and the tray lists each one with its meaning.</p>
         <p style="margin-bottom:1rem"><strong>KJV word list</strong><br>
-        Menu → <strong>KJV word list</strong> (or Word Study in the sidebar). About 460 old words, words whose meaning has changed (meat, conversation, prevent), measures and money (cubit, talent, penny), worship words (ephod, heave offering) and sayings (gird up thy loins). Search a word or a meaning, filter by kind, <strong>Find in Bible</strong>, add <strong>My meaning</strong>, or <strong>Don’t suggest</strong> a word you already know. Your words are saved with Export study data.</p>
+        Sidebar → <strong>KJV word list</strong>. About 460 old words, words whose meaning has changed (meat, conversation, prevent), measures and money (cubit, talent, penny), worship words (ephod, heave offering) and sayings (gird up thy loins). Search a word or a meaning, filter by kind, <strong>Find in Bible</strong>, add <strong>My meaning</strong>, or <strong>Don’t suggest</strong> a word you already know. Your words are saved with Export study data.</p>
         <p style="margin-bottom:1rem"><strong>Phrase as a unit</strong><br>
         If you tap a word that belongs to a known phrase (meal offering, burnt offering, holy convocation), the phrase is treated first: one sense, then that phrase in this book, then in the loaded KJV.</p>
         <p style="margin-bottom:1rem"><strong>Then · Kind · Now</strong><br>
