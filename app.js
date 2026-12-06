@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.17.0';
+const APP_VERSION = '7.18.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9896,12 +9896,166 @@ function navRememberChapter(bookId, chapter) {
   try { localStorage.setItem(NAV_RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (_) {}
 }
 
+/**
+ * One book / chapter (/ verse) picker, used by Switch Chapter, the note editor's reference and others.
+ * Type a reference ("2 chr 20:15") and press Enter, or tap Recent, a book, then a chapter (then a verse).
+ * mountChapterPicker(container, opts) draws it inside an existing panel; openChapterPicker(opts) in its own overlay.
+ * opts: { startBookId, startChapter, verse (offer the verse step), recent (default true),
+ *         onPick({ bookId, chapter, verse|null }) }
+ */
+function mountChapterPicker(box, opts = {}) {
+  const loadedBooks = new Map(books.map(b => [b.id, b]));
+  const wantVerse = !!opts.verse;
+  const canon = (bible.CANONICAL_BOOKS || []).filter(b => loadedBooks.has(b.id));
+  box.classList.add('cp');
+  box.innerHTML =
+    '<input type="search" class="search-box cp-input" placeholder="Type a reference (2 chr 20' + (wantVerse ? ':15' : '') + ', jn 3, ps 23) or pick below" autocomplete="off" enterkeyhint="go">' +
+    '<button type="button" class="book-goto cp-goto" hidden></button>' +
+    '<div class="book-recent cp-recent" hidden></div>' +
+    '<div class="cp-step cp-books"></div>' +
+    '<div class="cp-step cp-chapters" hidden></div>' +
+    '<div class="cp-step cp-verses" hidden></div>';
+  const input = box.querySelector('.cp-input');
+  const goBtn = box.querySelector('.cp-goto');
+  const booksEl = box.querySelector('.cp-books');
+  const chEl = box.querySelector('.cp-chapters');
+  const vsEl = box.querySelector('.cp-verses');
+  let target = null;
+  const pick = (t) => { if (t && typeof opts.onPick === 'function') opts.onPick(t); };
+  const nameOf = (id) => (id === 'psa' ? 'Psalm' : ((loadedBooks.get(id) || {}).name || id));
+
+  function show(step) {
+    booksEl.hidden = step !== 'books';
+    chEl.hidden = step !== 'chapters';
+    vsEl.hidden = step !== 'verses';
+  }
+  function paintBooks(filter) {
+    const f = String(filter || '').trim();
+    const ref = f ? navParseRef(f) : null;
+    const list = canon.filter(b => {
+      if (!f) return true;
+      if (ref && ref.bookId === b.id) return true;
+      if (ref && /^\s*[1-3]/.test(f)) return false;
+      return navNormBook(b.name).includes(navNormBook(f));
+    });
+    const group = (t, label) => {
+      const bs = list.filter(b => b.testament === t);
+      return bs.length ? '<div class="cp-test">' + label + '</div><div class="cp-book-grid">' +
+        bs.map(b => '<button type="button" class="cp-book' + (b.id === opts.startBookId ? ' is-current' : '') + '" data-book="' + escapeHtml(b.id) + '">' + escapeHtml(b.name) + '</button>').join('') + '</div>' : '';
+    };
+    booksEl.innerHTML = list.length ? group('OT', 'Old Testament') + group('NT', 'New Testament') : '<p class="book-step-hint">No book matches “' + escapeHtml(f) + '”.</p>';
+    booksEl.querySelectorAll('.cp-book').forEach(btn => { btn.onclick = () => paintChapters(btn.dataset.book); });
+    show('books');
+  }
+  function paintChapters(bookId) {
+    const book = loadedBooks.get(bookId);
+    if (!book) return;
+    const here = bookId === opts.startBookId ? Number(opts.startChapter) : null;
+    const nums = (book.chapters || []).map(c => Number(c.number)).filter(Boolean).sort((a, b) => a - b);
+    chEl.innerHTML = '<button type="button" class="book-back-top cp-back">← All books</button>' +
+      '<div class="cp-head">' + escapeHtml(book.name) + ' – chapter</div>' +
+      '<div class="chapter-grid">' + nums.map(n => '<button type="button" data-ch="' + n + '"' + (n === here ? ' class="is-current" aria-current="true"' : '') + '>' + n + '</button>').join('') + '</div>';
+    chEl.querySelector('.cp-back').onclick = () => paintBooks(input.value);
+    chEl.querySelectorAll('button[data-ch]').forEach(btn => {
+      btn.onclick = () => wantVerse ? paintVerses(bookId, Number(btn.dataset.ch)) : pick({ bookId, chapter: Number(btn.dataset.ch), verse: null });
+    });
+    show('chapters');
+  }
+  function paintVerses(bookId, chNum) {
+    const book = loadedBooks.get(bookId);
+    const ch = book && (book.chapters || []).find(c => Number(c.number) === chNum);
+    if (!ch) return;
+    const nums = (ch.verses || []).map(v => Number(v.number)).filter(Boolean).sort((a, b) => a - b);
+    vsEl.innerHTML = '<button type="button" class="book-back-top cp-back">← Chapters</button>' +
+      '<button type="button" class="vs-whole cp-whole">All of ' + escapeHtml(nameOf(bookId) + ' ' + chNum) + '</button>' +
+      '<p class="book-step-hint">Or tap a verse.</p>' +
+      '<div class="chapter-grid verse-grid">' + nums.map(n => '<button type="button" data-v="' + n + '">' + n + '</button>').join('') + '</div>';
+    vsEl.querySelector('.cp-back').onclick = () => paintChapters(bookId);
+    vsEl.querySelector('.cp-whole').onclick = () => pick({ bookId, chapter: chNum, verse: null });
+    vsEl.querySelectorAll('button[data-v]').forEach(btn => { btn.onclick = () => pick({ bookId, chapter: chNum, verse: Number(btn.dataset.v) }); });
+    show('verses');
+  }
+  function readTyped() {
+    const ref = navParseRef(input.value);
+    target = null;
+    goBtn.hidden = true;
+    if (!ref || !ref.chapter) return ref;
+    const book = loadedBooks.get(ref.bookId);
+    const ch = book && (book.chapters || []).find(c => Number(c.number) === ref.chapter);
+    const verse = wantVerse ? ref.verse : null;
+    goBtn.hidden = false;
+    goBtn.disabled = true;
+    if (!book) goBtn.textContent = ref.name + ' is not on this device yet (Books → Import).';
+    else if (!ch) goBtn.textContent = ref.name + ' has ' + book.chapters.length + ' chapters — there is no chapter ' + ref.chapter + '.';
+    else if (verse && !(ch.verses || []).some(v => Number(v.number) === verse)) goBtn.textContent = nameOf(ref.bookId) + ' ' + ref.chapter + ' has ' + (ch.verses || []).length + ' verses — there is no verse ' + verse + '.';
+    else {
+      target = { bookId: ref.bookId, chapter: ref.chapter, verse: verse || null };
+      goBtn.textContent = 'Go to ' + nameOf(ref.bookId) + ' ' + ref.chapter + (verse ? ':' + verse : '') + '  ⏎';
+      goBtn.disabled = false;
+    }
+    return ref;
+  }
+  goBtn.onclick = () => pick(target);
+  input.addEventListener('input', () => { readTyped(); paintBooks(input.value); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (target) { pick(target); return; }
+    const ref = navParseRef(input.value);
+    if (ref && !ref.chapter && loadedBooks.has(ref.bookId)) { paintChapters(ref.bookId); return; }
+    const only = booksEl.querySelectorAll('.cp-book');
+    if (only.length === 1) paintChapters(only[0].dataset.book);
+  });
+  if (opts.recent !== false) {
+    const rec = navRecentChapters().filter(r => loadedBooks.has(r.bookId) &&
+      !(r.bookId === opts.startBookId && Number(r.chapter) === Number(opts.startChapter))).slice(0, 5);
+    const rb = box.querySelector('.cp-recent');
+    if (rec.length) {
+      rb.innerHTML = '<span class="book-recent-label">Recent</span>' + rec.map(r =>
+        '<button type="button" class="book-recent-btn" data-book="' + escapeHtml(r.bookId) + '" data-ch="' + r.chapter + '">' + escapeHtml(nameOf(r.bookId) + ' ' + r.chapter) + '</button>').join('');
+      rb.hidden = false;
+      rb.querySelectorAll('.book-recent-btn').forEach(btn => { btn.onclick = () => pick({ bookId: btn.dataset.book, chapter: Number(btn.dataset.ch), verse: null }); });
+    }
+  }
+  if (opts.startBookId && loadedBooks.has(opts.startBookId)) paintChapters(opts.startBookId);
+  else paintBooks('');
+  return { focus: () => { try { input.focus(); } catch (_) {} } };
+}
+
+function openChapterPicker(opts = {}) {
+  const ov = showOverlay(
+    '<div class="panel cp-panel">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem">' +
+        '<h2 style="margin:0;border:none;padding:0">' + escapeHtml(opts.title || 'Choose a chapter') + '</h2>' +
+        '<button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem" aria-label="Close">×</button>' +
+      '</div>' +
+      (opts.currentLabel ? '<p class="book-step-hint" style="margin-top:0">Now: ' + escapeHtml(opts.currentLabel) + '</p>' : '') +
+      '<div class="cp-mount"></div>' +
+    '</div>');
+  const close = () => closeOverlay(ov);
+  ov.querySelector('.close').onclick = close;
+  const ctl = mountChapterPicker(ov.querySelector('.cp-mount'), Object.assign({}, opts, {
+    onPick: (t) => { close(); if (typeof opts.onPick === 'function') opts.onPick(t); }
+  }));
+  setTimeout(() => ctl.focus(), 80);
+  return ov;
+}
+
 function parseUserRef(raw) {
   // Accept "jhn.3.16" or "John 3:16" / "Gen 1:1" / "John 3"
   const text = String(raw || '').trim();
   let m = text.match(/^([a-z0-9]+)\.(\d+)\.(\d+)$/i);
   if (m) {
     return { key: `${m[1].toLowerCase()}.${m[2]}.${m[3]}`, label: text };
+  }
+  // Shared reader (same as Books): "2 chr 20:15", "ii kings 4", "jn 3 16", "phil 4.13". Ranges keep the old handling.
+  if (!/-/.test(text)) {
+    const nr = navParseRef(text);
+    if (nr && nr.chapter) {
+      return nr.verse
+        ? { key: `${nr.bookId}.${nr.chapter}.${nr.verse}`, label: text }
+        : { key: `${nr.bookId}.${nr.chapter}.1`, label: text, chapterOnly: true };
+    }
   }
   m = text.match(/^([1-3]?\s*[A-Za-z]+)\s+(\d+)\s*:\s*(\d+)$/);
   if (m) {
@@ -14180,33 +14334,13 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
 
   function openRefPicker() {
-    const currentLabel = refLabelText();
-    const picker = showOverlay(`
-      <div class="panel" style="max-width:420px">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
-          <h2 style="margin:0;border:none;padding:0">Reference chapter</h2>
-          <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
-        </div>
-        <p style="color:var(--text-dim);font-size:0.92em;margin:0 0 0.6rem">Currently: ${escapeHtml(currentLabel)}</p>
-        <input type="text" id="gn-ref-pick-input" class="search-box" placeholder="e.g. Psalms 91 or Ps 91" autocomplete="off" style="margin-bottom:0.7rem">
-        <button type="button" id="gn-ref-pick-ok" style="width:100%;min-height:48px;background:var(--accent);color:#111;font-weight:600">Use this chapter</button>
-        <button type="button" id="gn-ref-pick-cancel" style="width:100%;margin-top:0.45rem;min-height:48px">Cancel</button>
-      </div>
-    `);
-    const closePicker = () => closeOverlay(picker);
-    $('.close', picker).onclick = closePicker;
-    $('#gn-ref-pick-cancel', picker).onclick = closePicker;
-    const input = $('#gn-ref-pick-input', picker);
-    $('#gn-ref-pick-ok', picker).onclick = async () => {
-      const parsed = parseChapterFromTitle(input.value || '');
-      if (!parsed) {
-        showAppStatus('Could not read a book and chapter from that.', 'fail');
-        return;
-      }
-      closePicker();
-      await setRefChapter(parsed.bookId, parsed.chapter, true);
-    };
-    setTimeout(() => { if (input) input.focus(); }, 60);
+    openChapterPicker({
+      title: 'Reference chapter',
+      currentLabel: refLabelText(),
+      startBookId: refBookId,
+      startChapter: refChapter,
+      onPick: (t) => setRefChapter(t.bookId, t.chapter, true)
+    });
   }
 
   if (pickBtn) pickBtn.onclick = openRefPicker;
@@ -17304,11 +17438,6 @@ function openSwitchChapter(studyOverlay) {
   const recentHtml = recent.length
     ? recent.map((r, i) => '<button type="button" class="sw-recent" data-book="' + escapeHtml(r.bookId) + '" data-ch="' + r.chapter + '">' + escapeHtml(chapterStudyLabelShort(r.bookId, r.chapter)) + '</button>').join('')
     : '<p class="sw-none">No other chapters yet.</p>';
-  const otBooks = books.filter((b) => (b.testament || '').toUpperCase() === 'OT');
-  const ntBooks = books.filter((b) => (b.testament || '').toUpperCase() === 'NT');
-  function bookButtons(list) {
-    return list.map((b) => '<button type="button" class="sw-book" data-book="' + escapeHtml(b.id) + '">' + escapeHtml(b.name) + '</button>').join('');
-  }
   const overlay = showOverlay(
     '<div class="panel sw-panel">' +
       '<div class="search-header-top">' +
@@ -17325,67 +17454,25 @@ function openSwitchChapter(studyOverlay) {
       '</div>' +
       '<div class="sw-section">' +
         '<p class="sw-label">New chapter</p>' +
-        '<div class="sw-test">' +
-          '<button type="button" class="sw-test-btn is-on" data-test="OT">Old Testament</button>' +
-          '<button type="button" class="sw-test-btn" data-test="NT">New Testament</button>' +
-        '</div>' +
-        '<div id="sw-books" class="sw-books">' + bookButtons(otBooks) + '</div>' +
-        '<div id="sw-chapters" class="sw-chapters" hidden></div>' +
+        '<div id="sw-picker"></div>' +
       '</div>' +
       '<div class="sw-actions">' +
-        '<button type="button" id="sw-go" disabled>Open this chapter</button>' +
         '<button type="button" id="sw-cancel" class="quiet">Cancel</button>' +
       '</div>' +
     '</div>',
     { center: true }
   );
-  let pickedBook = null;
-  let pickedChapter = null;
-  function setGo() {
-    const go = overlay.querySelector('#sw-go');
-    if (go) go.disabled = !(pickedBook && pickedChapter);
-  }
-  function showBooks(test) {
-    const list = test === 'NT' ? ntBooks : otBooks;
-    const box = overlay.querySelector('#sw-books');
-    if (box) box.innerHTML = bookButtons(list);
-    const chBox = overlay.querySelector('#sw-chapters');
-    if (chBox) { chBox.innerHTML = ''; chBox.hidden = true; }
-    pickedBook = null;
-    pickedChapter = null;
-    setGo();
-    wireBooks();
-  }
-  function wireBooks() {
-    overlay.querySelectorAll('.sw-book').forEach((btn) => {
-      btn.onclick = () => {
-        pickedBook = btn.dataset.book;
-        const book = books.find((b) => b.id === pickedBook);
-        const chBox = overlay.querySelector('#sw-chapters');
-        if (book && chBox) {
-          const chs = (book.chapters || []).map((c) => Number(c.number)).filter(Boolean).sort((a, b) => a - b);
-          chBox.innerHTML = chs.map((n) => '<button type="button" class="sw-ch" data-ch="' + n + '">' + n + '</button>').join('');
-          chBox.hidden = false;
-          chBox.querySelectorAll('.sw-ch').forEach((cb) => {
-            cb.onclick = () => {
-              pickedChapter = Number(cb.dataset.ch);
-              chBox.querySelectorAll('.sw-ch').forEach((x) => x.classList.toggle('is-on', x === cb));
-              setGo();
-            };
-          });
-        }
-        overlay.querySelectorAll('.sw-book').forEach((x) => x.classList.toggle('is-on', x === btn));
-        setGo();
-      };
-    });
-  }
-  wireBooks();
-  overlay.querySelectorAll('.sw-test-btn').forEach((btn) => {
-    btn.onclick = () => {
-      overlay.querySelectorAll('.sw-test-btn').forEach((x) => x.classList.toggle('is-on', x === btn));
-      showBooks(btn.dataset.test);
-    };
+  // New chapter: the shared picker (type "2 chr 6", or book then chapter). One tap on a chapter opens it.
+  const swPicker = mountChapterPicker(overlay.querySelector('#sw-picker'), {
+    startBookId: chapterStudy.bookId,
+    startChapter: chapterStudy.chapter,
+    recent: false,
+    onPick: async (t) => {
+      closeSw();
+      await applyChapterStudySwitch(studyOverlay, t.bookId, t.chapter);
+    }
   });
+  setTimeout(() => swPicker.focus(), 80);
   function closeSw() { closeOverlay(overlay); }
   overlay.querySelector('#sw-close').onclick = closeSw;
   overlay.querySelector('#sw-cancel').onclick = closeSw;
@@ -17400,11 +17487,6 @@ function openSwitchChapter(studyOverlay) {
       await applyChapterStudySwitch(studyOverlay, btn.dataset.book, Number(btn.dataset.ch));
     };
   });
-  overlay.querySelector('#sw-go').onclick = async () => {
-    if (!pickedBook || !pickedChapter) return;
-    closeSw();
-    await applyChapterStudySwitch(studyOverlay, pickedBook, pickedChapter);
-  };
 }
 
 async function saveChapterStudyCurrent(overlay) {

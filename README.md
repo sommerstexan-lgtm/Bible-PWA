@@ -1,3 +1,8 @@
+## New in 7.18.0
+**One chapter picker everywhere**
+- **Switch Chapter** (Chapter study) and **Change** in a general note's reference now use the same picker as Books: type a reference (`1 sam 17`, `ps 91`, `2 chr 6`) and press Enter, or tap a book and then a chapter. It opens on the book you are in with your chapter marked. In Switch Chapter one tap on a chapter opens it; the **Open this chapter** button is gone.
+- Every box that takes a reference (Search, Chains, Listen to…, theme lists and others) now reads the same short forms as Books: `ii kings 4:2`, `2 chr 20 15`, `jn 3:16`, `phil 4.13`, `song 2`, `ps 23`. Ranges (`John 3:16-18`) work as before.
+
 ## New in 7.17.0
 **Getting to a book, chapter or verse is quicker**
 - **Books** now takes a typed reference. Type `2 chr 20:15`, `jn 3`, `ii kings 4`, `phil 4 13` or `ps 23` and press Enter (or tap **Go to …**) to go straight there. If the chapter or verse does not exist it says so (*Revelation has 22 chapters — there is no chapter 23*). A book name alone still filters the list as before.
