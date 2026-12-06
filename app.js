@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.19.3';
+const APP_VERSION = '7.20.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15979,7 +15979,9 @@ async function openCommentary(bookId, chapter, opts = {}) {
           '<button type="button" id="cm-shape" class="cm-btn" title="Open Shape">Shape</button>' +
           '<button type="button" id="cm-print" class="cm-btn">Print</button>' +
           '<button type="button" id="cm-copy" class="cm-btn">Copy</button>' +
+          '<button type="button" id="cm-find" class="cm-btn" title="Find a word in this commentary (also helps with spelling)">Find</button>' +
           '<button type="button" class="close search-close" id="cm-close" aria-label="Close">×</button></div>' +
+        '<div class="find-bar" id="cm-find-bar" hidden></div>' +
         '<div class="cm-tools">' +
           '<div class="cm-jumps">' + jump + '</div>' +
           '<div class="cm-switches">' +
@@ -16055,7 +16057,184 @@ async function openCommentary(bookId, chapter, opts = {}) {
   overlay.querySelectorAll('.cm-edit').forEach((b) => {
     b.onclick = () => commentaryEdit(bookId, chapter, b.dataset.edit, opts.csOverlay, close);
   });
+  const finder = attachFindBar($('#cm-find-bar', overlay), { root: article, scroller });
+  $('#cm-find', overlay).onclick = () => finder.toggle();
+  // Ticking Verses changes what can be found: search again.
+  $('#cm-verses', overlay).addEventListener('change', () => finder.refresh());
   return overlay;
+}
+
+// ---------- Find bar: find a word on a reading screen, with spelling help ----------
+let kjvVocabCache = null;   // { words: [...], lower: Map(lower → display) } built once from the loaded books
+function kjvVocabulary() {
+  if (kjvVocabCache && kjvVocabCache.n === books.length) return kjvVocabCache;
+  const lower = new Map();
+  for (const b of books) {
+    for (const c of (b.chapters || [])) {
+      for (const v of (c.verses || [])) {
+        const ws = String(v.text || '').match(/[A-Za-z][A-Za-z']*[A-Za-z]|[A-Za-z]/g) || [];
+        for (const w of ws) {
+          const k = w.toLowerCase();
+          // Names keep their capital (Jehoshaphat); a word ever seen in lower case is shown in lower case ("And" → "and").
+          if (!lower.has(k) || w === k) lower.set(k, w);
+        }
+      }
+    }
+  }
+  kjvVocabCache = { n: books.length, lower };
+  return kjvVocabCache;
+}
+function editDistanceAtMost(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+
+/**
+ * Find bar for a reading screen. Type part of a word: every match on the page is highlighted,
+ * "3 of 12" with ‹ › to step through, and a row of spellings (words starting with what you typed, from this page
+ * and the KJV; close spellings when nothing starts that way). Tap a spelling to find it and copy it.
+ * opts: { root (element searched), scroller (element that scrolls) }
+ */
+function attachFindBar(bar, opts) {
+  const root = opts.root;
+  const scroller = opts.scroller || root;
+  bar.innerHTML =
+    '<div class="find-row">' +
+      '<input type="search" class="search-box find-input" placeholder="Find or spell a word (e.g. Jehosh)" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
+      '<span class="find-count" aria-live="polite"></span>' +
+      '<button type="button" class="find-prev" aria-label="Previous match">‹</button>' +
+      '<button type="button" class="find-next" aria-label="Next match">›</button>' +
+      '<button type="button" class="find-x" aria-label="Close Find">×</button>' +
+    '</div>' +
+    '<div class="find-spell" hidden></div>';
+  const input = bar.querySelector('.find-input');
+  const countEl = bar.querySelector('.find-count');
+  const spellEl = bar.querySelector('.find-spell');
+  let marks = [];
+  let at = -1;
+  let timer = null;
+
+  function clearMarks() {
+    root.querySelectorAll('mark.find-hit').forEach((m) => {
+      const t = document.createTextNode(m.textContent);
+      m.parentNode.replaceChild(t, m);
+    });
+    root.normalize();
+    marks = [];
+    at = -1;
+  }
+  function highlight(q) {
+    clearMarks();
+    if (!q) return;
+    const needle = q.toLowerCase();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement && n.parentElement.closest('button, .find-bar') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((node) => {
+      const text = node.nodeValue;
+      const low = text.toLowerCase();
+      let i = low.indexOf(needle);
+      if (i < 0) return;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      while (i >= 0) {
+        frag.appendChild(document.createTextNode(text.slice(last, i)));
+        const m = document.createElement('mark');
+        m.className = 'find-hit';
+        m.textContent = text.slice(i, i + needle.length);
+        frag.appendChild(m);
+        last = i + needle.length;
+        i = low.indexOf(needle, last);
+      }
+      frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+    // Only matches you can see (verse text hidden unless Verses is ticked).
+    marks = Array.from(root.querySelectorAll('mark.find-hit')).filter((m) => m.offsetParent !== null);
+  }
+  function show(i) {
+    if (!marks.length) { countEl.textContent = input.value.trim() ? 'No match' : ''; return; }
+    at = (i + marks.length) % marks.length;
+    marks.forEach((m, k) => m.classList.toggle('find-on', k === at));
+    countEl.textContent = (at + 1) + ' of ' + marks.length;
+    const m = marks[at];
+    const sr = scroller.getBoundingClientRect();
+    const mr = m.getBoundingClientRect();
+    if (mr.top < sr.top + 10 || mr.bottom > sr.bottom - 10) scroller.scrollTop += (mr.top - sr.top) - scroller.clientHeight / 3;
+  }
+  // Spellings: words starting with what you typed (this page first, then the KJV); close spellings if none.
+  function spellings(q) {
+    const k = q.toLowerCase().replace(/[^a-z']/g, '');
+    if (k.length < 2 || /\s/.test(q.trim())) return { list: [], close: false };
+    const pageWords = new Map();
+    (root.textContent.match(/[A-Za-z][A-Za-z']*[A-Za-z]/g) || []).forEach((w) => { const l = w.toLowerCase(); if (!pageWords.has(l)) pageWords.set(l, w); });
+    const vocab = kjvVocabulary().lower;
+    const out = new Map();
+    const add = (l, w) => { if (!out.has(l) && l !== k) out.set(l, w); };
+    pageWords.forEach((w, l) => { if (l.startsWith(k)) add(l, w); });
+    const kjvStarts = [];
+    vocab.forEach((w, l) => { if (l.startsWith(k)) kjvStarts.push([l, w]); });
+    kjvStarts.sort((a, b) => a[0].length - b[0].length || a[0].localeCompare(b[0])).forEach(([l, w]) => add(l, w));
+    if (out.size || pageWords.has(k) || vocab.has(k)) return { list: Array.from(out.values()).slice(0, 10), close: false, exact: pageWords.has(k) || vocab.has(k) };
+    if (k.length < 4) return { list: [], close: false };
+    const near = [];
+    const max = k.length >= 7 ? 2 : 1;
+    pageWords.forEach((w, l) => { if (editDistanceAtMost(k, l, max)) near.push(w); });
+    vocab.forEach((w, l) => { if (!pageWords.has(l) && editDistanceAtMost(k, l, max)) near.push(w); });
+    return { list: near.slice(0, 10), close: true };
+  }
+  function paintSpell(q) {
+    const r = spellings(q);
+    if (!r.list.length) {
+      spellEl.hidden = !(q.trim().length >= 4 && !r.exact && !marks.length);
+      spellEl.innerHTML = spellEl.hidden ? '' : '<span class="find-spell-label">No word in the KJV or this page is spelled like that.</span>';
+      return;
+    }
+    spellEl.innerHTML = '<span class="find-spell-label">' + (r.close ? 'Did you mean:' : 'Spellings:') + '</span>' +
+      r.list.map((w) => '<button type="button" class="find-word" data-w="' + escapeHtml(w) + '">' + escapeHtml(w) + '</button>').join('');
+    spellEl.hidden = false;
+    spellEl.querySelectorAll('.find-word').forEach((b) => {
+      b.onclick = async () => {
+        input.value = b.dataset.w;
+        run();
+        try { await navigator.clipboard.writeText(b.dataset.w); showAppStatus('“' + b.dataset.w + '” copied — paste it where you are writing.', 'done'); } catch (_) {}
+      };
+    });
+  }
+  function run() {
+    const q = input.value.trim();
+    highlight(q);
+    show(0);
+    paintSpell(q);
+  }
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 150); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); show(at + (e.shiftKey ? -1 : 1)); }
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  bar.querySelector('.find-next').onclick = () => show(at + 1);
+  bar.querySelector('.find-prev').onclick = () => show(at - 1);
+  function open() { bar.hidden = false; setTimeout(() => { input.focus(); input.select(); }, 30); }
+  function close() { clearMarks(); countEl.textContent = ''; spellEl.hidden = true; bar.hidden = true; }
+  bar.querySelector('.find-x').onclick = close;
+  return {
+    open, close,
+    toggle: () => (bar.hidden ? open() : close()),
+    refresh: () => { if (!bar.hidden && input.value.trim()) run(); }
+  };
 }
 
 // Edit: Chapter study, Literary structure, at that section, part or pair.

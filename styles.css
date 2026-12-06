@@ -4934,3 +4934,16 @@ body.narr-on .cm-panel { height: calc(96dvh - var(--narr-h, 0px)); max-height: c
 .chapter-bar .sb-reopen-chip { margin-right: 0; font-size: 1.05rem; }
 /* Phones too: the ☰ on this row slides the sidebar over the text, like the header ☰. */
 .chapter-bar .sb-reopen-chip { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Find bar (Commentary; reusable) with spelling help (v7.20.0) */
+.find-bar { margin-top: 0.45rem; }
+.find-bar[hidden], .find-spell[hidden] { display: none; }
+.find-row { display: flex; align-items: center; gap: 0.35rem; }
+.find-row .find-input { flex: 1 1 auto; min-width: 0; min-height: 40px; margin: 0; }
+.find-count { flex: 0 0 auto; font-size: 0.9rem; color: var(--text-dim); min-width: 4.5em; text-align: center; }
+.find-row button { min-height: 40px; min-width: 40px; padding: 0.2rem 0.5rem; font-size: 1.05rem; }
+.find-spell { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin-top: 0.4rem; }
+.find-spell-label { font-size: 0.85rem; color: var(--text-dim); margin-right: 0.2rem; }
+.find-word { min-height: 34px; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.95rem; }
+mark.find-hit { background: rgba(244, 196, 48, 0.45); color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.find-hit.find-on { background: #f4c430; color: #111; outline: 2px solid #f4c430; }

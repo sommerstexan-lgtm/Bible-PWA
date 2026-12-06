@@ -1,3 +1,10 @@
+## New in 7.20.0
+**Find (and spell) a word in Commentary**
+- **Find** in Commentary's top bar opens a find box. Type part of a word: every match is highlighted, **1 of 5** shows where you are, and **‹ ›** (or Enter / Shift+Enter) step through them. The page scrolls to each one.
+- **Spellings** appear under the box as you type: words starting with what you typed, from the commentary first and then the whole KJV (*Jehosh* → Jehoshaphat, Jehoshua, Jehosheba …). If nothing is spelled that way you get **Did you mean:** close spellings (*Jehosaphat* → Jehoshaphat).
+- Tap a spelling to find it on the page and copy it, ready to paste where you are writing.
+- With **Verses** ticked the verse text is searched too. **×** (or Esc) closes Find and removes the highlights.
+
 ## New in 7.19.3
 **Fixes from testing**
 - **Study trail**: after **Clear trail** the red *Study trail is full (50)* message stayed on screen. It now goes away as soon as the trail is emptied.
