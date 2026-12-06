@@ -1,3 +1,16 @@
+## New in 7.19.0
+**Coverage grid tells you why a chapter is empty**
+- Tapping an empty chapter no longer jumps straight into a blank note. A small panel shows, for that chapter:
+  - what you have in **Chapter study** (Key verse summary, Literary structure and how many sections, verse notes);
+  - notes for that chapter filed in **another category**, with **Move to Chapter overviews** (or whichever category you are viewing);
+  - notes in this category whose title the grid **cannot read** (no book and chapter at the start), with **Make it 2 Chronicles 6** to fix the title in one tap;
+  - **Start … overview**, **Read** the chapter, **Open Chapter study**, **Next missing →**.
+- New tile colours: **green CS** = covered by Chapter study (a Key verse summary or a structure; counts as covered for Chapter overviews and Any category), **yellow ?** = a note for that chapter only in another category. The line above the tiles says how many are covered by notes and by Chapter study.
+- **Ranges count**: a note titled *2 Chronicles 7–8* fills 7 and 8. A verse range (*2 Chronicles 3:1-5*) still counts for chapter 3 only.
+- Titles such as *II Chronicles 10*, *2 Chron 10* or *1st John 2* are now read as book and chapter (in the grid, the list's canon order and the note's reference).
+- A warning line under the grid counts notes it cannot place, with **Show** to fix their titles.
+- **Next missing chapter →** walks the gaps in order. Saving or deleting a note opened from the grid brings you back to the grid, updated, instead of the list.
+
 ## New in 7.18.0
 **One chapter picker everywhere**
 - **Switch Chapter** (Chapter study) and **Change** in a general note's reference now use the same picker as Books: type a reference (`1 sam 17`, `ps 91`, `2 chr 6`) and press Enter, or tap a book and then a chapter. It opens on the book you are in with your chapter marked. In Switch Chapter one tap on a chapter opens it; the **Open this chapter** button is gone.

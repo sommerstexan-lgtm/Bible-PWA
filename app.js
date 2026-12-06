@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.18.0';
+const APP_VERSION = '7.19.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11203,6 +11203,13 @@ function parseChapterFromTitle(title) {
       }
     }
   }
+  // 3. The shared reader's forms: "II Chronicles 6", "2 Chron 6", "1st John 2", "Jn 3".
+  const lead = /^((?:[1-3]|i{1,3}|1st|2nd|3rd|first|second|third)?\s*[a-z][a-z.]*(?:\s+of\s+[a-z]+)?)\.?\s*(\d+)/i.exec(raw);
+  if (lead) {
+    const meta = navResolveBook(lead[1]);
+    const ch = Number(lead[2]);
+    if (meta && ch > 0) return { bookId: meta.id, chapter: ch, name: meta.name };
+  }
   return null;
 }
 
@@ -14476,11 +14483,14 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (saved && saved.id) gnSetLastId(saved.id);
     return saved;
   }
+  // Opened from the Coverage grid: go back to the grid (still open underneath) instead of the list.
+  const onDone = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
   $('#gn-save', overlay).onclick = async () => {
     try {
       await doSave();
       close();
-      openGeneralNotesList();
+      if (onDone) onDone();
+      else openGeneralNotesList();
     } catch (_) {
       alert('Could not save the note.');
     }
@@ -14500,7 +14510,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (!rec) { showAppStatus('That note is no longer here.', 'fail'); return; }
     gnSetLastId(targetId);
     close();
-    openGeneralNoteEditor(rec);
+    openGeneralNoteEditor(rec, onDone ? { onDone } : {});
   }
   const prevBtn = $('#gn-prev', overlay);
   const nextBtn = $('#gn-next', overlay);
@@ -14521,7 +14531,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
       sealGeneralNoteDraft(true);
       gnNavIds = gnNavIds.filter(x => x !== existing.id);
       close();
-      openGeneralNotesList();
+      if (onDone) onDone();
+      else openGeneralNotesList();
     };
   }
   const gnBox = $('#gn-text', overlay);
@@ -15097,7 +15108,25 @@ async function openGeneralNotesList() {
   if (!view.q && !view.scroll) setTimeout(() => filterBox && filterBox.focus(), 80);
 }
 
-/** Chapter tiles for one book: which chapters have a note in the chosen category. */
+/** Chapters a note's title covers: "2 Chronicles 6" → [6]; "2 Chronicles 6–8" → [6, 7, 8] (a verse range such as 6:6-9 stays one chapter). */
+function gnChapterSpan(title, passage, total) {
+  if (!passage) return [];
+  const from = Number(passage.chapter);
+  const re = new RegExp('(^|[^\\d:.])' + from + '\\s*[-–—]\\s*(\\d+)(?!\\s*[:.]\\d)');
+  const m = re.exec(String(title || ''));
+  let to = m ? Number(m[2]) : from;
+  if (!(to > from) || (total && to > total) || to - from > 30) to = from;
+  const out = [];
+  for (let c = from; c <= to; c++) out.push(c);
+  return out;
+}
+
+/**
+ * Coverage grid: which chapters of a book are covered, and for an empty chapter, why.
+ * Tiles: note in the category · covered by Chapter study (summary or structure) · a note only in another category · nothing.
+ * Tapping a chapter without a note opens a small panel with the likely reasons and one-tap fixes; the grid stays open underneath,
+ * and saving a note brings you back to it.
+ */
 function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
   const view = loadGnView();
   const canon = bible.CANONICAL_BOOKS || [];
@@ -15111,6 +15140,8 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
   const catNames = Array.from(new Set([...Object.keys(defs), ...list.map(n => n.category).filter(Boolean)])).sort();
   let gridCat = view.gridCat;
   if (gridCat && gridCat !== '__any__' && !catNames.includes(gridCat)) gridCat = 'Chapter overviews';
+  let listDirty = false;   // notes changed here: the General notes list underneath is refreshed on close
+  let lastCh = 0;
 
   const overlay = showOverlay(`
     <div class="panel gn-grid-panel">
@@ -15130,8 +15161,18 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
       </div>
       <p id="gng-progress" class="gn-grid-progress"></p>
       <div id="gng-tiles" class="gn-tiles"></div>
-      <p class="gn-hint" style="margin-top:0.6rem">Filled = has a note (title starts with the book and chapter). ×2 = more than one note for that chapter. Tap an empty chapter to start its note.</p>
-      <button type="button" id="gng-show" style="width:100%;min-height:48px;margin-top:0.4rem">Show these notes in the list</button>
+      <div class="gn-legend">
+        <span><i class="gn-sw gn-sw-on"></i>Note</span>
+        <span id="gng-leg-study"><i class="gn-sw gn-sw-study"></i>Chapter study</span>
+        <span id="gng-leg-else"><i class="gn-sw gn-sw-else"></i>Note in another category</span>
+        <span><i class="gn-sw"></i>Nothing yet</span>
+      </div>
+      <p id="gng-unplaced" class="gn-unplaced" hidden></p>
+      <div class="gn-grid-actions">
+        <button type="button" id="gng-next" class="gn-act-main">Next missing chapter →</button>
+        <button type="button" id="gng-show">Show these notes in the list</button>
+      </div>
+      <p class="gn-hint" style="margin-top:0.5rem">Tap a chapter. With a note it opens; without one you see why it is empty and how to fix it. A title is matched when it starts with the book and chapter (2 Chronicles 6, 2 Chr 6, II Chronicles 6); 2 Chronicles 6–7 counts for both chapters.</p>
     </div>
   `);
   const bookSel = $('#gng-book', overlay);
@@ -15141,64 +15182,274 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
   bookSel.value = gridBook;
   catSel.value = gridCat || 'Chapter overviews';
   if (!catSel.value) catSel.value = '__any__';
-  $('.close', overlay).onclick = () => closeOverlay(overlay);
+  function closeGrid() {
+    closeOverlay(overlay);
+    if (listDirty) { closeOverlay(listOverlay); openGeneralNotesList(); }
+  }
+  $('.close', overlay).onclick = closeGrid;
 
+  // Study kept elsewhere in the app, per chapter: Chapter study summary, structure, verse notes.
+  let study = { summaries: new Set(), structures: new Map(), verseNotes: [] };
+  async function loadStudy() {
+    let sums = [], structs = [], vnotes = [];
+    try { sums = await storage.getAllSummaryNotes() || []; } catch (_) {}
+    try { structs = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+    try { vnotes = await storage.getAllNotes() || []; } catch (_) {}
+    const sm = new Set();
+    sums.forEach(n => {
+      if (!n || n.kind === 'book') return;
+      const has = (Array.isArray(n.answers) && n.answers.some(a => String(a || '').trim())) || String(n.legacyText || '').trim();
+      if (has) sm.add(String(n.title || '').trim().toLowerCase());
+    });
+    const st = new Map();
+    structs.forEach(r => {
+      const n = r && r.structure && Array.isArray(r.structure.elements) ? r.structure.elements.length : 0;
+      if (r && r.key && (n || String(r.outlineText || '').trim())) st.set(r.key, n || 1);
+    });
+    study = { summaries: sm, structures: st, verseNotes: vnotes.filter(v => v && v.key && String(v.text || '').trim()).map(v => v.key) };
+  }
+  function studyFor(bookId, ch) {
+    const name = gnBookName(bookId);
+    const summary = study.summaries.has((name + ' ' + ch).toLowerCase());
+    let sections = study.structures.get(bookId + '.' + ch) || 0;
+    if (!sections) {
+      const sd = getLiteraryStructure(name, ch);
+      if (sd && Array.isArray(sd.outline) && sd.outline.length) sections = sd.outline.length;
+    }
+    const prefix = bookId + '.' + ch + '.';
+    const verseNotes = study.verseNotes.filter(k => k.startsWith(prefix)).length;
+    return { summary, sections, verseNotes, covers: summary || sections > 0 };
+  }
+  // Chapter study counts as covering a chapter for chapter-level categories only.
+  const studyCounts = (cat) => cat === '__any__' || cat === 'Chapter overviews';
+
+  function chaptersOf(n, total) {
+    return gnChapterSpan(n.title, passageOf.get(n.id), total);
+  }
   function notesFor(bookId, cat) {
+    const total = GN_CHAPTER_COUNTS[bookId] || 0;
     const byCh = new Map();
     list.forEach(n => {
       if (cat !== '__any__' && n.category !== cat) return;
       const p = passageOf.get(n.id);
       if (!p || p.bookId !== bookId) return;
-      if (!byCh.has(p.chapter)) byCh.set(p.chapter, []);
-      byCh.get(p.chapter).push(n);
+      chaptersOf(n, total).forEach(c => {
+        if (!byCh.has(c)) byCh.set(c, []);
+        byCh.get(c).push(n);
+      });
     });
     return byCh;
+  }
+  function otherCatNotes(bookId, ch, cat) {
+    if (cat === '__any__') return [];
+    const total = GN_CHAPTER_COUNTS[bookId] || 0;
+    return list.filter(n => n.category !== cat && (() => {
+      const p = passageOf.get(n.id);
+      return p && p.bookId === bookId && chaptersOf(n, total).includes(ch);
+    })());
+  }
+  // Notes in this category whose title has no book and chapter the grid can read.
+  function unplacedIn(cat) {
+    return list.filter(n => (cat === '__any__' ? GN_PASSAGE_CATS.includes(n.category) : n.category === cat) && !passageOf.get(n.id));
+  }
+  // Unplaced notes that mention this book (in the title or the text) come first in a chapter's panel.
+  function mentionsBook(n, bookId) {
+    const name = gnBookName(bookId).toLowerCase();
+    const hay = (String(n.title || '') + ' ' + String(n.text || '').slice(0, 2000)).toLowerCase();
+    return hay.includes(name) || hay.includes(name.replace(/^(\d) /, '$1')) ;
+  }
+
+  async function reloadNotes() {
+    try { list = await storage.getAllGeneralNotes() || []; } catch (_) {}
+    passageOf = new Map(list.map(n => [n.id, gnPassage(n.title)]));
+  }
+  async function saveNoteFields(n, fields) {
+    const rec = Object.assign({}, n, fields);
+    await storage.saveGeneralNote(rec);
+    listDirty = true;
+    await reloadNotes();
+    paint();
+  }
+  function editorDone() {
+    listDirty = true;
+    (async () => { await reloadNotes(); await loadStudy(); paint(); })();
   }
 
   function startNote(bookId, ch, cat) {
     const v = loadGnView();
     v.gridBook = bookId; v.gridCat = cat; saveGnView(v);
-    closeOverlay(overlay);
-    closeOverlay(listOverlay);
-    openGeneralNoteEditor(null, { preset: { title: gnBookName(bookId) + ' ' + ch + ' ', category: cat === '__any__' ? 'Chapter overviews' : cat } });
+    lastCh = ch;
+    openGeneralNoteEditor(null, {
+      preset: { title: gnBookName(bookId) + ' ' + ch + ' ', category: cat === '__any__' ? 'Chapter overviews' : cat },
+      onDone: editorDone
+    });
   }
-
-  function openNote(n) {
+  function openNote(n, ch) {
     const v = loadGnView();
     v.gridBook = bookSel.value; v.gridCat = catSel.value; v.lastId = n.id; saveGnView(v);
-    closeOverlay(overlay);
-    closeOverlay(listOverlay);
-    openGeneralNoteEditor(n);
+    if (ch) lastCh = ch;
+    openGeneralNoteEditor(n, { onDone: editorDone });
   }
+  function fixTitle(n, bookId, ch) {
+    const suggest = bookId && ch ? gnBookName(bookId) + ' ' + ch + ' — ' + String(n.title || '').trim() : String(n.title || '');
+    const t = prompt('Start the title with the book and chapter, e.g. “' + (bookId ? gnBookName(bookId) + ' ' + (ch || 1) : '2 Chronicles 6') + ' …”', suggest);
+    if (t == null || !t.trim()) return Promise.resolve(false);
+    return saveNoteFields(n, { title: t.trim() }).then(() => true);
+  }
+
+  function rowHtml(n, actions) {
+    return `<div class="gn-why-row"><div class="gn-why-main"><strong>${escapeHtml(n.title || 'Untitled note')}</strong>` +
+      `<div class="gn-row-meta">${escapeHtml(n.category || 'Uncategorized')} · Edited ${escapeHtml(gnShortDate(n.updatedAt))}</div></div>` +
+      `<div class="gn-why-acts">${actions}</div></div>`;
+  }
+
+  /** Why is this chapter empty (or covered only by Chapter study)? */
+  function openWhy(bookId, ch) {
+    const cat = catSel.value;
+    const catLabel = cat === '__any__' ? 'note' : cat.replace(/s$/, '').toLowerCase();
+    lastCh = ch;
+    const label = gnBookName(bookId) + ' ' + ch;
+    const others = otherCatNotes(bookId, ch, cat);
+    const unplaced = unplacedIn(cat).sort((a, b) => Number(mentionsBook(b, bookId)) - Number(mentionsBook(a, bookId)));
+    const st = studyFor(bookId, ch);
+    const covered = studyCounts(cat) && st.covers;
+    let html = `<div class="panel gn-why-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem">
+        <h2 style="margin:0;border:none;padding:0">${escapeHtml(label)}</h2>
+        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem" aria-label="Close">×</button>
+      </div>
+      <p class="gn-why-lead">${covered ? `No ${escapeHtml(catLabel)} note, but <strong>covered by Chapter study</strong>.` : `No ${escapeHtml(catLabel)} for this chapter.`}</p>`;
+    html += `<h3 class="gn-why-h">In Chapter study</h3><ul class="gn-why-study">
+      <li>${st.summary ? '✓' : '—'} Key verse summary</li>
+      <li>${st.sections ? '✓ Literary structure · ' + st.sections + ' section' + (st.sections === 1 ? '' : 's') : '— Literary structure'}</li>
+      <li>${st.verseNotes ? '✓ ' + st.verseNotes + ' verse note' + (st.verseNotes === 1 ? '' : 's') : '— Verse notes'}</li></ul>`;
+    if (others.length) {
+      html += `<h3 class="gn-why-h">Notes for ${escapeHtml(label)} in another category</h3>` +
+        others.map(n => rowHtml(n, `<button type="button" data-open="${escapeHtml(n.id)}">Open</button><button type="button" data-move="${escapeHtml(n.id)}">Move to ${escapeHtml(cat)}</button>`)).join('');
+    }
+    if (unplaced.length) {
+      const shown = unplaced.slice(0, 6);
+      html += `<h3 class="gn-why-h">${unplaced.length} ${escapeHtml(cat === '__any__' ? 'chapter or verse' : cat)} note${unplaced.length === 1 ? '' : 's'} with no book and chapter in the title</h3>` +
+        `<p class="gn-why-note">The grid cannot place these. If one is about ${escapeHtml(label)}, fix its title.</p>` +
+        shown.map(n => rowHtml(n, `<button type="button" data-open="${escapeHtml(n.id)}">Open</button><button type="button" data-fix="${escapeHtml(n.id)}">Make it ${escapeHtml(label)}</button>`)).join('') +
+        (unplaced.length > shown.length ? `<p class="gn-why-note">…and ${unplaced.length - shown.length} more (see the line under the grid).</p>` : '');
+    }
+    if (!others.length && !unplaced.length) {
+      html += `<p class="gn-why-note">No other note mentions this chapter, so it has simply not been written yet.</p>`;
+    }
+    html += `<div class="gn-why-actions">
+        <button type="button" id="gnw-new" class="gn-act-main">Start ${escapeHtml(label)} ${escapeHtml(cat === '__any__' ? 'overview' : catLabel)}</button>
+        <button type="button" id="gnw-read">Read ${escapeHtml(label)}</button>
+        <button type="button" id="gnw-cs">Open Chapter study</button>
+        <button type="button" id="gnw-next">Next missing →</button>
+      </div></div>`;
+    const why = showOverlay(html);
+    const closeWhy = () => closeOverlay(why);
+    $('.close', why).onclick = closeWhy;
+    const byId = (id) => list.find(n => n.id === id);
+    $$('[data-open]', why).forEach(b => { b.onclick = () => { const n = byId(b.dataset.open); if (n) { closeWhy(); openNote(n, ch); } }; });
+    $$('[data-move]', why).forEach(b => {
+      b.onclick = async () => {
+        const n = byId(b.dataset.move);
+        if (!n) return;
+        await saveNoteFields(n, { category: cat });
+        closeWhy();
+        showAppStatus('Moved “' + (n.title || 'note') + '” to ' + cat + '.', 'done');
+      };
+    });
+    $$('[data-fix]', why).forEach(b => {
+      b.onclick = async () => {
+        const n = byId(b.dataset.fix);
+        if (!n) return;
+        if (await fixTitle(n, bookId, ch)) { closeWhy(); showAppStatus('Title fixed. ' + label + ' now shows as filled.', 'done'); }
+      };
+    });
+    $('#gnw-new', why).onclick = () => { closeWhy(); startNote(bookId, ch, cat); };
+    const leaveAll = () => { closeWhy(); closeOverlay(overlay); closeOverlay(listOverlay); };
+    $('#gnw-read', why).onclick = async () => { leaveAll(); await renderChapter(bookId, ch); };
+    $('#gnw-cs', why).onclick = async () => {
+      leaveAll();
+      await renderChapter(bookId, ch);
+      runShellAction('chapter-study');
+    };
+    $('#gnw-next', why).onclick = () => { closeWhy(); goNextMissing(); };
+  }
+
+  let missingNow = [];
+  function goNextMissing() {
+    if (!missingNow.length) { showAppStatus('Every chapter of ' + gnBookName(bookSel.value) + ' is covered.', 'done'); return; }
+    const next = missingNow.find(c => c > lastCh) || missingNow[0];
+    openWhy(bookSel.value, next);
+  }
+  $('#gng-next', overlay).onclick = goNextMissing;
 
   function paint() {
     const bookId = bookSel.value;
     const cat = catSel.value;
     const total = GN_CHAPTER_COUNTS[bookId] || 0;
     const byCh = notesFor(bookId, cat);
-    let have = 0, dups = 0, html = '';
+    const useStudy = studyCounts(cat);
+    let nNote = 0, nStudy = 0, nElse = 0, dups = 0, html = '';
+    missingNow = [];
     for (let ch = 1; ch <= total; ch++) {
       const ns = byCh.get(ch) || [];
-      if (ns.length) have++;
-      if (ns.length > 1) dups++;
-      const cls = ns.length > 1 ? 'gn-tile gn-tile-on gn-tile-dup' : ns.length ? 'gn-tile gn-tile-on' : 'gn-tile';
-      const tip = ns.length ? ns.map(n => n.title || 'Untitled note').join('\n') : 'No note yet — tap to start ' + gnBookName(bookId) + ' ' + ch;
-      html += `<button type="button" class="${cls}" data-ch="${ch}" title="${escapeHtml(tip)}">${ch}${ns.length > 1 ? `<small>×${ns.length}</small>` : ''}</button>`;
+      const st = studyFor(bookId, ch);
+      const elsewhere = ns.length ? [] : otherCatNotes(bookId, ch, cat);
+      let cls = 'gn-tile', tag = '', tip;
+      if (ns.length) {
+        nNote++;
+        cls += ' gn-tile-on' + (ns.length > 1 ? ' gn-tile-dup' : '');
+        if (ns.length > 1) { dups++; tag = `<small>×${ns.length}</small>`; }
+        tip = ns.map(n => n.title || 'Untitled note').join('\n');
+      } else if (useStudy && st.covers) {
+        nStudy++;
+        cls += ' gn-tile-study';
+        tag = '<small>CS</small>';
+        tip = 'Covered by Chapter study (' + [st.summary ? 'summary' : '', st.sections ? 'structure' : ''].filter(Boolean).join(' + ') + '). Tap to see or add a note.';
+      } else {
+        missingNow.push(ch);
+        if (elsewhere.length) {
+          nElse++;
+          cls += ' gn-tile-else';
+          tag = '<small>?</small>';
+          tip = 'A note in another category: ' + elsewhere.map(n => n.title + ' (' + (n.category || 'Uncategorized') + ')').join('; ');
+        } else {
+          tip = 'Nothing yet — tap to see why and start ' + gnBookName(bookId) + ' ' + ch;
+        }
+      }
+      html += `<button type="button" class="${cls}" data-ch="${ch}" title="${escapeHtml(tip)}">${ch}${tag}</button>`;
     }
     // Notes whose chapter number is past the end of the book (typo in a title).
     const extra = [...byCh.keys()].filter(c => c > total).sort((a, b) => a - b);
     tiles.innerHTML = html;
+    const covered = nNote + nStudy;
     const catLabel = cat === '__any__' ? 'a note' : 'a ' + cat.replace(/s$/, '').toLowerCase();
-    progress.innerHTML = `<strong>${have} of ${total}</strong> chapter${total === 1 ? '' : 's'} of ${escapeHtml(gnBookName(bookId))} have ${escapeHtml(catLabel)}` +
-      (have < total ? ` · <span class="gn-missing">${total - have} missing</span>` : ' · complete') +
+    progress.innerHTML = `<strong>${covered} of ${total}</strong> chapter${total === 1 ? '' : 's'} of ${escapeHtml(gnBookName(bookId))} covered` +
+      (useStudy ? ` <span class="gn-prog-sub">(${nNote} with ${escapeHtml(catLabel)}, ${nStudy} by Chapter study)</span>` : '') +
+      (covered < total ? ` · <span class="gn-missing">${total - covered} missing</span>` : ' · complete') +
+      (nElse ? ` · <span class="gn-else-text">${nElse} with a note in another category</span>` : '') +
       (dups ? ` · <span class="gn-dup-text">${dups} with duplicates</span>` : '') +
       (extra.length ? ` · <span class="gn-dup-text">titles name chapter ${extra.join(', ')}, which ${escapeHtml(gnBookName(bookId))} does not have</span>` : '');
+    $('#gng-leg-study', overlay).hidden = !useStudy;
+    $('#gng-leg-else', overlay).hidden = cat === '__any__';
+    const nextBtn = $('#gng-next', overlay);
+    nextBtn.disabled = !missingNow.length;
+    nextBtn.textContent = missingNow.length ? 'Next missing chapter →' : 'No missing chapters';
+    const up = unplacedIn(cat);
+    const upEl = $('#gng-unplaced', overlay);
+    if (up.length) {
+      upEl.innerHTML = `⚠ ${up.length} ${escapeHtml(cat === '__any__' ? 'chapter or verse' : cat)} note${up.length === 1 ? ' has' : 's have'} no book and chapter at the start of the title, so the grid cannot place ${up.length === 1 ? 'it' : 'them'}. <button type="button" id="gng-unplaced-show">Show</button>`;
+      upEl.hidden = false;
+      $('#gng-unplaced-show', overlay).onclick = () => openUnplaced(cat);
+    } else {
+      upEl.hidden = true;
+    }
     $$('.gn-tile', overlay).forEach(btn => {
       btn.onclick = () => {
         const ch = Number(btn.dataset.ch);
         const ns = byCh.get(ch) || [];
-        if (!ns.length) { startNote(bookId, ch, cat); return; }
-        if (ns.length === 1) { openNote(ns[0]); return; }
+        if (!ns.length) { openWhy(bookId, ch); return; }
+        if (ns.length === 1) { openNote(ns[0], ch); return; }
         const pick = showOverlay(`
           <div class="panel" style="max-width:480px">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
@@ -15210,7 +15461,7 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
         `);
         $('.close', pick).onclick = () => closeOverlay(pick);
         $$('.gn-pick', pick).forEach(b => {
-          b.onclick = () => { closeOverlay(pick); openNote(ns.find(n => n.id === b.dataset.id)); };
+          b.onclick = () => { closeOverlay(pick); openNote(ns.find(n => n.id === b.dataset.id), ch); };
         });
       };
     });
@@ -15218,14 +15469,42 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
     v.gridBook = bookId; v.gridCat = cat; saveGnView(v);
   }
 
-  bookSel.onchange = paint;
+  /** Every note in the category the grid cannot place, each with Open and Fix title. */
+  function openUnplaced(cat) {
+    const up = unplacedIn(cat);
+    const bookId = bookSel.value;
+    const ov = showOverlay(`<div class="panel gn-why-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem">
+        <h2 style="margin:0;border:none;padding:0">Notes the grid cannot place</h2>
+        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem" aria-label="Close">×</button>
+      </div>
+      <p class="gn-why-note">Start each title with the book and chapter (for example “${escapeHtml(gnBookName(bookId))} 6 …”) and it fills its tile.</p>
+      ${up.map(n => rowHtml(n, `<button type="button" data-open="${escapeHtml(n.id)}">Open</button><button type="button" data-fix="${escapeHtml(n.id)}">Fix title</button>`)).join('') || '<p class="gn-why-note">None left.</p>'}
+    </div>`);
+    $('.close', ov).onclick = () => closeOverlay(ov);
+    $$('[data-open]', ov).forEach(b => { b.onclick = () => { const n = list.find(x => x.id === b.dataset.open); if (n) { closeOverlay(ov); openNote(n); } }; });
+    $$('[data-fix]', ov).forEach(b => {
+      b.onclick = async () => {
+        const n = list.find(x => x.id === b.dataset.fix);
+        if (!n) return;
+        const t = prompt('New title — start it with the book and chapter, e.g. “' + gnBookName(bookId) + ' 6 …”', String(n.title || ''));
+        if (t == null || !t.trim()) return;
+        await saveNoteFields(n, { title: t.trim() });
+        closeOverlay(ov);
+        if (unplacedIn(cat).length) openUnplaced(cat);
+      };
+    });
+  }
+
+  bookSel.onchange = () => { lastCh = 0; paint(); };
   catSel.onchange = paint;
   $('#gng-show', overlay).onclick = () => {
     const cat = catSel.value === '__any__' ? '' : catSel.value;
-    closeOverlay(overlay);
-    if (onShowInList) onShowInList({ cat, book: bookSel.value });
+    closeGrid();
+    if (onShowInList && !listDirty) onShowInList({ cat, book: bookSel.value });
   };
   paint();
+  loadStudy().then(paint);
 }
 
 
@@ -22713,7 +22992,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book have a note, so a skipped chapter stands out; tap an empty chapter to start its note. In a note, <strong>Previous / Next</strong> follow the list order. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. In a note, <strong>Previous / Next</strong> follow the list order. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
