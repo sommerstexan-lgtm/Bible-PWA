@@ -1,3 +1,9 @@
+## New in 7.16.1
+**Sidebar Structure: each part shows once**
+- The parts of a section (B.1, B.2, B.3 …) could show two or more times under **Structure** in the sidebar. Two causes, both fixed:
+  - Tapping a Section button (or **All**) in verse Tools while the sidebar was filling in added the parts again each time. The sidebar now clears its parts before adding them, and only the newest fill-in counts.
+  - If a chapter's study notes list the Subsections block twice (an AI answer that repeats it, or the block pasted twice), every part was counted twice in the sidebar, Chapter study, Shape, Commentary and the Narrator. Now one label is one part: the first line is used. If the repeat gives different verses, Shape says so under that section (*B.1 is listed twice … the first is used*). Nothing saved is changed.
+
 ## New in 7.16.0
 
 - **Commentary**: your Literary structure answers read as one page, like a story being told, not a form. Open it with the green **Commentary** chip next to Shape and Structure above a chapter (shown once you have written something), with **Read** in Chapter study's top bar (unsaved answers included), or from Menu → **Print or copy** → *Print / Copy this chapter's commentary*.

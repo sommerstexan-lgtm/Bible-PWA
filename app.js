@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.16.0';
+const APP_VERSION = '7.16.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6716,6 +6716,7 @@ function highlightFirstVerseOfSection(label, range) {
   }
 }
 
+let structSidebarGen = 0;
 function updateStructureSidebar() {
   const wrap = document.getElementById('sb-structure-wrap');
   const box = document.getElementById('sb-structure-btns');
@@ -6727,10 +6728,14 @@ function updateStructureSidebar() {
   if (editBtn) editBtn.textContent = has ? 'Edit structure' : 'Add structure';
   box.hidden = !has;
   if (!has) {
+    structSidebarGen++;
     box.innerHTML = '';
     refreshVerseStructureScopes();
     return;
   }
+  // v7.16.1: each call owns the parts it adds. Two calls close together (renderChapter, then a
+  // Section-scope tap) both used to add the parts once their notes were read: B.1 B.2 B.3 twice.
+  const gen = ++structSidebarGen;
   box.innerHTML = currentChapterStructure.elements.map(el => {
     return '<button type="button" class="sb-struct-btn" data-struct-label="' + escapeHtml(el.label) + '" title="Go to ' + escapeHtml(el.range || el.label) + '">' + escapeHtml(el.label) + '</button>';
   }).join('');
@@ -6739,8 +6744,9 @@ function updateStructureSidebar() {
   const subKey = currentBookId + '.' + currentChapter;
   const st = currentChapterStructure;
   storage.getLiteraryStructureUser(subKey).then((rec) => {
-    if (currentBookId + '.' + currentChapter !== subKey || currentChapterStructure !== st || !rec) return;
+    if (gen !== structSidebarGen || currentBookId + '.' + currentChapter !== subKey || currentChapterStructure !== st || !rec) return;
     const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
+    box.querySelectorAll('.sb-struct-sub').forEach((b) => b.remove());
     const btns = [...box.querySelectorAll('.sb-struct-btn[data-struct-label]')];
     st.elements.forEach((el, i) => {
       const sub = subsectionsFor(notes, el);

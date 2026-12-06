@@ -57,7 +57,18 @@ export function parseStudyNotes(notesText) {
     if (s) {
       const key = subParentKey(s[1]);
       const item = { label: key + '.' + s[2], range: s[3].replace(/\s+/g, '').replace(/[–—]/g, '-'), note: s[4].trim() };
-      subOf(key).items.push(item);
+      const g = subOf(key);
+      // v7.16.1: an answer that lists the Subsections twice (an AI restating PART 3, or the block
+      // pasted twice) used to show every part twice: in the sidebar, Chapter study, Shape and the
+      // Narrator. One label is one part: the first line wins, a repeat is noted, not added.
+      const prev = g.items.find((it) => it.label === item.label);
+      if (prev) {
+        if (prev.range !== item.range) (g.dupes || (g.dupes = [])).push(item);
+        else if (!prev.note && item.note) prev.note = item.note;
+        last = { kind: 'skip' };
+        return;
+      }
+      g.items.push(item);
       last = { kind: 'sub', item };
       return;
     }
@@ -86,6 +97,7 @@ export function parseStudyNotes(notesText) {
     if (last && last.kind === 'pair') out.pairs[last.key] += ' ' + line;
     else if (last && last.kind === 'sub') last.item.note += (last.item.note ? ' ' : '') + line;
     else if (last && last.kind === 'inner') last.g.inner += ' ' + line;
+    else if (last && last.kind === 'skip') { /* wrapped line of a repeated Sub line */ }
     else if (last) out[last.kind] += ' ' + line;
     else out.other.push(line);
   });
@@ -142,6 +154,10 @@ export function subsectionsFor(notes, el) {
   if (!g) for (const p of parts) { if (notes.subs[subParentKey(p)]) { g = notes.subs[subParentKey(p)]; break; } }
   if (!g || g.items.length < 2) return null;
   const issues = [];
+  (g.dupes || []).forEach((d) => {
+    const first = g.items.find((it) => it.label === d.label);
+    issues.push(d.label + ' is listed twice (' + (first ? first.range.replace(/-/g, '–') : '?') + ' and ' + d.range.replace(/-/g, '–') + '); the first is used.');
+  });
   const parent = rangeSpan(el.range);
   if (parent) {
     const pa = parent.start.v;
