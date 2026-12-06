@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.21.0';
+const APP_VERSION = '7.21.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16200,7 +16200,10 @@ function installSpellHelper() {
   // Keep the text box focused when a suggestion is tapped.
   strip.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const hide = () => { strip.hidden = true; range = null; };
-  const isWritingBox = (el) => el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && !el.closest('[data-nospell]');
+  // Text areas, plus the one-line boxes where you write words: note titles (not search, reference or range boxes).
+  const SPELL_INPUT_IDS = new Set(['gn-title', 'sn-title']);
+  const isWritingBox = (el) => el && !el.readOnly && !el.disabled && !el.closest('[data-nospell]') &&
+    (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (SPELL_INPUT_IDS.has(el.id) || el.hasAttribute('data-spell'))));
   function place() {
     if (!target) return;
     const r = target.getBoundingClientRect();

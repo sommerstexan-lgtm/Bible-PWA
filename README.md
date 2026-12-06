@@ -1,3 +1,6 @@
+## New in 7.21.1
+- Spelling help now also works in note **Title** boxes (general notes and chapter summaries), not only in the larger writing boxes.
+
 ## New in 7.21.0
 **Spelling help while you write**
 - In any box you write in (Chapter study answers, verse notes, general notes, outlines), a small row of suggestions appears under the box when it can help:
