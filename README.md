@@ -1,3 +1,18 @@
+## New in 7.17.0
+**Getting to a book, chapter or verse is quicker**
+- **Books** now takes a typed reference. Type `2 chr 20:15`, `jn 3`, `ii kings 4`, `phil 4 13` or `ps 23` and press Enter (or tap **Go to …**) to go straight there. If the chapter or verse does not exist it says so (*Revelation has 22 chapters — there is no chapter 23*). A book name alone still filters the list as before.
+- **Books** opens on the book you are reading, with your chapter marked, and a **Recent** row of the last chapters you opened. **← All books** is now at the top.
+- After you tap a chapter, a **verse** step follows: **Read all of …** for the whole chapter, or tap a verse number to go straight to it.
+- The chapter name above the text (**2 Chronicles 20 ▾**) and the name in the header can be tapped to open Books.
+- The **Import missing Old/New Testament** bar is hidden once every book is on the device.
+
+**☰ hides the sidebar on wide screens**
+- On a tablet, laptop or Chromebook, ☰ next to Books used to do nothing. It now hides the study sidebar so the text gets the full width, and brings it back. Your choice is remembered. While it is hidden, a small ☰ at the left of the chapter name brings it back without scrolling to the top. On a phone ☰ still slides the sidebar over the text.
+
+**General note editor shows the right chapter**
+- A note started from the **Coverage grid** (tap an empty chapter) showed the reference for the chapter open in the main view, not the chapter you tapped. It now opens on the tapped chapter, so Key verse, Verses, Verse notes and **Open in main** are for that chapter.
+- The reference said *No chapter summary or structure analysis yet* for chapters that do have a structure, because loading a chapter flipped the Literary structure tab back to Key verse. It now opens on the Literary structure whenever the chapter has one, including built-in outlines and outlines saved as text, the same structure the **Structure** chip above the text uses. **Back** in the reference also reloads the structure.
+
 ## New in 7.16.1
 **Sidebar Structure: each part shows once**
 - The parts of a section (B.1, B.2, B.3 …) could show two or more times under **Structure** in the sidebar. Two causes, both fixed:

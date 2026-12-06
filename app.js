@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.16.1';
+const APP_VERSION = '7.17.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1762,10 +1762,46 @@ function renderShell() {
   // Toolbar, sidebar and Menu all run the same named actions (see SHELL_ACTIONS).
   const sbToggle = $('#btn-sidebar-toggle');
   if (sbToggle) {
+    // Phone: slide the sidebar over the text. Wider screens: collapse it (remembered), giving the text full width.
+    const paintSbToggle = () => {
+      const collapsed = document.body.classList.contains('sb-collapsed');
+      sbToggle.title = sidebarIsOverlay() ? 'Study sidebar' : (collapsed ? 'Show the study sidebar' : 'Hide the study sidebar (more room for the text)');
+    };
+    try { if (localStorage.getItem('kjv-sidebar-collapsed') === 'yes') document.body.classList.add('sb-collapsed'); } catch (_) {}
+    paintSbToggle();
     sbToggle.onclick = () => {
       const sb = document.getElementById('study-sidebar');
-      if (sb) sb.classList.toggle('open');
+      if (sidebarIsOverlay()) {
+        if (sb) sb.classList.toggle('open');
+        return;
+      }
+      const collapsed = document.body.classList.toggle('sb-collapsed');
+      try { localStorage.setItem('kjv-sidebar-collapsed', collapsed ? 'yes' : 'no'); } catch (_) {}
+      paintSbToggle();
     };
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(max-width: 520px)');
+      if (mq.addEventListener) mq.addEventListener('change', paintSbToggle);
+    }
+  }
+  // Tapping the chapter name (header or the bar above the text) opens the Books picker at that chapter.
+  const headTitle = document.getElementById('header-title');
+  if (headTitle) {
+    headTitle.setAttribute('role', 'button');
+    headTitle.tabIndex = 0;
+    headTitle.title = 'Go to another book, chapter or verse';
+    headTitle.onclick = () => runShellAction('books');
+    headTitle.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runShellAction('books'); } };
+  }
+  const chBar = document.getElementById('chapter-bar');
+  if (chBar) {
+    chBar.addEventListener('click', (e) => {
+      if (e.target.closest('.sb-reopen-chip')) { const t = document.getElementById('btn-sidebar-toggle'); if (t) t.click(); return; }
+      if (e.target.closest('.chapter-bar-title')) runShellAction('books');
+    });
+    chBar.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.chapter-bar-title')) { e.preventDefault(); runShellAction('books'); }
+    });
   }
   [
     ['btn-nav', 'books'], ['btn-search', 'search'], ['btn-menu', 'menu'],
@@ -6939,6 +6975,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   currentBookId = bookId;
   currentChapter = chapterNum;
+  navRememberChapter(bookId, chapterNum);
   const isSample = bible.isSampleBook(book);
   $('#header-title').textContent = isSample
     ? `${book.name} ${chapterNum} (KJV sample)`
@@ -6946,7 +6983,8 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   const chapterBar = document.getElementById('chapter-bar');
   if (chapterBar) {
     const barTitle = isSample ? `${book.name} ${chapterNum} (KJV sample)` : `${book.name} ${chapterNum}`;
-    chapterBar.innerHTML = '<span class="chapter-bar-title">' + escapeHtml(barTitle) + '</span>' +
+    chapterBar.innerHTML = '<button type="button" class="sb-reopen-chip" aria-label="Show the study sidebar" title="Show the study sidebar">☰</button>' +
+      '<span class="chapter-bar-title" role="button" tabindex="0" title="Go to another book, chapter or verse">' + escapeHtml(barTitle) + ' <span class="title-caret" aria-hidden="true">▾</span></span>' +
       '<span class="chapter-struct-chips"><button type="button" id="btn-back-index" class="chapter-struct-chip si-bar-chip" title="Back to your Study Index search" hidden>← Study Index</button><button type="button" id="btn-chapter-shape" class="chapter-struct-chip chapter-shape-chip" hidden>Shape</button>' +
       '<button type="button" id="btn-chapter-commentary" class="chapter-struct-chip chapter-commentary-chip" title="Read your literary commentary for this chapter as one page, in outline order" hidden>Commentary</button>' +
       '<button type="button" id="btn-chapter-structure" class="chapter-struct-chip">Structure</button></span>';
@@ -7478,10 +7516,12 @@ async function openBookNav(opts = {}) {
     <div class="panel">
       <button class="close" type="button" aria-label="Close">×</button>
       <h2>Books</h2>
-      <input type="search" id="book-search" placeholder="Search books (e.g. gen, matthew, 1 cor)…"
+      <input type="search" id="book-search" placeholder="Book or reference (e.g. 2 chr 20:15, jn 3, rom)…"
         style="width:100%;padding:0.7rem 0.85rem;font-size:1.05rem;border-radius:8px;border:1px solid var(--border);
                background:var(--bg);color:var(--text);margin-bottom:0.5rem;min-height:48px;box-sizing:border-box"
-        autocomplete="off" enterkeyhint="search">
+        autocomplete="off" enterkeyhint="go">
+      <button type="button" id="book-goto" class="book-goto" hidden></button>
+      <div id="book-recent" class="book-recent" hidden></div>
       <div class="book-filter-chips" id="book-filter-chips">
         <button type="button" class="book-filter is-on" data-filter="all">All</button>
         <button type="button" class="book-filter" data-filter="loaded">On device</button>
@@ -7491,7 +7531,7 @@ async function openBookNav(opts = {}) {
         Canonical order. Tap a loaded book to open chapters. Use <strong>Import missing Old Testament</strong> or <strong>Import missing New Testament</strong> to load the rest from the bundled KJV. Single-book Import still accepts a file.
       </p>
       <div id="book-list">
-        <div class="testament-import-bar">
+        <div class="testament-import-bar" id="testament-import-bar">
           <p id="testament-import-status" class="testament-import-status">Tap once to load every missing book in that testament from the bundled KJV on this site. Already loaded books stay as they are.</p>
           <button type="button" class="btn-import-testament" id="btn-import-ot">Import missing Old Testament</button>
           <button type="button" class="btn-import-testament" id="btn-import-nt">Import missing New Testament</button>
@@ -7503,24 +7543,32 @@ async function openBookNav(opts = {}) {
         <ul class="nav-list" data-test="NT">${nt}</ul>
       </div>
       <div id="chapter-area" class="hidden">
+        <button type="button" id="back-to-books" class="book-back-top">← All books</button>
         <h2 id="ch-title" style="margin-top:0.5rem"></h2>
         <div class="chapter-grid" id="ch-grid"></div>
-        <button type="button" id="back-to-books" style="margin-top:1rem;width:100%">← Back to books</button>
+      </div>
+      <div id="verse-area" class="hidden">
+        <button type="button" id="back-to-chapters" class="book-back-top">← Chapters</button>
+        <h2 id="vs-title" style="margin-top:0.5rem"></h2>
+        <button type="button" id="vs-whole" class="vs-whole"></button>
+        <p class="book-step-hint">Or tap a verse to go straight to it.</p>
+        <div class="chapter-grid verse-grid" id="vs-grid"></div>
       </div>
       <input type="file" id="nav-file-input" accept=".json,application/json" hidden>
     </div>
   `);
 
   $('.close', overlay).onclick = () => closeOverlay(overlay);
-  $('#back-to-books', overlay).onclick = () => {
+  function showBookList() {
     $('#book-list', overlay).classList.remove('hidden');
     $('#chapter-area', overlay).classList.add('hidden');
-    // restore search visibility
-    const s = $('#book-search', overlay);
-    if (s) s.style.display = '';
+    $('#verse-area', overlay).classList.add('hidden');
+    const chips = $('#book-filter-chips', overlay);
+    if (chips) chips.style.display = '';
     const h = $('#book-search-hint', overlay);
     if (h) h.style.display = '';
-  };
+  }
+  $('#back-to-books', overlay).onclick = () => showBookList();
 
   // --- Smart book search ---
   const searchInput = $('#book-search', overlay);
@@ -7617,8 +7665,13 @@ async function openBookNav(opts = {}) {
 
   let bookFilterMode = 'all';
 
-  function applyBookFilter() {
-    const q = (searchInput.value || '').trim();
+  function applyBookFilter(ref) {
+    const typed = (searchInput.value || '').trim();
+    if (ref === undefined) ref = navParseRef(typed);
+    // A reference with a chapter ("2ch 20") lists just its book; a book alone ("joh") keeps the
+    // usual matching (John, 1–3 John) and adds the book the short form stands for.
+    const q = typed;
+    const only = ref && (ref.chapter || /^\s*[1-3]/.test(typed)) ? ref.bookId : null;
     const rows = $$('#book-list li.book-row', overlay);
     let visibleOT = 0, visibleNT = 0;
     rows.forEach(li => {
@@ -7626,7 +7679,7 @@ async function openBookNav(opts = {}) {
       const id = li.dataset.id || li.dataset.book || '';
       const state = li.dataset.state || (li.classList.contains('loaded') ? 'loaded' : 'missing');
       const stateOk = bookFilterMode === 'all' || state === bookFilterMode;
-      const match = stateOk && bookMatches(q, name, id);
+      const match = stateOk && (only ? id === only : (bookMatches(q, name, id) || !!(ref && id === ref.bookId)));
       li.style.display = match ? '' : 'none';
       if (match) {
         const ul = li.closest('ul.nav-list');
@@ -7644,7 +7697,7 @@ async function openBookNav(opts = {}) {
       if (q) {
         const total = visibleOT + visibleNT;
         hintEl.textContent = total === 0
-          ? 'No books match “' + q + '”.'
+          ? 'No books match “' + typed + '”.'
           : total + ' book' + (total === 1 ? '' : 's') + ' match.';
       } else {
         hintEl.innerHTML = 'Canonical order. Tap a loaded book to open chapters. Use <strong>Import missing Old Testament</strong> or <strong>Import missing New Testament</strong> to load the rest from the bundled KJV. Single-book Import still accepts a file.';
@@ -7661,12 +7714,75 @@ async function openBookNav(opts = {}) {
       applyBookFilter();
     };
   });
-  searchInput.addEventListener('input', applyBookFilter);
+  // Typed reference: "2 chr 20:15" goes straight there; a book name alone filters the list.
+  const gotoBtn = $('#book-goto', overlay);
+  let gotoTarget = null;
+  function readTypedRef() {
+    const ref = navParseRef(searchInput.value);
+    gotoTarget = null;
+    if (ref && ref.chapter) {
+      const book = loaded.get(ref.bookId);
+      const label = (ref.bookId === 'psa' ? 'Psalm' : ref.name) + ' ' + ref.chapter + (ref.verse ? ':' + ref.verse : '');
+      if (!book) {
+        gotoBtn.textContent = ref.name + ' is not on this device yet. Import it below.';
+        gotoBtn.disabled = true;
+      } else {
+        const ch = (book.chapters || []).find(c => Number(c.number) === ref.chapter);
+        const vOk = !ref.verse || (ch && (ch.verses || []).some(v => Number(v.number) === ref.verse));
+        if (!ch) {
+          gotoBtn.textContent = ref.name + ' has ' + book.chapters.length + ' chapters — there is no chapter ' + ref.chapter + '.';
+          gotoBtn.disabled = true;
+        } else if (!vOk) {
+          gotoBtn.textContent = ref.name + ' ' + ref.chapter + ' has ' + (ch.verses || []).length + ' verses — there is no verse ' + ref.verse + '.';
+          gotoBtn.disabled = true;
+        } else {
+          gotoTarget = { bookId: ref.bookId, chapter: ref.chapter, verse: ref.verse };
+          gotoBtn.textContent = 'Go to ' + label + '  ⏎';
+          gotoBtn.disabled = false;
+        }
+      }
+      gotoBtn.hidden = false;
+    } else {
+      gotoBtn.hidden = true;
+    }
+    // A reference narrows the list to its book even when the name is abbreviated (2ch, jn).
+    return ref;
+  }
+  async function goToTarget(t) {
+    if (!t) return;
+    closeOverlay(overlay);
+    if (t.verse) await jumpToRef(t.bookId + '.' + t.chapter + '.' + t.verse);
+    else await renderChapter(t.bookId, t.chapter);
+  }
+  gotoBtn.onclick = () => goToTarget(gotoTarget);
+  searchInput.addEventListener('input', () => {
+    const ref = readTypedRef();
+    if (!$('#book-list', overlay).classList.contains('hidden')) {
+      applyBookFilter(ref);
+    } else {
+      showBookList();
+      applyBookFilter(ref);
+    }
+  });
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       searchInput.value = '';
+      readTypedRef();
       applyBookFilter();
       searchInput.blur();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (gotoTarget) { goToTarget(gotoTarget); return; }
+      // Book only: open its chapters when the typing names exactly one loaded book.
+      const ref = navParseRef(searchInput.value);
+      let book = ref && !ref.chapter ? loaded.get(ref.bookId) : null;
+      if (!book) {
+        const vis = $$('#book-list li.book-row.loaded', overlay).filter(li => li.style.display !== 'none');
+        if (vis.length === 1) book = loaded.get(vis[0].dataset.book);
+      }
+      if (book) showChapters(book);
     }
   });
   // Auto-focus search on open for quick typing (desktop + many mobile keyboards)
@@ -7674,14 +7790,17 @@ async function openBookNav(opts = {}) {
 
   function showChapters(book) {
     $('#book-list', overlay).classList.add('hidden');
+    $('#verse-area', overlay).classList.add('hidden');
     $('#chapter-area', overlay).classList.remove('hidden');
-    if (searchInput) searchInput.style.display = 'none';
+    const chips = $('#book-filter-chips', overlay);
+    if (chips) chips.style.display = 'none';
     if (hintEl) hintEl.style.display = 'none';
     $('#ch-title', overlay).textContent = book.name + ' – Chapters';
     const grid = $('#ch-grid', overlay);
     const chapters = (book.chapters || []).slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+    const here = book.id === currentBookId ? Number(currentChapter) : null;
     grid.innerHTML = chapters.map(c =>
-      `<button type="button" data-ch="${c.number}">${c.number}</button>`
+      `<button type="button" data-ch="${c.number}"${Number(c.number) === here ? ' class="is-current" aria-current="true" title="You are reading this chapter"' : ''}>${c.number}</button>`
     ).join('');
     let listenBook = $('#ch-listen-book', overlay);
     if (!listenBook) {
@@ -7694,12 +7813,54 @@ async function openBookNav(opts = {}) {
     listenBook.textContent = '▶ Listen to all of ' + book.name;
     listenBook.onclick = () => { closeOverlay(overlay); narrListenBook(book.id); };
     $$('button[data-ch]', grid).forEach(btn => {
+      btn.onclick = () => showVerses(book, +btn.dataset.ch);
+    });
+    const cur = $('button.is-current', grid);
+    if (cur) requestAnimationFrame(() => { try { cur.scrollIntoView({ block: 'center' }); } catch (_) {} });
+  }
+
+  // Third step: the whole chapter (one big button) or a single verse.
+  function showVerses(book, chNum) {
+    const ch = (book.chapters || []).find(c => Number(c.number) === Number(chNum));
+    if (!ch) return;
+    $('#chapter-area', overlay).classList.add('hidden');
+    $('#verse-area', overlay).classList.remove('hidden');
+    $('#vs-title', overlay).textContent = book.name + ' ' + chNum + ' – Verses';
+    const whole = $('#vs-whole', overlay);
+    whole.textContent = 'Read all of ' + book.name + ' ' + chNum;
+    whole.onclick = async () => { closeOverlay(overlay); await renderChapter(book.id, Number(chNum)); };
+    const vg = $('#vs-grid', overlay);
+    const nums = (ch.verses || []).map(v => Number(v.number)).filter(Boolean).sort((a, b) => a - b);
+    vg.innerHTML = nums.map(n => `<button type="button" data-v="${n}">${n}</button>`).join('');
+    $$('button[data-v]', vg).forEach(btn => {
       btn.onclick = async () => {
         closeOverlay(overlay);
-        await renderChapter(book.id, +btn.dataset.ch);
+        await jumpToRef(book.id + '.' + chNum + '.' + btn.dataset.v);
       };
     });
+    $('#back-to-chapters', overlay).onclick = () => showChapters(book);
+    const panel = $('.panel', overlay);
+    if (panel) panel.scrollTop = 0;
   }
+
+  // Recent chapters row (not the one open now).
+  function paintRecent() {
+    const box = $('#book-recent', overlay);
+    if (!box) return;
+    const rec = navRecentChapters()
+      .filter(r => loaded.has(r.bookId) && !(r.bookId === currentBookId && Number(r.chapter) === Number(currentChapter)))
+      .slice(0, 5);
+    if (!rec.length) { box.hidden = true; return; }
+    box.innerHTML = '<span class="book-recent-label">Recent</span>' + rec.map(r => {
+      const b = loaded.get(r.bookId);
+      return `<button type="button" class="book-recent-btn" data-book="${escapeHtml(r.bookId)}" data-ch="${r.chapter}">${escapeHtml((b && b.name) || r.bookId)} ${r.chapter}</button>`;
+    }).join('');
+    box.hidden = false;
+    $$('.book-recent-btn', box).forEach(btn => {
+      btn.onclick = async () => { closeOverlay(overlay); await renderChapter(btn.dataset.book, Number(btn.dataset.ch)); };
+    });
+  }
+  paintRecent();
 
   $$('#book-list li.loaded[data-book]', overlay).forEach(li => {
     li.onclick = (e) => {
@@ -7743,6 +7904,16 @@ async function openBookNav(opts = {}) {
     }
   }
   refreshLoadedCounts();
+  // Everything is on the device: the import bar only adds clutter (it comes back if a book goes missing).
+  const importBar = $('#testament-import-bar', overlay);
+  if (importBar && !opts.importTestament &&
+      !bible.missingTestamentBooks(books, 'OT').length && !bible.missingTestamentBooks(books, 'NT').length) {
+    importBar.hidden = true;
+  }
+  // Open where you are: the chapters of the book you are reading, with your chapter marked.
+  if (!opts.importTestament && !opts.list && currentBookId && loaded.get(currentBookId)) {
+    showChapters(loaded.get(currentBookId));
+  }
 
   fileInput.onchange = async () => {
     const file = fileInput.files && fileInput.files[0];
@@ -7763,7 +7934,7 @@ async function openBookNav(opts = {}) {
         const label = testament === 'OT' ? 'Old Testament' : 'New Testament';
         setImportStatus('ok', '✓ ' + label + ' loaded: ' + imported.length + ' book(s) from file. Now ' + have + ' of ' + need + ' on this device.');
         closeOverlay(overlay);
-        openBookNav();
+        openBookNav({ list: true });
         return;
       }
       const imported = await bible.importBookJSON(json);
@@ -7778,7 +7949,7 @@ async function openBookNav(opts = {}) {
         return;
       }
       closeOverlay(overlay);
-      openBookNav();
+      openBookNav({ list: true });
     } catch (err) {
       console.error(err);
       setImportStatus('fail', 'Not completed. ' + (err.message || err) + ' Try again.');
@@ -7809,7 +7980,7 @@ async function openBookNav(opts = {}) {
       lastFailedTestament = null;
       if (reopen) {
         closeOverlay(overlay);
-        openBookNav();
+        openBookNav({ list: true });
       }
       return true;
     } catch (err) {
@@ -9649,6 +9820,80 @@ async function openCrossRefs(key) {
       if (prev) await renderChapter(prev.bookId, prev.chapter);
     };
   }
+}
+
+// ---------- Shared "go to" reference reader (Books picker; reuse for other pickers) ----------
+// Extra short forms on top of the book names and ids. Keys are lower case with no spaces or dots.
+const NAV_BOOK_ALIASES = {
+  ge: 'gen', gn: 'gen', ex: 'exo', exod: 'exo', le: 'lev', lv: 'lev', nu: 'num', nm: 'num',
+  dt: 'deu', deut: 'deu', josh: 'jos', judg: 'jdg', jg: 'jdg', ru: 'rut',
+  '1sam': '1sa', '2sam': '2sa', '1kgs': '1ki', '2kgs': '2ki', '1kg': '1ki', '2kg': '2ki',
+  '1chr': '1ch', '2chr': '2ch', '1chron': '1ch', '2chron': '2ch',
+  ne: 'neh', es: 'est', esth: 'est', ps: 'psa', psalm: 'psa', pslm: 'psa', pr: 'pro', prov: 'pro', prv: 'pro',
+  ec: 'ecc', eccl: 'ecc', qoh: 'ecc', song: 'sng', sos: 'sng', ss: 'sng', cant: 'sng', songofsongs: 'sng',
+  is: 'isa', je: 'jer', la: 'lam', ezek: 'eze', ezk: 'eze', da: 'dan', dn: 'dan', ho: 'hos',
+  jl: 'joe', am: 'amo', ob: 'oba', jnh: 'jon', mi: 'mic', na: 'nah', hb: 'hab', zep: 'zep', zeph: 'zep',
+  hg: 'hag', zec: 'zec', zech: 'zec', ml: 'mal',
+  mt: 'mat', matt: 'mat', mk: 'mrk', mar: 'mrk', mrk: 'mrk', lk: 'luk', jn: 'jhn', jhn: 'jhn', joh: 'jhn',
+  ac: 'act', ro: 'rom', rm: 'rom', '1cor': '1co', '2cor': '2co', ga: 'gal', ep: 'eph',
+  phil: 'php', php: 'php', pp: 'php', co: 'col', '1thess': '1th', '2thess': '2th', '1thes': '1th', '2thes': '2th',
+  '1tim': '1ti', '2tim': '2ti', ti: 'tit', phlm: 'phm', phm: 'phm', philem: 'phm', jas: 'jas', jm: 'jas',
+  '1pet': '1pe', '2pet': '2pe', '1jn': '1jn', '2jn': '2jn', '3jn': '3jn', '1jo': '1jn', '2jo': '2jn', '3jo': '3jn',
+  jud: 'jud', jude: 'jud', re: 'rev', rv: 'rev', apoc: 'rev', revelations: 'rev'
+};
+
+function navNormBook(text) {
+  let t = String(text || '').toLowerCase().trim()
+    .replace(/^(iii|3rd|third)\s*/, '3').replace(/^(ii|2nd|second)\s*/, '2').replace(/^(i|1st|first)\s+/, '1');
+  return t.replace(/[^a-z0-9]/g, '');
+}
+
+/** Book typed by the user → canonical book meta, or null. Exact name, id or alias first, then a unique start of a name. */
+function navResolveBook(text) {
+  const canon = bible.CANONICAL_BOOKS || [];
+  const k = navNormBook(text);
+  if (!k) return null;
+  const byId = (id) => canon.find(b => b.id === id) || null;
+  const exact = canon.find(b => navNormBook(b.name) === k || b.id === k);
+  if (exact) return exact;
+  if (NAV_BOOK_ALIASES[k]) return byId(NAV_BOOK_ALIASES[k]);
+  if (k.length < 2 || /^\d$/.test(k.slice(-1))) return null;
+  const starts = canon.filter(b => navNormBook(b.name).startsWith(k));
+  if (starts.length === 1) return starts[0];
+  return null;
+}
+
+/**
+ * Read "2 chr 20:15", "2ch 20 15", "jn 3", "II Kings 4.2", "genesis".
+ * Returns { bookId, name, chapter|null, verse|null } or null. Chapter and verse are not range-checked here.
+ */
+function navParseRef(raw) {
+  const text = String(raw || '').trim().replace(/[–—]/g, '-');
+  if (!text) return null;
+  const m = /^((?:[1-3]|i{1,3})?\s*[a-z][a-z .]*?)\s*(\d+)(?:\s*[:.,\s]\s*(\d+))?(?:\s*-\s*\d+)?\s*$/i.exec(text);
+  if (m) {
+    const meta = navResolveBook(m[1]);
+    if (!meta) return null;
+    return { bookId: meta.id, name: meta.name, chapter: Number(m[2]) || null, verse: m[3] ? Number(m[3]) : null };
+  }
+  if (/\d\s*$/.test(text) && !/^[1-3]\s*$/.test(text)) return null;
+  const meta = navResolveBook(text);
+  return meta ? { bookId: meta.id, name: meta.name, chapter: null, verse: null } : null;
+}
+
+/** Recently opened chapters (newest first), kept on this device for the Books picker. */
+const NAV_RECENT_KEY = 'kjv-recent-chapters';
+function navRecentChapters() {
+  try {
+    const a = JSON.parse(localStorage.getItem(NAV_RECENT_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(r => r && r.bookId && r.chapter) : [];
+  } catch (_) { return []; }
+}
+function navRememberChapter(bookId, chapter) {
+  if (!bookId || !chapter) return;
+  const list = navRecentChapters().filter(r => !(r.bookId === bookId && Number(r.chapter) === Number(chapter)));
+  list.unshift({ bookId, chapter: Number(chapter) });
+  try { localStorage.setItem(NAV_RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (_) {}
 }
 
 function parseUserRef(raw) {
@@ -13439,6 +13684,13 @@ async function loadCurrentChapterSummary() {
   return loadChapterSummaryFor(currentBookId, currentChapter);
 }
 
+/** The structure the note editor's reference shows: the same one the chapter bar uses
+ *  (your own, else its outline text, else the built-in one), wrapped like a saved record. */
+async function gnRefStructureFor(bookId, chapter) {
+  const s = await resolveChapterStructure(bookId, Number(chapter)).catch(() => null);
+  return s ? { structure: s } : null;
+}
+
 function openGeneralNoteEditor(existing, opts = {}) {
   // opts.preset {title, category}: a fresh note started from the coverage grid.
   const preset = opts && opts.preset ? opts.preset : null;
@@ -13694,7 +13946,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       refData = null;
     }
     try {
-      refStructure = await getStructureRec(refBookId + '.' + refChapter).catch(() => null);
+      refStructure = await gnRefStructureFor(refBookId, refChapter);
     } catch (_) {
       refStructure = null;
     }
@@ -13705,8 +13957,10 @@ function openGeneralNoteEditor(existing, opts = {}) {
     else setLeftView(leftView);
   }
 
-  function setLeftView(view) {
-    if (view === 'summary' && leftView === 'summary') {
+  // Only a tap on the tab that is already showing flips Literary structure ↔ Key verse.
+  // Loading a chapter repaints without flipping (it used to flip, which hid an existing structure).
+  function setLeftView(view, fromTap) {
+    if (fromTap && view === 'summary' && leftView === 'summary') {
       summaryMode = summaryMode === 'structure' ? 'keyverse' : 'structure';
     }
     leftView = view || 'summary';
@@ -13727,7 +13981,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
 
   tabBtns.forEach(btn => {
-    btn.onclick = () => setLeftView(btn.dataset.view);
+    btn.onclick = () => setLeftView(btn.dataset.view, true);
   });
 
   async function paintVerses() {
@@ -13968,6 +14222,13 @@ function openGeneralNoteEditor(existing, opts = {}) {
       } catch (_) {
         refData = null;
       }
+      try {
+        refStructure = await gnRefStructureFor(refBookId, refChapter);
+      } catch (_) {
+        refStructure = null;
+      }
+      const bs = refStructure && refStructure.structure;
+      summaryMode = (bs && Array.isArray(bs.elements) && bs.elements.length) ? 'structure' : 'keyverse';
       setLeftView(leftView);
     };
   }
@@ -13997,7 +14258,9 @@ function openGeneralNoteEditor(existing, opts = {}) {
 
   // Initial reference chapter: title parse first, then fall back to open chapter
   (async function initRef() {
-    const noteTitle = existing && existing.title ? existing.title : '';
+    // A note started from the Coverage grid has no saved title yet: use the preset title,
+    // so the reference opens on the grid's chapter, not the chapter open in the main view.
+    const noteTitle = (existing && existing.title) || (preset && preset.title) || '';
     const parsed = parseChapterFromTitle(noteTitle);
     if (parsed) {
       refBookId = parsed.bookId;
@@ -14014,7 +14277,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     }
     try {
       refStructure = (refBookId && refChapter != null)
-        ? await getStructureRec(refBookId + '.' + refChapter).catch(() => null)
+        ? await gnRefStructureFor(refBookId, refChapter)
         : null;
     } catch (_) {
       refStructure = null;

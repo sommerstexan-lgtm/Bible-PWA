@@ -4849,3 +4849,34 @@ body.narr-on .cm-panel { height: calc(96dvh - var(--narr-h, 0px)); max-height: c
   .cm-head .search-title { flex-basis: 100%; white-space: normal; }
   .cm-scroll { padding: 0.3rem 0.7rem 3rem; }
 }
+
+/* ☰ on wide screens: collapse the study sidebar so the text gets the full width (v7.17.0).
+   Phones (max-width 520px) keep the slide-over behaviour driven by .open. */
+@media (min-width: 521px) {
+  body.sb-collapsed .study-sidebar { transform: translateX(-100%); }
+  body.sb-collapsed #app { padding-left: 0 !important; }
+  body.sb-collapsed .color-tray { left: 0; }
+}
+
+/* Books picker: typed reference, recent chapters, verse step, current chapter (v7.17.0) */
+.chrome-header .title, .chapter-bar-title { cursor: pointer; }
+.chrome-header .title:hover, .chapter-bar-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.chapter-bar-title .title-caret { font-size: 0.75em; color: var(--text-dim); }
+.book-goto {
+  display: block; width: 100%; min-height: 48px; margin: 0 0 0.5rem;
+  background: var(--accent, #4fc3f7); color: #111; font-weight: 700; border-radius: 8px; text-align: left; padding: 0.5rem 0.85rem;
+}
+.book-goto:disabled { background: transparent; color: var(--warn, #f4c430); border: 1px dashed var(--border); font-weight: 600; cursor: default; }
+.book-recent { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.6rem; }
+.book-recent-label { font-size: 0.85em; color: var(--text-dim); margin-right: 0.2rem; }
+.book-recent-btn { min-height: 40px; padding: 0.3rem 0.7rem; border-radius: 999px; }
+.book-back-top { width: 100%; min-height: 44px; margin: 0.2rem 0 0.2rem; }
+.chapter-grid button.is-current { background: var(--accent, #4fc3f7); color: #111; outline: 2px solid var(--accent, #4fc3f7); outline-offset: 2px; }
+.vs-whole { width: 100%; min-height: 52px; margin: 0.2rem 0 0.4rem; background: var(--accent, #4fc3f7); color: #111; font-weight: 700; }
+.book-step-hint { font-size: 0.88em; color: var(--text-dim); margin: 0.2rem 0 0.5rem; }
+.verse-grid { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+.verse-grid button { min-height: 46px; font-size: 1.05rem; }
+.book-goto[hidden], .book-recent[hidden] { display: none; }
+/* Collapsed sidebar: a ☰ in the sticky chapter bar brings it back after the header has scrolled away. */
+.sb-reopen-chip { display: none; flex-shrink: 0; min-height: 32px; min-width: 36px; padding: 0.1rem 0.5rem; margin-right: 0.5rem; border-radius: 8px; }
+@media (min-width: 521px) { body.sb-collapsed .sb-reopen-chip { display: inline-flex; align-items: center; justify-content: center; } }
