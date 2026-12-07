@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.26.0';
+const APP_VERSION = '7.26.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5196,7 +5196,7 @@ async function openChapterStructure(book, chapterNum) {
         if (ch && ch.verses) {
           chapterText = ch.verses.map(v => v.number + ' ' + (v.text || '')).join('\n');
         }
-        const prompt = chapterPrompt(bookName, chapter, chapterText);
+        const prompt = chapterPrompt(bookName, chapter, chapterText, bible.otherTextMeta(book.id));
         await copyOutline(prompt);
         showAppStatus('AI prompt copied. Paste it into any AI, then paste the result back here and Save.', 'ok');
       };
@@ -5647,7 +5647,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     fixBtn.onclick = async () => {
       const text = verses.map((v) => v.number + ' ' + (v.text || '')).join('\n');
       try {
-        await navigator.clipboard.writeText(fixPrompt(book.name, chapterNum, outlineText, shape.issues.map((x) => x.text), text));
+        await navigator.clipboard.writeText(fixPrompt(book.name, chapterNum, outlineText, shape.issues.map((x) => x.text), text, bible.otherTextMeta(book.id)));
         showAppStatus('Fix prompt copied. Paste the AI answer in Edit outline.', 'ok');
       } catch (_) {
         showAppStatus('Could not copy.', 'fail');
@@ -6006,7 +6006,7 @@ async function openBookStructure(book) {
         outline: c.outline || c.structure.elements.map((e) => e.label + '  ' + e.range + '  ' + (e.note || '')).join('\n')
       }));
       try {
-        await navigator.clipboard.writeText(bookPrompt(book.name, chapterCount, chapters));
+        await navigator.clipboard.writeText(bookPrompt(book.name, chapterCount, chapters, bible.otherTextMeta(book.id)));
         showAppStatus('Book AI prompt copied (' + chapters.length + ' chapter outlines). Paste it into any AI, then paste the answer here and Save.', 'ok');
       } catch (_) {
         showAppStatus('Could not copy.', 'fail');
@@ -7155,6 +7155,24 @@ function restoreVerseOnScreen(anchor) {
   setTimeout(again, 350);
 }
 
+// v7.26.1: Charles's editorial marks for texts outside the KJV canon (1 Enoch).
+const OTHER_MARK_RE = /[⌜⌝〚〛‹›†\[\]]|=[^=\s][^=]*=/;
+const OTHER_MARKS_KEY_HTML = '<div class="other-marks-key">' +
+  '<span>⌜ ⌝ in the Greek only</span><span>〚 〛 in the Ethiopic only</span><span>‹ › restored</span>' +
+  '<span>[ ] added later (interpolation)</span><span>( ) supplied by Charles</span><span><b>bold</b> corrected word</span>' +
+  '<span>† † damaged text</span><span>… words lost</span></div>';
+function otherMarksShown() {
+  try { return localStorage.getItem('kjv-other-marks') === 'on'; } catch (_) { return false; }
+}
+function setOtherMarksShown(on) {
+  try { localStorage.setItem('kjv-other-marks', on ? 'on' : 'off'); } catch (_) {}
+}
+function charlesMarkedHtml(marked) {
+  return escapeHtml(String(marked || ''))
+    .replace(/=([^=]+)=/g, '<b>$1</b>')
+    .replace(/(^|[^\w])_([^_]+)_(?!\w)/g, '$1<i>$2</i>');
+}
+
 async function renderChapter(bookId, chapterNum, opts = {}) {
   const book = books.find(b => b.id === bookId);
   if (!book) return;
@@ -7219,6 +7237,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     : '';
   // v7.26.0: a text outside the KJV canon (1 Enoch) says so at the top of every chapter.
   const otherText = bible.isOtherText(bookId);
+  const otherMarksOn = otherText && otherMarksShown();
   let otherBanner = '';
   const otherHeads = new Map();
   const otherNotes = new Map();
@@ -7226,7 +7245,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     const meta = bible.otherTextMeta(bookId) || {};
     const sec = (book.sections || []).find((x) => Array.isArray(x.chapters) && chapterNum >= x.chapters[0] && chapterNum <= x.chapters[1]);
     otherBanner = `<div class="other-text-banner"><strong>${escapeHtml(book.name)}</strong> · ${escapeHtml(meta.label || 'not in the KJV canon')}` +
-      (sec ? `<br><span class="other-text-section">${escapeHtml(sec.name)} (chapters ${sec.chapters[0]}–${sec.chapters[1]})</span>` : '') + `</div>`;
+      (sec ? `<br><span class="other-text-section">${escapeHtml(sec.name)} (chapters ${sec.chapters[0]}–${sec.chapters[1]})</span>` : '') +
+      `<div class="other-marks-row"><button type="button" class="other-marks-toggle" aria-pressed="${otherMarksOn ? 'true' : 'false'}">${otherMarksOn ? 'Hide Charles’s marks' : 'Show Charles’s marks'}</button></div>` +
+      (otherMarksOn ? OTHER_MARKS_KEY_HTML : '') + `</div>`;
     for (const h of (ch.headings || [])) {
       const prev = otherHeads.get(h.beforeVerse);
       otherHeads.set(h.beforeVerse, prev ? prev + ' ' + h.text : h.text);
@@ -7444,6 +7465,23 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       holder.appendChild(hd);
     }
     holder.appendChild(verseEl);
+    if (otherText) {
+      // v7.26.1: Charles's marks (when switched on) and his Greek parallel, under the verse.
+      // The verse itself is never changed, so colors and word marks keep their places.
+      if (otherMarksOn && v.marked && OTHER_MARK_RE.test(v.marked)) {
+        const mk = document.createElement('div');
+        mk.className = 'other-text-marked';
+        mk.innerHTML = '<span class="other-sub-label">Charles’s marks</span> ' + charlesMarkedHtml(v.marked);
+        holder.appendChild(mk);
+      }
+      if (v.greek && v.greek.text) {
+        const gk = document.createElement('div');
+        gk.className = 'other-text-greek';
+        gk.innerHTML = '<span class="other-sub-label">Greek text (Akhmîm fragment)</span> ' +
+          (otherMarksOn && v.greek.marked ? charlesMarkedHtml(v.greek.marked) : escapeHtml(v.greek.text));
+        holder.appendChild(gk);
+      }
+    }
     if (otherText && otherNotes.has(v.number)) {
       for (const t of otherNotes.get(v.number)) {
         const nd = document.createElement('div');
@@ -7474,6 +7512,14 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   refreshStudyIndexReturn();
 
   // Wire "Load Cross-References for this book" — clear permanent states only
+  const marksBtn = main.querySelector('.other-marks-toggle');
+  if (marksBtn) {
+    marksBtn.onclick = async () => {
+      setOtherMarksShown(!otherMarksShown());
+      await renderChapter(bookId, chapterNum, { preserveScroll: main.scrollTop });
+    };
+  }
+
   const loadBtn = document.getElementById('btn-load-book-xrefs');
   const loadStatus = document.getElementById('xref-load-status');
   if (loadBtn && loadStatus) {

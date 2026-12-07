@@ -1,3 +1,9 @@
+## New in 7.26.1
+**1 Enoch: Charles's marks, Greek text, and study prompts**
+- **Show Charles’s marks**: a button in the line at the top of every 1 Enoch chapter. When on, each verse that has editor's marks shows them in a box under the verse, with a key: ⌜ ⌝ in the Greek only, 〚 〛 in the Ethiopic only, ‹ › restored, [ ] added later, ( ) supplied by Charles, **bold** corrected word, † † damaged text, … words lost. The verse itself does not change, so your colors and word marks stay where they were. The choice is remembered.
+- **Greek text**: where Charles prints the Greek (Akhmîm fragment) beside the Ethiopic — 1 Enoch 22:2, 5, 6, 8–14; 27:2–3; 32:1, 3 — it now appears in a box under the verse.
+- **Structure prompts** (chapter, book, and fix-the-outline) copied from a 1 Enoch chapter now name *R.H. Charles 1917 translation of 1 Enoch* and tell the AI it is not the KJV and to use only the text given. Prompts for KJV books are word-for-word the same as before.
+
 ## New in 7.26.0
 **1 Enoch, kept apart from the KJV**
 - **Books** has a new section, **Other Texts**, below the New Testament. It holds **1 Enoch** (R.H. Charles, 1917, public domain). Tap **Load** once; the app opens 1 Enoch 1. After that it is on your device like any other book: chapters, verses, notes, colors and Listen all work.

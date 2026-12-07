@@ -430,8 +430,8 @@ const SUBSECTIONS_PART =
   'pattern is exactly one of: chiasm, parallel, triad, inclusio. For chiasm or parallel, say which parts match (e.g. 1/2 parallel; or 1/4, 2/3 chiasm).\n' +
   'If no section qualifies, write: Subsections: none\n\n';
 
-export function chapterPrompt(bookName, chapter, chapterText) {
-  return 'You are a careful biblical literary analyst. Study the following KJV chapter for literary structure (concentric / chiastic / other clear patterns).\n\n' +
+export function chapterPrompt(bookName, chapter, chapterText, src) {
+  return forText('You are a careful biblical literary analyst. Study the following KJV chapter for literary structure (concentric / chiastic / other clear patterns).\n\n' +
     'PART 1 — THE OUTLINE. One section per line, in this exact format:\n' +
     'A  verses  short note\n' +
     'B  verses  short note\n' +
@@ -455,18 +455,18 @@ export function chapterPrompt(bookName, chapter, chapterText) {
     SUBSECTIONS_PART +
     'Write nothing before the outline and nothing after the Subsections block.\n\n' +
     'Chapter: ' + bookName + ' ' + chapter + '\n\n' +
-    chapterText;
+    chapterText, src);
 }
 
 // chapters: [{ chapter, outline, center }] — only chapters with a saved outline.
-export function bookPrompt(bookName, chapterCount, chapters) {
+export function bookPrompt(bookName, chapterCount, chapters, src) {
   const have = chapters.map((c) => c.chapter);
   const missing = [];
   for (let n = 1; n <= chapterCount; n++) if (!have.includes(n)) missing.push(n);
   const body = chapters.map((c) =>
     '### ' + bookName + ' ' + c.chapter + (c.center ? '\nCenter: ' + stripCenterWord(c.center) : '') + '\n' + c.outline.trim()
   ).join('\n\n');
-  return 'You are a careful biblical literary analyst. Below are my chapter-by-chapter literary-structure outlines for the book of ' + bookName + ' (KJV, ' + chapterCount + ' chapters). ' +
+  return forText('You are a careful biblical literary analyst. Below are my chapter-by-chapter literary-structure outlines for the book of ' + bookName + ' (KJV, ' + chapterCount + ' chapters). ' +
     'Each chapter outline was made by studying that chapter. Using them, together with your own knowledge of the whole book, propose the literary structure of the WHOLE BOOK (concentric / chiastic, parallel, or other clear pattern).\n\n' +
     'PART 1 — THE BOOK OUTLINE. One section per line, ranges in chapters (and verses where a section starts or ends inside a chapter):\n' +
     'A  1–2  short note\n' +
@@ -484,13 +484,13 @@ export function bookPrompt(bookName, chapterCount, chapters) {
     'Balance: whether every section has its partner; if one stands alone, why\n\n' +
     'Write nothing before the outline and nothing after the Balance line.\n\n' +
     (missing.length ? 'I have not outlined these chapters yet; use your own reading of them: ' + missing.join(', ') + '.\n\n' : '') +
-    '=== MY CHAPTER OUTLINES ===\n\n' + body;
+    '=== MY CHAPTER OUTLINES ===\n\n' + body, src);
 }
 
 // Revise a saved chapter outline that the balance check flagged. The AI is told to change as
 // little as possible and keep the labels, because Chapter study answers are linked to them.
-export function fixPrompt(bookName, chapter, outlineText, issues, chapterText) {
-  return 'You are a careful biblical literary analyst. Below is my literary-structure outline of ' + bookName + ' ' + chapter + ' (KJV), followed by the chapter text. ' +
+export function fixPrompt(bookName, chapter, outlineText, issues, chapterText, src) {
+  return forText('You are a careful biblical literary analyst. Below is my literary-structure outline of ' + bookName + ' ' + chapter + ' (KJV), followed by the chapter text. ' +
     'A balance check flagged these points:\n' +
     issues.map((x) => '- ' + x).join('\n') + '\n\n' +
     'Revise the outline ONLY as much as the text supports:\n' +
@@ -508,5 +508,21 @@ export function fixPrompt(bookName, chapter, outlineText, issues, chapterText) {
     'PART 3 — Subsections: keep my Subsections block as it is for every section whose verses you did not change. For a section you changed, redo its parts so they cover its new verses exactly, or drop them. If there are none, write: Subsections: none\n' +
     'Use the same lines: Sub D.1  23  short note … and Inner D: pattern | markers | short sentence (pattern is one of chiasm, parallel, triad, inclusio).\n\n' +
     '=== MY OUTLINE ===\n' + String(outlineText || '').trim() + '\n\n' +
-    '=== ' + bookName + ' ' + chapter + ' (KJV) ===\n' + chapterText;
+    '=== ' + bookName + ' ' + chapter + ' (KJV) ===\n' + chapterText, src);
+}
+
+// v7.26.1: a prompt for a text outside the KJV canon (1 Enoch) names that text, not the KJV.
+// src = bible.otherTextMeta(bookId); with no src the KJV prompt is returned unchanged.
+export function forText(prompt, src) {
+  if (!src || !src.promptName) return prompt;
+  const name = src.promptName;
+  let p = prompt
+    .replace('Study the following KJV chapter', 'Study the following chapter of the ' + name)
+    .replace(/the KJV's own words/g, "the text's own words")
+    .replace(/the KJV words or ideas/g, 'the words or ideas')
+    .replace(/\(KJV, (\d+) chapters\)/, '(' + name + ', $1 chapters)')
+    .replace(/ \(KJV\)/g, ' (' + name + ')');
+  const firstStop = p.indexOf('. ') + 1;
+  if (src.promptNote && firstStop > 0) p = p.slice(0, firstStop) + ' ' + src.promptNote + p.slice(firstStop);
+  return p;
 }

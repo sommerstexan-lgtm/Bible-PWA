@@ -135,7 +135,9 @@ const OT_IDS = new Set(
  *  left out of KJV search, word lists and testament counts. */
 export const OTHER_BOOKS = [
   { id: '1en', name: '1 Enoch', testament: 'OTHER', url: './enoch-charles-1917.json',
-    label: 'R.H. Charles 1917 · not in the KJV canon' }
+    label: 'R.H. Charles 1917 · not in the KJV canon',
+    promptName: 'R.H. Charles 1917 translation of 1 Enoch',
+    promptNote: 'The text is 1 Enoch in R.H. Charles\'s 1917 English translation (made from the Ethiopic). It is not part of the KJV or the Protestant canon. Work only from the text given here and quote its own words; do not use KJV wording for it.' }
 ];
 const OTHER_IDS = new Set(OTHER_BOOKS.map((b) => b.id));
 
