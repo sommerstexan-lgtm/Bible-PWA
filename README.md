@@ -1,3 +1,11 @@
+## New in 7.28.1
+**General notes list: a jump bar that works**
+- The row of chips that ran off both edges is gone. The pinned bar is now one row: **↑ Top** · **‹** · **the book (or letter, or month) you are in** with its count and "9 of 10" · **›** · **◎** (last opened note).
+- Tap the middle button for an **index of every group**, all on screen at once with counts. Tap one to go there. The bar moves to the top first, so the index always has room.
+- **‹ ›** step to the previous / next group.
+- Every jump lands the group's heading **right under the bar**, even for the last book in the list (there is now room after the last note; before, a group near the end barely moved).
+- Group headings scroll normally again; the bar already names where you are, so the list gets the space.
+
 ## New in 7.28.0
 **General notes list: jump bar for long lists**
 - A **jump bar** stays pinned at the top of the list while you scroll. It starts with **↑ Top** (back to search and filters) and **◎ Last opened** (the note you were just in), then one chip per group with how many notes it holds.

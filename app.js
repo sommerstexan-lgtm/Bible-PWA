@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.28.0';
+const APP_VERSION = '7.28.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15700,72 +15700,121 @@ async function openGeneralNotesList() {
     });
   }
 
-  // ----- Jump bar: Top, Last opened, and one chip per group; follows the scroll -----
+  // ----- Jump bar: ↑ Top · ‹ · [current group ▾] · › · ◎ Last opened -----
+  // The middle button names the group you are in; it opens an index of every group
+  // (all visible, with counts). ‹ › step to the previous / next group.
   const jumpEl = $('#gn-jump', overlay);
   let jumpHeads = [];
-  function scrollToEl(target) {
-    if (!panel || !target) return;
-    const jumpH = jumpEl && !jumpEl.hidden ? jumpEl.offsetHeight : 0;
-    const top = target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - jumpH - 6;
-    panelJump(Math.max(0, top));
-  }
+  let jumpGroups = [];
+  let jumpCur = -1;
+  function jumpBarH() { return jumpEl && !jumpEl.hidden ? jumpEl.offsetHeight : 0; }
   // Short hops glide; long ones (a very long list) land at once instead of a slow slide.
   function panelJump(top) {
     const far = Math.abs(top - panel.scrollTop) > panel.clientHeight * 1.5;
     panel.scrollTo({ top, behavior: far ? 'auto' : 'smooth' });
   }
+  function scrollToEl(target) {
+    if (!panel || !target) return;
+    const top = target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - jumpBarH() - 6;
+    panelJump(Math.max(0, top));
+  }
+  function closeIndex() {
+    const idx = jumpEl && jumpEl.querySelector('.gn-jump-index');
+    if (idx) idx.hidden = true;
+    const cur = jumpEl && jumpEl.querySelector('.gn-jump-cur');
+    if (cur) cur.setAttribute('aria-expanded', 'false');
+  }
+  function goGroup(i) {
+    closeIndex();
+    if (i < 0 || i >= jumpHeads.length) return;
+    jumpCur = i;          // show it at once, before the scroll settles
+    paintJumpCur();
+    scrollToEl(jumpHeads[i]);
+  }
   function renderJump(groups, out) {
     if (!jumpEl) return;
+    jumpGroups = groups;
     const hasLast = !!(view.lastId && out.some(n => n.id === view.lastId));
     if (groups.length < 2 && !hasLast && out.length < 12) {
       jumpEl.hidden = true;
       jumpEl.innerHTML = '';
       jumpHeads = [];
+      el.classList.remove('gn-list-jumpable');
       return;
     }
     jumpEl.hidden = false;
+    const multi = groups.length >= 2;
     jumpEl.innerHTML =
-      '<button type="button" class="gn-jump-chip gn-jump-top" data-j="top" title="Back to search and filters">↑ Top</button>' +
-      (hasLast ? '<button type="button" class="gn-jump-chip gn-jump-last" data-j="last" title="The note you opened last">◎ Last opened</button>' : '') +
-      (groups.length >= 2 ? '<span class="gn-jump-sep" aria-hidden="true"></span>' + groups.map((g, i) =>
-        `<button type="button" class="gn-jump-chip" data-j="${i}" title="${escapeHtml(g.label)} — ${g.count} note${g.count === 1 ? '' : 's'}">${escapeHtml(g.chip)}<small>${g.count}</small></button>`
-      ).join('') : '');
-    jumpHeads = groups.length >= 2 ? Array.from(el.querySelectorAll('.gn-group-head')) : [];
+      '<div class="gn-jump-row">' +
+        '<button type="button" class="gn-jump-btn gn-jump-top" title="Back to search and filters" aria-label="Back to top">↑<span class="gn-jump-toptext"> Top</span></button>' +
+        (multi ? '<button type="button" class="gn-jump-btn gn-jump-prev" aria-label="Previous group">‹</button>' : '') +
+        (multi ? '<button type="button" class="gn-jump-cur" aria-haspopup="true" aria-expanded="false"><span class="gn-jump-cur-label"></span><span class="gn-jump-caret" aria-hidden="true">▾</span></button>' : '<span class="gn-jump-fill"></span>') +
+        (multi ? '<button type="button" class="gn-jump-btn gn-jump-next" aria-label="Next group">›</button>' : '') +
+        (hasLast ? '<button type="button" class="gn-jump-btn gn-jump-last" title="The note you opened last" aria-label="Last opened note">◎</button>' : '') +
+      '</div>' +
+      (multi ? '<div class="gn-jump-index" hidden role="menu">' + groups.map((g, i) =>
+        `<button type="button" class="gn-jump-item" role="menuitem" data-gi="${i}"><span>${escapeHtml(g.chip)}</span><small>${g.count}</small></button>`
+      ).join('') + '</div>' : '');
+    jumpHeads = multi ? Array.from(el.querySelectorAll('.gn-group-head')) : [];
     const pcs = getComputedStyle(panel);
     panel.style.setProperty('--gn-pt', pcs.paddingTop);
     panel.style.setProperty('--gn-pl', pcs.paddingLeft);
     panel.style.setProperty('--gn-pr', pcs.paddingRight);
-    panel.style.setProperty('--gn-jump-h', jumpEl.offsetHeight + 'px');
-    jumpEl.querySelectorAll('.gn-jump-chip').forEach(btn => {
-      btn.onclick = () => {
-        const j = btn.dataset.j;
-        if (j === 'top') { panelJump(0); return; }
-        if (j === 'last') {
-          const row = el.querySelector('.gn-row-wrap[data-id="' + (window.CSS && CSS.escape ? CSS.escape(view.lastId) : view.lastId) + '"]');
-          scrollToEl(row);
-          return;
+    // Room after the last note, so even the last group can come up under the bar.
+    panel.style.setProperty('--gn-tail', Math.max(0, panel.clientHeight - jumpBarH() - 140) + 'px');
+    el.classList.toggle('gn-list-jumpable', multi);
+
+    jumpEl.querySelector('.gn-jump-top').onclick = () => { closeIndex(); panelJump(0); };
+    const lastBtn = jumpEl.querySelector('.gn-jump-last');
+    if (lastBtn) lastBtn.onclick = () => {
+      closeIndex();
+      const sel = window.CSS && CSS.escape ? CSS.escape(view.lastId) : view.lastId;
+      scrollToEl(el.querySelector('.gn-row-wrap[data-id="' + sel + '"]'));
+    };
+    if (multi) {
+      jumpEl.querySelector('.gn-jump-prev').onclick = () => goGroup(jumpCur < 0 ? 0 : jumpCur - 1);
+      jumpEl.querySelector('.gn-jump-next').onclick = () => goGroup(jumpCur + 1);
+      const curBtn = jumpEl.querySelector('.gn-jump-cur');
+      const idx = jumpEl.querySelector('.gn-jump-index');
+      curBtn.onclick = () => {
+        const open = idx.hidden;
+        // Lift the bar to the top of the window first, so the whole index has room below it.
+        if (open) {
+          const gap = jumpEl.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+          if (gap > 1) panel.scrollTop += gap;
         }
-        scrollToEl(jumpHeads[Number(j)]);
+        idx.hidden = !open;
+        curBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          const on = idx.querySelector('.gn-jump-item.is-on');
+          if (on) on.scrollIntoView({ block: 'nearest' });
+        }
       };
-    });
+      idx.querySelectorAll('.gn-jump-item').forEach(b => { b.onclick = () => goGroup(Number(b.dataset.gi)); });
+    }
     markJump();
   }
-  // Highlight the group being read and keep its chip in view.
+  function paintJumpCur() {
+    if (!jumpEl || jumpEl.hidden || !jumpGroups.length) return;
+    const g = jumpGroups[jumpCur];
+    const label = jumpEl.querySelector('.gn-jump-cur-label');
+    if (label) label.innerHTML = g
+      ? `${escapeHtml(g.label)} <small>${g.count} · ${jumpCur + 1} of ${jumpGroups.length}</small>`
+      : `Jump to… <small>${jumpGroups.length} ${sortSel.value === 'canon' || sortSel.value === 'hebrew' ? 'books' : 'groups'}</small>`;
+    const prev = jumpEl.querySelector('.gn-jump-prev');
+    const next = jumpEl.querySelector('.gn-jump-next');
+    if (prev) prev.disabled = jumpCur <= 0;
+    if (next) next.disabled = jumpCur >= jumpGroups.length - 1;
+    jumpEl.querySelectorAll('.gn-jump-item').forEach(b => b.classList.toggle('is-on', Number(b.dataset.gi) === jumpCur));
+  }
+  // The group whose heading has passed under the bar is the one being read.
   function markJump() {
     if (!jumpEl || jumpEl.hidden || !jumpHeads.length) return;
-    const limit = panel.getBoundingClientRect().top + (jumpEl.offsetHeight || 0) + 40;
-    let cur = 0;
+    const limit = panel.getBoundingClientRect().top + jumpBarH() + 24;
+    let cur = -1;
     jumpHeads.forEach((h, i) => { if (h.getBoundingClientRect().top <= limit) cur = i; });
-    jumpEl.querySelectorAll('.gn-jump-chip[data-j]').forEach(btn => {
-      const on = btn.dataset.j === String(cur);
-      if (on && !btn.classList.contains('is-on')) {
-        btn.classList.add('is-on');
-        const bl = btn.offsetLeft, br = bl + btn.offsetWidth;
-        if (bl < jumpEl.scrollLeft || br > jumpEl.scrollLeft + jumpEl.clientWidth) {
-          jumpEl.scrollTo({ left: Math.max(0, bl - jumpEl.clientWidth / 3), behavior: 'smooth' });
-        }
-      } else if (!on) btn.classList.remove('is-on');
-    });
+    if (cur !== jumpCur) { jumpCur = cur; paintJumpCur(); }
+    else paintJumpCur();
   }
   if (panel) {
     let raf = 0;
@@ -15774,6 +15823,10 @@ async function openGeneralNotesList() {
       raf = requestAnimationFrame(() => { raf = 0; markJump(); });
     }, { passive: true });
   }
+  overlay.addEventListener('click', (e) => {
+    if (jumpEl && !jumpEl.contains(e.target)) closeIndex();
+  });
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeIndex(); });
 
   function onFilterChange() {
     renderList();
@@ -24120,7 +24173,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>◎ Last opened</strong>, and one chip per group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created. Tap a chip to go straight there; the chip of the group you are in lights up, and the group’s heading stays pinned while you scroll it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
