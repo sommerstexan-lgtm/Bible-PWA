@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.27.0';
+const APP_VERSION = '7.28.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15507,6 +15507,7 @@ async function openGeneralNotesList() {
         <button type="button" id="gn-manage">Categories…</button>
       </div>
       <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-reset" hidden>Clear filters</button></div>
+      <nav class="gn-jump" id="gn-jump" aria-label="Jump to a group" hidden></nav>
       <div id="gn-list"></div>
     </div>
   `);
@@ -15655,21 +15656,38 @@ async function openGeneralNotesList() {
       el.innerHTML = '<p style="color:var(--text-dim)">No note matches.</p>';
       return;
     }
-    const grouped = sortSel.value === 'canon' || sortSel.value === 'hebrew';
-    let html = '';
-    let lastGroup = null;
-    out.forEach(n => {
-      if (grouped) {
+    const sortKey = sortSel.value;
+    const groupOf = (n) => {
+      if (sortKey === 'canon' || sortKey === 'hebrew') {
         const p = passageOf.get(n.id);
-        const g = p ? gnBookName(p.bookId) : 'No passage in title';
-        if (g !== lastGroup) {
-          html += `<h3 class="gn-group-head">${escapeHtml(g)}</h3>`;
-          lastGroup = g;
-        }
+        return p ? { key: p.bookId, label: gnBookName(p.bookId), chip: gnBookName(p.bookId) } : { key: '_none', label: 'No passage in title', chip: 'No passage' };
       }
+      if (sortKey === 'title') {
+        const c = String(n.title || '').trim().charAt(0).toUpperCase();
+        const k = /[A-Z]/.test(c) ? c : (/\d/.test(c) ? '#' : '…');
+        return { key: k, label: k === '#' ? 'Numbers (1 Kings, 2 Samuel…)' : k === '…' ? 'Other' : k, chip: k };
+      }
+      const iso = sortKey === 'created' ? n.createdAt : n.updatedAt;
+      const d = iso ? new Date(iso) : null;
+      if (!d || isNaN(d)) return { key: '_nodate', label: 'No date', chip: 'No date' };
+      const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      return { key: d.getFullYear() + '-' + d.getMonth(), label, chip: d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }) };
+    };
+    let html = '';
+    let lastKey = null;
+    const groups = [];
+    out.forEach(n => {
+      const g = groupOf(n);
+      if (g.key !== lastKey) {
+        groups.push(Object.assign({ count: 0 }, g));
+        html += `<h3 class="gn-group-head" data-gi="${groups.length - 1}">${escapeHtml(g.label)}</h3>`;
+        lastKey = g.key;
+      }
+      groups[groups.length - 1].count++;
       html += rowHtml(n, terms);
     });
     el.innerHTML = html;
+    renderJump(groups, out);
     $$('.gn-row', overlay).forEach(btn => { btn.onclick = () => openNote(btn.dataset.id); });
     $$('.gn-open-reader', overlay).forEach(btn => {
       btn.onclick = () => {
@@ -15680,6 +15698,81 @@ async function openGeneralNotesList() {
         gnOpenInReader(p.bookId, p.chapter, [overlay]);
       };
     });
+  }
+
+  // ----- Jump bar: Top, Last opened, and one chip per group; follows the scroll -----
+  const jumpEl = $('#gn-jump', overlay);
+  let jumpHeads = [];
+  function scrollToEl(target) {
+    if (!panel || !target) return;
+    const jumpH = jumpEl && !jumpEl.hidden ? jumpEl.offsetHeight : 0;
+    const top = target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - jumpH - 6;
+    panelJump(Math.max(0, top));
+  }
+  // Short hops glide; long ones (a very long list) land at once instead of a slow slide.
+  function panelJump(top) {
+    const far = Math.abs(top - panel.scrollTop) > panel.clientHeight * 1.5;
+    panel.scrollTo({ top, behavior: far ? 'auto' : 'smooth' });
+  }
+  function renderJump(groups, out) {
+    if (!jumpEl) return;
+    const hasLast = !!(view.lastId && out.some(n => n.id === view.lastId));
+    if (groups.length < 2 && !hasLast && out.length < 12) {
+      jumpEl.hidden = true;
+      jumpEl.innerHTML = '';
+      jumpHeads = [];
+      return;
+    }
+    jumpEl.hidden = false;
+    jumpEl.innerHTML =
+      '<button type="button" class="gn-jump-chip gn-jump-top" data-j="top" title="Back to search and filters">↑ Top</button>' +
+      (hasLast ? '<button type="button" class="gn-jump-chip gn-jump-last" data-j="last" title="The note you opened last">◎ Last opened</button>' : '') +
+      (groups.length >= 2 ? '<span class="gn-jump-sep" aria-hidden="true"></span>' + groups.map((g, i) =>
+        `<button type="button" class="gn-jump-chip" data-j="${i}" title="${escapeHtml(g.label)} — ${g.count} note${g.count === 1 ? '' : 's'}">${escapeHtml(g.chip)}<small>${g.count}</small></button>`
+      ).join('') : '');
+    jumpHeads = groups.length >= 2 ? Array.from(el.querySelectorAll('.gn-group-head')) : [];
+    const pcs = getComputedStyle(panel);
+    panel.style.setProperty('--gn-pt', pcs.paddingTop);
+    panel.style.setProperty('--gn-pl', pcs.paddingLeft);
+    panel.style.setProperty('--gn-pr', pcs.paddingRight);
+    panel.style.setProperty('--gn-jump-h', jumpEl.offsetHeight + 'px');
+    jumpEl.querySelectorAll('.gn-jump-chip').forEach(btn => {
+      btn.onclick = () => {
+        const j = btn.dataset.j;
+        if (j === 'top') { panelJump(0); return; }
+        if (j === 'last') {
+          const row = el.querySelector('.gn-row-wrap[data-id="' + (window.CSS && CSS.escape ? CSS.escape(view.lastId) : view.lastId) + '"]');
+          scrollToEl(row);
+          return;
+        }
+        scrollToEl(jumpHeads[Number(j)]);
+      };
+    });
+    markJump();
+  }
+  // Highlight the group being read and keep its chip in view.
+  function markJump() {
+    if (!jumpEl || jumpEl.hidden || !jumpHeads.length) return;
+    const limit = panel.getBoundingClientRect().top + (jumpEl.offsetHeight || 0) + 40;
+    let cur = 0;
+    jumpHeads.forEach((h, i) => { if (h.getBoundingClientRect().top <= limit) cur = i; });
+    jumpEl.querySelectorAll('.gn-jump-chip[data-j]').forEach(btn => {
+      const on = btn.dataset.j === String(cur);
+      if (on && !btn.classList.contains('is-on')) {
+        btn.classList.add('is-on');
+        const bl = btn.offsetLeft, br = bl + btn.offsetWidth;
+        if (bl < jumpEl.scrollLeft || br > jumpEl.scrollLeft + jumpEl.clientWidth) {
+          jumpEl.scrollTo({ left: Math.max(0, bl - jumpEl.clientWidth / 3), behavior: 'smooth' });
+        }
+      } else if (!on) btn.classList.remove('is-on');
+    });
+  }
+  if (panel) {
+    let raf = 0;
+    panel.addEventListener('scroll', () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; markJump(); });
+    }, { passive: true });
   }
 
   function onFilterChange() {
@@ -24027,7 +24120,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>◎ Last opened</strong>, and one chip per group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created. Tap a chip to go straight there; the chip of the group you are in lights up, and the group’s heading stays pinned while you scroll it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>

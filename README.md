@@ -1,3 +1,10 @@
+## New in 7.28.0
+**General notes list: jump bar for long lists**
+- A **jump bar** stays pinned at the top of the list while you scroll. It starts with **↑ Top** (back to search and filters) and **◎ Last opened** (the note you were just in), then one chip per group with how many notes it holds.
+- Groups follow the sort: **books** in canon order (English or Hebrew Bible), **letters** for Title A–Z, **months** for Last edited and Date created.
+- Tap a chip to go straight to that group. Long jumps land at once instead of a slow slide.
+- The chip for the group you are reading lights up and slides into view, and that group's heading stays pinned under the bar, so you always know where you are in the list.
+
 ## New in 7.27.0
 **General notes: a new read and edit window**
 - **Fixed:** the editor's layout was broken (a stray line in the stylesheet threw away the side-by-side rules), so the reference and the note were stacked in one column and scrolling could carry the **Title** box out of view. Now the window has a fixed header and footer and nothing scrolls them away.
