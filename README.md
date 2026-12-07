@@ -1,3 +1,11 @@
+## New in 7.27.0
+**General notes: a new read and edit window**
+- **Fixed:** the editor's layout was broken (a stray line in the stylesheet threw away the side-by-side rules), so the reference and the note were stacked in one column and scrolling could carry the **Title** box out of view. Now the window has a fixed header and footer and nothing scrolls them away.
+- **Read first.** Tapping a note in the list opens it to **read**: its title, category, when it was edited and created, the text set out in paragraphs, and its images. **Edit** (or the E key) switches to editing; **Open ⟨passage⟩** goes to the chapter in the title.
+- **Editing.** Title and Category sit side by side at the top and stay there; the note box fills the rest of the window and scrolls by itself. Add image, Chapter study and Research are in one row under it. **Save** (or Ctrl+S) is always at the bottom; after saving you see the note as saved. **Cancel** on a saved note asks before discarding changes and goes back to reading it.
+- **Reference** (chapter summary or literary structure, verses, verse notes) is a column beside the note on wide screens — **Hide / Show reference** remembers your choice. On a phone it takes the note's place until **Back to note**.
+- **Previous / Next** (‹ ›) are in the header and keep you in reading or editing; × goes back to the list you came from. New notes, Coverage-grid notes and unsaved drafts still open straight into editing.
+
 ## New in 7.26.2
 **Focused Search: tap goes to the verse, and spelling help**
 - **Tap a result** and the app goes to that verse on the main screen, with your word highlighted (Focused Search minimizes; tap **Focused** to bring it back). Before, a tap only selected the row and the double tap meant to open it never worked.

@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.26.2';
+const APP_VERSION = '7.27.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -14414,67 +14414,93 @@ function openGeneralNoteEditor(existing, opts = {}) {
   const navIdx = gnId ? gnNavIds.indexOf(gnId) : -1;
   const gnNavRow = navIdx >= 0 && gnNavIds.length > 1
     ? `<div class="gn-nav-row">
-        <button type="button" id="gn-prev"${navIdx === 0 ? ' disabled' : ''}>‹ Previous</button>
-        <span class="gn-nav-pos">${navIdx + 1} of ${gnNavIds.length} in list</span>
-        <button type="button" id="gn-next"${navIdx === gnNavIds.length - 1 ? ' disabled' : ''}>Next ›</button>
+        <button type="button" id="gn-prev"${navIdx === 0 ? ' disabled' : ''} aria-label="Previous note">‹</button>
+        <span class="gn-nav-pos">${navIdx + 1} of ${gnNavIds.length}</span>
+        <button type="button" id="gn-next"${navIdx === gnNavIds.length - 1 ? ' disabled' : ''} aria-label="Next note">›</button>
       </div>`
     : '';
   const gnText = (gnDraft && typeof gnDraft.text === 'string') ? gnDraft.text : (existing && existing.text ? existing.text : '');
-  const gnDraftNote = (!isNew && gnDraft && (String(gnDraft.title || '').trim() || String(gnDraft.text || '').trim()))
-    ? '<p class="theme-note" style="margin:0 0 0.4rem">Restored unsaved edits for this note.</p>'
+  // A stored draft only counts as "unsaved edits" when it differs from the saved note.
+  const draftDiffers = !isNew && gnDraft && (
+    String(gnDraft.title || '').trim() !== String((existing && existing.title) || '').trim() ||
+    String(gnDraft.text || '') !== String((existing && existing.text) || ''));
+  const gnDraftNote = draftDiffers
+    ? '<p class="gn-draft-note">Restored unsaved edits for this note.</p>'
     : '';
+  // Read first when opening a saved note; edit straight away for a new note or unsaved edits.
+  let mode = (!isNew && !draftDiffers && opts.mode !== 'edit') ? 'read' : 'edit';
+  const fromList = !!(opts && opts.fromList);
   const overlay = showOverlay(`
-    <div class="panel gn-split-panel">
-      <div class="gn-header" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
-        <h2 style="margin:0;border:none;padding:0">${isNew ? 'New general note' : 'Edit general note'}</h2>
-        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
+    <div class="panel gn-split-panel" data-mode="${mode}">
+      <div class="gn-head">
+        <h2 class="gn-head-title" id="gn-head-title"></h2>
+        ${gnNavRow}
+        <button type="button" class="close gn-close" aria-label="Close">×</button>
       </div>
-      ${gnNavRow}
-      <div class="gn-body">
-        <div class="gn-ref" id="gn-ref">
-          <button type="button" id="gn-toggle-ref" class="gn-toggle-ref">Show reference</button>
-          <div class="gn-ref-controls" id="gn-ref-controls" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.4rem 0 0.5rem;align-items:center">
-            <span id="gn-ref-label" style="font-weight:700;font-size:0.95em">…</span>
-            <button type="button" id="gn-ref-pick" style="min-height:40px;padding:0.3rem 0.7rem;border-radius:8px">Change</button>
-            <button type="button" id="gn-ref-jump" style="min-height:40px;padding:0.3rem 0.7rem;border-radius:8px">Open in main</button>
-            <button type="button" id="gn-ref-back" hidden style="min-height:40px;padding:0.3rem 0.7rem;border-radius:8px">Back</button>
+      <div class="gn-read" id="gn-read" tabindex="0" aria-label="Note"></div>
+      <div class="gn-body" id="gn-body">
+        <div class="gn-editor">
+          ${gnDraftNote}
+          <div class="gn-fields">
+            <label class="gn-field gn-field-title">
+              <span>Title</span>
+              <input type="text" id="gn-title" class="search-box" placeholder="Name this note, e.g. 2 Chronicles 22 Ahaziah" value="${escapeHtml(gnTitle)}" autocomplete="off">
+            </label>
+            <div class="gn-field gn-field-cat">
+              <label for="gn-category">Category</label>
+              <div class="gn-cat-row">
+                <select id="gn-category"><option value="">Uncategorized</option></select>
+                <button type="button" id="gn-new-cat" title="Make a new category">+ New</button>
+              </div>
+            </div>
           </div>
-          <div class="gn-ref-tabs" id="gn-ref-tabs">
-            <button type="button" class="gn-ref-tab gn-tab-on" data-view="summary" id="gn-summary-tab">Chapter summary</button>
-            <button type="button" class="gn-ref-tab" data-view="verses">Verses</button>
-            <button type="button" class="gn-ref-tab" data-view="notes">Verse notes</button>
+          <p id="gn-title-warn" class="gn-title-warn" hidden>⚠ This title does not start with a book and chapter (for example “1 Chronicles 25 …”), so the note will not sort in canon order or show in the coverage grid.</p>
+          <label class="gn-field gn-field-text" for="gn-text"><span>Note</span></label>
+          <textarea class="note-input" id="gn-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(gnText)}</textarea>
+          ${noteImagesMarkup()}
+        </div>
+        <div class="gn-ref" id="gn-ref">
+          <div class="gn-ref-top">
+            <div class="gn-ref-controls" id="gn-ref-controls">
+              <span id="gn-ref-label" class="gn-ref-label">…</span>
+              <button type="button" id="gn-ref-pick">Change</button>
+              <button type="button" id="gn-ref-jump">Open in main</button>
+              <button type="button" id="gn-ref-back" hidden>Back</button>
+            </div>
+            <div class="gn-ref-tabs" id="gn-ref-tabs">
+              <button type="button" class="gn-ref-tab gn-tab-on" data-view="summary" id="gn-summary-tab">Chapter summary</button>
+              <button type="button" class="gn-ref-tab" data-view="verses">Verses</button>
+              <button type="button" class="gn-ref-tab" data-view="notes">Verse notes</button>
+            </div>
           </div>
           <div id="gn-ref-content" class="gn-ref-content">
             <p class="gn-ref-loading">Loading chapter notes…</p>
           </div>
         </div>
-        <div class="gn-editor">
-          ${gnDraftNote}
-          <label style="display:block;font-size:0.9em;color:var(--text-dim);margin-bottom:0.3rem">Title</label>
-          <input type="text" id="gn-title" class="search-box" placeholder="Name this note" value="${escapeHtml(gnTitle)}" autocomplete="off" style="margin-bottom:0.3rem">
-          <p id="gn-title-warn" class="gn-title-warn" hidden>⚠ This title does not start with a book and chapter (for example “1 Chronicles 25 …”), so the note will not sort in canon order or show in the coverage grid.</p>
-          <div style="height:0.4rem"></div>
-          <div style="margin-bottom:0.7rem">
-            <label style="display:block;font-size:0.9em;color:var(--text-dim);margin-bottom:0.3rem">Category</label>
-            <select id="gn-category" style="width:100%;min-height:44px;padding:0.4rem;border-radius:8px">
-              <option value="">Uncategorized</option>
-            </select>
-            <button type="button" id="gn-new-cat" style="margin-top:0.4rem;min-height:40px">New category…</button>
-          </div>
-          <label style="display:block;font-size:0.9em;color:var(--text-dim);margin-bottom:0.3rem">Note</label>
-          <textarea class="note-input" id="gn-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(gnText)}</textarea>
-          ${noteImagesMarkup()}
-          <button type="button" id="gn-save" style="width:100%;margin-top:1rem;min-height:52px;background:var(--accent);color:#111;font-weight:600">Save</button>
-          <button type="button" id="gn-print" style="width:100%;margin-top:0.45rem;min-height:52px">Print</button>
-          <button type="button" id="gn-copy" style="width:100%;margin-top:0.45rem;min-height:52px">Copy</button>
-          ${isNew ? '' : '<button type="button" id="gn-delete" style="width:100%;margin-top:0.45rem;min-height:48px;color:var(--danger)">Delete note</button>'}
-          <button type="button" id="gn-cancel" style="width:100%;margin-top:0.45rem;min-height:48px">Cancel</button>
+      </div>
+      <div class="gn-foot">
+        <div class="gn-foot-edit">
+          <button type="button" id="gn-save" class="gn-primary" title="Save (Ctrl+S)">Save</button>
+          <button type="button" id="gn-cancel">Cancel</button>
+          <button type="button" id="gn-toggle-ref" class="gn-toggle-ref" aria-pressed="false">Reference</button>
+        </div>
+        <div class="gn-foot-read">
+          <button type="button" id="gn-edit" class="gn-primary">Edit</button>
+          <button type="button" id="gn-open-passage" hidden>Open passage</button>
+        </div>
+        <div class="gn-foot-more">
+          <button type="button" id="gn-print">Print</button>
+          <button type="button" id="gn-copy">Copy</button>
+          ${isNew ? '' : '<button type="button" id="gn-delete" class="gn-danger">Delete</button>'}
         </div>
       </div>
     </div>
-  `);
+  `, { center: true });
+  overlay.classList.add('gn-editor-overlay');
+  const panelEl = $('.gn-split-panel', overlay);
   const gnImgs = mountNoteImages(overlay, existing && existing.imageIds);
   const close = () => closeOverlay(overlay);
+  const onDoneRef = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
   let sealGeneralNoteDraft = () => {};
 
   // Category select + new-category flow (definition first, similarity check)
@@ -14547,12 +14573,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     const addLabel = overlay.querySelector('.note-add-image');
     if (!addLabel || !addLabel.parentNode) return;
     const row = document.createElement('div');
-    row.className = 'note-tools-row';
-    row.style.display = 'flex';
-    row.style.flexWrap = 'wrap';
-    row.style.gap = '0.5rem';
-    row.style.alignItems = 'center';
-    row.style.marginTop = '0.35rem';
+    row.className = 'note-tools-row gn-tools-row';
     addLabel.parentNode.insertBefore(row, addLabel);
     row.appendChild(addLabel);
 
@@ -14593,9 +14614,6 @@ function openGeneralNoteEditor(existing, opts = {}) {
     csBtn.type = 'button';
     csBtn.textContent = 'Chapter study';
     csBtn.title = 'Chapter study for the open chapter';
-    csBtn.style.minHeight = '48px';
-    csBtn.style.padding = '0.4rem 0.9rem';
-    csBtn.style.borderRadius = '8px';
     csBtn.onclick = goChapterStudy;
     row.appendChild(csBtn);
 
@@ -14603,9 +14621,6 @@ function openGeneralNoteEditor(existing, opts = {}) {
     resBtn.type = 'button';
     resBtn.textContent = 'Research';
     resBtn.title = 'Research for the open chapter';
-    resBtn.style.minHeight = '48px';
-    resBtn.style.padding = '0.4rem 0.9rem';
-    resBtn.style.borderRadius = '8px';
     resBtn.onclick = goResearch;
     row.appendChild(resBtn);
   })();
@@ -14678,12 +14693,36 @@ function openGeneralNoteEditor(existing, opts = {}) {
     else if (leftView === 'notes') paintVerseNotes();
   }
 
+  // Reference: a column beside the note on wide screens (remembered), on small screens it
+  // takes the note's place until "Back to note".
+  const gnBodyEl = overlay.querySelector('#gn-body');
+  const narrowMq = window.matchMedia('(max-width: 899px)');
+  let refWide = (() => { try { return localStorage.getItem('kjv-gn-ref-wide') !== '0'; } catch (_) { return true; } })();
+  let refNarrow = false;
+  function paintRefToggle() {
+    const narrow = narrowMq.matches;
+    const on = narrow ? refNarrow : refWide;
+    if (gnBodyEl) {
+      gnBodyEl.classList.toggle('gn-ref-hidden', !narrow && !refWide);
+      gnBodyEl.classList.toggle('gn-show-ref', narrow && refNarrow);
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = narrow ? (on ? 'Back to note' : 'Reference') : (on ? 'Hide reference' : 'Show reference');
+      toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
   if (toggleBtn && refPane) {
     toggleBtn.onclick = () => {
-      const open = refPane.classList.toggle('gn-ref-open');
-      toggleBtn.textContent = open ? 'Hide reference' : 'Show reference';
+      if (narrowMq.matches) refNarrow = !refNarrow;
+      else {
+        refWide = !refWide;
+        try { localStorage.setItem('kjv-gn-ref-wide', refWide ? '1' : '0'); } catch (_) {}
+      }
+      paintRefToggle();
     };
   }
+  try { narrowMq.addEventListener('change', paintRefToggle); } catch (_) {}
+  paintRefToggle();
 
   tabBtns.forEach(btn => {
     btn.onclick = () => setLeftView(btn.dataset.view, true);
@@ -14981,11 +15020,111 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
   $('#gn-print', overlay).onclick = async () => printStudyPage(await liveGeneralPage());
   $('#gn-copy', overlay).onclick = async () => copyStudyPage(await liveGeneralPage());
-  $('.close', overlay).onclick = close;
-  $('#gn-cancel', overlay).onclick = () => {
-    sealGeneralNoteDraft(false);
+
+  // ----- Read view -----
+  const readEl = $('#gn-read', overlay);
+  const headTitle = $('#gn-head-title', overlay);
+  const openPassageBtn = $('#gn-open-passage', overlay);
+  function fmtDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  function readBodyHtml(text) {
+    const paras = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/).map(p => p.replace(/\s+$/, '')).filter(p => p.trim());
+    if (!paras.length) return '<p class="gn-read-empty">This note is empty. Tap <strong>Edit</strong> to write it.</p>';
+    return paras.map(p => '<p>' + escapeHtml(p).replace(/\n/g, '<br>') + '</p>').join('');
+  }
+  async function paintRead() {
+    if (!readEl) return;
+    const title = ($('#gn-title', overlay).value || '').trim() || 'Untitled note';
+    const cat = (catSelect.value || '').trim();
+    const created = fmtDate(existing && existing.createdAt);
+    const edited = fmtDate(existing && existing.updatedAt);
+    const meta = [
+      '<span class="gn-read-cat">' + escapeHtml(cat || 'Uncategorized') + '</span>',
+      edited ? '<span>Edited ' + escapeHtml(edited) + '</span>' : '',
+      created && created !== edited ? '<span>Created ' + escapeHtml(created) + '</span>' : ''
+    ].filter(Boolean).join('<span class="gn-read-dot">·</span>');
+    const ids = gnImgs.getIds() || [];
+    readEl.innerHTML =
+      '<h3 class="gn-read-title">' + escapeHtml(title) + '</h3>' +
+      '<div class="gn-read-meta">' + meta + '</div>' +
+      '<div class="gn-read-text">' + readBodyHtml($('#gn-text', overlay).value) + '</div>' +
+      (ids.length ? '<div class="gn-read-images">' + ids.map(id =>
+        '<button type="button" class="gn-read-img" data-id="' + escapeHtml(id) + '" aria-label="Open image"><img alt="" data-src-id="' + escapeHtml(id) + '"></button>').join('') + '</div>' : '');
+    readEl.querySelectorAll('.gn-read-img').forEach(btn => {
+      btn.onclick = async () => openNoteImageViewer(await noteImageObjectUrl(btn.dataset.id), 'Saved image');
+    });
+    for (const img of readEl.querySelectorAll('img[data-src-id]')) {
+      const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
+      if (url) img.src = url;
+    }
+    const passage = gnPassage(title);
+    if (openPassageBtn) {
+      openPassageBtn.hidden = !passage;
+      if (passage) {
+        openPassageBtn.textContent = 'Open ' + passage.label;
+        openPassageBtn.onclick = () => gnOpenInReader(passage.bookId, passage.chapter, [overlay]);
+      }
+    }
+  }
+  function setMode(m) {
+    mode = m;
+    if (panelEl) panelEl.dataset.mode = m;
+    if (headTitle) headTitle.textContent = m === 'read' ? 'General note' : (isNew ? 'New general note' : 'Edit general note');
+    if (m === 'read') {
+      paintRead();
+      try { readEl.focus({ preventScroll: true }); } catch (_) {}
+    } else {
+      paintRefToggle();
+      setTimeout(() => {
+        const t = $('#gn-title', overlay);
+        const box = $('#gn-text', overlay);
+        // A titled note goes straight to its text; a new one starts at the title.
+        const target = (t && !t.value.trim()) ? t : box;
+        if (target) target.focus({ preventScroll: true });
+      }, 80);
+    }
+  }
+  $('#gn-edit', overlay).onclick = () => setMode('edit');
+
+  // Leaving the note returns to the list it was opened from.
+  function leave() {
     close();
+    if (onDoneRef) onDoneRef();
+    else if (fromList) openGeneralNotesList();
+  }
+  $('.close', overlay).onclick = () => {
+    if (mode === 'edit') sealGeneralNoteDraft(false);
+    leave();
   };
+  $('#gn-cancel', overlay).onclick = () => {
+    if (!isNew && existing && existing.id) {
+      // Editing a saved note: Cancel goes back to reading it, as saved.
+      if (currentState() !== savedState && !confirm('Discard your changes to this note?')) return;
+      $('#gn-title', overlay).value = existing.title || '';
+      $('#gn-text', overlay).value = existing.text || '';
+      fillCategorySelect(existing.category || '');
+      updateTitleWarn();
+      clearGnDraft(gnId);
+      const dn = overlay.querySelector('.gn-draft-note');
+      if (dn) dn.remove();
+      setMode('read');
+      return;
+    }
+    sealGeneralNoteDraft(false);
+    leave();
+  };
+  overlay.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S') && mode === 'edit') {
+      e.preventDefault();
+      $('#gn-save', overlay).click();
+    } else if (e.key === 'e' && mode === 'read' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setMode('edit');
+    }
+  });
   function persistGnDraft() {
     saveGnDraft(gnId, {
       title: ($('#gn-title', overlay).value || ''),
@@ -15028,16 +15167,21 @@ function openGeneralNoteEditor(existing, opts = {}) {
     return saved;
   }
   // Opened from the Coverage grid: go back to the grid (still open underneath) instead of the list.
-  const onDone = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
+  const onDone = onDoneRef;
   $('#gn-save', overlay).onclick = async () => {
+    let saved = null;
     try {
-      await doSave();
-      close();
-      if (onDone) onDone();
-      else openGeneralNotesList();
+      saved = await doSave();
     } catch (_) {
       alert('Could not save the note.');
+      return;
     }
+    showAppStatus('Note saved.', 'ok');
+    close();
+    if (onDone) { onDone(); return; }
+    // Show the saved note, ready to read; × goes back to the list.
+    if (saved && saved.id) openGeneralNoteEditor(saved, { mode: 'read', fromList: true });
+    else openGeneralNotesList();
   };
   async function goNeighbour(step) {
     const i = gnNavIds.indexOf(gnId);
@@ -15054,7 +15198,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (!rec) { showAppStatus('That note is no longer here.', 'fail'); return; }
     gnSetLastId(targetId);
     close();
-    openGeneralNoteEditor(rec, onDone ? { onDone } : {});
+    openGeneralNoteEditor(rec, Object.assign({ mode, fromList }, onDone ? { onDone } : {}));
   }
   const prevBtn = $('#gn-prev', overlay);
   const nextBtn = $('#gn-next', overlay);
@@ -15074,6 +15218,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       try { await storage.deleteNoteImages(existing.imageIds || []); } catch (_) {}
       sealGeneralNoteDraft(true);
       gnNavIds = gnNavIds.filter(x => x !== existing.id);
+      showAppStatus('Note deleted.', 'ok');
       close();
       if (onDone) onDone();
       else openGeneralNotesList();
@@ -15083,10 +15228,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   if (gnBox) {
     attachChapterStudyKeyboardFix(gnBox);
   }
-  setTimeout(() => {
-    const t = $('#gn-title', overlay);
-    if (t) t.focus();
-  }, 80);
+  setMode(mode);
 }
 
 
@@ -15397,7 +15539,7 @@ async function openGeneralNotesList() {
     persist();
     gnSetLastId(id);
     closeOverlay(overlay);
-    openGeneralNoteEditor(rec || { id });
+    openGeneralNoteEditor(rec || { id }, { fromList: true });
   }
 
   // ----- control contents -----
@@ -15569,7 +15711,7 @@ async function openGeneralNotesList() {
   $('#gn-new', overlay).onclick = () => {
     persist();
     closeOverlay(overlay);
-    openGeneralNoteEditor(null);
+    openGeneralNoteEditor(null, { fromList: true });
   };
   $('#gn-defs', overlay).onclick = () => {
     const defs = getAllCategoryDefs();
@@ -23885,7 +24027,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. In a note, <strong>Previous / Next</strong> follow the list order. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
