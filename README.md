@@ -1,3 +1,9 @@
+## New in 7.26.2
+**Focused Search: tap goes to the verse, and spelling help**
+- **Tap a result** and the app goes to that verse on the main screen, with your word highlighted (Focused Search minimizes; tap **Focused** to bring it back). Before, a tap only selected the row and the double tap meant to open it never worked.
+- **Spelling help** under the search box as you type: KJV words that start with what you typed (*Jehosh* → Jehoshaphat, Jehosheba…), or **Did you mean** close spellings when nothing starts that way (*abomnation* → abomination). Tap one to search it.
+- Words the KJV does not use say so and give the KJV word: *Nephilim* (or a near spelling like *nepharim*) → **giants** (Genesis 6:4; Numbers 13:33).
+
 ## New in 7.26.1
 **1 Enoch: Charles's marks, Greek text, and study prompts**
 - **Show Charles’s marks**: a button in the line at the top of every 1 Enoch chapter. When on, each verse that has editor's marks shows them in a box under the verse, with a key: ⌜ ⌝ in the Greek only, 〚 〛 in the Ethiopic only, ‹ › restored, [ ] added later, ( ) supplied by Charles, **bold** corrected word, † † damaged text, … words lost. The verse itself does not change, so your colors and word marks stay where they were. The choice is remembered.

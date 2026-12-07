@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.26.1';
+const APP_VERSION = '7.26.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11125,7 +11125,7 @@ async function openFocusedSearch() {
           </div>
         </div>
         <div class="focused-inputs">
-          <input type="search" class="search-box" id="fs-term" placeholder="Any word or phrase" autocomplete="off" aria-label="Search term">
+          <input type="search" class="search-box" id="fs-term" placeholder="Any word or phrase" autocomplete="off" spellcheck="false" aria-label="Search term">
           <input type="text" class="search-box" id="fs-anchor" placeholder="Anchor verse (ref or full text)" autocomplete="off" aria-label="Anchor verse">
           <button type="button" id="fs-go" class="pill-btn">Search</button>
           <button type="button" id="fs-mode" class="pill-btn">Mode: Focused</button>
@@ -11134,6 +11134,7 @@ async function openFocusedSearch() {
       <div class="focused-body">
         <div id="fs-diag" class="fs-diag" hidden></div>
         <div id="fs-variants" class="fs-variants" hidden></div>
+        <div id="fs-spell" class="fs-variants fs-spell" hidden aria-live="polite"></div>
         <div class="fs-compare" id="fs-compare" hidden>
           <div class="fs-strip">
             <span class="fs-col-label">Anchor</span>
@@ -11161,6 +11162,7 @@ async function openFocusedSearch() {
   const modeBtn = $('#fs-mode', overlay);
   const diagEl = $('#fs-diag', overlay);
   const variantsEl = $('#fs-variants', overlay);
+  const spellEl = $('#fs-spell', overlay);
   const compareEl = $('#fs-compare', overlay);
   const anchorDisplay = $('#fs-anchor-display', overlay);
   const selectedDisplay = $('#fs-selected-display', overlay);
@@ -11200,6 +11202,7 @@ async function openFocusedSearch() {
     selectedIndex = -1;
     if (focusedSearchSession) focusedSearchSession.hasResults = false;
     render();
+    paintSpell();
     updateChip();
     try { termInput.focus(); } catch (_) {}
   }
@@ -11312,21 +11315,20 @@ async function openFocusedSearch() {
       </div>
     `).join('');
 
+    // Tap (or click) a result: go to that verse on the main screen. (The old select-then-double-tap
+    // never worked: the first tap redrew the list, so the second tap landed on a new row.)
     $$('.search-result', resultsEl).forEach(row => {
-      row.onclick = () => {
-        selectedIndex = Number(row.getAttribute('data-idx'));
-        render();
-      };
-      row.ondblclick = async (e) => {
+      row.onclick = async (e) => {
         e.preventDefault();
-        e.stopPropagation();
         const key = row.getAttribute('data-key');
-        if (key) {
-          selectedIndex = Number(row.getAttribute('data-idx'));
-          trailPush(key, 'focused');
-          minimize();
-          await jumpToRef(key, { highlight: focusedQuery(termInput.value), from: 'Focused Search' });
-        }
+        selectedIndex = Number(row.getAttribute('data-idx'));
+        if (!key) { render(); return; }
+        trailPush(key, 'focused');
+        minimize();
+        await jumpToRef(key, { highlight: focusedQuery(termInput.value), from: 'Focused Search' });
+      };
+      row.onkeydown = (e) => {
+        if (e.key === ' ') { e.preventDefault(); row.click(); }
       };
     });
 
@@ -11350,8 +11352,49 @@ async function openFocusedSearch() {
     shown = 20;
     selectedIndex = lastResult && lastResult.focused && lastResult.focused.length ? 0 : -1;
     render();
+    paintSpell();
     updateChip();
   }
+
+  // Spelling help: words in the KJV that start with what is being typed, or close spellings
+  // ("abomnation" → abomination) when nothing starts that way. Tap one to search it.
+  let spellTimer = null;
+  function paintSpell() {
+    const val = termInput.value;
+    const m = /([A-Za-z][A-Za-z']*)\s*$/.exec(val);
+    const r = m ? kjvWordSuggestions(m[1]) : { list: [] };
+    const alias = m ? kjvTermFor(m[1]) : null;
+    const aliasHtml = alias ? `“${escapeHtml(alias.term)}” is not a KJV word; the KJV says <button type="button" class="fs-var" data-w="${escapeHtml(alias.kjv)}">${escapeHtml(alias.kjv)}</button>${alias.where ? ' (' + escapeHtml(alias.where) + ')' : ''}.` : '';
+    if (!r.list.length && aliasHtml) {
+      spellEl.innerHTML = aliasHtml;
+      spellEl.hidden = false;
+      wireSpell();
+      return;
+    }
+    if (!r.list.length) {
+      const noHits = lastResult && lastResult.term === val.trim() && !(lastResult.all && lastResult.all.length);
+      spellEl.hidden = !(noHits && m && m[1].length >= 4 && !r.exact);
+      spellEl.innerHTML = spellEl.hidden ? '' : 'No word in the KJV is spelled like “' + escapeHtml(m[1]) + '”.';
+      return;
+    }
+    spellEl.innerHTML = (aliasHtml ? '<div>' + aliasHtml + '</div>' : '') + (r.close ? 'Did you mean: ' : 'Spellings: ') + r.list.map(w =>
+      `<button type="button" class="fs-var" data-w="${escapeHtml(w)}">${escapeHtml(w)}</button>`
+    ).join(' ');
+    spellEl.hidden = false;
+    wireSpell();
+  }
+  function wireSpell() {
+    $$('.fs-var', spellEl).forEach(btn => {
+      btn.onclick = () => {
+        const cur = termInput.value;
+        const mm = /([A-Za-z][A-Za-z']*)(\s*)$/.exec(cur);
+        termInput.value = mm ? cur.slice(0, mm.index) + btn.getAttribute('data-w') : btn.getAttribute('data-w');
+        doSearch();
+        try { termInput.focus(); } catch (_) {}
+      };
+    });
+  }
+  termInput.addEventListener('input', () => { clearTimeout(spellTimer); spellTimer = setTimeout(paintSpell, 150); });
 
   goBtn.onclick = doSearch;
   termInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } };
@@ -16668,6 +16711,40 @@ function kjvVocabulary() {
   }
   kjvVocabCache = { n: kjvBooks.length, lower, freq };
   return kjvVocabCache;
+}
+/**
+ * Spelling suggestions for one typed word, from the loaded KJV: words that start with it
+ * (most used first), or, when none do and it is not itself a KJV word, close spellings.
+ * Returns { list, close, exact }.
+ */
+/** Words people type that the KJV does not use, with the KJV's own word. */
+const NOT_KJV_TERMS = [
+  { term: 'Nephilim', kjv: 'giants', where: 'Genesis 6:4; Numbers 13:33' }
+];
+function kjvTermFor(word) {
+  const k = String(word || '').toLowerCase();
+  if (k.length < 5) return null;
+  return NOT_KJV_TERMS.find(t => editDistanceAtMost(k, t.term.toLowerCase(), 2)) || null;
+}
+function kjvWordSuggestions(word) {
+  const k = String(word || '').toLowerCase().replace(/[^a-z']/g, '');
+  if (k.length < 2) return { list: [], close: false, exact: false };
+  const { lower, freq } = kjvVocabulary();
+  const exact = lower.has(k);
+  const byFreq = (a, b) => (freq.get(b[0]) || 0) - (freq.get(a[0]) || 0) || a[0].localeCompare(b[0]);
+  const starts = [];
+  lower.forEach((w, l) => { if (l !== k && l.startsWith(k)) starts.push([l, w]); });
+  if (starts.length) return { list: starts.sort(byFreq).slice(0, 8).map(x => x[1]), close: false, exact };
+  if (exact || k.length < 4) return { list: [], close: false, exact };
+  const max = k.length >= 6 ? 2 : 1;
+  const near = [];
+  lower.forEach((w, l) => {
+    if (!editDistanceAtMost(k, l, max)) return;
+    const d = editDistanceAtMost(k, l, 1) ? 1 : 2;
+    near.push([l, w, d]);
+  });
+  near.sort((a, b) => a[2] - b[2] || byFreq(a, b));
+  return { list: near.slice(0, 8).map(x => x[1]), close: true, exact };
 }
 function editDistanceAtMost(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return false;
