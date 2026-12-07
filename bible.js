@@ -1,4 +1,4 @@
-/* bible.js – Book loading, navigation helpers, search. v7.0.46 */
+/* bible.js – Book loading, navigation helpers, search. v7.26.0 */
 
 import { getAllBooks, getBook, putBook } from './storage.js';
 import { createMatcher } from './search-highlight.js';
@@ -131,10 +131,50 @@ const OT_IDS = new Set(
   ['gen','exo','lev','num','deu','jos','jdg','rut','1sa','2sa','1ki','2ki','1ch','2ch','ezr','neh','est','job','psa','pro','ecc','sng','isa','jer','lam','eze','dan','hos','joe','amo','oba','jon','mic','nah','hab','zep','hag','zec','mal']
 );
 
+/** Texts outside the KJV canon (v7.26.0). Kept apart: own Books section, own label,
+ *  left out of KJV search, word lists and testament counts. */
+export const OTHER_BOOKS = [
+  { id: '1en', name: '1 Enoch', testament: 'OTHER', url: './enoch-charles-1917.json',
+    label: 'R.H. Charles 1917 · not in the KJV canon' }
+];
+const OTHER_IDS = new Set(OTHER_BOOKS.map((b) => b.id));
+
+export function isOtherText(bookOrId) {
+  const id = typeof bookOrId === 'string' ? bookOrId : (bookOrId && bookOrId.id);
+  return OTHER_IDS.has(String(id || '').toLowerCase());
+}
+
+/** The loaded books without the texts outside the KJV canon. */
+export function kjvOnly(list) {
+  return (list || []).filter((b) => b && !isOtherText(b));
+}
+
+export function otherTextMeta(bookId) {
+  return OTHER_BOOKS.find((b) => b.id === String(bookId || '').toLowerCase()) || null;
+}
+
+/** Load a bundled text outside the KJV canon (e.g. 1 Enoch) into the book store. */
+export async function loadOtherText(bookId) {
+  const meta = otherTextMeta(bookId);
+  if (!meta) throw new Error('Unknown text: ' + bookId);
+  const resp = await fetch(meta.url);
+  if (!resp.ok) throw new Error('Could not read ' + meta.url + ' from this site.');
+  const json = await resp.json();
+  const book = booksFromImportJson(json).find((b) => b && b.id === meta.id);
+  if (!book || !Array.isArray(book.chapters) || !book.chapters.length) {
+    throw new Error(meta.url + ' does not contain ' + meta.name + '.');
+  }
+  book.testament = 'OTHER';
+  book.canonical = false;
+  await putBook(book);
+  return book;
+}
+
 export function bookTestament(bookId) {
   const id = String(bookId || '').toLowerCase();
   const meta = CANONICAL_BOOKS.find((b) => b.id === id);
   if (meta) return meta.testament;
+  if (OTHER_IDS.has(id)) return 'OTHER';
   return OT_IDS.has(id) ? 'OT' : 'NT';
 }
 

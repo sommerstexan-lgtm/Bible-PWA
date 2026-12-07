@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.25.1';
+const APP_VERSION = '7.26.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1397,7 +1397,7 @@ async function init() {
     currentBookId = last.bookId;
     currentChapter = last.chapter || 1;
   } else if (books.length) {
-    currentBookId = books[0].id;
+    currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
     currentChapter = 1;
   }
 
@@ -4653,9 +4653,10 @@ async function changeChapter(dir) {
     const at = canon.findIndex((b) => b.id === currentBookId);
     const nb = at >= 0 ? canon[at + dir] : null;
     if (!nb) {
+      const scope = bible.isOtherText(book) ? book.name : 'the Bible';
       showAppStatus(dir < 0
-        ? book.name + ' ' + currentChapter + ' is the first chapter of the Bible.'
-        : book.name + ' ' + currentChapter + ' is the last chapter of the Bible.', 'info');
+        ? book.name + ' ' + currentChapter + ' is the first chapter of ' + scope + '.'
+        : book.name + ' ' + currentChapter + ' is the last chapter of ' + scope + '.', 'info');
       return;
     }
     const loaded = books.find((b) => b.id === nb.id);
@@ -7216,7 +7217,27 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
         </div>
       </div>`
     : '';
-  main.innerHTML = `
+  // v7.26.0: a text outside the KJV canon (1 Enoch) says so at the top of every chapter.
+  const otherText = bible.isOtherText(bookId);
+  let otherBanner = '';
+  const otherHeads = new Map();
+  const otherNotes = new Map();
+  if (otherText) {
+    const meta = bible.otherTextMeta(bookId) || {};
+    const sec = (book.sections || []).find((x) => Array.isArray(x.chapters) && chapterNum >= x.chapters[0] && chapterNum <= x.chapters[1]);
+    otherBanner = `<div class="other-text-banner"><strong>${escapeHtml(book.name)}</strong> · ${escapeHtml(meta.label || 'not in the KJV canon')}` +
+      (sec ? `<br><span class="other-text-section">${escapeHtml(sec.name)} (chapters ${sec.chapters[0]}–${sec.chapters[1]})</span>` : '') + `</div>`;
+    for (const h of (ch.headings || [])) {
+      const prev = otherHeads.get(h.beforeVerse);
+      otherHeads.set(h.beforeVerse, prev ? prev + ' ' + h.text : h.text);
+    }
+    for (const n of (ch.notes || [])) {
+      const at = Number(n.afterVerse) || 0;
+      if (!otherNotes.has(at)) otherNotes.set(at, []);
+      otherNotes.get(at).push(n.text);
+    }
+  }
+  main.innerHTML = otherText ? `${otherBanner}` : `
     ${kjvBanner}
     ${loadBanner}
     <div id="xref-load-bar" class="xref-load-bar">
@@ -7224,6 +7245,14 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       <button type="button" id="btn-load-book-xrefs">Load Cross-References for ${book.name}</button>
       <button type="button" id="btn-load-remaining-xrefs" hidden>Load remaining books</button>
     </div>`;
+  if (otherText && otherNotes.has(0)) {
+    for (const t of otherNotes.get(0)) {
+      const nd = document.createElement('div');
+      nd.className = 'other-text-note';
+      nd.textContent = t;
+      main.appendChild(nd);
+    }
+  }
 
   const keys = ch.verses.map(v => bible.verseKey(bookId, chapterNum, v.number));
   const highlightMap = {};
@@ -7406,12 +7435,24 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       main.appendChild(group);
       main._openRange = group;
     }
-    if (main._openRange && v.number <= main._openRange._end) {
-      main._openRange._inner.appendChild(verseEl);
-      if (v.number === main._openRange._end) main._openRange = null;
-    } else {
-      main.appendChild(verseEl);
+    const inRange = !!(main._openRange && v.number <= main._openRange._end);
+    const holder = inRange ? main._openRange._inner : main;
+    if (otherText && otherHeads.has(v.number)) {
+      const hd = document.createElement('div');
+      hd.className = 'other-text-heading';
+      hd.textContent = otherHeads.get(v.number);
+      holder.appendChild(hd);
     }
+    holder.appendChild(verseEl);
+    if (otherText && otherNotes.has(v.number)) {
+      for (const t of otherNotes.get(v.number)) {
+        const nd = document.createElement('div');
+        nd.className = 'other-text-note';
+        nd.textContent = t;
+        holder.appendChild(nd);
+      }
+    }
+    if (inRange && v.number === main._openRange._end) main._openRange = null;
   }
 
   mountSuggestBar(main);
@@ -7718,6 +7759,26 @@ async function openBookNav(opts = {}) {
 
   const ot = bible.CANONICAL_BOOKS.filter(b => b.testament === 'OT').map(rowHtml).join('');
   const nt = bible.CANONICAL_BOOKS.filter(b => b.testament === 'NT').map(rowHtml).join('');
+  // v7.26.0: texts outside the KJV canon get their own section and are loaded on request.
+  const other = bible.OTHER_BOOKS.map((meta) => {
+    const b = loaded.get(meta.id);
+    const lastMark = meta.id === lastBookId ? ' · Last read' : '';
+    if (b) {
+      return `<li class="book-row loaded other-text-row" data-book="${meta.id}" data-name="${escapeHtml((b.name || meta.name).toLowerCase())}" data-id="${meta.id}" data-state="loaded">
+        <div class="book-row-main">
+          <strong>${escapeHtml(b.name || meta.name)}</strong> <span class="other-text-tag">not KJV</span>
+          <span class="book-meta">${b.chapters.length} ch · ${escapeHtml(meta.label)}${lastMark}</span>
+        </div>
+      </li>`;
+    }
+    return `<li class="book-row not-loaded other-text-row" data-book="${meta.id}" data-name="${escapeHtml(meta.name.toLowerCase())}" data-id="${meta.id}" data-state="missing">
+      <div class="book-row-main">
+        <strong style="color:var(--text-dim)">${escapeHtml(meta.name)}</strong> <span class="other-text-tag">not KJV</span>
+        <span class="book-meta">Not loaded · ${escapeHtml(meta.label)}</span>
+      </div>
+      <button type="button" class="btn-load-other" data-book="${meta.id}">Load</button>
+    </li>`;
+  }).join('');
 
   const overlay = showOverlay(`
     <div class="panel books-panel">
@@ -7750,6 +7811,8 @@ async function openBookNav(opts = {}) {
         <ul class="nav-list" data-test="OT">${ot}</ul>
         <h3 class="testament-heading" data-test="NT">New Testament</h3>
         <ul class="nav-list" data-test="NT">${nt}</ul>
+        <h3 class="testament-heading other-texts-heading" data-test="OTHER">Other Texts <span class="other-text-sub">not part of the KJV · kept out of KJV search</span></h3>
+        <ul class="nav-list" data-test="OTHER">${other}</ul>
       </div>
       <div id="chapter-area" class="hidden">
         <button type="button" id="back-to-books" class="book-back-top">← All books</button>
@@ -7882,7 +7945,7 @@ async function openBookNav(opts = {}) {
     const q = typed;
     const only = ref && (ref.chapter || /^\s*[1-3]/.test(typed)) ? ref.bookId : null;
     const rows = $$('#book-list li.book-row', overlay);
-    let visibleOT = 0, visibleNT = 0;
+    let visibleOT = 0, visibleNT = 0, visibleOther = 0;
     rows.forEach(li => {
       const name = li.dataset.name || '';
       const id = li.dataset.id || li.dataset.book || '';
@@ -7894,6 +7957,7 @@ async function openBookNav(opts = {}) {
         const ul = li.closest('ul.nav-list');
         if (ul && ul.dataset.test === 'OT') visibleOT++;
         if (ul && ul.dataset.test === 'NT') visibleNT++;
+        if (ul && ul.dataset.test === 'OTHER') visibleOther++;
       }
     });
     // Hide empty testament headings
@@ -7901,6 +7965,7 @@ async function openBookNav(opts = {}) {
       const t = h.dataset.test;
       if (t === 'OT') h.style.display = visibleOT ? '' : 'none';
       if (t === 'NT') h.style.display = visibleNT ? '' : 'none';
+      if (t === 'OTHER') h.style.display = visibleOther ? '' : 'none';
     });
     if (hintEl) {
       if (q) {
@@ -8239,6 +8304,27 @@ async function openBookNav(opts = {}) {
       pendingTestament = null;
       pendingSingle = { id: btn.dataset.book, name: btn.dataset.name };
       fileInput.click();
+    };
+  });
+
+  $$('#book-list .btn-load-other', overlay).forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const meta = bible.otherTextMeta(btn.dataset.book);
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      try {
+        const book = await bible.loadOtherText(btn.dataset.book);
+        books = await storage.getAllBooks();
+        closeOverlay(overlay);
+        await renderChapter(book.id, 1);
+        await storage.saveLastPosition({ bookId: book.id, chapter: 1 });
+        showAppStatus(book.name + ' loaded (' + book.chapters.length + ' chapters). Find it under Books → Other Texts. It is kept out of KJV search.', 'ok');
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Try again';
+        showAppStatus('Not completed: ' + (meta ? meta.name : 'text') + ' could not be loaded. ' + ((err && err.message) || ''), 'error');
+      }
     };
   });
 }
@@ -10496,6 +10582,8 @@ async function openSearch() {
   recordPlace('Search', 'search', {});
   const cur = getNearestVerseKey();
   if (cur) trailPush(cur, 'search-open');
+  // v7.26.0: texts outside the KJV canon (1 Enoch) are never mixed into KJV results.
+  const otherLoadedHere = books.filter((b) => bible.isOtherText(b));
   const overlay = showOverlay(`
     <div class="panel search-panel">
       <div class="search-header">
@@ -10504,6 +10592,7 @@ async function openSearch() {
           <button type="button" class="close search-close" aria-label="Close">×</button>
         </div>
         <input type="search" class="search-box" id="search-input" placeholder="Word, subject, or John 3:16" autocomplete="off" enterkeyhint="search">
+        ${otherLoadedHere.length ? `<label class="search-other-toggle"><input type="checkbox" id="search-include-other"${searchSession.includeOther ? ' checked' : ''}> Also search ${escapeHtml(otherLoadedHere.map((b) => b.name).join(', '))} <span class="other-text-tag">not KJV</span></label>` : ''}
       </div>
       <div id="search-results" class="search-body"></div>
     </div>
@@ -10518,7 +10607,31 @@ async function openSearch() {
   const input = $('#search-input', overlay);
   const resultsEl = $('#search-results', overlay);
   let timer = null;
-  let lastResults = [];   // flat matches from last word search
+  let lastResults = [];   // flat matches from last word search (KJV only)
+  let lastOther = [];     // matches in texts outside the KJV canon, only when the box is ticked
+  const otherBox = $('#search-include-other', overlay);
+  const includeOther = () => !!(otherBox && otherBox.checked);
+  // Charles prints names with accents (Azâzêl, Semjâzâ); search them as plain letters (Azazel).
+  const foldAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let otherFolded = null;
+  async function searchOther(q) {
+    if (!includeOther() || q.length < 2) return [];
+    if (!otherFolded) {
+      otherFolded = otherLoadedHere.map((b) => Object.assign({}, b, {
+        chapters: (b.chapters || []).map((c) => Object.assign({}, c, {
+          verses: (c.verses || []).map((v) => Object.assign({}, v, { text: foldAccents(v.text) }))
+        }))
+      }));
+    }
+    return bible.searchBooks(foldAccents(q), otherFolded);
+  }
+  if (otherBox) {
+    otherBox.onchange = () => {
+      searchSession.includeOther = otherBox.checked;
+      persistSearchSession();
+      input.dispatchEvent(new Event('input'));
+    };
+  }
   let lastSubjects = [];  // pack topics first, then Step A aliases
   let lastRefHit = null;  // parsed John 3:16 style jump
   let topicsPack = null;
@@ -10705,11 +10818,23 @@ async function openSearch() {
     selectedBookId = null;
     selectedSubjectId = null;
     const groups = groupByBook(lastResults);
+    const otherGroups = groupByBook(lastOther);
     const q = input.value.trim();
     const subHtml = subjectBlockHtml();
     const refHtml = refJumpHtml();
     const varHtml = variantBlockHtml(q);
-    if (!groups.length && !lastSubjects.length && !lastRefHit) {
+    const otherHtml = otherGroups.length
+      ? `<p class="subject-section-label">Outside the KJV · ${escapeHtml(otherGroups.map((g) => g.bookName).join(', '))} <span class="other-text-tag">not KJV</span></p>` + otherGroups.map(g => `
+      <div class="search-book-row other-text-row" data-book-id="${escapeHtml(g.bookId)}" role="button" tabindex="0">
+        <span class="book-name">${escapeHtml(g.bookName)} <span class="other-text-tag">not KJV</span></span>
+        <span class="match-count">${g.matches.length}</span>
+      </div>`).join('')
+      : (includeOther() && q.length >= 2 && !lastRefHit ? '<p style="color:var(--text-dim);padding:0.4rem 0 0.8rem;font-size:0.92em">No matches outside the KJV.</p>' : '');
+    if (!groups.length && !otherGroups.length && !lastSubjects.length && !lastRefHit) {
+      if (q.length >= 2 && otherHtml) {
+        resultsEl.innerHTML = '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + otherHtml;
+        return;
+      }
       resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches.</p>' : '';
       return;
     }
@@ -10725,7 +10850,7 @@ async function openSearch() {
       wordHtml = '<p style="color:var(--text-dim);padding:0.4rem 0 0.8rem;font-size:0.92em">No word matches in loaded books.</p>';
     }
     const discHtml = discoverVariantsHtml(q, lastResults);
-    resultsEl.innerHTML = refHtml + varHtml + wordHtml + subHtml + discHtml;
+    resultsEl.innerHTML = refHtml + varHtml + wordHtml + otherHtml + subHtml + discHtml;
     bindSubjectRows(resultsEl);
     bindVerseClicks(resultsEl);
     // Variant spelling clicks: re-search that spelling
@@ -10830,7 +10955,7 @@ async function openSearch() {
 
   function renderVerseList() {
     viewMode = 'verses';
-    const groups = groupByBook(lastResults);
+    const groups = groupByBook(lastResults.concat(lastOther));
     const group = groups.find(g => g.bookId === selectedBookId);
     if (!group) {
       renderBookList();
@@ -10847,7 +10972,7 @@ async function openSearch() {
       <div class="search-back-row">
         <button type="button" class="search-back-btn" id="search-back">← Back to books</button>
       </div>
-      <p style="font-size:0.9em;color:var(--text-dim);margin:0 0 0.5rem">${escapeHtml(group.bookName)} · ${group.matches.length} match${group.matches.length === 1 ? '' : 'es'}</p>
+      <p style="font-size:0.9em;color:var(--text-dim);margin:0 0 0.5rem">${escapeHtml(group.bookName)} · ${group.matches.length} match${group.matches.length === 1 ? '' : 'es'}${bible.isOtherText(group.bookId) ? ' · <span class="other-text-tag">not KJV</span> ' + escapeHtml((bible.otherTextMeta(group.bookId) || {}).label || '') : ''}</p>
       ${verseHtml}
     `;
     $('#search-back', resultsEl).onclick = () => renderBookList();
@@ -10872,11 +10997,13 @@ async function openSearch() {
       }
       if (q.length >= 2 && !lastRefHit) {
         resultsEl.innerHTML = '<p class="search-scan-status">Scanning loaded KJV…</p>';
-        lastResults = await bible.searchBooks(q, books, (name, n, total) => {
+        lastResults = await bible.searchBooks(q, bible.kjvOnly(books), (name, n, total) => {
           resultsEl.innerHTML = '<p class="search-scan-status">Scanning ' + escapeHtml(name) + ' (' + n + ' of ' + total + ')…</p>';
         });
+        lastOther = await searchOther(q);
       } else {
         lastResults = [];
+        lastOther = [];
       }
       searchSession.query = q;
       searchSession.viewMode = 'books';
@@ -10899,7 +11026,8 @@ async function openSearch() {
     const seen = new Set(packHits.map((h) => (h.name || '').toLowerCase()));
     lastSubjects = packHits.concat(aliasHits.filter((h) => !seen.has((h.name || '').toLowerCase())));
     lastRefHit = parseUserRef(q);
-    lastResults = lastRefHit ? [] : await bible.searchBooks(q, books);
+    lastResults = lastRefHit ? [] : await bible.searchBooks(q, bible.kjvOnly(books));
+    lastOther = lastRefHit ? [] : await searchOther(q);
     if (searchSession.viewMode === 'subject' && searchSession.selectedSubjectId) {
       selectedSubjectId = searchSession.selectedSubjectId;
       renderSubjectRefs();
@@ -11042,7 +11170,7 @@ async function openFocusedSearch() {
   if (clearBtn) clearBtn.onclick = clearSearch;
   $('.search-close', overlay).onclick = fullClose;
 
-  const fs = createFocusedSearch(books, bible);
+  const fs = createFocusedSearch(bible.kjvOnly(books), bible);
   let lastResult = null;
   let mode = 'focused'; // 'focused' | 'all'
   let shown = 20;
@@ -13692,7 +13820,7 @@ async function openStudyIndex(prefill) {
     // Bible text, every spelling, merged in canon order.
     const seen = new Map();
     for (const s of spellings) {
-      const res = await bible.searchBooks(s, books, (name, n, total) => {
+      const res = await bible.searchBooks(s, bible.kjvOnly(books), (name, n, total) => {
         out.innerHTML = '<p class="si-dim">Scanning ' + escapeHtml(name) + ' (' + n + ' of ' + total + ')…</p>';
       });
       res.forEach((r) => { if (!seen.has(r.key)) seen.set(r.key, Object.assign({ spelling: s }, r)); });
@@ -16475,10 +16603,11 @@ function installSpellHelper() {
 // ---------- Find bar: find a word on a reading screen, with spelling help ----------
 let kjvVocabCache = null;   // { words: [...], lower: Map(lower → display) } built once from the loaded books
 function kjvVocabulary() {
-  if (kjvVocabCache && kjvVocabCache.n === books.length) return kjvVocabCache;
+  const kjvBooks = bible.kjvOnly(books);
+  if (kjvVocabCache && kjvVocabCache.n === kjvBooks.length) return kjvVocabCache;
   const lower = new Map();
   const freq = new Map();
-  for (const b of books) {
+  for (const b of kjvBooks) {
     for (const c of (b.chapters || [])) {
       for (const v of (c.verses || [])) {
         const ws = String(v.text || '').match(/[A-Za-z][A-Za-z']*[A-Za-z]|[A-Za-z]/g) || [];
@@ -16491,7 +16620,7 @@ function kjvVocabulary() {
       }
     }
   }
-  kjvVocabCache = { n: books.length, lower, freq };
+  kjvVocabCache = { n: kjvBooks.length, lower, freq };
   return kjvVocabCache;
 }
 function editDistanceAtMost(a, b, max) {
@@ -20653,7 +20782,7 @@ function openMenu() {
       books = await storage.getAllBooks();
       closeOverlay(overlay);
       if (books.length) {
-        currentBookId = books[0].id;
+        currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
         currentChapter = 1;
         await renderChapter(currentBookId, currentChapter);
       } else {
@@ -21047,7 +21176,7 @@ function openImportData() {
           currentBookId = last.bookId;
           currentChapter = last.chapter || 1;
         } else {
-          currentBookId = books[0].id;
+          currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
           currentChapter = 1;
         }
         await renderChapter(currentBookId, currentChapter);
@@ -21211,7 +21340,7 @@ async function loadCrossRefsForLoadedBooks() {
     verses = json.verses;
   }
   const loadedBooks = (existing && Array.isArray(existing.loadedBooks)) ? existing.loadedBooks.slice() : [];
-  for (const book of books) {
+  for (const book of bible.kjvOnly(books)) {
     if (!book || !book.id || bible.isSampleBook(book)) continue;
     if (!loadedBooks.includes(book.id)) loadedBooks.push(book.id);
   }
@@ -23253,7 +23382,7 @@ async function openResearch() {
       const blocks = [];
       const summaryBits = [];
       for (const seed of seeds) {
-        const rows = await bible.searchBooks(seed, books);
+        const rows = await bible.searchBooks(seed, bible.kjvOnly(books));
         summaryBits.push(seed + " ×" + rows.length);
         const cap = rows.slice(0, 30);
         const list = cap.map(r => verseCardHtml(r.key, `${r.bookName} ${r.chapter}:${r.verse}`, r.snippet)).join("");

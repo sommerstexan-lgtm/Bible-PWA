@@ -1,3 +1,12 @@
+## New in 7.26.0
+**1 Enoch, kept apart from the KJV**
+- **Books** has a new section, **Other Texts**, below the New Testament. It holds **1 Enoch** (R.H. Charles, 1917, public domain). Tap **Load** once; the app opens 1 Enoch 1. After that it is on your device like any other book: chapters, verses, notes, colors and Listen all work.
+- 1 Enoch is **not** counted as a KJV book: the Old and New Testament lists and counts are unchanged, and it never appears under them.
+- Every 1 Enoch chapter starts with a line saying **R.H. Charles 1917 · not in the KJV canon** and which of its five parts you are in (Watchers 1–36, Parables 37–71, Heavenly Luminaries 72–82, Dream-Visions 83–90, Epistle 91–108). Charles's own section headings and editor's notes appear between the verses.
+- **Search stays KJV only.** If 1 Enoch is loaded, Search shows a box **Also search 1 Enoch (not KJV)**. It is off unless you tick it. Ticked, 1 Enoch results appear in their own **Outside the KJV** section, marked *not KJV*, below the KJV results. Names can be typed without accents (*Azazel* finds *Azâzêl*).
+- Focused search, Study Index search, spelling help and cross-references use the KJV books only.
+- The text is in `enoch-charles-1917.json` (same book → chapter → verse layout as the KJV files). Verses are in number order; Charles's own reading order for chapters 91–93 is kept in the file. Where Charles prints a Greek version beside the Ethiopic (chapters 22, 27, 32) it is stored with the verse.
+
 ## New in 7.25.0
 **Full screen in the sidebar**
 - **⛶ Full screen** is now in the sidebar's **Display** group, so you can pin it with ☆ or find it by typing *full screen* or *maximize* in Find a tool. It reads **⛶ Leave full screen** while you are in full screen.
