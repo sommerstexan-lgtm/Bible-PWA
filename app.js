@@ -22,7 +22,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.25.0';
+const APP_VERSION = '7.25.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16253,7 +16253,7 @@ function commentarySegments(m, view) {
 
 // opts.csOverlay: opened from Chapter study (its unsaved answers are shown; Edit and × go back to it).
 async function openCommentary(bookId, chapter, opts = {}) {
-  const draft = opts.csOverlay && chapterStudy && chapterStudy.structDraft ? chapterStudy.structDraft : null;
+  const draft = opts.csOverlay && liveStructDraft();
   const m = await commentaryModel(bookId, chapter, draft);
   if (!m) { showAppStatus('Open a chapter first.', 'fail'); return; }
   const title = m.book.name + ' ' + chapter;
@@ -17365,7 +17365,11 @@ async function paintChapterStudyBody(overlay) {
       }
     }
     if (structure && Array.isArray(structure.elements) && structure.elements.length) {
-      if (!chapterStudy.structDraft) chapterStudy.structDraft = JSON.parse(JSON.stringify(structure));
+      if (!chapterStudy.structDraft || chapterStudy.structDraftKey !== userKey) {
+        chapterStudy.structDraft = JSON.parse(JSON.stringify(structure));
+        chapterStudy.structDraftKey = userKey;
+        chapterStudy.structDirty = false;
+      }
       const s = chapterStudy.structDraft;
       let html = '<p class="cs-meta">Literary structure analysis. Each section and pair has its own fields. Use the Key verse tab for the four-question overview.</p>';
       // v7.11.0: the parts inside a section (Subsections in the study notes) have their own answers,
@@ -17427,8 +17431,9 @@ async function paintChapterStudyBody(overlay) {
           updateSectionBar(overlay);
         });
         const saveStructNow = async () => {
+          if (chapterStudyUserKey() !== userKey || chapterStudy.structDraft !== s) return;
           try {
-            await storage.saveLiteraryStructure(userKey, userRec.outlineText || '', s);
+            await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', s);
             chapterStudy.structDirty = false;
             showAppStatus('Structure analysis saved.', 'ok');
             updateSectionBar(overlay);
@@ -17437,6 +17442,7 @@ async function paintChapterStudyBody(overlay) {
           }
         };
         box.addEventListener('input', () => {
+          if (chapterStudyUserKey() !== userKey || chapterStudy.structDraft !== s) return;
           const kind = box.dataset.kind;
           const pi = Number(box.dataset.pi);
           if (kind === 'el') {
@@ -17467,8 +17473,9 @@ async function paintChapterStudyBody(overlay) {
       const saveStruct = body.querySelector('#cs-save-struct');
       if (saveStruct) {
         saveStruct.onclick = async () => {
+          if (chapterStudyUserKey() !== userKey || chapterStudy.structDraft !== s) return;
           try {
-            await storage.saveLiteraryStructure(userKey, userRec.outlineText || '', s);
+            await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', s);
             chapterStudy.structDirty = false;
             showAppStatus('Structure analysis saved.', 'ok');
             updateSectionBar(overlay);
@@ -17759,9 +17766,30 @@ function setChapterStudyVerse(overlay, verseNum, fromNoteFocus) {
   }
 }
 
+// v7.25.1: the Literary structure answers held in memory belong to one chapter (structDraftKey).
+// Switch Chapter once kept the old chapter's answers, so the new chapter showed (and could save
+// over itself) the answers of the chapter before. Only a draft made for the chapter open is used.
+function chapterStudyUserKey() {
+  return chapterStudy ? chapterStudy.bookId + '.' + chapterStudy.chapter : '';
+}
+function liveStructDraft() {
+  if (!chapterStudy || !chapterStudy.structDraft) return null;
+  return chapterStudy.structDraftKey === chapterStudyUserKey() ? chapterStudy.structDraft : null;
+}
+function dropStructDraft() {
+  if (!chapterStudy) return;
+  chapterStudy.structDraft = null;
+  chapterStudy.structDraftKey = '';
+  chapterStudy.structDirty = false;
+}
 async function flushStructureAnalysis(overlay) {
   if (!chapterStudy || !chapterStudy.structDirty || !chapterStudy.structDraft) return;
-  const userKey = chapterStudy.bookId + '.' + chapterStudy.chapter;
+  const userKey = chapterStudyUserKey();
+  if (chapterStudy.structDraftKey !== userKey) {
+    // Never save one chapter's answers under another chapter.
+    dropStructDraft();
+    return;
+  }
   const userRec = await getStructureRec(userKey).catch(() => null);
   try {
     await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', chapterStudy.structDraft);
@@ -17958,7 +17986,7 @@ async function saveStudySteps(overlay) {
   catch (_) { showAppStatus('Could not save the study steps.', 'fail'); }
 }
 function studyUnitAnswered(overlay, unit) {
-  const s = (chapterStudy && chapterStudy.structDraft) || overlay._csStruct;
+  const s = liveStructDraft() || overlay._csStruct;
   if (!s) return false;
   const has = (a) => Array.isArray(a) && a.some((x) => String(x || '').trim());
   const els = unit.els.map((e) => findElByLabel(s, e.label)).filter(Boolean);
@@ -18005,7 +18033,7 @@ async function studyLoadOutline(overlay, unit) {
   return { added, skipped };
 }
 function studyCompareOverlay(overlay, unit) {
-  const s = (chapterStudy && chapterStudy.structDraft) || overlay._csStruct;
+  const s = liveStructDraft() || overlay._csStruct;
   const notes = overlay._csOutlineNotes || { pairs: {}, center: '' };
   const base = String(unit.els[0].label || '').split('/')[0].replace(/[′″'’]+/g, '').replace(/\.\d+$/, '').trim().toUpperCase();
   const tie = unit.center ? (notes.center || '') : ((notes.pairs || {})[base] || '');
@@ -18299,6 +18327,10 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
     if (chapterStudy.view === 'images') {
       try { await saveChapterStudyImages(); } catch (_) {}
     }
+    if (chapterStudy.structDirty) {
+      await flushStructureAnalysis(studyOverlay);
+      if (chapterStudy.structDirty) throw new Error('structure not saved');
+    }
   } catch (_) {
     showAppStatus('Could not keep the last edit before switching.', 'fail');
     return;
@@ -18309,6 +18341,7 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
   chapterStudy.verse = Number(ch.verses[0].number) || 1;
   studyOverlay._csOn = undefined; // the new chapter's own remembered letter (v7.12.0)
   studyOverlay._csStruct = null;
+  dropStructDraft(); // v7.25.1: the new chapter loads its own Literary structure answers
   chapterStudy.noteMap = null;
   chapterStudy.summaryLoaded = null;
   chapterStudy.summaryDraft = null;
@@ -18621,7 +18654,7 @@ function refreshOpenChapterStudyBar() {
   if (!overlay) return;
   updateSectionBar(overlay);
   if ((chapterStudy.view || 'verses') === 'structure' && !chapterStudy.structDirty) {
-    chapterStudy.structDraft = null;
+    dropStructDraft();
     paintChapterStudyBody(overlay);
   }
 }
