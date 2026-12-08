@@ -1,3 +1,10 @@
+## New in 7.31.0
+**Spelling help in the search boxes**
+- **Search (loaded books + subjects)** now has spelling help. Search matches whole words, so a name typed one letter off (*Athalia*) found nothing. While you type, the spelling strip offers the KJV word (*Athaliah*); and when nothing matches, the screen says **No matches for "Athalia". Did you mean: Athaliah** — one tap searches it.
+- **Places** (Find a place, and Add a place on the full map): the same strip and a **Did you mean** under *No place name matched*, using place names.
+- **Find in this note** (Research): suggestions come from the note's own words, and **0 hits** offers close spellings.
+- The rule now: every box where you type **words** has spelling help; boxes for **references** (*Ps 23*, *2 chr 20:15*) do not. Spelling help still turns off in the sidebar under Display.
+
 ## New in 7.30.0
 **General notes: Show — find notes that need attention**
 - A new **Show** menu under the filters lists notes in a given state, each with its count:

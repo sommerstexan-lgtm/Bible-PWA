@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.30.0';
+const APP_VERSION = '7.31.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -48,6 +48,25 @@ function loadTheoPlacesIndex() {
       throw err;
     });
   return theoPlacesIndexPromise;
+}
+
+// Spelling help for the place boxes: place names once the index is here (null before: the box uses KJV words,
+// which hold every KJV place name). "Did you mean" under No place name matched uses the same list.
+let placeNamesVocabCache = null;
+function placeNamesVocab() {
+  if (!theoPlacesIndex) return null;
+  if (!placeNamesVocabCache || placeNamesVocabCache.src !== theoPlacesIndex) {
+    const v = vocabularyFrom(theoPlacesIndex.map((p) => (p.kjvName || '') + ' ' + (p.name || '')));
+    placeNamesVocabCache = Object.assign(v, { src: theoPlacesIndex });
+  }
+  return placeNamesVocabCache;
+}
+/** No place name matched, with tappable close spellings that search again. */
+function placeNoMatch(el, input, q, run) {
+  el.innerHTML = `<p class="theme-note">No place name matched.</p>` + didYouMeanHtml(q, placeNamesVocab() || undefined);
+  el.querySelectorAll('.spell-dym-btn').forEach((b) => {
+    b.onclick = () => { input.value = b.dataset.q; run(); };
+  });
 }
 
 function formatPlaceRef(ref) {
@@ -449,7 +468,7 @@ function openPlaceMapScreen(place) {
         <p class="theme-step" id="places-fs-add-title">Add a place</p>
         <p class="theme-note">Set the start first, even if it is outside this chapter. Then add stops in order. New route keeps this army and starts another.</p>
         <div class="places-search-row">
-          <input type="search" id="places-fs-q" class="places-q" placeholder="Type a name or pick below…" autocomplete="off">
+          <input type="search" id="places-fs-q" class="places-q" placeholder="Type a name or pick below…" autocomplete="off" data-spell>
           <button type="button" id="places-fs-go">Search</button>
         </div>
         <div id="places-fs-chapter" class="places-fs-chapter"></div>
@@ -540,6 +559,7 @@ function openPlaceMapScreen(place) {
   const distEl = $('#places-fs-dist', mapOverlay);
   const titleEl = $('#places-fs-title', mapOverlay);
   const qEl = $('#places-fs-q', mapOverlay);
+  setSpellSource(qEl, placeNamesVocab);
   const hitsEl = $('#places-fs-hits', mapOverlay);
   const onMapEl = $('#places-fs-onmap', mapOverlay);
   const legsBtn = $('#places-fs-legs-btn', mapOverlay);
@@ -1024,7 +1044,7 @@ function openPlaceMapScreen(place) {
       const all = await loadTheoPlacesIndex();
       const hits = searchTheoPlaces(all, q);
       if (!hits.length) {
-        hitsEl.innerHTML = `<p class="theme-note">No place name matched.</p>`;
+        placeNoMatch(hitsEl, qEl, q, runAddSearch);
         return;
       }
       hitsEl.innerHTML = hits.map((p) => {
@@ -10638,7 +10658,7 @@ async function openSearch() {
           <h2 class="search-title">Search (loaded books + subjects)</h2>
           <button type="button" class="close search-close" aria-label="Close">×</button>
         </div>
-        <input type="search" class="search-box" id="search-input" placeholder="Word, subject, or John 3:16" autocomplete="off" enterkeyhint="search">
+        <input type="search" class="search-box" id="search-input" placeholder="Word, subject, or John 3:16" autocomplete="off" enterkeyhint="search" data-spell>
         ${otherLoadedHere.length ? `<label class="search-other-toggle"><input type="checkbox" id="search-include-other"${searchSession.includeOther ? ' checked' : ''}> Also search ${escapeHtml(otherLoadedHere.map((b) => b.name).join(', '))} <span class="other-text-tag">not KJV</span></label>` : ''}
       </div>
       <div id="search-results" class="search-body"></div>
@@ -10739,6 +10759,17 @@ async function openSearch() {
         } else {
           await jumpToRef(row.dataset.key);
         }
+      };
+    });
+  }
+
+  // "Did you mean" buttons under No matches: search the corrected words.
+  function bindDidYouMean() {
+    $$('.spell-dym-btn', resultsEl).forEach((b) => {
+      b.onclick = () => {
+        input.value = b.dataset.q;
+        input.dispatchEvent(new Event('input'));
+        try { input.focus(); } catch (_) {}
       };
     });
   }
@@ -10878,11 +10909,15 @@ async function openSearch() {
       </div>`).join('')
       : (includeOther() && q.length >= 2 && !lastRefHit ? '<p style="color:var(--text-dim);padding:0.4rem 0 0.8rem;font-size:0.92em">No matches outside the KJV.</p>' : '');
     if (!groups.length && !otherGroups.length && !lastSubjects.length && !lastRefHit) {
+      // A misspelt name ("Athalia") finds nothing, because Search matches whole words: offer the KJV spelling.
+      const dym = q.length >= 3 ? didYouMeanHtml(q) : '';
       if (q.length >= 2 && otherHtml) {
-        resultsEl.innerHTML = '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + otherHtml;
+        resultsEl.innerHTML = '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + dym + otherHtml;
+        bindDidYouMean();
         return;
       }
-      resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches.</p>' : '';
+      resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + dym : '';
+      bindDidYouMean();
       return;
     }
     let wordHtml = '';
@@ -17051,6 +17086,9 @@ async function openCommentary(bookId, chapter, opts = {}) {
 // ---------- Spelling help while writing (any text box you write in) ----------
 // Typing the start of a word that is not yet a KJV word ("Jehosh") offers whole KJV words; finishing a word the KJV
 // does not have ("Jehosaphat") offers close spellings. One tap replaces the word. Off/on: sidebar → Display.
+// Rule: every box where you type WORDS gets this; boxes for references ("Ps 23", "2 chr 20:15") do not.
+// A one-line box opts in with data-spell; setSpellSource(box, fn) makes it suggest from its own words
+// (a note, place names) instead of the KJV. A box that has its own spelling help (Focused search) stays out.
 function spellHelpOn() {
   try { return localStorage.getItem('kjv-spell-help') !== 'off'; } catch (_) { return true; }
 }
@@ -17066,7 +17104,8 @@ function installSpellHelper() {
   // Keep the text box focused when a suggestion is tapped.
   strip.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const hide = () => { strip.hidden = true; range = null; };
-  // Text areas, plus the one-line boxes where you write words: note titles (not search, reference or range boxes).
+  // Text areas, plus one-line boxes where you type words: note titles and every box marked data-spell
+  // (Search, Places, Find in this note). Not reference or range boxes.
   const SPELL_INPUT_IDS = new Set(['gn-title', 'sn-title']);
   const isWritingBox = (el) => el && !el.readOnly && !el.disabled && !el.closest('[data-nospell]') &&
     (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (SPELL_INPUT_IDS.has(el.id) || el.hasAttribute('data-spell'))));
@@ -17111,7 +17150,7 @@ function installSpellHelper() {
     const val = ta.value;
     const before = val.slice(0, caret);
     const nextCh = val.charAt(caret);
-    const { lower, freq } = kjvVocabulary();
+    const { lower, freq } = spellVocabFor(ta);
     // 1. The word being typed (cursor at its end).
     const m = /([A-Za-z][A-Za-z']*)$/.exec(before);
     if (m && !/[A-Za-z']/.test(nextCh)) {
@@ -17199,9 +17238,66 @@ function kjvTermFor(word) {
   return NOT_KJV_TERMS.find(t => editDistanceAtMost(k, t.term.toLowerCase(), 2)) || null;
 }
 function kjvWordSuggestions(word) {
+  return wordSuggestions(word, kjvVocabulary());
+}
+/** Word list { lower, freq } from any texts (a note, place names), for spelling help that is not about the KJV. */
+function vocabularyFrom(texts) {
+  const lower = new Map();
+  const freq = new Map();
+  for (const t of texts || []) {
+    const ws = String(t || '').match(/[A-Za-z][A-Za-z']*[A-Za-z]|[A-Za-z]/g) || [];
+    for (const w of ws) {
+      const k = w.toLowerCase();
+      if (!lower.has(k) || w === k) lower.set(k, w);
+      freq.set(k, (freq.get(k) || 0) + 1);
+    }
+  }
+  return { lower, freq };
+}
+// Which words a box suggests from. KJV words unless the box was given its own list (setSpellSource).
+const spellSources = new WeakMap();
+function setSpellSource(el, fn) { if (el) spellSources.set(el, fn); }
+function spellVocabFor(el) {
+  const fn = el && spellSources.get(el);
+  if (fn) {
+    try { const v = fn(); if (v && v.lower) return v; } catch (_) { /* fall back to the KJV */ }
+  }
+  return kjvVocabulary();
+}
+/**
+ * "Did you mean" for a search that found nothing: the first word not in the word list,
+ * replaced by its closest spellings. Returns [{ word, query }], query being the whole search with the fix.
+ */
+function didYouMean(q, vocab) {
+  const v = vocab || kjvVocabulary();
+  const text = String(q || '');
+  const words = text.match(/[A-Za-z][A-Za-z']*/g) || [];
+  for (const w of words) {
+    const bare = w.replace(/'s$/i, '');
+    const k = bare.toLowerCase();
+    if (k.length < 3 || v.lower.has(k)) continue;
+    const r = wordSuggestions(bare, v);
+    if (!r.list.length) continue;
+    const cap = /^[A-Z]/.test(bare);
+    const re = new RegExp("(^|[^A-Za-z'])" + bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![A-Za-z])");
+    return r.list.slice(0, 4).map((s) => {
+      const sp = cap ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+      return { word: sp, query: text.replace(re, (m0, pre) => pre + sp) };
+    });
+  }
+  return [];
+}
+/** Tappable "Did you mean" line (class spell-dym). Empty when there is nothing to offer. */
+function didYouMeanHtml(q, vocab) {
+  const list = didYouMean(q, vocab);
+  if (!list.length) return '';
+  return '<p class="spell-dym">Did you mean: ' + list.map((d) =>
+    '<button type="button" class="spell-dym-btn" data-q="' + escapeHtml(d.query) + '">' + escapeHtml(d.word) + '</button>').join(' ') + '</p>';
+}
+function wordSuggestions(word, vocab) {
   const k = String(word || '').toLowerCase().replace(/[^a-z']/g, '');
   if (k.length < 2) return { list: [], close: false, exact: false };
-  const { lower, freq } = kjvVocabulary();
+  const { lower, freq } = vocab;
   const exact = lower.has(k);
   const byFreq = (a, b) => (freq.get(b[0]) || 0) - (freq.get(a[0]) || 0) || a[0].localeCompare(b[0]);
   const starts = [];
@@ -23670,7 +23766,7 @@ async function openResearch() {
       <p class="theme-ctx"><strong>Reading from:</strong> ${escapeHtml(bookName)} ${currentChapter}</p>
       <p class="theme-step">Find a place</p>
       <div class="places-search-row">
-        <input type="search" id="places-q" class="places-q" placeholder="Haran, Canaan, Damascus…" autocomplete="off">
+        <input type="search" id="places-q" class="places-q" placeholder="Haran, Canaan, Damascus…" autocomplete="off" data-spell>
         <button type="button" id="places-go">Search</button>
       </div>
       <div id="places-results" class="places-results"></div>
@@ -23684,6 +23780,7 @@ async function openResearch() {
     bodyHasContent = true;
 
     const qEl = $("#places-q", overlay);
+    setSpellSource(qEl, placeNamesVocab);
     const resultsEl = $("#places-results", overlay);
     const chapterEl = $("#places-chapter", overlay);
     const detailEl = $("#places-detail", overlay);
@@ -23756,6 +23853,7 @@ async function openResearch() {
           const id = String(p.id || "").toLowerCase();
           return n.includes(q) || k.includes(q) || id.includes(q);
         }).slice(0, 40);
+        if (!hits.length) { placeNoMatch(resultsEl, qEl, (qEl.value || '').trim(), runSearch); return; }
         resultsEl.innerHTML = renderPlaceButtons(hits, "No place name matched.");
         bindHits(resultsEl);
       } catch (err) {
@@ -24266,12 +24364,16 @@ async function openResearch() {
     const pinKey = getNearestVerseKey();
     const pinVerse = pinKey ? (bible.parseKey(pinKey).verse || currentChapter) : null;
     bodyEl.innerHTML = `<div class="research-tools">
-        <input type="search" id="research-find" placeholder="Find in this note" autocomplete="off">
+        <input type="search" id="research-find" placeholder="Find in this note" autocomplete="off" data-spell>
         <span id="research-find-count"></span>
       </div>` + (html || `<p style="color:var(--text-dim)">No content.</p>`);
     bodyHasContent = true;
     const findInput = $('#research-find', overlay);
     if (findInput) {
+      // Spelling help here suggests words from this note, not from the KJV.
+      let noteVocab = null;
+      setSpellSource(findInput, () => noteVocab || (noteVocab = vocabularyFrom(
+        $$('.research-note, .research-intro', bodyEl).map((el) => el.textContent))));
       findInput.oninput = () => {
         const q = (findInput.value || '').trim().toLowerCase();
         const notes = $$('.research-note, .research-intro', bodyEl);
@@ -24285,7 +24387,17 @@ async function openResearch() {
         });
         if (first) { try { first.scrollIntoView({ block: 'center' }); } catch (_) {} }
         const countEl = $('#research-find-count', overlay);
-        if (countEl) countEl.textContent = q.length >= 2 ? (hits + ' hit' + (hits === 1 ? '' : 's')) : '';
+        if (countEl) {
+          countEl.textContent = q.length >= 2 ? (hits + ' hit' + (hits === 1 ? '' : 's')) : '';
+          // 0 hits: offer close spellings from the note itself.
+          const dym = (q.length >= 3 && !hits) ? didYouMeanHtml((findInput.value || '').trim(), noteVocab || spellVocabFor(findInput)) : '';
+          if (dym) {
+            countEl.insertAdjacentHTML('beforeend', dym);
+            countEl.querySelectorAll('.spell-dym-btn').forEach((b) => {
+              b.onclick = () => { findInput.value = b.dataset.q; findInput.oninput(); findInput.focus(); };
+            });
+          }
+        }
       };
     }
     if (pinVerse) {
