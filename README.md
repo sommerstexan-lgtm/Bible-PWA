@@ -1,3 +1,6 @@
+## New in 7.29.3
+**General notes:** the count ("6 of 167 notes"), **Clear filters** and the "+N in note text" button now sit right under the search box, where the answer to a search belongs, above New note and the other buttons.
+
 ## New in 7.29.2
 **General notes: search made for research**
 - **Accents do not matter.** *hesed* finds *ḥesed*, *elohim* finds *ʾĕlōhîm*, *Shushan* finds *Shûshan*. The highlight still marks the letters as written.

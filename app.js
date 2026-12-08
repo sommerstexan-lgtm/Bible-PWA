@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.29.2';
+const APP_VERSION = '7.29.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15545,7 +15545,8 @@ async function openGeneralNotesList() {
         <label class="gn-ctl"><span>Sort</span><select id="gn-sort"></select></label>
         <label class="gn-ctl"><span>Search in</span><select id="gn-scope"></select></label>
       </div>
-      <input id="gn-filter" class="search-box" type="search" placeholder='Search: words in any order, "quotes" for a phrase' autocomplete="off" style="width:100%;margin:0.2rem 0 0.5rem">
+      <input id="gn-filter" class="search-box" type="search" placeholder='Search: words in any order, "quotes" for a phrase' autocomplete="off" style="width:100%;margin:0.2rem 0 0.3rem">
+      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
       <div class="gn-actions">
         <button type="button" id="gn-new" class="gn-act-main">New note</button>
         <button type="button" id="gn-grid">Coverage grid</button>
@@ -15553,7 +15554,6 @@ async function openGeneralNotesList() {
         <button type="button" id="gn-defs" title="What do these categories mean?">Definitions</button>
         <button type="button" id="gn-manage">Categories…</button>
       </div>
-      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
       <nav class="gn-jump" id="gn-jump" aria-label="Jump to a group" hidden></nav>
       <div id="gn-list"></div>
     </div>
