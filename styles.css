@@ -3997,6 +3997,7 @@ textarea.cs-answer {
 /* ===== General notes list, coverage grid, editor nav (v7.0.45) ===== */
 .gn-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.5rem; margin: 0.5rem 0 0.4rem; }
 .gn-ctl { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.78em; color: var(--text-dim); }
+.gn-ctl-wide { grid-column: 1 / -1; }
 .gn-ctl select { min-height: 40px; padding: 0.3rem 0.5rem; border-radius: 8px; font-size: 1rem; width: 100%; }
 .gn-hint { color: var(--text-dim); font-size: 0.85em; margin: 0 0 0.5rem; }
 .gn-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }

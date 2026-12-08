@@ -1,3 +1,9 @@
+## New in 7.30.0
+**General notes: Show — find notes that need attention**
+- A new **Show** menu under the filters lists notes in a given state, each with its count:
+  **Empty note (no text)** · **No title** (blank or "Untitled note") · **Short draft** (under 25 words) · **Overview / verse note without passage in title** (the ⚠ ones: they cannot sort in canon order or fill the Coverage grid) · **Names no book**.
+- It works together with Category, Book, Sort and search, is remembered like the other filters, and **Clear filters** resets it. Print / copy list names it in the heading.
+
 ## New in 7.29.4
 **General notes: checked against all 167 real notes**
 - **Reference searches are exact.** *2 Chr 23* used to match every note holding a "2", "chr" and "23" anywhere. Now it finds the notes on that passage, plus the words exactly as typed, and highlights only those.

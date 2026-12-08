@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.29.4';
+const APP_VERSION = '7.30.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15339,6 +15339,24 @@ const GN_SORTS = {
   title: 'Title A–Z'
 };
 const GN_SCOPES = { both: 'Title + note', title: 'Title only', body: 'Note only' };
+// "Show": notes in a given state, for finding drafts and notes that need attention.
+const GN_SHORT_WORDS = 25;
+const GN_STATUSES = {
+  '': 'All notes',
+  empty: 'Empty note (no text)',
+  untitled: 'No title',
+  short: 'Short draft (under ' + GN_SHORT_WORDS + ' words)',
+  nopassage: 'Overview / verse note without passage in title',
+  nobook: 'Names no book'
+};
+function gnIsUntitled(n) {
+  const t = String((n && n.title) || '').trim();
+  return !t || /^untitled(\s+note)?$/i.test(t);
+}
+function gnWordCount(text) {
+  const t = String(text || '').trim();
+  return t ? t.split(/\s+/).length : 0;
+}
 // Tanakh: Torah, Nevi'im, Ketuvim (Chronicles last). NT follows in its usual order.
 const GN_HEBREW_OT = ['gen','exo','lev','num','deu','jos','jdg','1sa','2sa','1ki','2ki','isa','jer','eze','hos','joe','amo','oba','jon','mic','nah','hab','zep','hag','zec','mal','psa','pro','job','sng','rut','lam','ecc','est','dan','ezr','neh','1ch','2ch'];
 const GN_CHAPTER_COUNTS = {
@@ -15364,7 +15382,7 @@ const GN_BOOK_GROUPS = [
 let gnNavIds = []; // ids in the order the list last showed them (editor Previous / Next)
 
 function loadGnView() {
-  const base = { cat: '', book: '', sort: 'edited', scope: 'both', q: '', scroll: 0, lastId: '', gridBook: '', gridCat: 'Chapter overviews' };
+  const base = { cat: '', book: '', sort: 'edited', scope: 'both', status: '', q: '', scroll: 0, lastId: '', gridBook: '', gridCat: 'Chapter overviews' };
   try {
     const raw = JSON.parse(localStorage.getItem(GN_VIEW_KEY) || '{}');
     const v = Object.assign(base, raw && typeof raw === 'object' ? raw : {});
@@ -15544,6 +15562,7 @@ async function openGeneralNotesList() {
         <label class="gn-ctl"><span>Book</span><select id="gn-book-filter"></select></label>
         <label class="gn-ctl"><span>Sort</span><select id="gn-sort"></select></label>
         <label class="gn-ctl"><span>Search in</span><select id="gn-scope"></select></label>
+        <label class="gn-ctl gn-ctl-wide"><span>Show</span><select id="gn-status"></select></label>
       </div>
       <input id="gn-filter" class="search-box" type="search" placeholder='Search: words in any order, "quotes" for a phrase' autocomplete="off" style="width:100%;margin:0.2rem 0 0.3rem">
       <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
@@ -15566,6 +15585,7 @@ async function openGeneralNotesList() {
   enhanceBookSelect(bookFilter);
   const sortSel = $('#gn-sort', overlay);
   const scopeSel = $('#gn-scope', overlay);
+  const statusSel = $('#gn-status', overlay);
   const countEl = $('#gn-count', overlay);
   const resetBtn = $('#gn-reset', overlay);
   const widenBtn = $('#gn-widen', overlay);
@@ -15578,6 +15598,7 @@ async function openGeneralNotesList() {
     view.book = bookFilter.value;
     view.sort = sortSel.value;
     view.scope = scopeSel.value;
+    view.status = statusSel.value;
     view.q = filterBox.value;
     view.scroll = panel ? panel.scrollTop : 0;
     saveGnView(view);
@@ -15628,6 +15649,25 @@ async function openGeneralNotesList() {
   filterBox.value = view.q || '';
   populateCatFilter();
   populateBookFilter();
+  populateStatus();
+
+  function statusMatches(n, status) {
+    if (!status) return true;
+    const text = String(n.text || '').trim();
+    if (status === 'empty') return !text;
+    if (status === 'untitled') return gnIsUntitled(n);
+    if (status === 'short') return gnWordCount(text) < GN_SHORT_WORDS;
+    if (status === 'nopassage') return GN_PASSAGE_CATS.includes(n.category) && !passageOf.get(n.id);
+    if (status === 'nobook') return namesNoBook(noteIdx.get(n.id));
+    return true;
+  }
+  function populateStatus() {
+    statusSel.innerHTML = Object.entries(GN_STATUSES).map(([k, label]) => {
+      const c = k ? list.filter(n => statusMatches(n, k)).length : list.length;
+      return `<option value="${k}">${escapeHtml(label)} (${c})</option>`;
+    }).join('');
+    statusSel.value = GN_STATUSES[view.status] !== undefined ? (view.status || '') : '';
+  }
 
   // ----- filtering + sorting -----
   // A note is in a Book when its title names the book anywhere ("Who wrote Chronicles?",
@@ -15638,6 +15678,7 @@ async function openGeneralNotesList() {
   // separate "names no book" group under the list (skipBook = true finds those).
   function noteMatches(n, f, scope, skipBook) {
     if (!gnCategoryMatches(n, f.cat)) return false;
+    if (!statusMatches(n, f.status)) return false;
     const e = noteIdx.get(n.id);
     if (f.bookSet && !skipBook && !bookHit(e, f.bookSet, 'any')) return false;
     if (f.matcher.isEmpty && !f.qRefs) return true;
@@ -15661,6 +15702,7 @@ async function openGeneralNotesList() {
       qRefs: queryAsRefs(filterBox.value, GN_CHAPTER_COUNTS),
       phrase: gnMatcher([String(filterBox.value || '').replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim()]),
       cat: catFilter.value,
+      status: statusSel.value,
       bookSet: gnBookSet(bookFilter.value)
     };
   }
@@ -15755,7 +15797,7 @@ async function openGeneralNotesList() {
     const showLoose = !!view.showLoose && loose.length > 0;
     shown = showLoose ? out.concat(loose) : out;
     gnNavIds = shown.map(n => n.id);
-    const filtered = !!(catFilter.value || bookFilter.value || f.terms.length || scopeSel.value !== 'both');
+    const filtered = !!(catFilter.value || bookFilter.value || statusSel.value || f.terms.length || scopeSel.value !== 'both');
     countEl.textContent = (filtered
       ? `${out.length} of ${list.length} note${list.length === 1 ? '' : 's'}`
       : `${list.length} note${list.length === 1 ? '' : 's'}`) + (showLoose ? ` + ${loose.length} naming no book` : '');
@@ -15975,6 +16017,7 @@ async function openGeneralNotesList() {
   bookFilter.onchange = onFilterChange;
   sortSel.onchange = onFilterChange;
   scopeSel.onchange = onFilterChange;
+  statusSel.onchange = onFilterChange;
   widenBtn.onclick = () => { scopeSel.value = 'both'; onFilterChange(); };
   resetBtn.onclick = () => {
     clearTimeout(typeTimer);
@@ -15982,6 +16025,7 @@ async function openGeneralNotesList() {
     catFilter.value = '';
     bookFilter.value = '';
     scopeSel.value = 'both';
+    statusSel.value = '';
     onFilterChange();
   };
   if (panel) {
@@ -16026,6 +16070,7 @@ async function openGeneralNotesList() {
     const parts = [];
     if (catFilter.value) parts.push(catFilter.value === '__none__' ? 'Uncategorized' : catFilter.value);
     if (bookFilter.value) parts.push(bookFilter.selectedOptions[0] ? bookFilter.selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, '') : '');
+    if (statusSel.value) parts.push(GN_STATUSES[statusSel.value]);
     if (filterBox.value.trim()) parts.push('“' + filterBox.value.trim() + '”');
     const title = 'General notes' + (parts.length ? ' — ' + parts.join(' · ') : '');
     const kind = shown.length + ' note' + (shown.length === 1 ? '' : 's') + ' · ' + GN_SORTS[sortSel.value];
@@ -24312,7 +24357,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
