@@ -16,6 +16,8 @@
    The engine never picks a voice by itself: with no reading voice chosen it reports that and waits.
 */
 
+import { applyPronounce } from './pronounce.js';
+
 export const NARR_KEYS = {
   voice: 'kjv-narrator-voice',           // reading voice (same key as the v7.0.39 Chapter study narrator)
   noteVoice: 'kjv-narrator-note-voice',  // voice for your notes and chain explanations
@@ -100,13 +102,15 @@ export function spokenLabel(label) {
     .join(' and ');
 }
 
-/** Clean verse text for speech: no ¶, and words in capitals (LORD, GOD) read as words, not letters. */
+/** Clean verse text for speech: no ¶, words in capitals (LORD, GOD) read as words, not letters,
+    and names said the way your pronunciation list says them. */
 export function speechText(text) {
-  return String(text || '')
+  const clean = String(text || '')
     .replace(/[¶]/g, '')
     .replace(/\b([A-Z])([A-Z]+)\b/g, (m, a, b) => (m === 'I' ? m : a + b.toLowerCase()))
     .replace(/\s+/g, ' ')
     .trim();
+  return applyPronounce(clean); // v7.38.0: names said from your pronunciation list
 }
 
 // ---------- The engine ----------

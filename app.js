@@ -20,10 +20,11 @@ import { getLiteraryStructure } from './literary-structures.js';
 import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
-import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
+import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
+import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.37.0';
+const APP_VERSION = '7.38.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20595,16 +20596,26 @@ function narrRenderBar() {
 }
 
 // ----- Narrator settings -----
+// v7.38.0: the clearest voices first. Natural / online voices, then Google's, then the rest of English.
+// The basic "Chrome OS …" and eSpeak voices are the most robotic, so they come last.
+function narrVoiceRank(v) {
+  const n = v.name || '';
+  const en = /^en/i.test(v.lang || '') ? 0 : 10;
+  if (/natural|neural|online|enhanced|premium/i.test(n)) return en + 0;
+  if (/^google/i.test(n)) return en + 1;
+  if (/espeak|chrome ?os/i.test(n)) return en + 3;
+  return en + 2;
+}
+function narrVoiceTag(v) {
+  const r = narrVoiceRank(v) % 10;
+  return r === 0 ? ' · best' : r === 1 ? ' · good' : r === 3 ? ' · basic' : '';
+}
 function narrVoiceOptions(saved, allowNone) {
-  const voices = narr.voices().slice().sort((a, b) => {
-    const ea = /^en/i.test(a.lang) ? 0 : 1;
-    const eb = /^en/i.test(b.lang) ? 0 : 1;
-    return ea - eb || a.name.localeCompare(b.name);
-  });
+  const voices = narr.voices().slice().sort((a, b) => narrVoiceRank(a) - narrVoiceRank(b) || a.name.localeCompare(b.name));
   let html = '<option value="">' + (allowNone ? 'Same as reading voice' : (voices.length ? 'Choose a voice' : 'No voices yet')) + '</option>';
   voices.forEach((v) => {
     html += '<option value="' + escapeHtml(v.name) + '"' + (v.name === saved ? ' selected' : '') + '>' +
-      escapeHtml(v.name + (v.lang ? ' (' + v.lang + ')' : '') + (v.name === saved ? ' ★' : '')) + '</option>';
+      escapeHtml(v.name + (v.lang ? ' (' + v.lang + ')' : '') + narrVoiceTag(v) + (v.name === saved ? ' ★' : '')) + '</option>';
   });
   if (saved && !voices.some((v) => v.name === saved)) {
     html += '<option value="" selected>“' + escapeHtml(saved) + '” is not on this device</option>';
@@ -20631,7 +20642,13 @@ function openNarratorSettings() {
         '<label class="narr-field">Speed <select id="narr-rate">' + rates.map((r) => '<option value="' + r + '"' + (r === rate ? ' selected' : '') + '>' + r + '×</option>').join('') + '</select></label>' +
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
+      '<p class="narr-hint">Voices marked <b>best</b> or <b>good</b> (Google, Natural) say names far better than the <b>basic</b> “Chrome OS” voices. Google voices need the internet. On a Chromebook more can be added in Settings → Accessibility → Text-to-Speech.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
+      '<h3 class="narr-h">Pronunciation</h3>' +
+      '<label class="narr-chk"><input type="checkbox" id="narr-pron-on"' + (pronounceOn() ? ' checked' : '') + '> <span>Say names from this list<small>Before a verse is read, each name below is swapped for a sound-it-out spelling. Only the voice hears it; your Bible text never changes. Write syllables in small letters with hyphens (jee-hoh-ad-un), and tap ▶ to hear one.</small></span></label>' +
+      '<input type="text" id="narr-pron-find" class="search-box" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Find a name, or type a new one to add">' +
+      '<div id="narr-pron-list" class="narr-pron-list"></div>' +
+      '<div class="narr-pron-foot"><span id="narr-pron-count" class="narr-hint"></span><button type="button" id="narr-pron-reset-all">Undo all my changes</button></div>' +
       '<h3 class="narr-h">Chapters</h3>' +
       '<label class="narr-chk"><input type="checkbox" id="narr-structure"' + (narrGet('order') === 'structure' ? ' checked' : '') + '> <span>Read whole chapters in structure order<small>Outside in, center last (A, A′, B, B′ … X) when the chapter has a saved literary structure. Your saved order from Chapter study comes first.</small></span></label>' +
       chk('chapterNames', 'Say the chapter name', '“John, chapter 4.” at the start of each chapter or passage.') +
@@ -20685,9 +20702,102 @@ function openNarratorSettings() {
       const vl = parseFloat(narrGet('volume')); u.volume = isNaN(vl) ? 1 : vl;
       return u;
     };
-    synth.speak(mk('In the beginning was the Word.', narr.readingVoice()));
+    synth.speak(mk(speechText('Amaziah king of Judah sent to Joash, the son of Jehoahaz, king of Israel.'), narr.readingVoice()));
     synth.speak(mk('This is how your notes will sound.', narr.noteVoice() || narr.readingVoice()));
   };
+  narrSetupPronounce(overlay);
+}
+
+// v7.38.0: the pronunciation list in Narrator settings.
+function narrSetupPronounce(overlay) {
+  const find = $('#narr-pron-find', overlay);
+  const list = $('#narr-pron-list', overlay);
+  const count = $('#narr-pron-count', overlay);
+  if (!find || !list) return;
+  $('#narr-pron-on', overlay).onchange = (e) => setPronounceOn(e.target.checked);
+  const say = (text) => {
+    if (!window.speechSynthesis) return;
+    if (narr.state === 'playing') narr.pause();
+    const v = narr.readingVoice();
+    if (!v) { showAppStatus('Pick a reading voice first.', 'fail'); return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = v; if (v.lang) u.lang = v.lang;
+    const rt = parseFloat(narrGet('rate')); u.rate = isNaN(rt) ? 1 : rt;
+    const vl = parseFloat(narrGet('volume')); u.volume = isNaN(vl) ? 1 : vl;
+    window.speechSynthesis.speak(u);
+  };
+  const render = (focusWord) => {
+    const q = find.value.trim();
+    const ql = q.toLowerCase();
+    const all = pronounceList();
+    const rows = q ? all.filter((r) => r.word.toLowerCase().includes(ql) || r.say.toLowerCase().includes(ql)) : all;
+    const exact = all.some((r) => r.word.toLowerCase().startsWith(ql));
+    let html = '';
+    if (q && !exact && /^[A-Za-z][A-Za-z'’\-]*$/.test(q)) {
+      html += '<button type="button" class="narr-pron-add" data-add="' + escapeHtml(q) + '">+ Add “' + escapeHtml(q) + '”</button>';
+    }
+    html += rows.map((r) =>
+      '<div class="narr-pron-row' + (r.off ? ' is-off' : '') + '" data-word="' + escapeHtml(r.word) + '">' +
+        '<span class="narr-pron-word">' + escapeHtml(r.word) + (r.mine && !r.off ? ' <small>yours</small>' : '') + (r.off ? ' <small>off</small>' : '') + '</span>' +
+        '<input type="text" class="narr-pron-say" value="' + escapeHtml(r.off ? '' : r.say) + '" placeholder="' + (r.off ? 'said as written' : 'sound it out') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="How to say ' + escapeHtml(r.word) + '">' +
+        '<button type="button" class="narr-pron-play" aria-label="Hear ' + escapeHtml(r.word) + '" title="Hear it">▶</button>' +
+        (r.mine
+          ? '<button type="button" class="narr-pron-undo" title="' + (r.starter ? 'Back to the starter spelling' : 'Remove from the list') + '" aria-label="' + (r.starter ? 'Undo' : 'Remove') + '">' + (r.starter ? '↺' : '✕') + '</button>'
+          : '<button type="button" class="narr-pron-off" title="Say this name as written" aria-label="Switch off">✕</button>') +
+      '</div>').join('');
+    if (!rows.length && !html) html = '<p class="narr-hint">No name matches.</p>';
+    list.innerHTML = html;
+    const mine = all.filter((r) => r.mine).length;
+    count.textContent = all.filter((r) => !r.off).length + ' names' + (mine ? ' · ' + mine + ' changed by you' : '');
+    if (focusWord) {
+      const row = [...list.querySelectorAll('.narr-pron-row')].find((el) => el.dataset.word === focusWord);
+      const inp = row && row.querySelector('.narr-pron-say');
+      if (inp) { inp.focus(); inp.select(); }
+    }
+  };
+  find.oninput = () => render();
+  find.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const add = list.querySelector('.narr-pron-add');
+    if (add) add.click();
+  };
+  list.addEventListener('click', (e) => {
+    const add = e.target.closest('.narr-pron-add');
+    if (add) {
+      const w = add.dataset.add.trim();
+      setPronounce(w, w.toLowerCase());
+      render(w);
+      return;
+    }
+    const row = e.target.closest('.narr-pron-row');
+    if (!row) return;
+    const word = row.dataset.word;
+    if (e.target.closest('.narr-pron-play')) {
+      const t = row.querySelector('.narr-pron-say').value.trim();
+      say(t || word);
+    } else if (e.target.closest('.narr-pron-undo')) {
+      resetPronounce(word); render();
+    } else if (e.target.closest('.narr-pron-off')) {
+      setPronounce(word, ''); render();
+    }
+  });
+  list.addEventListener('change', (e) => {
+    const inp = e.target.closest('.narr-pron-say');
+    if (!inp) return;
+    const row = inp.closest('.narr-pron-row');
+    setPronounce(row.dataset.word, inp.value);
+    render();
+  });
+  list.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.closest('.narr-pron-say')) { e.preventDefault(); e.target.blur(); }
+  });
+  $('#narr-pron-reset-all', overlay).onclick = () => {
+    if (!confirm('Undo every change you made to the pronunciation list?')) return;
+    resetAllPronounce(); render();
+  };
+  render();
 }
 
 // ----- "Listen to…": type any references -----
