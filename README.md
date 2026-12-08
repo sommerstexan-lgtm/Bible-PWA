@@ -1,3 +1,14 @@
+## New in 7.34.0
+**+ Collect everywhere you meet a verse**
+- **Chapter study:** a **+ Collect** on every verse (Verses and Verse notes views).
+- **Dictionary:** a **+** beside each example verse under an English word.
+- **Word study:** **+ Collect** beside every verse in the "same number" lists.
+- **Research:** **+ Collect** beside each verse heading in the commentary notes.
+- **Study trail:** **+ Collect** on every verse in the trail.
+- **Study subjects** (names, figures, prophecy, passages): a **+** beside each passage collects the whole passage (*Revelation 20:1–3* adds all three verses).
+- **Review by color:** **+ Collect** on each painted verse.
+- The message after collecting now points to the yellow 📋 tab on the right edge.
+
 ## New in 7.33.0
 **Selecting words in note boxes no longer jumps**
 - Pressing in a Chapter study box, a verse note or a General note and dragging to select (touchpad, mouse or finger) made the box or page jump part-way through, so the selection ran off or was cut short. A "keep the box on screen" step scrolled the box 50 ms after it was pressed, right under the drag. It now never scrolls a box you pressed (you pressed it, so it is on screen); only boxes the app returns you to are scrolled into view.

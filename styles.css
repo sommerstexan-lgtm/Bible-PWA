@@ -5420,3 +5420,11 @@ select.book-select-hidden { display: none !important; }
 .collect-row-btns button { min-height: 40px; min-width: 48px; padding: 0.2rem 0.7rem; border-radius: 8px; cursor: pointer; }
 .collect-empty { color: var(--text-dim); line-height: 1.5; }
 .collect-clear { background: transparent !important; border: 1px solid var(--border) !important; color: var(--text-dim) !important; }
+/* v7.34.0: + Collect on more screens */
+.ref-with-collect { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0.15rem 0.2rem 0; }
+.collect-mini { min-width: 34px; min-height: 34px; padding: 0 0.45rem; border-radius: 999px; font-size: 1.05rem; line-height: 1; }
+.occ-with-collect { display: flex; align-items: stretch; gap: 0.4rem; }
+.occ-with-collect .strong-occ { flex: 1 1 auto; min-width: 0; }
+.collect-side { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+.collect-inline { margin-left: 0.5rem; min-height: 34px; padding: 0.1rem 0.6rem; font-size: 0.9rem; vertical-align: middle; }
+.trail-row .collect-side { margin: 0 0.3rem; min-height: 40px; }

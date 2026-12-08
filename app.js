@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.33.0';
+const APP_VERSION = '7.34.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2768,6 +2768,7 @@ function openStudyTrail() {
           <span class="trail-label">${escapeHtml(n.label || n.type || 'place')}</span>
           <span class="trail-src">${escapeHtml(n.type || n.source || '')}</span>
         </button>
+        ${(() => { const k = n.key || (n.data && n.data.key) || ''; return /^[0-9a-z]+\.\d+\.\d+$/i.test(k) && !bible.isOtherText(bible.parseKey(k).bookId) ? collectBtnHtml(k, { cls: 'collect-side' }) : ''; })()}
         <button type="button" class="trail-del" data-id="${escapeHtml(n.id)}" title="Remove">✕</button>
       </div>
     `).join('');
@@ -8572,6 +8573,7 @@ async function openReviewByColor(preselectColor = null) {
           ${escapeHtml(quotes.join(' · ') || (r.text || '').slice(0, 140))}
         </div>
         <button type="button" class="review-unpaint" data-key="${r.key}">Unpaint</button>
+        ${collectBtnHtml(r.key, { cls: 'collect-side' })}
       </div>`;
     }).join('');
     resultsEl.innerHTML = `
@@ -18106,6 +18108,7 @@ async function paintChapterStudyBody(overlay) {
           '<button type="button" class="cs-sect-note" data-verse="' + v.number + '">Section</button>' +
           '<button type="button" class="cs-color" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Color</button>' +
           '<button type="button" class="cs-copy-note" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Copy</button>' +
+          collectBtnHtml(key) +
         '</div>' +
         '<p class="cs-verse-text">' + chapterStudyColoredHtml(v.text || '', key) + '</p>' +
         shared +
@@ -18564,6 +18567,7 @@ async function paintChapterStudyBody(overlay) {
         '<div class="cs-row-head">' +
           '<button type="button" class="cs-pick" data-verse="' + v.number + '">' + escapeHtml(chapterStudyLabel(v.number)) + '</button>' +
           '<button type="button" class="cs-color" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Color</button>' +
+          collectBtnHtml(key) +
         '</div>' +
         '<p class="cs-verse-text">' + chapterStudyColoredHtml(v.text || '', key) + '</p>' +
         '</article>';
@@ -22000,7 +22004,8 @@ async function openDictionary(prefill) {
         const refs = h.refs.map((key) => {
           const loaded = books.some((b) => b.id === bible.parseKey(key).bookId && !bible.isSampleBook(b));
           const label = escapeHtml(formatKeyLabel(key));
-          return loaded ? '<button type="button" class="dict-en-ref" data-key="' + escapeHtml(key) + '">' + label + '</button>' : '<span class="dict-en-ref-off">' + label + '</span>';
+          return '<span class="ref-with-collect">' + (loaded ? '<button type="button" class="dict-en-ref" data-key="' + escapeHtml(key) + '">' + label + '</button>' : '<span class="dict-en-ref-off">' + label + '</span>') +
+            collectBtnHtml(key, { cls: 'collect-mini', label: '+' }) + '</span>';
         }).join(' ');
         html += '<div class="dict-en-row">' +
           '<button type="button" class="dict-en-open" data-id="' + escapeHtml(id) + '"><strong>' + escapeHtml(id) + '</strong> ' +
@@ -22364,10 +22369,13 @@ function openImportLexicon() {
 
 function occButtons(list) {
   return list.map(r => `
+    <div class="occ-with-collect">
     <button type="button" class="strong-occ" data-key="${escapeHtml(r.key)}" data-hl="${attrEsc(r.hlWord || r.snippet || '')}">
       <div class="ref">${escapeHtml(r.bookName)} ${r.chapter}:${r.verse}</div>
       <div class="snip">${escapeHtml(r.snippet || r.text.slice(0, 90))}</div>
     </button>
+    ${collectBtnHtml(r.key, { cls: 'collect-side' })}
+    </div>
   `).join('');
 }
 
@@ -22879,7 +22887,7 @@ function subjectColorLabel(color) {
 
 /** Passage buttons: "Matthew 1:22–23" opens that verse. */
 function subjectRefButtons(ranges, cls) {
-  return (ranges || []).map((r) => `<button type="button" class="${cls || 'subj-ref'}" data-key="${attrEsc(subj.rangeStartKey(r))}">${escapeHtml(subj.formatRange(r))}</button>`).join('');
+  return (ranges || []).map((r) => `<span class="ref-with-collect"><button type="button" class="${cls || 'subj-ref'}" data-key="${attrEsc(subj.rangeStartKey(r))}">${escapeHtml(subj.formatRange(r))}</button>${collectBtnHtml(subj.formatRange(r), { cls: 'collect-mini', label: '+' })}</span>`).join('');
 }
 
 /** The passages this verse is in, and prophecies it fulfils. */
@@ -24555,7 +24563,7 @@ async function openResearch() {
         const notes = Array.isArray(v.content) ? v.content : (v.content ? [v.content] : []);
         if (!notes.length) continue;
         html += `<div class="research-verse" data-verse="${num}">
-          <div class="research-verse-num">Verse ${escapeHtml(String(num))}</div>
+          <div class="research-verse-num">Verse ${escapeHtml(String(num))} ${currentBookId && !bible.isOtherText(currentBookId) ? collectBtnHtml(currentBookId + '.' + currentChapter + '.' + num, { cls: 'collect-inline' }) : ''}</div>
           ${notes.map(n => `<div class="research-note">${escapeHtml(String(n))}</div>`).join("")}
         </div>`;
       }
@@ -25038,6 +25046,14 @@ function applyChapterSearch(term, opts) {
 
 
 // ---------- Collected verses + Insert verses (v7.33.0) ----------
+/** "+ Collect" button for one verse (key "2ch.23.12") or a passage (ref "Matthew 1:22–23"). */
+function collectBtnHtml(keyOrRef, opts = {}) {
+  const isKey = /^[0-9a-z]+\.\d+\.\d+$/i.test(String(keyOrRef || ''));
+  if (!keyOrRef) return '';
+  const attr = isKey ? 'data-key="' + escapeHtml(keyOrRef) + '"' : 'data-ref="' + escapeHtml(keyOrRef) + '"';
+  return '<button type="button" class="collect-btn' + (opts.cls ? ' ' + opts.cls : '') + '" ' + attr +
+    ' title="Keep ' + (isKey ? 'this verse' : 'this passage') + ' to insert into a note">' + (opts.label || '+ Collect') + '</button>';
+}
 // Researching moves through many screens. "+ Collect" on a verse keeps it in one list that follows you
 // (saved on this device). The 📋 button, bottom right, opens that list; from a note, "Insert verses"
 // puts the collected verses, or any typed reference ("2 chr 23:12-15; Jn 3:16"), where the cursor is.
@@ -25059,7 +25075,7 @@ function collectVerseKeys(keys) {
 }
 function collectVerse(key) {
   const { added, total } = collectVerseKeys([key]);
-  showAppStatus((added ? 'Added ' : 'Already collected: ') + formatKeyLabel(key) + ' · ' + total + ' collected. Tap 📋 (bottom right) to insert them into a note.', 'ok');
+  showAppStatus((added ? 'Added ' : 'Already collected: ') + formatKeyLabel(key) + ' · ' + total + ' collected. Tap the yellow 📋 tab on the right to insert them into a note.', 'ok');
 }
 
 // KJV text for any verse: the loaded books, and the bundled KJV for books not loaded.
@@ -25193,11 +25209,17 @@ function installCollectedVerses() {
   }, true);
   // "+ Collect" buttons anywhere: <button class="collect-btn" data-key="2ch.23.12">
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('.collect-btn[data-key]');
+    const b = e.target.closest && e.target.closest('.collect-btn[data-key], .collect-btn[data-ref]');
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
-    collectVerse(b.dataset.key);
+    if (b.dataset.key) { collectVerse(b.dataset.key); return; }
+    refsToVerseKeys(b.dataset.ref).then(({ keys, capped }) => {
+      if (!keys.length) { showAppStatus('Could not read the verses of ' + b.dataset.ref + '.', 'fail'); return; }
+      const { added, total } = collectVerseKeys(keys);
+      showAppStatus('Added ' + verseRuns(keys).map(runLabel).join('; ') + (capped ? ' (first 200 verses)' : '') +
+        (added < keys.length ? ' (' + (keys.length - added) + ' already there)' : '') + ' · ' + total + ' collected.', 'ok');
+    });
   }, true);
   document.addEventListener('focusin', (e) => rememberCollectTarget(e.target), true);
   document.addEventListener('keyup', (e) => rememberCollectTarget(e.target), true);
