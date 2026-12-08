@@ -21,10 +21,10 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
-import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn } from './pronounce.js';
+import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.38.1';
+const APP_VERSION = '7.38.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20647,6 +20647,8 @@ function openNarratorSettings() {
       '<button type="button" id="narr-test">Test the voices</button>' +
       '<h3 class="narr-h">Pronunciation</h3>' +
       '<label class="narr-chk"><input type="checkbox" id="narr-pron-on"' + (pronounceOn() ? ' checked' : '') + '> <span>Say names from this list<small>Before a verse is read, each name below is swapped for a sound-it-out spelling. Only the voice hears it; your Bible text never changes. Write syllables in small letters with hyphens (jee-hoh-ad-un), and tap ▶ to hear one.</small></span></label>' +
+      '<label class="narr-field">Give the voice the syllables as <small>If a voice reads letters one by one (“a, t, h”), or sounds choppy, try another way and tap ▶ again.</small>' +
+        '<select id="narr-pron-join">' + Object.keys(JOIN_STYLES).map((k) => '<option value="' + k + '"' + (k === pronounceJoin() ? ' selected' : '') + '>' + escapeHtml(JOIN_STYLES[k]) + '</option>').join('') + '</select></label>' +
       '<input type="text" id="narr-pron-find" class="search-box" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Find a name, or type a new one to add">' +
       '<div id="narr-pron-list" class="narr-pron-list"></div>' +
       '<div class="narr-pron-foot"><span id="narr-pron-count" class="narr-hint"></span><button type="button" id="narr-pron-reset-all">Undo all my changes</button></div>' +
@@ -20716,6 +20718,7 @@ function narrSetupPronounce(overlay) {
   const count = $('#narr-pron-count', overlay);
   if (!find || !list) return;
   $('#narr-pron-on', overlay).onchange = (e) => setPronounceOn(e.target.checked);
+  $('#narr-pron-join', overlay).onchange = (e) => setPronounceJoin(e.target.value);
   const say = (text) => {
     if (!window.speechSynthesis) return;
     if (narr.state === 'playing') narr.pause();
@@ -20777,7 +20780,7 @@ function narrSetupPronounce(overlay) {
     const word = row.dataset.word;
     if (e.target.closest('.narr-pron-play')) {
       const t = row.querySelector('.narr-pron-say').value.trim();
-      say(t || word);
+      say(t ? spokenSpelling(t) : word);
     } else if (e.target.closest('.narr-pron-undo')) {
       resetPronounce(word); render();
     } else if (e.target.closest('.narr-pron-off')) {

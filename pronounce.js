@@ -94,11 +94,31 @@ function build() {
   return cache;
 }
 
+// v7.38.2: how the syllables are handed to the voice. Hyphens look like a word being spelled out
+// ("a-t-h"), so some voices read the letters. Separate words ("ath uh lye uh") is the default.
+const JOIN_KEY = 'kjv-narrator-pronounce-join';
+export const JOIN_STYLES = { space: 'Separate words (ath uh lye uh)', hyphen: 'Hyphens (ath-uh-lye-uh)', joined: 'Run together (athuhlyeuh)' };
+export function pronounceJoin() {
+  let v = '';
+  try { v = localStorage.getItem(JOIN_KEY) || ''; } catch (_) {}
+  return v in JOIN_STYLES ? v : 'space';
+}
+export function setPronounceJoin(v) {
+  try { localStorage.setItem(JOIN_KEY, v in JOIN_STYLES ? v : 'space'); } catch (_) {}
+}
+/** A spelling as the voice is given it: "ath-uh-lye-uh" -> "ath uh lye uh" (or as chosen). */
+export function spokenSpelling(say) {
+  const s = String(say || '');
+  const j = pronounceJoin();
+  if (j === 'hyphen') return s;
+  return s.replace(/-/g, j === 'joined' ? '' : ' ');
+}
+
 /** Swap listed names for their sound-it-out spelling. */
 export function applyPronounce(text) {
   const s = String(text || '');
   if (!pronounceOn()) return s;
   const c = cache || build();
   if (!c.re) return s;
-  return s.replace(c.re, (m, pre, word) => pre + c.map.get(word));
+  return s.replace(c.re, (m, pre, word) => pre + spokenSpelling(c.map.get(word)));
 }

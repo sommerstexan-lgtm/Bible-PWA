@@ -1,3 +1,7 @@
+## New in 7.38.2
+- Some voices read a hyphenated spelling like *ath-uh-lye-uh* letter by letter ("a, t, h"), because hyphens between letters look like a word being spelled out. The voice is now given the syllables as separate words (*ath uh lye uh*); the list still shows hyphens.
+- **Narrator ⚙ → Pronunciation → Give the voice the syllables as**: separate words (default), hyphens, or run together, so you can pick what sounds best with your voice. **▶** plays it the same way.
+
 ## New in 7.38.1
 - On a Chromebook every voice was marked **basic**. The "Chrome OS" voices are Google's own voices, so they are no longer marked down; only eSpeak voices are.
 
