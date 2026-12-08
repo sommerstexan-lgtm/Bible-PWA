@@ -95,6 +95,9 @@ const EXTRA = {
   col: ['cl'], thessalonians: ['th', 'thes'], timothy: ['tm', 'ti'], tit: ['tt'], phm: ['phm', 'phlm'],
   jas: ['jm'], peter: ['pt', 'pe'], jud: ['jd', 'jud'], rev: ['rv', 're']
 };
+// Every book's own short id ("Pro 31", "Joe 2", "Sng 1") is a short form too.
+['gen','exo','lev','num','deu','jos','jdg','rut','ezr','neh','est','job','psa','pro','ecc','sng','isa','jer','lam','eze','dan','hos','joe','amo','oba','jon','mic','nah','hab','zep','hag','zec','mal','mat','mrk','luk','jhn','act','rom','gal','eph','php','col','tit','phm','heb','jas','jud','rev']
+  .forEach((id) => { (EXTRA[id] = EXTRA[id] || []).push(id); });
 // Short forms that are also everyday words need a 1/2/3 in front ("1 Ch 5", not "ch 5").
 const NEED_ORDINAL = new Set(['ch', 'sa', 'ti', 'th', 'pe', 'co', 're']);
 // In note TEXT these full names are often people or ordinary words; there they need a chapter.

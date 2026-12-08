@@ -1,3 +1,10 @@
+## New in 7.29.2
+**General notes: search made for research**
+- **Accents do not matter.** *hesed* finds *ḥesed*, *elohim* finds *ʾĕlōhîm*, *Shushan* finds *Shûshan*. The highlight still marks the letters as written.
+- **Numbers match whole numbers.** Searching *7* finds "7" and "17:7" but no longer every 17, 70 or 1700, so Number studies searches are clean.
+- **Titles are no longer misread as passages.** The title reader took the start of a book name as the book: *Number 7 in Scripture* became **Numbers 7** and *Is 3 the number…* became **Isaiah 3**, with a wrong badge, a wrong "Open in reader", a wrong place in canon order, the Book filter and the Coverage grid. A title's passage now has to be a real reference. All usual forms still work (*Ps 23*, *Pro 31*, *II Chronicles 6*, *1st John 2*, *Gen.1*, *Song of Solomon 2* …).
+- **Chapter study search** lists General notes with the book they name instead of always last.
+
 ## New in 7.29.1
 **General notes: no more empty or stale lists**
 - **Jump bar fixed.** When a filter left no notes, the bar kept the months (or books) of the list before, and tapping them did nothing. Now the bar is cleared whenever the list is empty.
