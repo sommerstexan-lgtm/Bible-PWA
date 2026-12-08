@@ -1,3 +1,8 @@
+## New in 7.39.2
+- On some Chromebooks the graphics chip turned the natural voice into **static**. The natural voices now run on the **processor by default**, which gives the same sound on every device. Tested in Chrome: the audio the app plays matches the voice model's reference sound.
+- If static ever reaches the player, the app catches it (static and speech look very different) instead of playing it, and goes back to the processor.
+- **Natural voice runs on**: Processor (recommended) or Graphics chip (faster on some devices; try it).
+
 ## New in 7.39.1
 - On some Chromebooks the natural voice said "ready" on the graphics chip but then made no sound. Now, if the graphics chip gives silence, broken sound, an error, or takes over a minute, the app switches the voice to the processor by itself, remembers that, and reads the verse.
 - Errors are shown under the voices instead of failing silently, and the test shows "Making the test verse…" while it works.

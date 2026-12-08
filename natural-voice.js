@@ -45,12 +45,13 @@ const waiting = new Map();   // id -> { resolve, reject }
 let readyPromise = null;
 let readyResolve = null;
 let watchdog = null;
-const DEVICE_KEY = 'kjv-natural-device';   // 'wasm' once the graphics chip has failed to start
-function forcedDevice() { try { return localStorage.getItem(DEVICE_KEY) || ''; } catch (_) { return ''; } }
+// v7.39.2: 'wasm' (processor, the default) or 'webgpu' (graphics chip, chosen in settings).
+const DEVICE_KEY = 'kjv-natural-device-v2';
+function forcedDevice() { try { return localStorage.getItem(DEVICE_KEY) === 'webgpu' ? 'webgpu' : 'wasm'; } catch (_) { return 'wasm'; } }
 
 // If the graphics chip has not started two minutes after the download, start again on the processor.
 function armWatchdog() {
-  if (watchdog || forcedDevice() === 'wasm') return;
+  if (watchdog || forcedDevice() !== 'webgpu') return;
   watchdog = setTimeout(() => {
     watchdog = null;
     if (S.state === 'ready') return;
@@ -107,7 +108,7 @@ export function naturalEnsure() {
   if (!readyPromise) {
     readyPromise = new Promise((res) => { readyResolve = res; });
     if (S.state !== 'downloading') { S.state = 'starting'; S.message = ''; emit(); }
-    getWorker().postMessage({ type: 'load', device: forcedDevice() || undefined });
+    getWorker().postMessage({ type: 'load', device: forcedDevice() });
   }
   return readyPromise;
 }
@@ -141,22 +142,22 @@ function switchToProcessor(why) {
   waiting.clear();
   made.clear();
   S.state = 'starting'; S.device = '';
-  S.message = 'The graphics chip could not make speech here (' + why + '), so the voice now uses the processor.';
+  S.message = 'The graphics chip could not make speech here (' + why + '), so the voice is back on the processor.';
   emit();
   switching = naturalEnsure().finally(() => { switching = null; });
   return switching;
 }
 
-/** Use the graphics chip when it works ('') or always the processor ('wasm'). Restarts the voice. */
+/** 'wasm' (processor) or 'webgpu' (graphics chip). Restarts the voice. */
 export function naturalSetDevice(dev) {
-  try { if (dev === 'wasm') localStorage.setItem(DEVICE_KEY, 'wasm'); else localStorage.removeItem(DEVICE_KEY); } catch (_) {}
+  try { localStorage.setItem(DEVICE_KEY, dev === 'webgpu' ? 'webgpu' : 'wasm'); } catch (_) {}
   try { worker && worker.terminate(); } catch (_) {}
   worker = null; readyPromise = null; readyResolve = null;
   waiting.forEach((w) => w.reject(new Error('restarting')));
   waiting.clear(); made.clear();
   S.state = 'idle'; S.device = ''; S.lastSpeed = 0; S.message = ''; emit();
 }
-export function naturalDeviceSetting() { return forcedDevice() === 'wasm' ? 'wasm' : ''; }
+export function naturalDeviceSetting() { return forcedDevice(); }
 
 function makeOnce(text, voice, speed, extraNames) {
   return naturalEnsure().then(() => new Promise((resolve, reject) => {

@@ -48,7 +48,9 @@ function fromPretrained(dev) {
 function load(force) {
   if (tts) return Promise.resolve(tts);
   if (!loading) {
-    loading = (force === 'wasm' ? Promise.resolve('wasm') : pickDevice())
+    // v7.39.2: the processor is the default; it gives the same sound on every device. The graphics chip
+    // is used only when chosen in settings, because on some chips this model comes out as static.
+    loading = (force === 'webgpu' ? pickDevice() : Promise.resolve('wasm'))
       .then((dev) => { device = dev; return fromPretrained(dev); })
       .catch((e) => {
         if (device !== 'webgpu') throw e;
@@ -153,6 +155,13 @@ self.onmessage = async (e) => {
       if (a > peak) peak = a;
     }
     if (!audio.length || peak < 0.0005) throw new Error(peak < 0 ? 'the voice gave broken sound' : 'the voice gave only silence');
+    // v7.39.2: static, not speech. Speech crosses zero about 0.1 times per loud sample; static about 0.5.
+    let loud = 0, cross = 0;
+    for (let i = 1; i < audio.length; i++) {
+      const a = audio[i - 1], b = audio[i];
+      if ((a < 0 ? -a : a) > 0.01 || (b < 0 ? -b : b) > 0.01) { loud++; if ((a < 0) !== (b < 0)) cross++; }
+    }
+    if (loud > 2400 && cross / loud > 0.3) throw new Error('the voice gave static instead of speech');
     self.postMessage({ type: 'audio', id: m.id, audio, rate, phonemes: ph, device }, [audio.buffer]);
   } catch (err) {
     self.postMessage({ type: 'error', id: m.id, message: String(err && err.message || err) });

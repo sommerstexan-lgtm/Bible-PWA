@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, natura
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.39.1';
+const APP_VERSION = '7.39.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20656,8 +20656,8 @@ function openNarratorSettings() {
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
       '<p id="narr-natural-status" class="narr-hint" aria-live="polite"></p>' +
-      (naturalSupported() ? '<label class="narr-field">Natural voice runs on <small>If the natural voice is silent or stops, choose Processor.</small>' +
-        '<select id="narr-natural-device"><option value="">Automatic (graphics chip when it works)</option><option value="wasm"' + (naturalDeviceSetting() === 'wasm' ? ' selected' : '') + '>Processor</option></select></label>' : '') +
+      (naturalSupported() ? '<label class="narr-field">Natural voice runs on <small>Processor works on every device. The graphics chip can be faster, but on some Chromebooks it gives static; if it does, the app goes back to the processor by itself.</small>' +
+        '<select id="narr-natural-device"><option value="wasm">Processor (recommended)</option><option value="webgpu"' + (naturalDeviceSetting() === 'webgpu' ? ' selected' : '') + '>Graphics chip (try it: faster on some devices)</option></select></label>' : '') +
       '<p class="narr-hint"><b>Natural</b> voices sound like a person reading and say every Bible name exactly. They are made on this device: the first time, the voice downloads once (about 90 MB, or 330 MB on devices with a graphics chip that can run it faster) and then works offline. The device’s own voices are kept as a fallback.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
       '<h3 class="narr-h">Pronunciation</h3>' +
