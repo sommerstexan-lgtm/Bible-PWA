@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.32.0';
+const APP_VERSION = '7.33.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1911,6 +1911,8 @@ function wireSidebarFind() {
 
 function renderShell() {
   installTypingScrollGuard();
+  installPointerPressWatch();
+  installCollectedVerses();
   installSpellHelper();
   const app = $('#app');
   app.innerHTML = `
@@ -7442,6 +7444,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
         <button type="button" data-act="note" data-key="${key}" class="${noteCls.trim()}">Note</button>
         <button type="button" data-act="xref" data-key="${key}" class="${xrefCls.trim()}">Cross-refs</button>
         <button type="button" data-act="chains" data-key="${key}" class="${chainCls.trim()}">Chains${chainCountMap[key] ? ' ' + chainCountMap[key] : ''}</button>
+        ${bible.isOtherText(currentBookId) ? '' : `<button type="button" class="collect-btn" data-key="${key}" title="Keep this verse to insert into a note">+ Collect</button>`}
         <button type="button" data-act="tkn" data-key="${key}">Then-Now</button>
         <button type="button" data-act="places" data-key="${key}">Places</button>
         <button type="button" data-act="show-map" data-key="${key}">Open map</button>
@@ -9760,6 +9763,7 @@ async function openNote(key, place) {
       <label style="display:block;margin:0 0 0.25rem;font-size:0.9em;color:var(--text-dim)">Range (optional — blank while researching)</label>
       <input type="text" id="note-range" class="search-box" placeholder="17:1 or 17:1-2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(initialRange)}" style="width:100%;margin-bottom:0.6rem">
       <textarea class="note-input" id="note-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(text)}</textarea>
+      <button type="button" class="insert-verses-btn" data-for="note-text">📋 Insert verses</button>
       ${noteImagesMarkup()}
 
       <div style="margin-top:0.9rem;padding-top:0.7rem;border-top:1px solid var(--border)">
@@ -11021,6 +11025,7 @@ async function openSearch() {
       <div class="search-result" data-key="${escapeHtml(key)}">
         <span class="ref">${escapeHtml(info.label)}</span>
         ${escapeHtml(short)}
+        <button type="button" class="collect-btn collect-btn-row" data-key="${escapeHtml(key)}" title="Keep this verse to insert into a note">+ Collect</button>
       </div>`;
     }).join('');
     resultsEl.innerHTML = `
@@ -11048,6 +11053,7 @@ async function openSearch() {
       <div class="search-result" data-key="${r.key}">
         <span class="ref">${escapeHtml(r.bookName)} ${r.chapter}:${r.verse}</span>
         ${hl.snippetHtml(r.text, matcher)}
+        ${bible.isOtherText(r.bookId) ? '' : `<button type="button" class="collect-btn collect-btn-row" data-key="${r.key}" title="Keep this verse to insert into a note">+ Collect</button>`}
       </div>
     `).join('');
     resultsEl.innerHTML = `
@@ -12517,14 +12523,36 @@ function settleChapterStudyBox(box) {
   return;
 }
 
+// v7.33.0: is a finger, touchpad or mouse pressed right now (or was it a moment ago)?
+// A press-and-drag in a text box is someone selecting words: the app must not scroll under it.
+const pointerPress = { down: false, at: 0 };
+function installPointerPressWatch() {
+  if (installPointerPressWatch.done) return;
+  installPointerPressWatch.done = true;
+  const down = () => { pointerPress.down = true; pointerPress.at = Date.now(); };
+  const up = () => { pointerPress.down = false; pointerPress.at = Date.now(); };
+  document.addEventListener('pointerdown', down, true);
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
+}
+function pointerPressedRecently(ms = 700) {
+  return pointerPress.down || (Date.now() - pointerPress.at) < ms;
+}
+
 function attachChapterStudyKeyboardFix(box) {
   if (!box || box._csKbFix) return;
   box._csKbFix = true;
+  installPointerPressWatch();
   // Gentle one-time bring-into-view on focus only. No repeated adjustments,
   // no visualViewport fighting — that was the source of the fast up-down motion.
+  // v7.33.0: never when the box was focused by a press. You pressed it, so it is on screen; scrolling
+  // 50 ms later moved the box under a touchpad drag and made selecting words jump (Chapter study,
+  // verse notes, General notes). Focus the app gives a box itself (returning to your place) still scrolls.
   box.addEventListener('focus', () => {
+    if (pointerPressedRecently()) return;
     setTimeout(() => {
       if (document.activeElement !== box) return;
+      if (pointerPress.down) return;
       try {
         box.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       } catch (_) {
@@ -14496,6 +14524,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
           <p id="gn-title-warn" class="gn-title-warn" hidden>⚠ This title does not start with a book and chapter (for example “1 Chronicles 25 …”), so the note will not sort in canon order or show in the coverage grid.</p>
           <label class="gn-field gn-field-text" for="gn-text"><span>Note</span></label>
           <textarea class="note-input" id="gn-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(gnText)}</textarea>
+          <button type="button" class="insert-verses-btn" data-for="gn-text">📋 Insert verses</button>
           ${noteImagesMarkup()}
         </div>
         <div class="gn-ref" id="gn-ref">
@@ -18139,6 +18168,10 @@ async function paintChapterStudyBody(overlay) {
       box.addEventListener('focus', () => {
         const row = box.closest('.cs-row');
         if (row) setChapterStudyVerse(overlay, Number(row.dataset.verse), true);
+        // v7.33.0: pressed with a touchpad, mouse or finger: the box is on screen, and scrolling now
+        // would move it under a drag-to-select. Only focus the app gives it scrolls it into view.
+        installPointerPressWatch();
+        if (pointerPressedRecently()) return;
         setTimeout(() => {
           const host = box.closest('.cs-scroll');
           if (host) {
@@ -25003,3 +25036,341 @@ function applyChapterSearch(term, opts) {
 }
 
 
+
+// ---------- Collected verses + Insert verses (v7.33.0) ----------
+// Researching moves through many screens. "+ Collect" on a verse keeps it in one list that follows you
+// (saved on this device). The 📋 button, bottom right, opens that list; from a note, "Insert verses"
+// puts the collected verses, or any typed reference ("2 chr 23:12-15; Jn 3:16"), where the cursor is.
+const COLLECT_KEY = 'kjv-collected-verses';
+const COLLECT_FMT_KEY = 'kjv-collected-format';
+function collectedVerses() {
+  try { const a = JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]'); return Array.isArray(a) ? a.filter((k) => typeof k === 'string') : []; } catch (_) { return []; }
+}
+function saveCollectedVerses(list) {
+  try { localStorage.setItem(COLLECT_KEY, JSON.stringify(list)); } catch (_) {}
+  refreshCollectChip();
+}
+function collectVerseKeys(keys) {
+  const list = collectedVerses();
+  let added = 0;
+  (keys || []).forEach((k) => { if (k && !list.includes(k)) { list.push(k); added++; } });
+  saveCollectedVerses(list);
+  return { added, total: list.length };
+}
+function collectVerse(key) {
+  const { added, total } = collectVerseKeys([key]);
+  showAppStatus((added ? 'Added ' : 'Already collected: ') + formatKeyLabel(key) + ' · ' + total + ' collected. Tap 📋 (bottom right) to insert them into a note.', 'ok');
+}
+
+// KJV text for any verse: the loaded books, and the bundled KJV for books not loaded.
+let kjvBundledText = null;          // Map key → text from kjv-ot.json / kjv-nt.json
+const kjvBundledLoading = {};
+async function ensureBundledKjv(testament) {
+  if (!kjvBundledText) kjvBundledText = new Map();
+  if (!kjvBundledLoading[testament]) {
+    kjvBundledLoading[testament] = fetch(bible.bundledTestamentUrl(testament)).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      (d && d.books || []).forEach((b) => (b.chapters || []).forEach((c) => (c.verses || []).forEach((v) => {
+        kjvBundledText.set(b.id + '.' + c.number + '.' + v.number, v.text);
+      })));
+    }).catch(() => { kjvBundledLoading[testament] = null; });
+  }
+  return kjvBundledLoading[testament];
+}
+function loadedVerseText(key) {
+  const p = bible.parseKey(key);
+  const book = books.find((b) => b.id === p.bookId && !bible.isOtherText(b) && !bible.isSampleBook(b));
+  if (!book) return null;
+  const ch = (book.chapters || []).find((c) => Number(c.number) === p.chapter);
+  const v = ch && (ch.verses || []).find((x) => Number(x.number) === p.verse);
+  return v ? v.text : null;
+}
+async function verseTextAny(key) {
+  const t = loadedVerseText(key);
+  if (t != null) return t;
+  const meta = bible.CANONICAL_BOOKS.find((b) => b.id === bible.parseKey(key).bookId);
+  if (!meta) return null;
+  await ensureBundledKjv(meta.testament);
+  return (kjvBundledText && kjvBundledText.get(key)) || null;
+}
+/** Typed references → verse keys in order (whole chapters expanded; at most 200 verses). */
+async function refsToVerseKeys(str) {
+  const ranges = subj.parseRefs(str);
+  const keys = [];
+  for (const r of ranges) {
+    const meta = bible.CANONICAL_BOOKS.find((b) => b.id === r.book);
+    if (!meta) continue;
+    await ensureBundledKjv(meta.testament);
+    for (let c = r.c1; c <= Math.min(r.c2, 150); c++) {
+      const from = c === r.c1 ? (r.v1 || 1) : 1;
+      const to = c === r.c2 ? (r.v2 || 999) : 999;
+      if (await verseTextAny(r.book + '.' + c + '.' + from) == null) { if (c > r.c1) break; continue; }
+      for (let v = from; v <= to; v++) {
+        const k = r.book + '.' + c + '.' + v;
+        if (await verseTextAny(k) == null) break;
+        keys.push(k);
+        if (keys.length >= 200) return { keys, ranges, capped: true };
+      }
+    }
+  }
+  return { keys, ranges, capped: false };
+}
+/** Neighbouring verses become one passage: 23:12, 23:13, 23:14 → 2 Chronicles 23:12–14. */
+function verseRuns(keys) {
+  const runs = [];
+  keys.forEach((k) => {
+    const p = bible.parseKey(k);
+    const last = runs[runs.length - 1];
+    if (last && last.bookId === p.bookId && last.chapter === p.chapter && last.to + 1 === p.verse) { last.to = p.verse; last.keys.push(k); }
+    else runs.push({ bookId: p.bookId, chapter: p.chapter, from: p.verse, to: p.verse, keys: [k] });
+  });
+  return runs;
+}
+function runLabel(r) {
+  const meta = bible.CANONICAL_BOOKS.find((b) => b.id === r.bookId);
+  const name = meta ? meta.name : r.bookId;
+  return name + ' ' + r.chapter + ':' + r.from + (r.to > r.from ? '–' + r.to : '');
+}
+/** Text to put in a note. fmt: 'full' (reference, then the verses) · 'text' · 'ref'. */
+async function formatVersesForNote(keys, fmt) {
+  const runs = verseRuns(keys);
+  if (fmt === 'ref') return runs.map(runLabel).join('; ');
+  const blocks = [];
+  for (const r of runs) {
+    const texts = [];
+    for (const k of r.keys) texts.push({ n: bible.parseKey(k).verse, t: (await verseTextAny(k)) || '' });
+    if (fmt === 'text') blocks.push(texts.map((x) => x.t).join(' '));
+    else if (texts.length === 1) blocks.push(runLabel(r) + '\n' + texts[0].t);
+    else blocks.push(runLabel(r) + '\n' + texts.map((x) => x.n + ' ' + x.t).join('\n'));
+  }
+  return blocks.join('\n\n');
+}
+
+// The note box you were writing in, and where its cursor was: Insert puts verses there.
+let collectTarget = null;   // { el, start, end }
+function isNoteWritingBox(el) {
+  return !!(el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled &&
+    (el.classList.contains('note-input') || el.classList.contains('cs-answer') || el.classList.contains('cs-note') || el.classList.contains('sn-answer') || el.classList.contains('cs-struct-answer')));
+}
+function rememberCollectTarget(el) {
+  if (!isNoteWritingBox(el)) return;
+  collectTarget = { el, start: el.selectionStart || 0, end: el.selectionEnd || 0 };
+  refreshCollectChip();
+}
+function liveCollectTarget() {
+  const t = collectTarget;
+  return t && t.el && t.el.isConnected && t.el.offsetParent !== null ? t : null;
+}
+function insertIntoNote(target, text) {
+  const el = target.el;
+  const val = el.value || '';
+  const start = Math.min(target.start, val.length);
+  const end = Math.min(Math.max(target.end, start), val.length);
+  // A blank line before and after, so the verses stand apart from what you wrote.
+  const lead = (val.slice(0, start).match(/\n*$/) || [''])[0].length;
+  const trail = (val.slice(end).match(/^\n*/) || [''])[0].length;
+  const before = start > 0 ? '\n'.repeat(Math.max(0, 2 - lead)) : '';
+  const after = end < val.length ? '\n'.repeat(Math.max(0, 2 - trail)) : '';
+  try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
+  el.setRangeText(before + text + after, start, end, 'end');
+  el.dispatchEvent(new Event('input', { bubbles: true }));   // drafts and autosave see it
+  collectTarget = { el, start: el.selectionStart, end: el.selectionEnd };
+}
+
+function installCollectedVerses() {
+  if (installCollectedVerses.done) return;
+  installCollectedVerses.done = true;
+  // "📋 Insert verses" under a note box: <button class="insert-verses-btn" data-for="gn-text">
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.insert-verses-btn')) e.preventDefault(); }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.insert-verses-btn');
+    if (!b) return;
+    e.preventDefault();
+    const scope = b.closest('.overlay') || document;
+    const box = scope.querySelector('#' + b.dataset.for);
+    if (!box) return;
+    const t = collectTarget && collectTarget.el === box ? collectTarget : { el: box, start: box.value.length, end: box.value.length };
+    openCollectedVerses({ target: t });
+  }, true);
+  // "+ Collect" buttons anywhere: <button class="collect-btn" data-key="2ch.23.12">
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.collect-btn[data-key]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    collectVerse(b.dataset.key);
+  }, true);
+  document.addEventListener('focusin', (e) => rememberCollectTarget(e.target), true);
+  document.addEventListener('keyup', (e) => rememberCollectTarget(e.target), true);
+  document.addEventListener('pointerup', (e) => rememberCollectTarget(e.target), true);
+  document.addEventListener('input', (e) => rememberCollectTarget(e.target), true);
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.id = 'collect-chip';
+  chip.className = 'collect-chip';
+  chip.hidden = true;
+  // Keep the note box's cursor: do not take focus on press.
+  chip.addEventListener('pointerdown', (e) => e.preventDefault());
+  chip.onclick = () => openCollectedVerses();
+  document.body.appendChild(chip);
+  // Show or hide as note boxes open and close.
+  setInterval(refreshCollectChip, 1500);
+  refreshCollectChip();
+}
+function refreshCollectChip() {
+  const chip = document.getElementById('collect-chip');
+  if (!chip) return;
+  const n = collectedVerses().length;
+  const target = liveCollectTarget();
+  chip.hidden = (!n && !target) || !!document.querySelector('.collect-panel');
+  chip.textContent = n ? '📋 ' + n + ' verse' + (n === 1 ? '' : 's') : '📋 Insert verse';
+  chip.title = n ? n + ' collected verse' + (n === 1 ? '' : 's') + ': tap to insert or copy them' : 'Insert a verse into this note';
+}
+
+/** The Collected verses / Insert verses screen. */
+function openCollectedVerses(opts = {}) {
+  const target = opts.target || liveCollectTarget();
+  const keep = target ? { el: target.el, start: target.start, end: target.end } : null;
+  let fmt = 'full';
+  try { fmt = localStorage.getItem(COLLECT_FMT_KEY) || 'full'; } catch (_) {}
+  const overlay = showOverlay(`
+    <div class="panel collect-panel">
+      <div class="search-header"><div class="search-header-top">
+        <h2 class="search-title">${keep ? 'Insert verses' : 'Collected verses'}</h2>
+        <button type="button" class="close search-close" aria-label="Close">×</button>
+      </div></div>
+      <div class="search-body collect-body">
+        <p class="collect-where">${keep ? 'Goes into your note where the cursor was.' : 'Open a note and tap <b>📋</b> or <b>Insert verses</b> to put these in it, or use <b>Copy</b> to paste them anywhere.'}</p>
+        <label class="collect-label" for="collect-ref">Type a reference</label>
+        <div class="collect-ref-row">
+          <input type="text" id="collect-ref" class="search-box" placeholder="2 chr 23:12-15; Jn 3:16" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div id="collect-ref-preview" class="collect-ref-preview"></div>
+        <div class="collect-ref-actions">
+          ${keep ? '<button type="button" id="collect-ref-insert" class="collect-main" disabled>Insert</button>' : ''}
+          <button type="button" id="collect-ref-add" disabled>+ Add to collected</button>
+        </div>
+        <p class="collect-label">Format</p>
+        <div class="collect-fmt" role="radiogroup">
+          <label><input type="radio" name="collect-fmt" value="full"${fmt === 'full' ? ' checked' : ''}> Reference and verse text</label>
+          <label><input type="radio" name="collect-fmt" value="text"${fmt === 'text' ? ' checked' : ''}> Verse text only</label>
+          <label><input type="radio" name="collect-fmt" value="ref"${fmt === 'ref' ? ' checked' : ''}> Reference only</label>
+        </div>
+        <p class="collect-label" id="collect-count"></p>
+        <div id="collect-list" class="collect-list"></div>
+        <div class="collect-actions" id="collect-actions"></div>
+      </div>
+    </div>`);
+  refreshCollectChip();
+  const close = () => { closeOverlay(overlay); refreshCollectChip(); };
+  $('.search-close', overlay).onclick = close;
+  const fmtNow = () => { const r = overlay.querySelector('input[name="collect-fmt"]:checked'); return r ? r.value : 'full'; };
+  overlay.querySelectorAll('input[name="collect-fmt"]').forEach((r) => { r.onchange = () => { try { localStorage.setItem(COLLECT_FMT_KEY, fmtNow()); } catch (_) {} }; });
+
+  async function insertKeys(keys) {
+    if (!keys.length) return;
+    const text = await formatVersesForNote(keys, fmtNow());
+    if (keep && keep.el.isConnected) {
+      insertIntoNote(keep, text);
+      close();
+      showAppStatus('Inserted ' + verseRuns(keys).map(runLabel).join('; ') + ' into your note.', 'ok');
+    }
+  }
+
+  // Typed reference
+  const refInput = $('#collect-ref', overlay);
+  const prevEl = $('#collect-ref-preview', overlay);
+  let refKeys = [];
+  let refTimer = null;
+  refInput.oninput = () => {
+    clearTimeout(refTimer);
+    refTimer = setTimeout(async () => {
+      const v = refInput.value.trim();
+      refKeys = [];
+      if (!v) { prevEl.innerHTML = ''; }
+      else {
+        const r = await refsToVerseKeys(v);
+        if (refInput.value.trim() !== v) return;
+        refKeys = r.keys;
+        if (!r.keys.length) prevEl.innerHTML = '<span class="collect-bad">' + (r.ranges.length ? 'Those verses are not in the KJV.' : 'Type a book, chapter and verse, like 2 chr 23:12 or John 3:16-18.') + '</span>';
+        else {
+          const first = await verseTextAny(r.keys[0]);
+          prevEl.innerHTML = '<b>' + escapeHtml(verseRuns(r.keys).map(runLabel).join('; ')) + '</b> · ' + r.keys.length + ' verse' + (r.keys.length === 1 ? '' : 's') +
+            (r.capped ? ' (first 200)' : '') + '<br><span class="collect-snip">' + escapeHtml((first || '').slice(0, 140)) + (first && first.length > 140 ? '…' : '') + '</span>';
+        }
+      }
+      const ins = $('#collect-ref-insert', overlay);
+      if (ins) ins.disabled = !refKeys.length;
+      $('#collect-ref-add', overlay).disabled = !refKeys.length;
+    }, 200);
+  };
+  refInput.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const ins = $('#collect-ref-insert', overlay);
+    setTimeout(() => { if (ins && !ins.disabled) ins.click(); else if (!$('#collect-ref-add', overlay).disabled) $('#collect-ref-add', overlay).click(); }, 260);
+  };
+  const insBtn = $('#collect-ref-insert', overlay);
+  if (insBtn) insBtn.onclick = () => insertKeys(refKeys);
+  $('#collect-ref-add', overlay).onclick = () => {
+    const { added, total } = collectVerseKeys(refKeys);
+    showAppStatus('Added ' + added + ' verse' + (added === 1 ? '' : 's') + ' · ' + total + ' collected.', 'ok');
+    refInput.value = ''; prevEl.innerHTML = ''; refKeys = [];
+    $('#collect-ref-add', overlay).disabled = true;
+    if (insBtn) insBtn.disabled = true;
+    paintList();
+  };
+
+  // The collected list
+  async function paintList() {
+    const list = collectedVerses();
+    const listEl = $('#collect-list', overlay);
+    $('#collect-count', overlay).textContent = list.length ? 'Collected (' + list.length + ') — untick any you do not want' : 'Collected';
+    if (!list.length) {
+      listEl.innerHTML = '<p class="collect-empty">Nothing collected yet. Tap <b>+ Collect</b> on a verse (in a verse\'s Tools, or in Search results), or type a reference above.</p>';
+      $('#collect-actions', overlay).innerHTML = '';
+      return;
+    }
+    const rows = [];
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i];
+      const t = (await verseTextAny(k)) || '';
+      rows.push('<div class="collect-row" data-i="' + i + '">' +
+        '<label class="collect-pick"><input type="checkbox" class="collect-on" checked> <b>' + escapeHtml(formatKeyLabel(k)) + '</b></label>' +
+        '<div class="collect-snip">' + escapeHtml(t) + '</div>' +
+        '<div class="collect-row-btns">' +
+          '<button type="button" class="collect-up" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button type="button" class="collect-down" aria-label="Move down"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
+          '<button type="button" class="collect-del">Remove</button>' +
+        '</div></div>');
+    }
+    listEl.innerHTML = rows.join('');
+    $('#collect-actions', overlay).innerHTML =
+      (keep ? '<button type="button" id="collect-insert" class="collect-main">Insert ticked verses</button>' : '') +
+      '<button type="button" id="collect-copy">Copy ticked verses</button>' +
+      '<button type="button" id="collect-clear" class="collect-clear">Clear the list</button>';
+    const ticked = () => Array.from(listEl.querySelectorAll('.collect-row')).filter((r) => r.querySelector('.collect-on').checked).map((r) => list[Number(r.dataset.i)]);
+    const move = (i, d) => { const a = collectedVerses(); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveCollectedVerses(a); paintList(); };
+    listEl.querySelectorAll('.collect-row').forEach((row) => {
+      const i = Number(row.dataset.i);
+      row.querySelector('.collect-up').onclick = () => move(i, -1);
+      row.querySelector('.collect-down').onclick = () => move(i, 1);
+      row.querySelector('.collect-del').onclick = () => { const a = collectedVerses(); a.splice(i, 1); saveCollectedVerses(a); paintList(); };
+    });
+    const ins = $('#collect-insert', overlay);
+    if (ins) ins.onclick = () => { const k = ticked(); if (!k.length) { showAppStatus('Tick at least one verse.', 'fail'); return; } insertKeys(k); };
+    $('#collect-copy', overlay).onclick = async () => {
+      const k = ticked();
+      if (!k.length) { showAppStatus('Tick at least one verse.', 'fail'); return; }
+      const ok = await copyText(await formatVersesForNote(k, fmtNow()));
+      showAppStatus(ok ? 'Copied ' + verseRuns(k).map(runLabel).join('; ') + '. Paste it anywhere.' : 'Could not copy.', ok ? 'ok' : 'fail');
+    };
+    $('#collect-clear', overlay).onclick = () => {
+      if (!confirm('Clear all ' + list.length + ' collected verses?')) return;
+      saveCollectedVerses([]);
+      paintList();
+    };
+  }
+  paintList();
+  setTimeout(() => { try { if (!collectedVerses().length || keep) refInput.focus(); } catch (_) {} }, 60);
+  return overlay;
+}

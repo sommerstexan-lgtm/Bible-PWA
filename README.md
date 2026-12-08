@@ -1,3 +1,14 @@
+## New in 7.33.0
+**Selecting words in note boxes no longer jumps**
+- Pressing in a Chapter study box, a verse note or a General note and dragging to select (touchpad, mouse or finger) made the box or page jump part-way through, so the selection ran off or was cut short. A "keep the box on screen" step scrolled the box 50 ms after it was pressed, right under the drag. It now never scrolls a box you pressed (you pressed it, so it is on screen); only boxes the app returns you to are scrolled into view.
+
+**Collect verses and insert them into a note**
+- **+ Collect** on any verse: in a verse's **Tools** and on every verse in **Search** results. It is kept in one list on this device while you move between screens, and even after closing the app.
+- The yellow **📋** tab on the right edge shows how many you have. Tap it to see them; tick the ones you want, reorder them, remove them, **Copy** them, or **Clear the list**.
+- **📋 Insert verses** under the General note and verse note boxes (and the 📋 tab while you are writing in any note box, Chapter study included) puts them where your cursor is, with a blank line around them. Neighbouring verses join into one passage: *2 Chronicles 23:12–14*.
+- **Type a reference** in the same screen (*2 chr 23:12-15; Jn 3:16*) to insert it straight away, with no need to leave your note. Books that are not loaded still work (the bundled KJV is used).
+- **Format:** reference and verse text (each verse numbered in a passage), verse text only, or reference only. Your choice is remembered.
+
 ## New in 7.32.0
 **Dictionary: look up an English word**
 - Type an English word (*love*, *hell*, *LORD*) and the Dictionary lists **every Hebrew and Greek word the KJV translates that way**, most used first: the original word, how many times the KJV renders it with your word, its meaning, the other ways the KJV renders it, and the first verses (tap to go there).
