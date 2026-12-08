@@ -79,12 +79,51 @@ const BOOKS = [
   [['revelation', 'revelations', 'rev'], { '': 'rev' }]
 ];
 
-// Abbreviations are always strict (they look like words: "gal", "col", "dan", "lam", "phil").
+// Short forms seen in notes ("1 Ki 9:26", "Mt 5:3", "Gn 22"). Always need a chapter, and a
+// capital letter when 3 letters or fewer, so "mt" or "lk" in ordinary text never count.
+// Two-letter English words (Is, He, Am …) are left out on purpose.
+const EXTRA = {
+  gen: ['gn', 'ge'], exo: ['ex'], lev: ['lv'], num: ['nu', 'nm', 'numb'], deu: ['dt'],
+  jos: ['jsh'], jdg: ['jdg', 'jg'], rut: ['ru', 'rth'], samuel: ['sm', 'sa'], kings: ['ki', 'kg'],
+  chronicles: ['ch'], ezr: ['ezr'], neh: ['ne'], est: ['est'], job: ['jb'],
+  psa: ['pss', 'psm'], pro: ['pr', 'prv'], ecc: ['ec', 'ecc', 'qoh'], sng: ['song', 'sos'],
+  jer: ['jr'], eze: ['ezk', 'eze'], dan: ['dn'], hos: ['hos'], joe: ['jl'],
+  amo: ['amo'], oba: ['ob'], jon: ['jnh', 'jon'], mic: ['mic'], nah: ['nah'], hab: ['hab'],
+  zep: ['zp', 'zep'], hag: ['hg', 'hag'], zec: ['zc', 'zec'], mal: ['ml', 'mal'],
+  mat: ['mt', 'mat'], mrk: ['mk', 'mrk', 'mar'], luk: ['lk', 'luk'], jhn: ['jn', 'joh'],
+  act: ['act'], rom: ['rm'], corinthians: ['co'], gal: ['ga'], eph: ['ephes'], php: ['php'],
+  col: ['cl'], thessalonians: ['th', 'thes'], timothy: ['tm', 'ti'], tit: ['tt'], phm: ['phm', 'phlm'],
+  jas: ['jm'], peter: ['pt', 'pe'], jud: ['jd', 'jud'], rev: ['rv', 're']
+};
+// Short forms that are also everyday words need a 1/2/3 in front ("1 Ch 5", not "ch 5").
+const NEED_ORDINAL = new Set(['ch', 'sa', 'ti', 'th', 'pe', 'co', 're']);
+// In note TEXT these full names are often people or ordinary words; there they need a chapter.
+const TEXT_STRICT = new Set(['revelation', 'revelations', 'john', 'song of songs', 'canticles']);
 
 const NAME_TO = new Map();
 BOOKS.forEach(([names, ids, strict]) => {
-  names.forEach((n) => NAME_TO.set(n, { ids, strict: !!strict || n !== names[0] }));
+  names.forEach((n) => NAME_TO.set(n, { ids, strict: !!strict || n !== names[0], abbr: n !== names[0] }));
+  // EXTRA is keyed by the book id, or by the base name for numbered books.
+  const key = typeof ids[''] === 'string' ? ids[''] : names[0];
+  (EXTRA[key] || []).forEach((a) => {
+    if (NAME_TO.has(a)) return;
+    NAME_TO.set(a, { ids, strict: true, abbr: true, needOrd: NEED_ORDINAL.has(a) });
+  });
 });
+NAME_TO.forEach((info, n) => { if (info.abbr && n.length <= 3) info.capital = true; });
+
+export const OT_IDS = ['gen','exo','lev','num','deu','jos','jdg','rut','1sa','2sa','1ki','2ki','1ch','2ch','ezr','neh','est','job','psa','pro','ecc','sng','isa','jer','lam','eze','dan','hos','joe','amo','oba','jon','mic','nah','hab','zep','hag','zec','mal'];
+export const NT_IDS = ['mat','mrk','luk','jhn','act','rom','1co','2co','gal','eph','php','col','1th','2th','1ti','2ti','tit','phm','heb','jas','1pe','2pe','1jn','2jn','3jn','jud','rev'];
+const OT_WORDS = /\b(?:Old\s+Testament|Hebrew\s+(?:Bible|Scriptures?)|Tanakh)\b/i;
+const NT_WORDS = /\bNew\s+Testament\b/i;
+/** 'OT' / 'NT' named in a text ("an Old Testament chapter"). */
+export function testamentsIn(text) {
+  const out = new Set();
+  const s = String(text || '');
+  if (OT_WORDS.test(s)) out.add('OT');
+  if (NT_WORDS.test(s)) out.add('NT');
+  return out;
+}
 const ORD = { '1': 1, '2': 2, '3': 3, i: 1, ii: 2, iii: 3, '1st': 1, '2nd': 2, '3rd': 3, first: 1, second: 2, third: 3 };
 
 const NAME_SRC = Array.from(NAME_TO.keys())
@@ -103,8 +142,8 @@ const REF_RE = new RegExp(
 
 /**
  * Every book reference in a text.
- * mode 'title': names count without a chapter (if capitalized, and not strict).
- * mode 'text':  only references with a chapter.
+ * mode 'title': full names count without a chapter (if capitalized, and not strict).
+ * mode 'text':  the same, except a few names that are often people (John, Revelation).
  * mode 'query': like title, any case.
  * counts: { bookId: chapters } to drop impossible chapters (optional).
  * Returns [{ ids: [bookId…], ch, v, toCh, start, end }]
@@ -126,6 +165,8 @@ export function findBookRefs(text, mode, counts) {
     // "I" or "i" before a name is usually the pronoun unless the book takes ordinals.
     if (ord && !(ord in info.ids)) ord = 0;
     const ordUsed = !!ord;
+    if (info.needOrd && !ordUsed) continue;
+    if (info.capital && mode !== 'query' && !/[A-Z]/.test(nameRaw.charAt(0))) continue;
     let ch = m[4] ? Number(m[4]) : null;
     const v = m[5] ? Number(m[5]) : null;
     const toCh = m[6] && v == null ? Number(m[6]) : null;
@@ -138,11 +179,12 @@ export function findBookRefs(text, mode, counts) {
       if (!(ch >= 1 && ch <= max)) ch = null;
     }
     if (ch == null) {
-      if (mode === 'text') continue;
       // "the book of Acts", "Gospel of Mark", "letter to the Romans" name the book.
       const named = /(?:book|gospel|epistles?|letters?)\s+(?:of|to)\s+(?:the\s+)?$/i.test(s.slice(Math.max(0, start - 30), start));
+      if (info.abbr && !ordUsed) continue;                       // "Gen" alone is not a reference
+      if (mode === 'text' && TEXT_STRICT.has(key) && !named) continue;
       if (info.strict && !ordUsed && !named) continue;
-      if (mode === 'title' && !capital && !ordUsed) continue;
+      if (mode !== 'query' && !capital && !ordUsed) continue;
     }
     out.push({ ids, ch, v, toCh: toCh && ch != null && toCh > ch ? toCh : null, start, end: m.index + m[0].length });
   }
@@ -175,7 +217,8 @@ export function buildNoteIndex(notes, opts) {
       const r = titleRefs[0];
       primary = { bookId: r.ids[0], chapter: r.ch || 0, verse: r.v || 0 };
     }
-    idx.set(n.id, { titleBooks, textBooks, titleRefs, textRefs, primary });
+    const testaments = new Set([...testamentsIn(title), ...testamentsIn(text)]);
+    idx.set(n.id, { titleBooks, textBooks, titleRefs, textRefs, primary, testaments });
   });
   return idx;
 }
@@ -185,7 +228,17 @@ export function bookHit(entry, bookSet, where) {
   if (!entry || !bookSet) return '';
   if (where !== 'text') for (const id of entry.titleBooks) if (bookSet.has(id)) return 'title';
   if (where !== 'title') for (const id of entry.textBooks) if (bookSet.has(id)) return 'text';
+  // "Old Testament" in a note counts for the Old Testament as a whole (not for one book).
+  if (entry.testaments && entry.testaments.size) {
+    if (entry.testaments.has('OT') && OT_IDS.every((id) => bookSet.has(id))) return 'testament';
+    if (entry.testaments.has('NT') && NT_IDS.every((id) => bookSet.has(id))) return 'testament';
+  }
   return '';
+}
+
+/** The note names no book and no testament at all. */
+export function namesNoBook(entry) {
+  return !!entry && !entry.titleBooks.size && !entry.textBooks.size && !(entry.testaments && entry.testaments.size);
 }
 
 /**

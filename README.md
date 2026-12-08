@@ -1,3 +1,12 @@
+## New in 7.29.1
+**General notes: no more empty or stale lists**
+- **Jump bar fixed.** When a filter left no notes, the bar kept the months (or books) of the list before, and tapping them did nothing. Now the bar is cleared whenever the list is empty.
+- **Notes that name no book are never hidden.** A place, word or topic note that names no Bible book (*Mount Moriah*, *Hesed*) used to vanish as soon as a Book or group was chosen. A dashed button under the list now says **"3 more notes in this category name no book — show"** and opens them as their own group, *Names no book*. The choice is remembered.
+- **"Old Testament" / "New Testament" in a note** counts for that whole testament (not for single books), labelled in the row.
+- **More references recognised:** short forms such as *1 Ki 9:26*, *Mt 5:3*, *Lk 6*, *Gn 22*, *Jn 3:16*, *1 Ch 5*, *Ex 20*; and a full book name in the note text (*"as Genesis tells"*). Short forms need a chapter and a capital letter, and English words (*is, he, am, ch*) are never read as books.
+- **Rows show the date the list is sorted by:** *Created …* for Date created, *Edited …* for Last edited. Before, Date created showed the edit date, so the order looked wrong.
+- **Title A–Z** ignores leading quotes and brackets (*"Selah"* sorts under S, not *Other*).
+
 ## New in 7.29.0
 **General notes: finds every note it should**
 - **Book filter fixed.** Before, a note counted for a book only when its title *started* with "Book chapter". Notes like *Who wrote Chronicles?*, *Josiah's reform (2 Kings 22–23)* or *Background: Ezra & Nehemiah* were hidden whenever a Book or group (Old Testament, Minor Prophets…) was chosen. Now a note is in a book when its **title names the book anywhere** (abbreviations, II Kings, First John, "Chronicles" = both books), or its **text cites it with a chapter** ("see 2 Kings 11:4"), marked **Cites 2 Kings 11:4** in the list. Book counts in the menu use the same rule.
