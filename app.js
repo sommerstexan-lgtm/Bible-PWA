@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.29.3';
+const APP_VERSION = '7.29.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15643,6 +15643,11 @@ async function openGeneralNotesList() {
     if (f.matcher.isEmpty && !f.qRefs) return true;
     if (f.qRefs && refHit(e, f.qRefs, scope === 'title' ? 'title' : scope === 'body' ? 'text' : 'any')) return true;
     if (f.matcher.isEmpty) return false;
+    // A reference search ("2 Chr 23") must not match its pieces ("2", "chr", "23") all over the notes:
+    // beyond the passage itself, only the text exactly as typed counts.
+    if (f.qRefs) {
+      return (scope !== 'body' && f.phrase.test(n.title || '')) || (scope !== 'title' && f.phrase.test(n.text || ''));
+    }
     if (scope !== 'body' && f.matcher.test(n.title || '')) return true;
     if (scope !== 'title' && f.matcher.test(n.text || '')) return true;
     return false;
@@ -15654,6 +15659,7 @@ async function openGeneralNotesList() {
       terms,
       matcher: gnMatcher(terms),
       qRefs: queryAsRefs(filterBox.value, GN_CHAPTER_COUNTS),
+      phrase: gnMatcher([String(filterBox.value || '').replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim()]),
       cat: catFilter.value,
       bookSet: gnBookSet(bookFilter.value)
     };
@@ -15705,8 +15711,9 @@ async function openGeneralNotesList() {
     const scope = scopeSel.value;
     const p = passageOf.get(n.id);
     const e = noteIdx.get(n.id);
-    const titleM = scope === 'body' ? null : f.matcher;
-    const bodyM = scope === 'title' ? null : f.matcher;
+    const hlM = f.qRefs ? f.phrase : f.matcher;   // a reference search highlights the reference, not its pieces
+    const titleM = scope === 'body' ? null : hlM;
+    const bodyM = scope === 'title' ? null : hlM;
     const snip = gnSnippet(n.text, bodyM);
     const meta = [];
     if (p) meta.push(`<span class="gn-badge">${escapeHtml(p.label)}</span>`);

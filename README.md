@@ -1,3 +1,12 @@
+## New in 7.29.4
+**General notes: checked against all 167 real notes**
+- **Reference searches are exact.** *2 Chr 23* used to match every note holding a "2", "chr" and "23" anywhere. Now it finds the notes on that passage, plus the words exactly as typed, and highlights only those.
+- **"(Isa 11:1)" was read as 1 Samuel 11** ("I" + "sa"). A Roman-numeral I, II, III now needs a space after it.
+- **Book ranges count every book between:** *Joshua–Kings*, *Hosea–Malachi*, *Chronicles–Ezra–Nehemiah*.
+- **People are not books.** In note text a name such as Zechariah, Micah, Joel or Amos (people in genealogies and stories) no longer files the note under that book. The name still counts when the book is meant: with a chapter, "book of …", "Isaiah wrote", "Luke tells us", "appears in Ezra", "Daniel's prophecies", or in a list of books ("Chronicles/Ezra/Nehemiah", "Isaiah, Jeremiah, Ezekiel"). Titles are unchanged: a name in a title still counts.
+- **One-chapter books:** *Jude 14* is Jude 1:14 (also Obadiah, Philemon, 2 and 3 John). **"Samuel 28"** can only be 1 Samuel.
+- **"Psalms"** written as a name now counts ("a psalm of David" does not).
+
 ## New in 7.29.3
 **General notes:** the count ("6 of 167 notes"), **Clear filters** and the "+N in note text" button now sit right under the search box, where the answer to a search belongs, above New note and the other buttons.
 
