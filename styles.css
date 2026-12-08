@@ -2526,7 +2526,18 @@ body.chrome-is-hidden main#main {
 }
 
 body.color-tray-open #main {
-  padding-bottom: 12.5rem;
+  padding-bottom: calc(var(--color-tray-h, 12.5rem) + 1.5rem);
+}
+/* Short screens (Chromebook, phone on its side): a slimmer tray leaves room to see and select the verse */
+@media (max-height: 760px) {
+  .color-tray { padding-top: 0.4rem; padding-bottom: calc(0.4rem + env(safe-area-inset-bottom)); }
+  #color-tray-done { min-height: 40px; }
+  .color-tray-ref { margin: 0.15rem 0 0.3rem; font-size: 0.8rem; }
+  .color-tray-chip { min-height: 54px; min-width: 120px; max-width: 150px; flex-direction: row; gap: 0.35rem; }
+  .color-tray-chip .swatch { flex: 0 0 auto; }
+  .color-tray-meaning { -webkit-line-clamp: 2; text-align: left; }
+  .color-tray-extra { margin-top: 0.3rem; }
+  .color-tray-extra button { min-height: 34px; }
 }
 
 #color-tray-keep {

@@ -1,3 +1,9 @@
+## New in 7.35.0
+**Paint several colors without tapping Done**
+- With the color tray open, select words, tap a color, then select the next words, **in the same verse or any other verse of the chapter**, and tap the next color. The tray moves to whichever verse you select in. Tap **Done** only when you have finished.
+- Before, the tray stayed tied to the verse you opened it on, so words selected in another verse were ignored ("Select words, then tap a color").
+- On short screens (a Chromebook, a phone on its side) the tray is slimmer, and the chapter now leaves room equal to the tray's real height, so even the last verse of a chapter scrolls up above the tray where you can see and select it.
+
 ## New in 7.34.0
 **+ Collect everywhere you meet a verse**
 - **Chapter study:** a **+ Collect** on every verse (Verses and Verse notes views).

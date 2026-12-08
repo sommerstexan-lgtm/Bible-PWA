@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.34.0';
+const APP_VERSION = '7.35.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5027,6 +5027,7 @@ function installSelectionWatchers(main) {
     while (node && node !== main) {
       if (node.classList && node.classList.contains("verse") && node.dataset.key) {
         captureSelectionFromVerse(node.dataset.key);
+        followSelectionWithTray(node.dataset.key);
         return;
       }
       node = node.parentNode;
@@ -8793,6 +8794,32 @@ function refreshColorTrayLabel() {
     : "Select words, then tap a color.";
 }
 
+// v7.35.0: the paint tray follows your selection. Select words in another verse of this
+// chapter while the tray is open and the tray moves to that verse, so you can keep painting
+// group after group, verse after verse, without Done. (The unsaved suggestion preview stays
+// on its own verse.)
+function followSelectionWithTray(key) {
+  if (!colorSession || colorSession.mode !== "paint" || colorSession.sense) return;
+  if (!key || key === colorSession.key) return;
+  const parsed = bible.parseKey(key);
+  if (parsed.bookId !== currentBookId || parsed.chapter !== currentChapter) return;
+  colorSession.key = key;
+  const refEl = document.getElementById("color-tray-ref");
+  if (refEl) {
+    const book = books.find((b) => b.id === parsed.bookId);
+    refEl.textContent = (book ? book.name : parsed.bookId) + " " + parsed.chapter + ":" + parsed.verse + " \u00b7 select words in any verse";
+  }
+}
+
+// Room under the chapter equal to the tray's real height, so even the last verse can be
+// scrolled up above the tray (a fixed 12.5rem was less than the tray on short screens).
+function syncColorTrayRoom() {
+  const tray = document.getElementById("color-tray");
+  if (!tray) return;
+  document.documentElement.style.setProperty("--color-tray-h", Math.ceil(tray.getBoundingClientRect().height) + "px");
+}
+window.addEventListener("resize", syncColorTrayRoom);
+
 function openColorSession(key) {
   if (verseSuggestPreview && verseSuggestPreview.key === key) {
     colorSession = {
@@ -9004,7 +9031,7 @@ function mountColorTray(main) {
         <p id="color-tray-sel" class="color-tray-sel"></p>
         ${suggest ? "" : '<button type="button" id="color-tray-done">Done</button>'}
       </div>
-      <p class="color-tray-ref">${escapeHtml(ref)}${suggest ? " \u00b7 not saved" : " \u00b7 same tray for the next group"}</p>
+      <p class="color-tray-ref" id="color-tray-ref">${escapeHtml(ref)}${suggest ? " \u00b7 not saved" : " \u00b7 select words in any verse"}</p>
       ${keyWordHtml}
       ${subjectHtml}
       ${lookupHtml}
@@ -9018,6 +9045,7 @@ function mountColorTray(main) {
   document.body.appendChild(tray);
   document.body.classList.add("color-tray-open");
   refreshColorTrayLabel();
+  syncColorTrayRoom();
   tray.querySelectorAll(".ctl-word:not([data-subject])").forEach((btn) => {
     btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openWordList({ query: btn.dataset.q || "" }); };
   });
@@ -9054,6 +9082,7 @@ function mountColorTray(main) {
         await onSuggestColorTap(btn.dataset.color);
         return;
       }
+      if (pendingSelection && pendingSelection.key) followSelectionWithTray(pendingSelection.key);
       const sel = lockSelectionForKey(colorSession.key);
       if (!sel) {
         showAppStatus("Select words, then tap a color.", "ok");
