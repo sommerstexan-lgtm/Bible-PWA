@@ -5373,3 +5373,19 @@ select.book-select-hidden { display: none !important; }
   .gn-jump-cur-label small { display: none; }
   .panel .gn-jump-cur { padding: 0 0.6rem; }
 }
+
+/* ===== v7.32.0 Dictionary: English words → the Hebrew and Greek words behind them ===== */
+.dict-en-head { margin: 0 0 0.6rem; line-height: 1.45; }
+.dict-en-row { padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+.dict-en-open { display: inline-flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; min-height: 40px; padding: 0.3rem 0.7rem; border-radius: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--accent); cursor: pointer; font-size: 1rem; text-align: left; }
+.dict-en-lemma { font-size: 1.15rem; }
+.dict-en-count { margin-left: 0.5rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.dict-en-mean { margin-top: 0.35rem; line-height: 1.45; }
+.dict-en-kjv { margin-top: 0.25rem; font-size: 0.9em; color: var(--text-dim); line-height: 1.4; }
+.dict-en-kjv span { font-weight: 600; }
+.dict-en-refs { margin-top: 0.3rem; font-size: 0.9em; color: var(--text-dim); display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.dict-en-ref { min-height: 32px; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.9rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
+.dict-en-ref-off { padding: 0 0.3rem; }
+.dict-en-none { color: var(--text-dim); margin: 0.4rem 0; }
+.dict-en-caution { margin-top: 0.9rem; padding: 0.55rem 0.7rem; border-left: 3px solid var(--accent); font-size: 0.9em; color: var(--text-dim); line-height: 1.45; }
+.dict-back { min-height: 40px; margin-bottom: 0.7rem; padding: 0.3rem 0.8rem; border-radius: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); cursor: pointer; }

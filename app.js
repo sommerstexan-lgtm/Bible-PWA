@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.31.0';
+const APP_VERSION = '7.32.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21900,7 +21900,7 @@ async function openDictionary(prefill) {
         <button type="button" class="dict-tab" data-lex="bdb" style="flex:1;min-height:44px">BDB</button>
         <button type="button" class="dict-tab" data-lex="thayer" style="flex:1;min-height:44px">Thayer\'s</button>
       </div>
-      <input type="search" id="dict-q" placeholder="Word or number (H1, G26)"
+      <input type="search" id="dict-q" placeholder="English word or number (love, H430, G26)" autocomplete="off" data-spell
         style="width:100%;padding:0.7rem;font-size:1.05rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);min-height:48px"
         value="${escapeHtml(prefill || '')}">
       <button type="button" id="dict-go" style="width:100%;margin-top:0.5rem;min-height:48px;background:var(--accent);color:#111;font-weight:600">Search</button>
@@ -21929,9 +21929,88 @@ async function openDictionary(prefill) {
   tabs.forEach(t => t.onclick = () => setTab(t.dataset.lex));
   setTab('strongs');
 
-  async function runSearch() {
-    const q = ($('#dict-q', overlay).value || '').trim();
+  // English words (v7.32.0): spelling help suggests only KJV words that carry a Strong's number.
+  const dictInput = $('#dict-q', overlay);
+  let englishIndex = null;
+  loadEnglishStrongsIndex().then((ix) => { englishIndex = ix; }).catch(() => {});
+  setSpellSource(dictInput, () => (englishIndex ? englishIndex.vocab : null));
+  let backToWord = '';   // the English word a number was opened from, for "← love"
+
+  /** Every Hebrew and Greek word the KJV renders with this English word, most used first. */
+  async function englishHtml(q) {
+    const ix = await loadEnglishStrongsIndex();
+    if (!ix) return '<p style="color:var(--text-dim)">The word tags (strongs-align.json) could not be loaded. Numbers like H430 still work.</p>';
+    englishIndex = ix;
+    const raw = (q.match(/[A-Za-z][A-Za-z']*/g) || []).slice(0, 3);
+    const packs = await loadStrongsPacks();
+    const gloss = packs.gloss || {};
+    let html = '';
+    for (const w of raw) {
+      const k = w.replace(/'s?$/i, '').toLowerCase();
+      const e = ix.words.get(k);
+      if (!e || !e.ids.size) {
+        html += '<p class="dict-en-none">No KJV word “' + escapeHtml(w) + '” carries a Strong\'s number' +
+          (ix.partial ? ' in the ' + ix.books + ' books available offline' : '') + '.</p>' + didYouMeanHtml(w, ix.vocab);
+        continue;
+      }
+      const list = Array.from(e.ids.entries()).sort((a, b) => b[1].n - a[1].n);
+      const heb = list.filter(([id]) => id[0] === 'H').length;
+      const grk = list.length - heb;
+      const parts = [heb ? heb + ' Hebrew' : '', grk ? grk + ' Greek' : ''].filter(Boolean).join(' · ');
+      html += '<div class="dict-en">';
+      html += '<p class="dict-en-head">In the KJV, “' + escapeHtml(e.display) + '” translates <strong>' + list.length +
+        ' original word' + (list.length === 1 ? '' : 's') + '</strong>' + (parts ? ' (' + parts + ')' : '') + '. Tap one for its full entry.</p>';
+      list.slice(0, 30).forEach(([id, h]) => {
+        const g = gloss[id] || {};
+        const sp = splitStrongsGloss(g.gloss);
+        const meaning = sp.meaning.length > 170 ? sp.meaning.slice(0, 167).replace(/\s+\S*$/, '') + '…' : sp.meaning;
+        const refs = h.refs.map((key) => {
+          const loaded = books.some((b) => b.id === bible.parseKey(key).bookId && !bible.isSampleBook(b));
+          const label = escapeHtml(formatKeyLabel(key));
+          return loaded ? '<button type="button" class="dict-en-ref" data-key="' + escapeHtml(key) + '">' + label + '</button>' : '<span class="dict-en-ref-off">' + label + '</span>';
+        }).join(' ');
+        html += '<div class="dict-en-row">' +
+          '<button type="button" class="dict-en-open" data-id="' + escapeHtml(id) + '"><strong>' + escapeHtml(id) + '</strong> ' +
+          '<span class="dict-en-lemma">' + escapeHtml(g.lemma || '') + '</span> ' +
+          (g.xlit ? '<em>' + escapeHtml(g.xlit) + '</em>' : '') + '</button>' +
+          '<span class="dict-en-count">' + h.n + '× as “' + escapeHtml(e.display) + '”</span>' +
+          (meaning ? '<div class="dict-en-mean">' + escapeHtml(meaning) + '</div>' : '') +
+          (sp.kjv ? '<div class="dict-en-kjv"><span>KJV also renders it:</span> ' + escapeHtml(sp.kjv) + '</div>' : '') +
+          (refs ? '<div class="dict-en-refs">e.g. ' + refs + '</div>' : '') +
+          '</div>';
+      });
+      if (list.length > 30) html += '<p class="dict-en-none">+ ' + (list.length - 30) + ' more, each used once or twice.</p>';
+      html += '</div>';
+    }
+    html += '<p class="dict-en-caution">One English word can stand for different Hebrew and Greek words, and one original word can be rendered many ways. Which sense applies in a verse is decided by that verse\'s context.</p>';
+    return html;
+  }
+
+  function bindDictResults(box) {
+    box.querySelectorAll('.dict-en-open').forEach((b) => {
+      b.onclick = () => {
+        backToWord = dictInput.value.trim();
+        const id = b.dataset.id;
+        // BDB is Hebrew only and Thayer's Greek only: follow the number to the one that has it.
+        if (currentLex !== 'strongs') setTab(id[0] === 'H' ? 'bdb' : 'thayer');
+        dictInput.value = id;
+        runSearch({ keepBack: true });
+      };
+    });
+    box.querySelectorAll('.dict-en-ref').forEach((b) => {
+      b.onclick = () => { closeOverlay(overlay); jumpToRef(b.dataset.key, { from: 'Dictionary' }); };
+    });
+    box.querySelectorAll('.spell-dym-btn').forEach((b) => {
+      b.onclick = () => { dictInput.value = b.dataset.q; runSearch(); };
+    });
+    const back = box.querySelector('.dict-back');
+    if (back) back.onclick = () => { dictInput.value = back.dataset.q; runSearch(); };
+  }
+
+  async function runSearch(opts) {
+    const q = (dictInput.value || '').trim();
     const box = $('#dict-results', overlay);
+    if (!(opts && opts.keepBack)) backToWord = '';
     if (!q) { box.innerHTML = ''; return; }
     lastDictTerm = q;
     try { sessionStorage.setItem('kjv-last-dict', JSON.stringify(lastDictTerm)); } catch (_) {}
@@ -21939,10 +22018,18 @@ async function openDictionary(prefill) {
     box.innerHTML = '<p style="color:var(--text-dim)">Searching…</p>';
     let html = '';
     const upper = q.toUpperCase();
+    const isNumber = /^[HG]?\s*\d+[A-Z]?$/.test(upper);
+    if (!isNumber && /[A-Za-z]/.test(q)) {
+      box.innerHTML = '<p style="color:var(--text-dim)">Looking up “' + escapeHtml(q) + '” in the KJV…</p>';
+      box.innerHTML = await englishHtml(q);
+      bindDictResults(box);
+      return;
+    }
     if (currentLex === 'bdb') {
       const data = await loadBDB();
       let key = upper.startsWith('H') ? upper : ('H' + upper.replace(/\D/g,''));
-      const hit = data[key];
+      // The BDB text carries left-to-right marks written as "&#x200E;": drop them so they do not show as code.
+      const hit = data[key] && String(data[key]).replace(/&#x200[EF];/gi, '');
       html = hit ? '<div style="line-height:1.5;white-space:pre-wrap">' + escapeHtml(hit) + '</div>' : '<p style="color:var(--text-dim)">No BDB entry. Try a number like H430.</p>';
     } else if (currentLex === 'thayer') {
       const data = await loadThayer();
@@ -21954,12 +22041,17 @@ async function openDictionary(prefill) {
       const gloss = packs.gloss || {};
       const hit = gloss[upper] || gloss[upper.replace(/^H|^G/,'')];
       const text = typeof hit === 'string' ? hit : (hit && (hit.gloss || hit.def || hit.kjv_def)) || '';
-      html = text ? '<div><strong>' + escapeHtml(upper) + '</strong><br>' + escapeHtml(text) + '</div>' : '<p style="color:var(--text-dim)">No Strong\'s match. Try H430 or G26.</p>';
+      const head = hit && typeof hit === 'object' && hit.lemma
+        ? ' <span class="dict-en-lemma">' + escapeHtml(hit.lemma) + '</span>' + (hit.xlit ? ' <em>' + escapeHtml(hit.xlit) + '</em>' : '') + (hit.pos ? ' · ' + escapeHtml(hit.pos) : '')
+        : '';
+      html = text ? '<div><strong>' + escapeHtml(upper) + '</strong>' + head + '<br>' + escapeHtml(text) + '</div>' : '<p style="color:var(--text-dim)">No Strong\'s match. Try H430 or G26, or an English word.</p>';
     }
+    if (backToWord) html = '<button type="button" class="dict-back" data-q="' + escapeHtml(backToWord) + '">← All words for “' + escapeHtml(backToWord) + '”</button>' + html;
     box.innerHTML = html;
+    bindDictResults(box);
   }
-  $('#dict-go', overlay).onclick = runSearch;
-  $('#dict-q', overlay).addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
+  $('#dict-go', overlay).onclick = () => runSearch();
+  dictInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
   if (prefill) setTimeout(runSearch, 40);
 }
 
@@ -22302,6 +22394,80 @@ function loadStrongsPacks() {
     });
   }
   return strongsPackPromise;
+}
+
+/**
+ * English → Strong's (v7.32.0): Strong's concordance read the way it was made to be read, from the KJV word.
+ * Built from the word tags (strongs-align.json) and the KJV text: loaded books, plus the bundled KJV packs for
+ * books not loaded. One English word can stand for several Hebrew and Greek words (love: agapao, phileo, 'ahab…),
+ * so every number is kept with its count and the first verses where the KJV renders it that way.
+ * Returns { words: Map(lower → { display, total, ids: Map(id → { n, refs }) }), vocab, books, partial } or null.
+ */
+let englishStrongsPromise = null;
+function loadEnglishStrongsIndex() {
+  if (!englishStrongsPromise) {
+    englishStrongsPromise = (async () => {
+      const packs = await loadStrongsPacks();
+      if (!packs.ok) return null;
+      const text = new Map();
+      const have = new Set();
+      const addBook = (b) => {
+        have.add(b.id);
+        for (const c of (b.chapters || [])) for (const v of (c.verses || [])) text.set(b.id + '.' + c.number + '.' + v.number, v.text);
+      };
+      bible.kjvOnly(books).forEach((b) => { if (!bible.isSampleBook(b)) addBook(b); });
+      for (const t of ['OT', 'NT']) {
+        if (!bible.CANONICAL_BOOKS.some((m) => m.testament === t && !have.has(m.id))) continue;
+        try {
+          const r = await fetch(bible.bundledTestamentUrl(t));
+          if (!r.ok) continue;
+          const d = await r.json();
+          (d.books || []).forEach((b) => { if (!have.has(b.id)) addBook(b); });
+        } catch (_) { /* offline: the index covers the loaded books */ }
+      }
+      const words = new Map();
+      for (const [key, spec] of Object.entries(packs.verses)) {
+        const t = text.get(key);
+        if (!t || !spec) continue;
+        const ws = t.match(/[A-Za-z][A-Za-z']*/g) || [];
+        for (const part of String(spec).split(',')) {
+          const cut = part.indexOf(':');
+          if (cut < 0) continue;
+          const w = ws[+part.slice(0, cut)];
+          if (!w) continue;
+          let ids = part.slice(cut + 1).split('+').filter(Boolean);
+          // H853 ('eth) marks the object and is never translated: keep it only when it is the word's only tag.
+          if (ids.length > 1) ids = ids.filter((x) => x !== 'H853');
+          const form = w.replace(/'s?$/i, '');
+          const k = form.toLowerCase();
+          if (!k) continue;
+          let e = words.get(k);
+          if (!e) { e = { display: form, total: 0, ids: new Map() }; words.set(k, e); }
+          else if (form === k) e.display = k;   // "And" → "and"; names keep their capital
+          e.total++;
+          for (const id of ids) {
+            let h = e.ids.get(id);
+            if (!h) { h = { n: 0, refs: [] }; e.ids.set(id, h); }
+            h.n++;
+            if (h.refs.length < 3 && h.refs[h.refs.length - 1] !== key) h.refs.push(key);
+          }
+        }
+      }
+      const lower = new Map();
+      const freq = new Map();
+      words.forEach((e, k) => { lower.set(k, e.display); freq.set(k, e.total); });
+      return { words, vocab: { lower, freq }, books: have.size, partial: have.size < bible.CANONICAL_BOOKS.length };
+    })().catch(() => { englishStrongsPromise = null; return null; });
+  }
+  return englishStrongsPromise;
+}
+
+/** Strong's gloss split into its meaning and the KJV's renderings (the part after ":--"). */
+function splitStrongsGloss(gloss) {
+  const g = String(gloss || '').replace(/«(\d+)»/g, '$1');
+  const cut = g.indexOf(':--');
+  if (cut < 0) return { meaning: g.trim(), kjv: '' };
+  return { meaning: g.slice(0, cut).trim(), kjv: g.slice(cut + 3).trim() };
 }
 
 

@@ -1,3 +1,15 @@
+## New in 7.32.0
+**Dictionary: look up an English word**
+- Type an English word (*love*, *hell*, *LORD*) and the Dictionary lists **every Hebrew and Greek word the KJV translates that way**, most used first: the original word, how many times the KJV renders it with your word, its meaning, the other ways the KJV renders it, and the first verses (tap to go there).
+  - *love* → *agapē* 85×, *'ahab* 74×, *agapaō* 72×, *'ahabah* 32×, *phileō* … (15 words in all)
+  - *hell* → *sheol* 31×, *geenna* 12×, *hadēs* 10×, *tartaroō* 1×
+- Tap a word for its full Strong's entry; on the **BDB** or **Thayer's** tab it opens there (Hebrew in BDB, Greek in Thayer's). **← All words for "love"** goes back to the list.
+- Numbers (*H430*, *G26*) work as before; a Strong's entry now shows its Hebrew or Greek word and transliteration at the top.
+- **Spelling help** offers only KJV words that carry a number, and a misspelling gets **Did you mean** (*Jehosaphat* → Jehoshaphat, Josaphat).
+- Built from the word tags and the bundled KJV, so it works offline.
+- A note under the results: one English word can stand for different originals, and context decides the sense in a verse.
+- **BDB entries** no longer show stray `&#x200E;` codes.
+
 ## New in 7.31.0
 **Spelling help in the search boxes**
 - **Search (loaded books + subjects)** now has spelling help. Search matches whole words, so a name typed one letter off (*Athalia*) found nothing. While you type, the spelling strip offers the KJV word (*Athaliah*); and when nothing matches, the screen says **No matches for "Athalia". Did you mean: Athaliah** — one tap searches it.
