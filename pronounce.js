@@ -114,6 +114,12 @@ export function spokenSpelling(say) {
   return s.replace(/-/g, j === 'joined' ? '' : ' ');
 }
 
+/** Word -> spelling for every name in use (null when the list is switched off). For the natural voice. */
+export function pronounceMap() {
+  if (!pronounceOn()) return null;
+  return (cache || build()).map;
+}
+
 /** Swap listed names for their sound-it-out spelling. */
 export function applyPronounce(text) {
   const s = String(text || '');

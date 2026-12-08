@@ -17,6 +17,7 @@
 */
 
 import { applyPronounce } from './pronounce.js';
+import { isNaturalName, naturalId, naturalLabel, naturalSupported, naturalSpeak, naturalCancel, naturalPrefetch } from './natural-voice.js';
 
 export const NARR_KEYS = {
   voice: 'kjv-narrator-voice',           // reading voice (same key as the v7.0.39 Chapter study narrator)
@@ -104,13 +105,15 @@ export function spokenLabel(label) {
 
 /** Clean verse text for speech: no ¶, words in capitals (LORD, GOD) read as words, not letters,
     and names said the way your pronunciation list says them. */
-export function speechText(text) {
+export function speechText(text, raw) {
   const clean = String(text || '')
     .replace(/[¶]/g, '')
     .replace(/\b([A-Z])([A-Z]+)\b/g, (m, a, b) => (m === 'I' ? m : a + b.toLowerCase()))
     .replace(/\s+/g, ' ')
     .trim();
-  return applyPronounce(clean); // v7.38.0: names said from your pronunciation list
+  // v7.38.0: names said from your pronunciation list. raw (v7.39.0): the natural voice takes
+  // the names as exact phonetic symbols instead, so it gets the plain text.
+  return raw ? clean : applyPronounce(clean);
 }
 
 // ---------- The engine ----------
@@ -129,9 +132,18 @@ export function createNarrator() {
   };
   let wakeLock = null;
 
-  E.hasSpeech = () => !!synth;
+  E.hasSpeech = () => !!synth || naturalSupported();
   E.voices = () => (synth ? (synth.getVoices() || []) : []);
-  E.findVoice = (name) => (name ? E.voices().find((v) => v.name === name) || null : null);
+  // v7.39.0: a natural voice ("natural:af_heart") runs in the app itself, not the device.
+  E.findVoice = (name) => {
+    if (!name) return null;
+    if (isNaturalName(name)) return naturalSupported() ? { name, natural: naturalId(name), lang: 'en-US', label: naturalLabel(name) } : null;
+    return E.voices().find((v) => v.name === name) || null;
+  };
+  function cancelAll() {
+    if (synth) synth.cancel();
+    naturalCancel();
+  }
   E.current = () => (E.list[E.idx] || null);
   E.onChange = (fn) => { E.listeners.add(fn); return () => E.listeners.delete(fn); };
   function emit() { E.listeners.forEach((fn) => { try { fn(E); } catch (_) {} }); }
@@ -161,8 +173,9 @@ export function createNarrator() {
   E.readingVoice = () => E.findVoice(narrGet('voice'));
   E.noteVoice = () => E.findVoice(narrGet('noteVoice'));
   E.voiceProblem = () => {
-    if (!synth) return 'This device has no speech voices, so the narrator cannot read.';
     const name = narrGet('voice');
+    if (isNaturalName(name)) return naturalSupported() ? '' : 'This browser cannot run the natural voices. Tap ⚙ and pick another voice.';
+    if (!synth) return 'This device has no speech voices, so the narrator cannot read.';
     if (!name) return 'No reading voice chosen yet. Tap ⚙ and pick one. It stays your default until you change it.';
     if (!E.voices().length) return '';  // voices still loading; checked again at play time
     if (!E.readingVoice()) return 'Your reading voice “' + name + '” is not on this device. Tap ⚙ and pick another. The narrator never switches voices on its own.';
@@ -181,6 +194,16 @@ export function createNarrator() {
       };
       const main = E.readingVoice();
       const voice = seg.voice === 'note' ? (E.noteVoice() || main) : main;
+      const rateN = parseFloat(narrGet('rate'));
+      const volN = parseFloat(narrGet('volume'));
+      if (voice && voice.natural) {
+        naturalSpeak(speechText(seg.text, true), voice.natural, {
+          speed: isNaN(rateN) ? 1 : Math.max(0.5, Math.min(2, rateN)),
+          volume: isNaN(volN) ? 1 : Math.max(0, Math.min(1, volN))
+        }).then((r) => fin(r.ok, r.err));
+        return;
+      }
+      if (!synth) { fin(false, 'no device voice'); return; }
       const u = new SpeechSynthesisUtterance(speechText(seg.text));
       if (voice) {
         u.voice = voice;
@@ -207,9 +230,26 @@ export function createNarrator() {
     });
   }
 
+  // v7.39.0: while one verse plays, the natural voice prepares the next two.
+  function prefetchAfter(i) {
+    const main = E.readingVoice();
+    const note = E.noteVoice() || main;
+    const rateN = parseFloat(narrGet('rate'));
+    const speed = isNaN(rateN) ? 1 : Math.max(0.5, Math.min(2, rateN));
+    let n = 0;
+    for (let j = i + 1; j < E.list.length && n < 2; j++) {
+      const seg = E.list[j];
+      if (!seg || !seg.text) continue;
+      const v = seg.voice === 'note' ? note : main;
+      if (v && v.natural) naturalPrefetch(speechText(seg.text, true), v.natural, speed);
+      n++;
+    }
+  }
+
   async function runFrom(start) {
     const id = ++E.runId;
-    if (synth.speaking || synth.pending) {
+    naturalCancel();
+    if (synth && (synth.speaking || synth.pending)) {
       synth.cancel();
       await new Promise((r) => setTimeout(r, 60));
       if (id !== E.runId) return;
@@ -227,6 +267,7 @@ export function createNarrator() {
       }
       emit();
       if (!seg.text) continue;
+      prefetchAfter(i);
       const res = await speakOne(seg);
       if (id !== E.runId) return;
       if (typeof document !== 'undefined' && document.hidden) {
@@ -281,7 +322,7 @@ export function createNarrator() {
     }
     if (opts && opts.startPaused) {
       E.runId++;
-      if (synth) synth.cancel();
+      cancelAll();
       E.state = 'paused';
       E.message = '';
       unlockScreen();
@@ -296,7 +337,7 @@ export function createNarrator() {
   E.pause = () => {
     if (E.state !== 'playing') return;
     E.runId++;
-    if (synth) synth.cancel();
+    cancelAll();
     E.state = 'paused';
     E.message = '';
     unlockScreen();
@@ -363,7 +404,7 @@ export function createNarrator() {
   E.stop = (why) => {
     const was = E.state;
     E.runId++;
-    if (synth) synth.cancel();
+    cancelAll();
     unlockScreen();
     const opts = E.opts;
     E.list = [];

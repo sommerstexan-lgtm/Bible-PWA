@@ -1,3 +1,12 @@
+## New in 7.39.0
+**Natural voices that say every Bible name correctly**
+- **Narrator ⚙ → Reading voice** now starts with **Natural** voices: Heart, Bella, Nicole, Michael, Fenrir, Puck (American), Emma, George, Fable (British). They sound like a person reading, not a robot.
+- They are made on this device by an open-source voice model (Kokoro, Apache-2.0). The first time you pick one it downloads once, about **90 MB** (about **330 MB** where the device has a graphics chip that can run it faster). After that it works offline.
+- **Every name is said exactly.** The 3,250-name pronunciation list is turned into exact phonetic sounds with the stress in the right place (am-uh-**ZYE**-uh, jee-hoh-**AD**-un), so nothing is guessed. To move a name's stress, write that syllable in capitals in **Pronunciation** (am-uh-ZYE-uh) and tap ▶.
+- While one verse plays, the next two are already being prepared. **Test the voices** reports how fast the voice runs on your device: smooth, or slow enough that you will hear short pauses between verses.
+- The voice runs in the background, so the app never freezes while it works. If the graphics chip will not start, the app switches to the processor by itself and remembers that.
+- The device's own voices are still there as a fallback.
+
 ## New in 7.38.2
 - Some voices read a hyphenated spelling like *ath-uh-lye-uh* letter by letter ("a, t, h"), because hyphens between letters look like a word being spelled out. The voice is now given the syllables as separate words (*ath uh lye uh*); the list still shows hyphens.
 - **Narrator ⚙ → Pronunciation → Give the voice the syllables as**: separate words (default), hyphens, or run together, so you can pick what sounds best with your voice. **▶** plays it the same way.

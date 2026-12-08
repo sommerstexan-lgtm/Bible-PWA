@@ -21,10 +21,11 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
+import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.38.2';
+const APP_VERSION = '7.39.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20613,12 +20614,23 @@ function narrVoiceTag(v) {
 }
 function narrVoiceOptions(saved, allowNone) {
   const voices = narr.voices().slice().sort((a, b) => narrVoiceRank(a) - narrVoiceRank(b) || a.name.localeCompare(b.name));
-  let html = '<option value="">' + (allowNone ? 'Same as reading voice' : (voices.length ? 'Choose a voice' : 'No voices yet')) + '</option>';
+  let html = '<option value="">' + (allowNone ? 'Same as reading voice' : (voices.length || naturalSupported() ? 'Choose a voice' : 'No voices yet')) + '</option>';
+  // v7.39.0: natural voices, made by the app itself, come first.
+  if (naturalSupported()) {
+    html += '<optgroup label="Natural voices (best · one-time download)">';
+    NATURAL_VOICES.forEach((v) => {
+      const val = NATURAL_PREFIX + v.id;
+      html += '<option value="' + escapeHtml(val) + '"' + (val === saved ? ' selected' : '') + '>' +
+        escapeHtml('Natural · ' + v.label + (val === saved ? ' ★' : '')) + '</option>';
+    });
+    html += '</optgroup><optgroup label="This device’s voices">';
+  }
   voices.forEach((v) => {
     html += '<option value="' + escapeHtml(v.name) + '"' + (v.name === saved ? ' selected' : '') + '>' +
       escapeHtml(v.name + (v.lang ? ' (' + v.lang + ')' : '') + narrVoiceTag(v) + (v.name === saved ? ' ★' : '')) + '</option>';
   });
-  if (saved && !voices.some((v) => v.name === saved)) {
+  if (naturalSupported()) html += '</optgroup>';
+  if (saved && !isNaturalName(saved) && !voices.some((v) => v.name === saved)) {
     html += '<option value="" selected>“' + escapeHtml(saved) + '” is not on this device</option>';
   }
   return html;
@@ -20643,11 +20655,12 @@ function openNarratorSettings() {
         '<label class="narr-field">Speed <select id="narr-rate">' + rates.map((r) => '<option value="' + r + '"' + (r === rate ? ' selected' : '') + '>' + r + '×</option>').join('') + '</select></label>' +
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
-      '<p class="narr-hint">Voices marked <b>best</b> or <b>good</b> (Natural, Google) sound most natural; <b>basic</b> ones are robotic. On a Chromebook the “Chrome OS” voices are Google’s own: try each number with Test and keep the one you like.</p>' +
+      '<p id="narr-natural-status" class="narr-hint" aria-live="polite"></p>' +
+      '<p class="narr-hint"><b>Natural</b> voices sound like a person reading and say every Bible name exactly. They are made on this device: the first time, the voice downloads once (about 90 MB, or 330 MB on devices with a graphics chip that can run it faster) and then works offline. The device’s own voices are kept as a fallback.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
       '<h3 class="narr-h">Pronunciation</h3>' +
-      '<label class="narr-chk"><input type="checkbox" id="narr-pron-on"' + (pronounceOn() ? ' checked' : '') + '> <span>Say names from this list<small>Before a verse is read, each name below is swapped for a sound-it-out spelling. Only the voice hears it; your Bible text never changes. Write syllables in small letters with hyphens (jee-hoh-ad-un), and tap ▶ to hear one.</small></span></label>' +
-      '<label class="narr-field">Give the voice the syllables as <small>If a voice reads letters one by one (“a, t, h”), or sounds choppy, try another way and tap ▶ again.</small>' +
+      '<label class="narr-chk"><input type="checkbox" id="narr-pron-on"' + (pronounceOn() ? ' checked' : '') + '> <span>Say names from this list<small>Before a verse is read, each name below is swapped for a sound-it-out spelling. Only the voice hears it; your Bible text never changes. Write syllables in small letters with hyphens (jee-hoh-ad-un), and tap ▶ to hear one. With a <b>Natural</b> voice, write the syllable to stress in capitals (am-uh-ZYE-uh) if it lands in the wrong place.</small></span></label>' +
+      '<label class="narr-field">Device voices: give the syllables as <small>Not used by Natural voices. If a device voice reads letters one by one (“a, t, h”), or sounds choppy, try another way and tap ▶ again.</small>' +
         '<select id="narr-pron-join">' + Object.keys(JOIN_STYLES).map((k) => '<option value="' + k + '"' + (k === pronounceJoin() ? ' selected' : '') + '>' + escapeHtml(JOIN_STYLES[k]) + '</option>').join('') + '</select></label>' +
       '<input type="text" id="narr-pron-find" class="search-box" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Find a name, or type a new one to add">' +
       '<div id="narr-pron-list" class="narr-pron-list"></div>' +
@@ -20693,9 +20706,23 @@ function openNarratorSettings() {
   overlay.querySelectorAll('[data-narr-flag]').forEach((box) => {
     box.onchange = () => narrSet(box.dataset.narrFlag, box.checked ? '1' : '0');
   });
-  $('#narr-test', overlay).onclick = () => {
+  $('#narr-test', overlay).onclick = async () => {
     if (narr.state === 'playing') narr.pause();
     if (!narr.readingVoice()) { showAppStatus('Pick a reading voice first.', 'fail'); return; }
+    const rv = narr.readingVoice();
+    const nv = narr.noteVoice() || rv;
+    if (rv.natural || nv.natural) {
+      // v7.39.0: the natural voice reads a verse full of names, then reports whether it keeps up.
+      const rt = parseFloat(narrGet('rate')); const vl = parseFloat(narrGet('volume'));
+      const o = { speed: isNaN(rt) ? 1 : rt, volume: isNaN(vl) ? 1 : vl };
+      const line = 'Amaziah king of Judah sent to Joash, the son of Jehoahaz, son of Jehu, king of Israel.';
+      const sayWith = (text, v) => (v.natural ? naturalSpeak(speechText(text, true), v.natural, o)
+        : new Promise((res) => { const u = new SpeechSynthesisUtterance(speechText(text)); u.voice = v; u.onend = () => res({ ok: true }); u.onerror = () => res({ ok: false }); window.speechSynthesis.speak(u); }));
+      const r = await sayWith(line, rv);
+      narrShowNaturalStatus(overlay);
+      if (r && r.ok && r.err !== 'canceled') await sayWith('This is how your notes will sound.', nv);
+      return;
+    }
     const synth = window.speechSynthesis;
     synth.cancel();
     const mk = (text, v) => {
@@ -20709,6 +20736,43 @@ function openNarratorSettings() {
     synth.speak(mk('This is how your notes will sound.', narr.noteVoice() || narr.readingVoice()));
   };
   narrSetupPronounce(overlay);
+  // v7.39.0: picking a natural voice starts its one-time download straight away.
+  const startNatural = () => {
+    if (isNaturalName(narrGet('voice')) || isNaturalName(narrGet('noteVoice'))) naturalEnsure().catch(() => {});
+    narrShowNaturalStatus(overlay);
+  };
+  voiceSel.addEventListener('change', startNatural);
+  noteSel.addEventListener('change', startNatural);
+  const off = onNaturalStatus(() => {
+    if (!document.body.contains(overlay)) { off(); return; }
+    narrShowNaturalStatus(overlay);
+  });
+  startNatural();
+}
+
+// v7.39.0: one line under the voices on how the natural voice is doing.
+function narrShowNaturalStatus(overlay) {
+  const el = overlay && overlay.querySelector('#narr-natural-status');
+  if (!el) return;
+  const using = isNaturalName(narrGet('voice')) || isNaturalName(narrGet('noteVoice'));
+  const S = naturalStatus;
+  let t = '';
+  if (!naturalSupported()) t = '';
+  else if (S.state === 'downloading') {
+    const pct = S.total ? Math.round((S.loaded / S.total) * 100) : 0;
+    t = '⏬ Downloading the natural voice (one time only): ' + pct + '%' + (S.total ? ' of ' + Math.round(S.total / 1048576) + ' MB' : '') + '. Keep this page open.';
+  } else if (S.state === 'starting') t = '⏳ Starting the natural voice… (the first time this can take a minute)' + (S.message ? ' ' + S.message : '');
+  else if (S.state === 'error') t = '⚠ The natural voice could not load: ' + S.message + ' Check the internet connection and pick the voice again.';
+  else if (S.state === 'ready') {
+    const where = S.device === 'webgpu' ? 'using the graphics chip' : 'using the processor';
+    if (S.lastSpeed) {
+      const x = S.lastSpeed;
+      if (x >= 1.15) t = '✅ Natural voice ready (' + where + '). It makes speech ' + x.toFixed(1) + ' times faster than it is read, so reading will be smooth.';
+      else if (x >= 0.95) t = '✅ Natural voice ready (' + where + '). It only just keeps up, so there may be a brief pause now and then.';
+      else t = '⚠ Natural voice ready (' + where + '), but slow on this device: about ' + (1 / x).toFixed(1) + ' seconds of work for each second of speech, so expect pauses between verses.';
+    } else t = '✅ Natural voice ready (' + where + '). Tap Test the voices to hear it.';
+  } else if (using) t = 'The natural voice downloads the first time it is used.';
+  el.textContent = t;
 }
 
 // v7.38.0: the pronunciation list in Narrator settings.
@@ -20780,7 +20844,12 @@ function narrSetupPronounce(overlay) {
     const word = row.dataset.word;
     if (e.target.closest('.narr-pron-play')) {
       const t = row.querySelector('.narr-pron-say').value.trim();
-      say(t ? spokenSpelling(t) : word);
+      const rv = narr.readingVoice();
+      if (rv && rv.natural) {
+        if (narr.state === 'playing') narr.pause();
+        const rt = parseFloat(narrGet('rate')); const vl = parseFloat(narrGet('volume'));
+        naturalSayName(word, t, rv.natural, { speed: isNaN(rt) ? 1 : rt, volume: isNaN(vl) ? 1 : vl });
+      } else say(t ? spokenSpelling(t) : word);
     } else if (e.target.closest('.narr-pron-undo')) {
       resetPronounce(word); render();
     } else if (e.target.closest('.narr-pron-off')) {

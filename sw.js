@@ -1,10 +1,10 @@
-/* KJV Study PWA - Service Worker  v7.38.2
+/* KJV Study PWA - Service Worker  v7.39.0
    Network-first for app shell so updates apply on the first reload.
    IndexedDB data is never cached by the SW.
    version.json is never written to Cache Storage.
    Large lexicon files are not in the install shell; they cache on first use.
 */
-const CACHE_NAME = "kjv-study-v7.38.2";
+const CACHE_NAME = "kjv-study-v7.39.0";
 const SHELL = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const SHELL = [
   './pronounce-names-1.js',
   './pronounce-names-2.js',
   './pronounce-names-3.js',
+  './name-ipa.js',
+  './natural-voice.js',
   './focused-search.js',
   './then-kind-now.js',
   './context-data.js',
@@ -80,11 +82,29 @@ function isServiceWorkerScript(req) {
   }
 }
 
+// v7.39.0: the natural voice runs fastest on several processor cores, which the browser only allows
+// when the page is "cross-origin isolated". GitHub Pages cannot send those headers, so this worker adds
+// them to the app's own files. "credentialless" still lets map tiles and Bible downloads load as before.
+function isolate(response) {
+  if (!response || response.type !== 'basic' || response.status === 0) return response;
+  const h = new Headers(response.headers);
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  h.set('Cross-Origin-Embedder-Policy', 'credentialless');
+  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: h });
+}
+
+// The voice model (90–330 MB) is kept by the voice library itself; caching it here too would double it.
+function isVoiceModel(req) {
+  try { return /(^|\.)(huggingface\.co|hf\.co)$/.test(new URL(req.url).hostname); } catch (_) { return false; }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   if (!req.url || req.url.indexOf('http') !== 0) return;
   if (isServiceWorkerScript(req)) return;
+  if (isVoiceModel(req)) return;
 
   if (isVersionManifest(req)) {
     event.respondWith(
@@ -105,10 +125,10 @@ self.addEventListener('fetch', (event) => {
             cache.put(req, copy).catch(() => {});
           }).catch(() => {});
         }
-        return response;
+        return sameOrigin ? isolate(response) : response;
       })
       .catch(() =>
-        caches.match(req).then((cached) => cached || caches.match('./index.html'))
+        caches.match(req).then((cached) => isolate(cached) || caches.match('./index.html').then(isolate))
       )
   );
 });
