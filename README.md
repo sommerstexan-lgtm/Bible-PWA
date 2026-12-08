@@ -1,3 +1,9 @@
+## New in 7.37.0
+**Commentary reads outside in (Pairs order)**
+- A chiasm is read in pairs from the outside in, so the Commentary page now does the same: **A, A′, then A / A′ together; B, B′, then B / B′ together; …** and the **center last**. Sections that are in no pair come just before the center.
+- **Print** and **Copy** follow this order, so text you paste into a General note now reads in the same order as the study. **▶ Listen** reads it in this order too.
+- A **Pairs / Story** switch in Commentary's tools changes the order. **Story** is the old order: every section in text order (A, B, X, B′, A′), then the pairs, ending *Back to the center*. Your choice is remembered, and Menu → Print or copy uses it as well.
+
 ## New in 7.36.0
 **Chapter study steps: the check shows the moment you tap**
 - Tapping **Outline** for a new section added the outline to the verse notes and showed "Outline added…", but the circle only filled in after the reading area behind the panel had been redrawn. On a slower device it looked unticked, and a second tap just as the check appeared could untick it.

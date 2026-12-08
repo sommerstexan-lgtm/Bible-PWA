@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.36.0';
+const APP_VERSION = '7.37.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3062,7 +3062,7 @@ async function pageChapterCommentary() {
     return { title: book.name + ' ' + currentChapter, kind: 'Literary commentary', blocks: [{ heading: '', body: 'No commentary written for this chapter yet.' }] };
   }
   const p = cmPrefs();
-  return commentaryPage(m, { labels: p.labels, hideEmpty: p.hideEmpty, verses: false });
+  return commentaryPage(m, { labels: p.labels, hideEmpty: p.hideEmpty, verses: false, order: p.order });
 }
 
 async function pageChapterSummary(live) {
@@ -16821,7 +16821,8 @@ async function checkForAppUpdate() {
 // ---------- Menu (Import, Settings, About) ----------
 
 // ---------- Commentary (v7.16.0): your literary-structure answers read as one flowing page ----------
-// Read-only. Sections in text order (sub-parts inside them), then the pairs from the outside in,
+// Read-only. v7.37.0: Pairs order (default) reads outside in: A, A′, A / A′ together … the center last.
+// Story order: sections in text order (sub-parts inside them), then the pairs from the outside in,
 // ending back at the center. Empty answers are left out; Chapter study stays the one place to type.
 const CM_LEADS = ['', 'Stands out', 'Connects', 'Still open', 'Shows'];
 const CM_PAIR_LEADS = ['How they correspond', 'Read together', 'Toward the center'];
@@ -16831,10 +16832,10 @@ const CM_PREFS_KEY = 'kjv-commentary-prefs';
 function cmPrefs() {
   let p = {};
   try { p = JSON.parse(localStorage.getItem(CM_PREFS_KEY) || '{}') || {}; } catch (_) { p = {}; }
-  return { labels: p.labels !== false, hideEmpty: !!p.hideEmpty, size: Number(p.size) || 1.05 };
+  return { labels: p.labels !== false, hideEmpty: !!p.hideEmpty, size: Number(p.size) || 1.05, order: p.order === 'story' ? 'story' : 'pairs' };
 }
 function cmSavePrefs(p) {
-  try { localStorage.setItem(CM_PREFS_KEY, JSON.stringify({ labels: p.labels, hideEmpty: p.hideEmpty, size: p.size })); } catch (_) {}
+  try { localStorage.setItem(CM_PREFS_KEY, JSON.stringify({ labels: p.labels, hideEmpty: p.hideEmpty, size: p.size, order: p.order })); } catch (_) {}
 }
 function cmFilled(list) {
   return (Array.isArray(list) ? list : []).map((t, i) => ({ i, text: String(t || '').trim() })).filter((a) => a.text);
@@ -16882,7 +16883,9 @@ async function commentaryModel(bookId, chapter, draft) {
   sections.forEach((x) => { x.empty = !x.answers.length && !x.parts.some((p) => p.answers.length); });
   const pairs = units.filter((u) => u.groupIdx >= 0).map((u) => {
     const g = s.groups[u.groupIdx] || {};
-    return { id: 'grp-' + u.groupIdx, label: (g.labels || []).join(' / '), answers: cmFilled(g.answers) };
+    const sects = u.els.map((e) => sections[s.elements.indexOf(e)]).filter(Boolean)
+      .sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)));
+    return { id: 'grp-' + u.groupIdx, label: (g.labels || []).join(' / '), answers: cmFilled(g.answers), sects };
   });
   const centers = sections.filter((x) => x.center);
   let overview = [];
@@ -16916,44 +16919,69 @@ function cmTagHtml(label, range, editId, extra) {
     '<button type="button" class="cm-edit" data-edit="' + attrEsc(editId) + '" title="Open Chapter study here to edit">Edit</button></div>';
 }
 
-function commentaryHtml(m) {
+// v7.37.0: the reading order, shared by the page, Print / Copy and Listen.
+// 'pairs' (default): outside in, the way a chiasm is read: A, A′, then A / A′ together; B, B′, B / B′ together …;
+// sections in no pair next, the center last. 'story': every section in text order, then the pairs, back to the center.
+function cmSteps(m, order) {
+  const steps = [];
+  if (order !== 'story' && m.pairs.length) {
+    const done = new Set();
+    steps.push({ kind: 'h', text: 'Outside in', id: 'shape' });
+    m.pairs.forEach((p) => {
+      p.sects.forEach((x) => { if (!done.has(x)) { done.add(x); steps.push({ kind: 'sect', x }); } });
+      steps.push({ kind: 'pair', p });
+    });
+    m.sections.forEach((x) => { if (!done.has(x) && !x.center) { done.add(x); steps.push({ kind: 'sect', x }); } });
+    m.sections.forEach((x) => { if (!done.has(x)) { done.add(x); steps.push({ kind: 'sect', x, centerLast: true }); } });
+    return steps;
+  }
+  steps.push({ kind: 'h', text: 'The story' });
+  m.sections.forEach((x) => steps.push({ kind: 'sect', x }));
+  if (m.pairs.length || m.centers.length) steps.push({ kind: 'h', text: 'Seeing the shape', id: 'shape' });
+  m.pairs.forEach((p) => steps.push({ kind: 'pair', p }));
+  m.centers.forEach((x) => steps.push({ kind: 'back', x }));
+  return steps;
+}
+
+function commentaryHtml(m, order) {
   const { book, chapter } = m;
   let html = '';
   if (m.overview.length) {
     html += '<section class="cm-block cm-overview" data-cm="overview"><h3 class="cm-h">Overview</h3>' + cmAnswersHtml(m.overview, CM_OVERVIEW_LEADS) + '</section>';
   }
-  html += '<h2 class="cm-part-h">The story</h2>';
-  m.sections.forEach((x) => {
-    const hasParts = x.parts.length > 0;
-    html += '<section class="cm-block cm-sect' + (x.empty ? ' cm-empty' : '') + (x.center ? ' cm-center' : '') + '" data-cm="' + x.id + '">' +
-      cmTagHtml(x.label, x.range, x.id, x.center ? ' <b class="cm-center-badge">center</b>' : '') +
-      (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
-      (hasParts ? '' : cmVersesHtml(book, chapter, x.range)) +
-      (x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
-    x.parts.forEach((p) => {
-      html += '<div class="cm-sub' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
-        cmTagHtml(p.label, p.range, p.id) +
-        (p.title ? '<h4 class="cm-h4">' + escapeHtml(p.title) + '</h4>' : '') +
-        cmVersesHtml(book, chapter, p.range) +
-        (p.answers.length ? cmAnswersHtml(p.answers, CM_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</div>';
-    });
-    html += '</section>';
-  });
-  if (m.pairs.length || m.centers.length) {
-    html += '<h2 class="cm-part-h" data-cm="shape">Seeing the shape</h2>';
-    m.pairs.forEach((p) => {
+  cmSteps(m, order).forEach((st) => {
+    if (st.kind === 'h') {
+      html += '<h2 class="cm-part-h"' + (st.id ? ' data-cm="' + st.id + '"' : '') + '>' + escapeHtml(st.text) + '</h2>';
+    } else if (st.kind === 'sect') {
+      const x = st.x;
+      const hasParts = x.parts.length > 0;
+      html += '<section class="cm-block cm-sect' + (x.empty ? ' cm-empty' : '') + (x.center ? ' cm-center' : '') + '" data-cm="' + x.id + '">' +
+        cmTagHtml(x.label, x.range, x.id, x.center ? ' <b class="cm-center-badge">center</b>' : '') +
+        (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
+        (hasParts ? '' : cmVersesHtml(book, chapter, x.range)) +
+        (x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
+      x.parts.forEach((p) => {
+        html += '<div class="cm-sub' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
+          cmTagHtml(p.label, p.range, p.id) +
+          (p.title ? '<h4 class="cm-h4">' + escapeHtml(p.title) + '</h4>' : '') +
+          cmVersesHtml(book, chapter, p.range) +
+          (p.answers.length ? cmAnswersHtml(p.answers, CM_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</div>';
+      });
+      html += '</section>';
+    } else if (st.kind === 'pair') {
+      const p = st.p;
       html += '<section class="cm-block cm-pair' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
         cmTagHtml(p.label + ' together', '', p.id) +
         (p.answers.length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</section>';
-    });
-    m.centers.forEach((x) => {
+    } else if (st.kind === 'back') {
+      const x = st.x;
       const main = x.answers.find((a) => a.i === 0);
       html += '<section class="cm-block cm-pair cm-center' + (main ? '' : ' cm-empty') + '" data-cm="back-' + x.id + '">' +
         cmTagHtml('Back to the center: ' + x.label, x.range, x.id) +
         (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
         (main ? cmAnswersHtml([main], CM_LEADS) : '<p class="cm-none">No main point written for the center yet.</p>') + '</section>';
-    });
-  }
+    }
+  });
   return html;
 }
 
@@ -16964,27 +16992,29 @@ function commentaryPage(m, view) {
   const verses = (range) => view.verses ? sectionVerses(m.book, m.chapter, range).map((v) => v.number + ' ' + (v.text || '')).join(' ') : '';
   const push = (heading, text) => { if (heading || text) blocks.push({ heading, body: text }); };
   if (m.overview.length) push('Overview', body(m.overview, CM_OVERVIEW_LEADS));
-  push('The story', '');
-  m.sections.forEach((x) => {
-    if (x.empty && view.hideEmpty) return;
-    const head = x.label + (x.range ? ' · ' + cmRangeText(x.range) : '') + (x.title ? ' — ' + x.title : '');
-    const vt = x.parts.length ? '' : verses(x.range);
-    push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS)].filter(Boolean).join('\n\n'));
-    x.parts.forEach((p) => {
+  cmSteps(m, view.order).forEach((st) => {
+    if (st.kind === 'h') { push(st.text, ''); return; }
+    if (st.kind === 'sect') {
+      const x = st.x;
+      if (x.empty && view.hideEmpty) return;
+      const head = (st.centerLast ? 'The center: ' : '') + x.label + (x.range ? ' · ' + cmRangeText(x.range) : '') + (x.title ? ' — ' + x.title : '');
+      const vt = x.parts.length ? '' : verses(x.range);
+      push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS)].filter(Boolean).join('\n\n'));
+      x.parts.forEach((p) => {
+        if (!p.answers.length && view.hideEmpty) return;
+        push(p.label + (p.range ? ' · ' + cmRangeText(p.range) : '') + (p.title ? ' — ' + p.title : ''),
+          [verses(p.range), p.answers.length ? body(p.answers, CM_LEADS) : 'No commentary yet.'].filter(Boolean).join('\n\n'));
+      });
+    } else if (st.kind === 'pair') {
+      const p = st.p;
       if (!p.answers.length && view.hideEmpty) return;
-      push(p.label + (p.range ? ' · ' + cmRangeText(p.range) : '') + (p.title ? ' — ' + p.title : ''),
-        [verses(p.range), p.answers.length ? body(p.answers, CM_LEADS) : 'No commentary yet.'].filter(Boolean).join('\n\n'));
-    });
-  });
-  if (m.pairs.length || m.centers.length) push('Seeing the shape', '');
-  m.pairs.forEach((p) => {
-    if (!p.answers.length && view.hideEmpty) return;
-    push(p.label + ' together', p.answers.length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.');
-  });
-  m.centers.forEach((x) => {
-    const main = x.answers.find((a) => a.i === 0);
-    if (!main && view.hideEmpty) return;
-    push('Back to the center: ' + x.label + (x.title ? ' — ' + x.title : ''), main ? main.text : 'No main point written for the center yet.');
+      push(p.label + ' together', p.answers.length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.');
+    } else if (st.kind === 'back') {
+      const x = st.x;
+      const main = x.answers.find((a) => a.i === 0);
+      if (!main && view.hideEmpty) return;
+      push('Back to the center: ' + x.label + (x.title ? ' — ' + x.title : ''), main ? main.text : 'No main point written for the center yet.');
+    }
   });
   return { title: m.book.name + ' ' + m.chapter, kind: 'Literary commentary', blocks };
 }
@@ -17008,29 +17038,33 @@ function commentarySegments(m, view) {
     segs.push({ unit: 'overview', label: 'Overview', voice: 'main', text: 'Overview.', meta: { cm: 'overview' } });
     say('overview', 'Overview', m.overview, CM_OVERVIEW_LEADS);
   }
-  m.sections.forEach((x) => {
-    if (x.empty && view.hideEmpty) return;
-    head(x.id, x.label, x.range, x.title);
-    if (!x.parts.length) verses(x.id, x.label, x.range);
-    say(x.id, x.label, x.answers, CM_LEADS);
-    x.parts.forEach((p) => {
-      if (!p.answers.length && view.hideEmpty) return;
-      head(p.id, p.label, p.range, p.title);
-      verses(p.id, p.label, p.range);
-      say(p.id, p.label, p.answers, CM_LEADS);
-    });
-  });
-  m.pairs.forEach((p) => {
-    if (!p.answers.length) return;
-    segs.push({ unit: p.id, label: p.label, voice: 'main', text: spokenLabel(p.label.replace(/\s*\/\s*/g, '/')) + ', together.', meta: { cm: p.id } });
-    say(p.id, p.label, p.answers, CM_PAIR_LEADS);
-  });
-  m.centers.forEach((x) => {
-    const main = x.answers.find((a) => a.i === 0);
-    if (!main) return;
-    const unit = 'back-' + x.id;
-    segs.push({ unit, label: 'Center ' + x.label, voice: 'main', text: 'Back to the center, ' + spokenLabel(x.label) + '.', meta: { cm: unit } });
-    say(unit, 'Center ' + x.label, [main], CM_LEADS);
+  cmSteps(m, view.order).forEach((st) => {
+    if (st.kind === 'sect') {
+      const x = st.x;
+      if (x.empty && view.hideEmpty) return;
+      if (st.centerLast) segs.push({ unit: x.id, label: 'Center ' + x.label, voice: 'main', text: 'The center.', meta: { cm: x.id } });
+      head(x.id, x.label, x.range, x.title);
+      if (!x.parts.length) verses(x.id, x.label, x.range);
+      say(x.id, x.label, x.answers, CM_LEADS);
+      x.parts.forEach((p) => {
+        if (!p.answers.length && view.hideEmpty) return;
+        head(p.id, p.label, p.range, p.title);
+        verses(p.id, p.label, p.range);
+        say(p.id, p.label, p.answers, CM_LEADS);
+      });
+    } else if (st.kind === 'pair') {
+      const p = st.p;
+      if (!p.answers.length) return;
+      segs.push({ unit: p.id, label: p.label, voice: 'main', text: spokenLabel(p.label.replace(/\s*\/\s*/g, '/')) + ', together.', meta: { cm: p.id } });
+      say(p.id, p.label, p.answers, CM_PAIR_LEADS);
+    } else if (st.kind === 'back') {
+      const x = st.x;
+      const main = x.answers.find((a) => a.i === 0);
+      if (!main) return;
+      const unit = 'back-' + x.id;
+      segs.push({ unit, label: 'Center ' + x.label, voice: 'main', text: 'Back to the center, ' + spokenLabel(x.label) + '.', meta: { cm: unit } });
+      say(unit, 'Center ' + x.label, [main], CM_LEADS);
+    }
   });
   return segs;
 }
@@ -17047,9 +17081,12 @@ async function openCommentary(bookId, chapter, opts = {}) {
   }
   document.querySelectorAll('.cm-panel').forEach((p) => { const ov = p.closest('.overlay'); if (ov) closeOverlay(ov); });
   const prefs = cmPrefs();
-  const view = { labels: prefs.labels, hideEmpty: prefs.hideEmpty, verses: false, size: prefs.size };
+  const view = { labels: prefs.labels, hideEmpty: prefs.hideEmpty, verses: false, size: prefs.size, order: prefs.order };
   const jump = m.sections.map((x) => '<button type="button" class="cm-jump" data-go="' + x.id + '"' + (x.empty ? ' data-empty="1"' : '') + '>' + escapeHtml(x.label) + '</button>').join('') +
-    (m.pairs.length || m.centers.length ? '<button type="button" class="cm-jump" data-go="shape" title="Jump to Seeing the shape: the pairs, then back to the center">Pairs</button>' : '');
+    (m.pairs.length || m.centers.length ? '<button type="button" class="cm-jump cm-jump-shape" data-go="shape" title="Jump to Seeing the shape: the pairs, then back to the center">Pairs</button>' : '');
+  const orderSwitch = m.pairs.length ? '<span class="cm-order" role="group" aria-label="Reading order">' +
+    '<button type="button" class="cm-btn" data-order="pairs" title="Outside in: A, A′, A / A′ together, then B, B′ … the center last. Print, Copy and Listen follow it.">Pairs</button>' +
+    '<button type="button" class="cm-btn" data-order="story" title="Text order: A, B … B′, A′, then the pairs, back to the center">Story</button></span>' : '';
   const overlay = showOverlay(
     '<div class="panel cm-panel">' +
       '<div class="cm-head">' +
@@ -17063,7 +17100,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
         '<div class="find-bar" id="cm-find-bar" hidden></div>' +
         '<div class="cm-tools">' +
           '<div class="cm-jumps">' + jump + '</div>' +
-          '<div class="cm-switches">' +
+          '<div class="cm-switches">' + orderSwitch +
             '<label><input type="checkbox" id="cm-verses"> Verses</label>' +
             '<label><input type="checkbox" id="cm-labels"' + (view.labels ? ' checked' : '') + '> Labels</label>' +
             '<label><input type="checkbox" id="cm-hide-empty"' + (view.hideEmpty ? ' checked' : '') + '> Hide empty</label>' +
@@ -17072,7 +17109,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(m) + '</article></div>' +
+      '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(m, view.order) + '</article></div>' +
     '</div>'
   );
   const scroller = $('.cm-scroll', overlay);
@@ -17083,6 +17120,13 @@ async function openCommentary(bookId, chapter, opts = {}) {
     article.classList.toggle('cm-hide-empty', view.hideEmpty);
     article.style.fontSize = view.size.toFixed(2) + 'rem';
     overlay.querySelectorAll('.cm-jump[data-empty]').forEach((b) => { b.hidden = view.hideEmpty; });
+    overlay.querySelectorAll('.cm-order [data-order]').forEach((b) => {
+      const on = b.dataset.order === view.order;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const sj = $('.cm-jump-shape', overlay);
+    if (sj) sj.hidden = view.order !== 'story';
   };
   paint();
   const remember = () => cmSavePrefs(view);
@@ -17133,11 +17177,25 @@ async function openCommentary(bookId, chapter, opts = {}) {
     narrRenderBar();
     if (problem && /voice/i.test(problem) && narr.hasSpeech()) openNarratorSettings();
   };
-  overlay.querySelectorAll('.cm-edit').forEach((b) => {
+  const bindEdits = () => overlay.querySelectorAll('.cm-edit').forEach((b) => {
     b.onclick = () => commentaryEdit(bookId, chapter, b.dataset.edit, opts.csOverlay, close);
   });
+  bindEdits();
   const finder = attachFindBar($('#cm-find-bar', overlay), { root: article, scroller });
   $('#cm-find', overlay).onclick = () => finder.toggle();
+  overlay.querySelectorAll('.cm-order [data-order]').forEach((b) => {
+    b.onclick = () => {
+      if (view.order === b.dataset.order) return;
+      if (narr.opts && narr.opts.source === 'commentary') narrClose();
+      view.order = b.dataset.order;
+      article.innerHTML = commentaryHtml(m, view.order);
+      bindEdits();
+      paint();
+      remember();
+      scroller.scrollTop = 0;
+      finder.refresh();
+    };
+  });
   // Ticking Verses changes what can be found: search again.
   $('#cm-verses', overlay).addEventListener('change', () => finder.refresh());
   return overlay;
