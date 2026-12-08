@@ -33,7 +33,7 @@ export function naturalSupported() {
 }
 
 // ---------- status (for the settings panel) ----------
-const S = { state: 'idle', loaded: 0, total: 0, message: '', device: '', listeners: new Set(), lastSpeed: 0 };
+const S = { state: 'idle', loaded: 0, total: 0, message: '', device: '', listeners: new Set(), lastSpeed: 0, lastError: '' };
 export const naturalStatus = S;
 export function onNaturalStatus(fn) { S.listeners.add(fn); return () => S.listeners.delete(fn); }
 function emit() { S.listeners.forEach((fn) => { try { fn(S); } catch (_) {} }); }
@@ -130,22 +130,71 @@ const made = new Map();   // key -> Promise<{ audio, rate }>
 const MAX_MADE = 24;
 function keyOf(text, voice, speed) { return voice + '|' + speed + '|' + text; }
 
-export function naturalMake(text, voice, speed, extraNames) {
-  const k = keyOf(text, voice, speed) + (extraNames ? '|' + JSON.stringify(extraNames) : '');
-  if (made.has(k)) return made.get(k);
-  const p = naturalEnsure().then(() => new Promise((resolve, reject) => {
+// v7.39.1: when the graphics chip fails, is silent, or takes too long, move to the processor and try again.
+let switching = null;
+function switchToProcessor(why) {
+  if (switching) return switching;
+  try { localStorage.setItem(DEVICE_KEY, 'wasm'); } catch (_) {}
+  try { worker && worker.terminate(); } catch (_) {}
+  worker = null; readyPromise = null; readyResolve = null;
+  waiting.forEach((w) => w.reject(new Error('restarting')));
+  waiting.clear();
+  made.clear();
+  S.state = 'starting'; S.device = '';
+  S.message = 'The graphics chip could not make speech here (' + why + '), so the voice now uses the processor.';
+  emit();
+  switching = naturalEnsure().finally(() => { switching = null; });
+  return switching;
+}
+
+/** Use the graphics chip when it works ('') or always the processor ('wasm'). Restarts the voice. */
+export function naturalSetDevice(dev) {
+  try { if (dev === 'wasm') localStorage.setItem(DEVICE_KEY, 'wasm'); else localStorage.removeItem(DEVICE_KEY); } catch (_) {}
+  try { worker && worker.terminate(); } catch (_) {}
+  worker = null; readyPromise = null; readyResolve = null;
+  waiting.forEach((w) => w.reject(new Error('restarting')));
+  waiting.clear(); made.clear();
+  S.state = 'idle'; S.device = ''; S.lastSpeed = 0; S.message = ''; emit();
+}
+export function naturalDeviceSetting() { return forcedDevice() === 'wasm' ? 'wasm' : ''; }
+
+function makeOnce(text, voice, speed, extraNames) {
+  return naturalEnsure().then(() => new Promise((resolve, reject) => {
     const id = nextId++;
     const t0 = performance.now();
+    const onGpu = S.device === 'webgpu';
+    // The graphics chip should take seconds; a minute means it is stuck.
+    const timer = onGpu ? setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); const e = new Error('it took too long'); e.onGpu = true; reject(e); } }, 60000) : null;
     waiting.set(id, {
       resolve: (m) => {
+        if (timer) clearTimeout(timer);
         const secs = m.audio.length / m.rate;
         S.lastSpeed = secs / Math.max(0.001, (performance.now() - t0) / 1000);
-        resolve({ audio: m.audio, rate: m.rate });
+        S.lastError = '';
+        emit();
+        resolve({ audio: m.audio, rate: m.rate, onGpu });
       },
-      reject
+      reject: (e) => { if (timer) clearTimeout(timer); e.onGpu = onGpu; reject(e); }
     });
     getWorker().postMessage({ type: 'speak', id, text, voice, speed, names: Object.assign(namesFor(text), extraNames || {}) });
   }));
+}
+
+export function naturalMake(text, voice, speed, extraNames) {
+  const k = keyOf(text, voice, speed) + (extraNames ? '|' + JSON.stringify(extraNames) : '');
+  if (made.has(k)) return made.get(k);
+  const p = makeOnce(text, voice, speed, extraNames).catch((e) => {
+    const msg = (e && e.message) || 'error';
+    if ((e && e.onGpu) || msg === 'restarting') {
+      return (msg === 'restarting' ? (switching || naturalEnsure()) : switchToProcessor(msg))
+        .then(() => makeOnce(text, voice, speed, extraNames));
+    }
+    throw e;
+  }).catch((e) => {
+    S.lastError = (e && e.message) || 'error';
+    emit();
+    throw e;
+  });
   made.set(k, p);
   p.catch(() => made.delete(k));
   while (made.size > MAX_MADE) made.delete(made.keys().next().value);

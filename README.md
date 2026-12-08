@@ -1,3 +1,8 @@
+## New in 7.39.1
+- On some Chromebooks the natural voice said "ready" on the graphics chip but then made no sound. Now, if the graphics chip gives silence, broken sound, an error, or takes over a minute, the app switches the voice to the processor by itself, remembers that, and reads the verse.
+- Errors are shown under the voices instead of failing silently, and the test shows "Making the test verse…" while it works.
+- New setting **Natural voice runs on**: Automatic (graphics chip when it works) or Processor.
+
 ## New in 7.39.0
 **Natural voices that say every Bible name correctly**
 - **Narrator ⚙ → Reading voice** now starts with **Natural** voices: Heart, Bella, Nicole, Michael, Fenrir, Puck (American), Emma, George, Fable (British). They sound like a person reading, not a robot.

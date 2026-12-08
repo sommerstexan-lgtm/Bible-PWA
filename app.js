@@ -21,11 +21,11 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
-import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName } from './natural-voice.js';
+import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.39.0';
+const APP_VERSION = '7.39.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20656,6 +20656,8 @@ function openNarratorSettings() {
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
       '<p id="narr-natural-status" class="narr-hint" aria-live="polite"></p>' +
+      (naturalSupported() ? '<label class="narr-field">Natural voice runs on <small>If the natural voice is silent or stops, choose Processor.</small>' +
+        '<select id="narr-natural-device"><option value="">Automatic (graphics chip when it works)</option><option value="wasm"' + (naturalDeviceSetting() === 'wasm' ? ' selected' : '') + '>Processor</option></select></label>' : '') +
       '<p class="narr-hint"><b>Natural</b> voices sound like a person reading and say every Bible name exactly. They are made on this device: the first time, the voice downloads once (about 90 MB, or 330 MB on devices with a graphics chip that can run it faster) and then works offline. The device’s own voices are kept as a fallback.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
       '<h3 class="narr-h">Pronunciation</h3>' +
@@ -20718,6 +20720,8 @@ function openNarratorSettings() {
       const line = 'Amaziah king of Judah sent to Joash, the son of Jehoahaz, son of Jehu, king of Israel.';
       const sayWith = (text, v) => (v.natural ? naturalSpeak(speechText(text, true), v.natural, o)
         : new Promise((res) => { const u = new SpeechSynthesisUtterance(speechText(text)); u.voice = v; u.onend = () => res({ ok: true }); u.onerror = () => res({ ok: false }); window.speechSynthesis.speak(u); }));
+      const st = overlay.querySelector('#narr-natural-status');
+      if (rv.natural && st && naturalStatus.state === 'ready') st.textContent = '⏳ Making the test verse… (the first one takes longest)';
       const r = await sayWith(line, rv);
       narrShowNaturalStatus(overlay);
       if (r && r.ok && r.err !== 'canceled') await sayWith('This is how your notes will sound.', nv);
@@ -20742,6 +20746,8 @@ function openNarratorSettings() {
     narrShowNaturalStatus(overlay);
   };
   voiceSel.addEventListener('change', startNatural);
+  const devSel = overlay.querySelector('#narr-natural-device');
+  if (devSel) devSel.onchange = () => { naturalSetDevice(devSel.value); startNatural(); };
   noteSel.addEventListener('change', startNatural);
   const off = onNaturalStatus(() => {
     if (!document.body.contains(overlay)) { off(); return; }
@@ -20763,6 +20769,7 @@ function narrShowNaturalStatus(overlay) {
     t = '⏬ Downloading the natural voice (one time only): ' + pct + '%' + (S.total ? ' of ' + Math.round(S.total / 1048576) + ' MB' : '') + '. Keep this page open.';
   } else if (S.state === 'starting') t = '⏳ Starting the natural voice… (the first time this can take a minute)' + (S.message ? ' ' + S.message : '');
   else if (S.state === 'error') t = '⚠ The natural voice could not load: ' + S.message + ' Check the internet connection and pick the voice again.';
+  else if (S.lastError && S.lastError !== 'restarting' && S.lastError !== 'canceled') t = '⚠ The natural voice could not speak: ' + S.lastError + '. Tap Test the voices to try again, or set “Natural voice runs on” to Processor.';
   else if (S.state === 'ready') {
     const where = S.device === 'webgpu' ? 'using the graphics chip' : 'using the processor';
     if (S.lastSpeed) {

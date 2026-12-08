@@ -144,6 +144,15 @@ self.onmessage = async (e) => {
     const audio = new Float32Array(len);
     let o = 0;
     pieces.forEach((p) => { audio.set(p, o); o += p.length; });
+    // v7.39.1: some graphics chips give back silence or broken numbers instead of speech. Say so.
+    let peak = 0;
+    for (let i = 0; i < audio.length; i += 7) {
+      const v = audio[i];
+      if (!Number.isFinite(v)) { peak = -1; break; }
+      const a = v < 0 ? -v : v;
+      if (a > peak) peak = a;
+    }
+    if (!audio.length || peak < 0.0005) throw new Error(peak < 0 ? 'the voice gave broken sound' : 'the voice gave only silence');
     self.postMessage({ type: 'audio', id: m.id, audio, rate, phonemes: ph, device }, [audio.buffer]);
   } catch (err) {
     self.postMessage({ type: 'error', id: m.id, message: String(err && err.message || err) });
