@@ -1,0 +1,221 @@
+/* notes-index.js – finding General notes. v7.29.0
+
+   The General notes list used to know a note's book only when its title STARTED
+   with "Book chapter" ("2 Chronicles 23 …"). A note titled "Who wrote Chronicles?"
+   or "Josiah's reform (2 Kings 22–23)" had no book at all, so the Book filter hid it.
+
+   This module reads every book a note names:
+     - in the title, anywhere: "Genesis", "2 Chr 23", "II Kings 11:4", "Chronicles"
+       (both books), "First John" …
+     - in the note text: references with a chapter ("see 2 Kings 11:4", "Ezra 1").
+   Abbreviations, and names that are also ordinary words or people (Mark, Acts,
+   Numbers, Kings, Judges, Romans, James, Peter …), count only with a chapter number,
+   a 1/2/3 in front, or "book / gospel / letter of", so "kings of Judah" or
+   "Mark of the beast" do not pull a note into a book. In a title a name must be
+   capitalized ("Job's friends" counts, "a hard job" does not).
+
+   buildNoteIndex(notes) is done once when the list opens; filtering then only
+   reads the index, so typing in the search box stays fast however many notes there are.
+   No imports: pass in what it needs.
+*/
+
+// base name → ids by ordinal ('' = no ordinal). strict: needs a chapter or an ordinal.
+const BOOKS = [
+  [['genesis', 'gen'], { '': 'gen' }],
+  [['exodus', 'exod', 'exo'], { '': 'exo' }],
+  [['leviticus', 'lev'], { '': 'lev' }],
+  [['numbers', 'num'], { '': 'num' }, true],
+  [['deuteronomy', 'deut', 'deu'], { '': 'deu' }],
+  [['joshua', 'josh'], { '': 'jos' }],
+  [['judges', 'judg'], { '': 'jdg' }, true],
+  [['ruth'], { '': 'rut' }],
+  [['samuel', 'sam'], { '': ['1sa', '2sa'], 1: '1sa', 2: '2sa' }, true],
+  [['kings', 'kgs'], { '': ['1ki', '2ki'], 1: '1ki', 2: '2ki' }, true],
+  [['chronicles', 'chron', 'chr'], { '': ['1ch', '2ch'], 1: '1ch', 2: '2ch' }],
+  [['ezra'], { '': 'ezr' }],
+  [['nehemiah', 'neh'], { '': 'neh' }],
+  [['esther', 'esth'], { '': 'est' }],
+  [['job'], { '': 'job' }],
+  [['psalms', 'psalm', 'psa', 'ps'], { '': 'psa' }, true],
+  [['proverbs', 'prov'], { '': 'pro' }],
+  [['ecclesiastes', 'eccles', 'eccl'], { '': 'ecc' }],
+  [['song of solomon', 'song of songs', 'canticles'], { '': 'sng' }],
+  [['isaiah', 'isa'], { '': 'isa' }],
+  [['jeremiah', 'jer'], { '': 'jer' }],
+  [['lamentations', 'lam'], { '': 'lam' }],
+  [['ezekiel', 'ezek'], { '': 'eze' }],
+  [['daniel', 'dan'], { '': 'dan' }],
+  [['hosea'], { '': 'hos' }],
+  [['joel'], { '': 'joe' }],
+  [['amos'], { '': 'amo' }],
+  [['obadiah', 'obad'], { '': 'oba' }],
+  [['jonah'], { '': 'jon' }],
+  [['micah'], { '': 'mic' }],
+  [['nahum'], { '': 'nah' }],
+  [['habakkuk'], { '': 'hab' }],
+  [['zephaniah', 'zeph'], { '': 'zep' }],
+  [['haggai'], { '': 'hag' }],
+  [['zechariah', 'zech'], { '': 'zec' }],
+  [['malachi'], { '': 'mal' }],
+  [['matthew', 'matt'], { '': 'mat' }],
+  [['mark'], { '': 'mrk' }, true],
+  [['luke'], { '': 'luk' }],
+  [['john'], { '': 'jhn', 1: '1jn', 2: '2jn', 3: '3jn' }],
+  [['acts'], { '': 'act' }, true],
+  [['romans', 'rom'], { '': 'rom' }, true],
+  [['corinthians', 'cor'], { '': ['1co', '2co'], 1: '1co', 2: '2co' }],
+  [['galatians', 'gal'], { '': 'gal' }],
+  [['ephesians', 'eph'], { '': 'eph' }],
+  [['philippians', 'phil'], { '': 'php' }],
+  [['colossians', 'col'], { '': 'col' }],
+  [['thessalonians', 'thess'], { '': ['1th', '2th'], 1: '1th', 2: '2th' }],
+  [['timothy', 'tim'], { '': ['1ti', '2ti'], 1: '1ti', 2: '2ti' }, true],
+  [['titus'], { '': 'tit' }],
+  [['philemon', 'philem'], { '': 'phm' }],
+  [['hebrews', 'heb'], { '': 'heb' }, true],
+  [['james', 'jas'], { '': 'jas' }, true],
+  [['peter', 'pet'], { '': ['1pe', '2pe'], 1: '1pe', 2: '2pe' }, true],
+  [['jude'], { '': 'jud' }],
+  [['revelation', 'revelations', 'rev'], { '': 'rev' }]
+];
+
+// Abbreviations are always strict (they look like words: "gal", "col", "dan", "lam", "phil").
+
+const NAME_TO = new Map();
+BOOKS.forEach(([names, ids, strict]) => {
+  names.forEach((n) => NAME_TO.set(n, { ids, strict: !!strict || n !== names[0] }));
+});
+const ORD = { '1': 1, '2': 2, '3': 3, i: 1, ii: 2, iii: 3, '1st': 1, '2nd': 2, '3rd': 3, first: 1, second: 2, third: 3 };
+
+const NAME_SRC = Array.from(NAME_TO.keys())
+  .sort((a, b) => b.length - a.length)
+  .map((n) => n.replace(/ /g, '\\s+'))
+  .join('|');
+// (ordinal )? name .? ( chapter ( [:.] verse )? ( -– to chapter )? )?
+const REF_RE = new RegExp(
+  '(^|[^A-Za-z0-9])' +
+  '(?:(1st|2nd|3rd|first|second|third|iii|ii|i|[123])\\s*)?' +
+  '(' + NAME_SRC + ')\\.?' +
+  '(?:\\s*(\\d{1,3})(?:\\s*[:.]\\s*(\\d{1,3}))?(?:\\s*(?:[-–—]|to)\\s*(\\d{1,3})(?!\\s*[:.]\\d))?)?' +
+  '(?![A-Za-z])',
+  'gi'
+);
+
+/**
+ * Every book reference in a text.
+ * mode 'title': names count without a chapter (if capitalized, and not strict).
+ * mode 'text':  only references with a chapter.
+ * mode 'query': like title, any case.
+ * counts: { bookId: chapters } to drop impossible chapters (optional).
+ * Returns [{ ids: [bookId…], ch, v, toCh, start, end }]
+ */
+export function findBookRefs(text, mode, counts) {
+  const s = String(text || '');
+  const out = [];
+  if (!s) return out;
+  REF_RE.lastIndex = 0;
+  let m;
+  while ((m = REF_RE.exec(s)) !== null) {
+    const lead = m[1] || '';
+    const ordRaw = m[2] || '';
+    const nameRaw = m[3];
+    const key = nameRaw.toLowerCase().replace(/\s+/g, ' ');
+    const info = NAME_TO.get(key);
+    if (!info) continue;
+    let ord = ordRaw ? ORD[ordRaw.toLowerCase()] : 0;
+    // "I" or "i" before a name is usually the pronoun unless the book takes ordinals.
+    if (ord && !(ord in info.ids)) ord = 0;
+    const ordUsed = !!ord;
+    let ch = m[4] ? Number(m[4]) : null;
+    const v = m[5] ? Number(m[5]) : null;
+    const toCh = m[6] && v == null ? Number(m[6]) : null;
+    const start = m.index + lead.length;
+    const capital = /[A-Z]/.test(nameRaw.charAt(0));
+    const idsRaw = info.ids[ord || ''];
+    const ids = Array.isArray(idsRaw) ? idsRaw.slice() : [idsRaw];
+    if (counts && ch != null) {
+      const max = Math.max(...ids.map((id) => counts[id] || 999));
+      if (!(ch >= 1 && ch <= max)) ch = null;
+    }
+    if (ch == null) {
+      if (mode === 'text') continue;
+      // "the book of Acts", "Gospel of Mark", "letter to the Romans" name the book.
+      const named = /(?:book|gospel|epistles?|letters?)\s+(?:of|to)\s+(?:the\s+)?$/i.test(s.slice(Math.max(0, start - 30), start));
+      if (info.strict && !ordUsed && !named) continue;
+      if (mode === 'title' && !capital && !ordUsed) continue;
+    }
+    out.push({ ids, ch, v, toCh: toCh && ch != null && toCh > ch ? toCh : null, start, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+/**
+ * Index the notes once.
+ * opts: { passageOf(title) -> {bookId, chapter, verse} | null, counts }
+ * Returns Map(id → { titleBooks:Set, textBooks:Set, titleRefs, textRefs, primary })
+ *   primary: { bookId, chapter, verse } for canon order (title's leading passage, else first book named in the title)
+ */
+export function buildNoteIndex(notes, opts) {
+  const o = opts || {};
+  const idx = new Map();
+  (notes || []).forEach((n) => {
+    if (!n || !n.id) return;
+    const title = String(n.title || '');
+    const text = String(n.text || '');
+    const titleRefs = findBookRefs(title, 'title', o.counts);
+    const textRefs = findBookRefs(text, 'text', o.counts);
+    const titleBooks = new Set();
+    const textBooks = new Set();
+    titleRefs.forEach((r) => r.ids.forEach((id) => titleBooks.add(id)));
+    textRefs.forEach((r) => r.ids.forEach((id) => textBooks.add(id)));
+    const lead = o.passageOf ? o.passageOf(title) : null;
+    if (lead) titleBooks.add(lead.bookId);
+    let primary = lead ? { bookId: lead.bookId, chapter: lead.chapter, verse: lead.verse || 0 } : null;
+    if (!primary && titleRefs.length) {
+      const r = titleRefs[0];
+      primary = { bookId: r.ids[0], chapter: r.ch || 0, verse: r.v || 0 };
+    }
+    idx.set(n.id, { titleBooks, textBooks, titleRefs, textRefs, primary });
+  });
+  return idx;
+}
+
+/** Does this indexed note name the book set? where: 'title' | 'text' | 'any'. Returns 'title', 'text' or ''. */
+export function bookHit(entry, bookSet, where) {
+  if (!entry || !bookSet) return '';
+  if (where !== 'text') for (const id of entry.titleBooks) if (bookSet.has(id)) return 'title';
+  if (where !== 'title') for (const id of entry.textBooks) if (bookSet.has(id)) return 'text';
+  return '';
+}
+
+/**
+ * A search typed as a reference ("2 chr 23", "Ezra", "1 John 4:8"): the refs, if the
+ * whole query is references and nothing else. Else null.
+ */
+export function queryAsRefs(q, counts) {
+  const s = String(q || '').replace(/["“”]/g, ' ').trim();
+  if (!s || !/[a-z]/i.test(s)) return null;
+  const refs = findBookRefs(s, 'query', counts);
+  if (!refs.length) return null;
+  let rest = s;
+  for (let i = refs.length - 1; i >= 0; i--) rest = rest.slice(0, refs[i].start) + ' ' + rest.slice(refs[i].end);
+  return rest.replace(/[\s,;·]+/g, '') ? null : refs;
+}
+
+/** Does the indexed note cover one of these query refs? (book, and chapter when given) */
+export function refHit(entry, qRefs, where) {
+  if (!entry || !qRefs) return false;
+  const pools = [];
+  if (where !== 'text') {
+    pools.push(entry.titleRefs);
+    if (entry.primary) pools.push([{ ids: [entry.primary.bookId], ch: entry.primary.chapter || null, toCh: null }]);
+  }
+  if (where !== 'title') pools.push(entry.textRefs);
+  return qRefs.some((q) => pools.some((pool) => pool.some((r) => {
+    if (!r.ids.some((id) => q.ids.includes(id))) return false;
+    if (q.ch == null) return true;
+    if (r.ch == null) return false;
+    const to = r.toCh || r.ch;
+    return q.ch >= r.ch && q.ch <= to;
+  })));
+}

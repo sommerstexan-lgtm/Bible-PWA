@@ -4012,6 +4012,8 @@ textarea.cs-answer {
 .gn-row-meta { font-size: 0.85em; color: var(--text-dim); margin-top: 0.15rem; }
 .gn-badge { display: inline-block; padding: 0 0.45em; border-radius: 6px; background: rgba(79,195,247,0.18); color: var(--text); font-weight: 600; }
 .gn-badge-warn { background: rgba(244,196,48,0.22); }
+.gn-badge-soft { background: rgba(255,255,255,0.08); font-weight: 500; }
+.gn-count-row #gn-widen { margin-left: auto; background: rgba(79,195,247,0.18); color: var(--text); }
 mark.gn-hit { background: var(--search-hit-bg); color: var(--search-hit-text); padding: 0 0.1em; border-radius: 3px; }
 .gn-title-warn { margin: 0 0 0.3rem; font-size: 0.85em; color: #f4c430; }
 .gn-nav-pos { flex: 1; text-align: center; color: var(--text-dim); font-size: 0.9em; }

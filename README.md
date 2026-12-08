@@ -1,3 +1,12 @@
+## New in 7.29.0
+**General notes: finds every note it should**
+- **Book filter fixed.** Before, a note counted for a book only when its title *started* with "Book chapter". Notes like *Who wrote Chronicles?*, *Josiah's reform (2 Kings 22–23)* or *Background: Ezra & Nehemiah* were hidden whenever a Book or group (Old Testament, Minor Prophets…) was chosen. Now a note is in a book when its **title names the book anywhere** (abbreviations, II Kings, First John, "Chronicles" = both books), or its **text cites it with a chapter** ("see 2 Kings 11:4"), marked **Cites 2 Kings 11:4** in the list. Book counts in the menu use the same rule.
+- Words that are also ordinary words or people (Kings, Mark, Acts, Numbers, Judges, Romans, James…) count only with a chapter, a 1/2/3 in front, or "book / gospel / letter of", so *Kings of Judah list* or *Mark of the beast* do not land in the wrong book.
+- **Search by reference.** Type *2 Chr 23*, *Ezra* or *1 John 4:8* and the list shows every note on that passage, including notes that only cite it in their text.
+- **Nothing hidden by "Search in".** With *Title only* or *Note only*, a button shows how many more notes the other place would find (**+3 in note text — search both**). **Clear filters** also sets Search in back to Title + note.
+- **Canon order** places notes by the first book in their title, not only titles that start with a passage ("No book in title" holds the rest). Last edited falls back to the created date for notes that have none.
+- **Faster.** Every note is read once when the list opens; a search builds one matcher, not one per note; typing waits a moment before redrawing; one click handler serves every row.
+
 ## New in 7.28.1
 **General notes list: a jump bar that works**
 - The row of chips that ran off both edges is gone. The pinned bar is now one row: **↑ Top** · **‹** · **the book (or letter, or month) you are in** with its count and "9 of 10" · **›** · **◎** (last opened note).

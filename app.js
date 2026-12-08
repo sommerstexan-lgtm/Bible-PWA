@@ -5,6 +5,7 @@ Highlight system: solid background fills + mandatory pure black/white contrast t
 import { initNameVariants, findGroupFor, otherSpellings, addSpelling, removeSpelling, allGroups } from './name-variants.js';
 
 import * as storage from './storage.js';
+import { buildNoteIndex, bookHit, queryAsRefs, refHit } from './notes-index.js';
 import * as bible from './bible.js';
 import * as analyze from './analyze.js';
 import { getChapterContext } from './context-data.js';
@@ -22,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.28.1';
+const APP_VERSION = '7.29.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15427,22 +15428,24 @@ function gnParseQuery(q) {
   return terms;
 }
 
-/** One matcher for the General notes search box (letters inside words count, as before). */
+/** One matcher for the General notes search box (letters inside words count, as before).
+ *  Built once per search, never once per note. */
 function gnMatcher(terms) {
   const q = (terms || []).map((t) => (/\s/.test(t) ? '"' + t + '"' : t)).join(' ');
   return hl.createMatcher(q, { wholeWord: false, minLength: 1 });
 }
 
-function gnMark(text, terms) {
-  if (!terms || !terms.length) return escapeHtml(String(text || ''));
-  return hl.markString(text, gnMatcher(terms), { any: true });
+/** Title with hits marked. m: a matcher from gnMatcher, or null for none. */
+function gnMark(text, m) {
+  if (!m || m.isEmpty) return escapeHtml(String(text || ''));
+  return hl.markString(text, m, { any: true });
 }
 
 /** Preview text: around the first match in the note body, else its opening (already marked). */
-function gnSnippet(text, terms) {
+function gnSnippet(text, m) {
   const one = String(text || '').replace(/\s+/g, ' ').trim();
   if (!one) return '';
-  return hl.snippetHtml(one, gnMatcher(terms || []), { before: 50, after: 120, max: 140 });
+  return hl.snippetHtml(one, m || gnMatcher([]), { before: 50, after: 120, max: 140 });
 }
 
 function gnShortDate(iso) {
@@ -15485,6 +15488,9 @@ async function openGeneralNotesList() {
   try { list = await storage.getAllGeneralNotes(); } catch (_) { list = []; }
   const view = loadGnView();
   const passageOf = new Map(list.map(n => [n.id, gnPassage(n.title)]));
+  // Every book each note names (title anywhere, and references in its text), read once.
+  const noteIdx = buildNoteIndex(list, { passageOf: (t) => gnPassage(t), counts: GN_CHAPTER_COUNTS });
+  const byId = new Map(list.map(n => [n.id, n]));
 
   const overlay = showOverlay(`
     <div class="panel trail-panel gn-list-panel">
@@ -15506,7 +15512,7 @@ async function openGeneralNotesList() {
         <button type="button" id="gn-defs" title="What do these categories mean?">Definitions</button>
         <button type="button" id="gn-manage">Categories…</button>
       </div>
-      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-reset" hidden>Clear filters</button></div>
+      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
       <nav class="gn-jump" id="gn-jump" aria-label="Jump to a group" hidden></nav>
       <div id="gn-list"></div>
     </div>
@@ -15521,6 +15527,7 @@ async function openGeneralNotesList() {
   const scopeSel = $('#gn-scope', overlay);
   const countEl = $('#gn-count', overlay);
   const resetBtn = $('#gn-reset', overlay);
+  const widenBtn = $('#gn-widen', overlay);
   let shown = [];
 
   $('.search-close', overlay).onclick = () => closeOverlay(overlay);
@@ -15536,7 +15543,7 @@ async function openGeneralNotesList() {
   }
 
   function openNote(id) {
-    const rec = list.find(x => x.id === id);
+    const rec = byId.get(id);
     persist();
     gnSetLastId(id);
     closeOverlay(overlay);
@@ -15557,8 +15564,11 @@ async function openGeneralNotesList() {
   }
 
   function populateBookFilter() {
+    // Count = notes that name the book (title or text), the same rule the filter uses.
     const counts = {};
-    passageOf.forEach(p => { if (p) counts[p.bookId] = (counts[p.bookId] || 0) + 1; });
+    noteIdx.forEach(e => {
+      new Set([...e.titleBooks, ...e.textBooks]).forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+    });
     const canon = bible.CANONICAL_BOOKS || [];
     const bookOpts = (t) => canon.filter(b => b.testament === t)
       .map(b => `<option value="${b.id}">${escapeHtml(b.name)}${counts[b.id] ? ' (' + counts[b.id] + ')' : ''}</option>`).join('');
@@ -15579,59 +15589,94 @@ async function openGeneralNotesList() {
   populateBookFilter();
 
   // ----- filtering + sorting -----
-  function computeShown() {
+  // A note is in a Book when its title names the book anywhere ("Who wrote Chronicles?",
+  // "Josiah (2 Kings 22)") or its text cites it with a chapter ("see 2 Kings 11:4").
+  // Search: words in any order, "phrases", or a reference ("2 Chr 23", "Ezra") that also
+  // finds notes citing that passage. One matcher per search, built once.
+  function noteMatches(n, f, scope) {
+    if (!gnCategoryMatches(n, f.cat)) return false;
+    const e = noteIdx.get(n.id);
+    if (f.bookSet && !bookHit(e, f.bookSet, 'any')) return false;
+    if (f.matcher.isEmpty && !f.qRefs) return true;
+    if (f.qRefs && refHit(e, f.qRefs, scope === 'title' ? 'title' : scope === 'body' ? 'text' : 'any')) return true;
+    if (f.matcher.isEmpty) return false;
+    if (scope !== 'body' && f.matcher.test(n.title || '')) return true;
+    if (scope !== 'title' && f.matcher.test(n.text || '')) return true;
+    return false;
+  }
+
+  function currentFilter() {
     const terms = gnParseQuery(filterBox.value);
+    return {
+      terms,
+      matcher: gnMatcher(terms),
+      qRefs: queryAsRefs(filterBox.value, GN_CHAPTER_COUNTS),
+      cat: catFilter.value,
+      bookSet: gnBookSet(bookFilter.value)
+    };
+  }
+
+  function sortKeyOf(n) {
+    const e = noteIdx.get(n.id);
+    return e ? e.primary : null;
+  }
+
+  function computeShown() {
+    const f = currentFilter();
     const scope = scopeSel.value;
-    const cat = catFilter.value;
-    const bookSet = gnBookSet(bookFilter.value);
-    const out = list.filter(n => {
-      if (!gnCategoryMatches(n, cat)) return false;
-      if (bookSet) {
-        const p = passageOf.get(n.id);
-        if (!p || !bookSet.has(p.bookId)) return false;
-      }
-      if (!terms.length) return true;
-      const hay = (scope === 'title' ? (n.title || '')
-        : scope === 'body' ? (n.text || '')
-        : (n.title || '') + '\n' + (n.text || '')).toLowerCase();
-      return gnMatcher(terms).test(hay);
-    });
+    const out = list.filter(n => noteMatches(n, f, scope));
+    // With Title only / Note only, how many more the other place would add.
+    let widen = 0;
+    if (scope !== 'both' && (!f.matcher.isEmpty || f.qRefs)) {
+      widen = list.reduce((k, n) => k + (noteMatches(n, f, 'both') ? 1 : 0), 0) - out.length;
+    }
     const sort = sortSel.value;
     const byTitle = (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+    const ts = (iso) => { const t = Date.parse(iso || ''); return isNaN(t) ? 0 : t; };
     if (sort === 'canon' || sort === 'hebrew') {
       const heb = sort === 'hebrew';
       out.sort((a, b) => {
-        const pa = passageOf.get(a.id), pb = passageOf.get(b.id);
+        const pa = sortKeyOf(a), pb = sortKeyOf(b);
         if (!pa || !pb) return pa ? -1 : pb ? 1 : byTitle(a, b);
         return (gnCanonIndex(pa.bookId, heb) - gnCanonIndex(pb.bookId, heb)) ||
-          (pa.chapter - pb.chapter) || ((pa.verse || 0) - (pb.verse || 0)) || byTitle(a, b);
+          ((pa.chapter || 0) - (pb.chapter || 0)) || ((pa.verse || 0) - (pb.verse || 0)) || byTitle(a, b);
       });
     } else if (sort === 'title') {
       out.sort(byTitle);
     } else if (sort === 'created') {
-      out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      out.sort((a, b) => (ts(b.createdAt) - ts(a.createdAt)) || byTitle(a, b));
     } else {
-      out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      out.sort((a, b) => (ts(b.updatedAt || b.createdAt) - ts(a.updatedAt || a.createdAt)) || byTitle(a, b));
     }
-    return { out, terms };
+    return { out, f, widen };
   }
 
-  function rowHtml(n, terms) {
+  function rowHtml(n, f) {
     const scope = scopeSel.value;
     const p = passageOf.get(n.id);
-    const titleTerms = scope === 'body' ? [] : terms;
-    const bodyTerms = scope === 'title' ? [] : terms;
-    const snip = gnSnippet(n.text, bodyTerms);
+    const e = noteIdx.get(n.id);
+    const titleM = scope === 'body' ? null : f.matcher;
+    const bodyM = scope === 'title' ? null : f.matcher;
+    const snip = gnSnippet(n.text, bodyM);
     const meta = [];
     if (p) meta.push(`<span class="gn-badge">${escapeHtml(p.label)}</span>`);
-    else if (GN_PASSAGE_CATS.includes(n.category)) meta.push('<span class="gn-badge gn-badge-warn" title="The title does not start with a book and chapter, so this note cannot sort in canon order or show in the coverage grid">⚠ No passage in title</span>');
+    else if (e && e.titleBooks.size) {
+      const names = Array.from(e.titleBooks).sort((a, b) => gnCanonIndex(a) - gnCanonIndex(b)).map(gnBookName);
+      meta.push(`<span class="gn-badge gn-badge-soft" title="Books named in the title">${escapeHtml(names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''))}</span>`);
+    }
+    if (f.bookSet && bookHit(e, f.bookSet, 'any') === 'text') {
+      const r = e.textRefs.find(x => x.ids.some(id => f.bookSet.has(id)));
+      const id = r ? r.ids.find(x => f.bookSet.has(x)) : '';
+      if (r) meta.push(`<span class="gn-badge gn-badge-soft" title="The book is not in the title; the note text cites it">Cites ${escapeHtml(gnBookName(id) + ' ' + r.ch + (r.v ? ':' + r.v : ''))}</span>`);
+    }
+    if (!p && GN_PASSAGE_CATS.includes(n.category)) meta.push('<span class="gn-badge gn-badge-warn" title="The title does not start with a book and chapter, so this note cannot sort in canon order or show in the coverage grid">⚠ No passage in title</span>');
     meta.push(escapeHtml(n.category || 'Uncategorized'));
     const ed = gnShortDate(n.updatedAt);
     if (ed) meta.push('Edited ' + escapeHtml(ed));
     return `
       <div class="gn-row-wrap${n.id === view.lastId ? ' gn-row-last' : ''}" data-id="${escapeHtml(n.id)}">
         <button type="button" class="xref-item gn-row" data-id="${escapeHtml(n.id)}">
-          <strong>${gnMark(n.title || 'Untitled note', titleTerms)}</strong>
+          <strong>${gnMark(n.title || 'Untitled note', titleM)}</strong>
           <div class="gn-row-meta">${meta.join(' · ')}</div>
           ${snip ? `<div class="trail-src">${snip}</div>` : ''}
         </button>
@@ -15640,14 +15685,16 @@ async function openGeneralNotesList() {
   }
 
   function renderList() {
-    const { out, terms } = computeShown();
+    const { out, f, widen } = computeShown();
     shown = out;
     gnNavIds = out.map(n => n.id);
-    const filtered = !!(catFilter.value || bookFilter.value || terms.length);
+    const filtered = !!(catFilter.value || bookFilter.value || f.terms.length || scopeSel.value !== 'both');
     countEl.textContent = filtered
       ? `${out.length} of ${list.length} note${list.length === 1 ? '' : 's'}`
       : `${list.length} note${list.length === 1 ? '' : 's'}`;
     resetBtn.hidden = !filtered;
+    widenBtn.hidden = !(widen > 0);
+    if (widen > 0) widenBtn.textContent = `+${widen} in ${scopeSel.value === 'title' ? 'note text' : 'titles'} — search both`;
     if (!list.length) {
       el.innerHTML = '<p style="color:var(--text-dim)">None yet. Tap New note and give it a title.</p>';
       return;
@@ -15659,15 +15706,15 @@ async function openGeneralNotesList() {
     const sortKey = sortSel.value;
     const groupOf = (n) => {
       if (sortKey === 'canon' || sortKey === 'hebrew') {
-        const p = passageOf.get(n.id);
-        return p ? { key: p.bookId, label: gnBookName(p.bookId), chip: gnBookName(p.bookId) } : { key: '_none', label: 'No passage in title', chip: 'No passage' };
+        const p = sortKeyOf(n);
+        return p ? { key: p.bookId, label: gnBookName(p.bookId), chip: gnBookName(p.bookId) } : { key: '_none', label: 'No book in title', chip: 'No book' };
       }
       if (sortKey === 'title') {
         const c = String(n.title || '').trim().charAt(0).toUpperCase();
         const k = /[A-Z]/.test(c) ? c : (/\d/.test(c) ? '#' : '…');
         return { key: k, label: k === '#' ? 'Numbers (1 Kings, 2 Samuel…)' : k === '…' ? 'Other' : k, chip: k };
       }
-      const iso = sortKey === 'created' ? n.createdAt : n.updatedAt;
+      const iso = sortKey === 'created' ? n.createdAt : (n.updatedAt || n.createdAt);
       const d = iso ? new Date(iso) : null;
       if (!d || isNaN(d)) return { key: '_nodate', label: 'No date', chip: 'No date' };
       const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -15684,21 +15731,25 @@ async function openGeneralNotesList() {
         lastKey = g.key;
       }
       groups[groups.length - 1].count++;
-      html += rowHtml(n, terms);
+      html += rowHtml(n, f);
     });
     el.innerHTML = html;
     renderJump(groups, out);
-    $$('.gn-row', overlay).forEach(btn => { btn.onclick = () => openNote(btn.dataset.id); });
-    $$('.gn-open-reader', overlay).forEach(btn => {
-      btn.onclick = () => {
-        const p = passageOf.get(btn.dataset.id);
-        if (!p) return;
-        persist();
-        gnSetLastId(btn.dataset.id);
-        gnOpenInReader(p.bookId, p.chapter, [overlay]);
-      };
-    });
   }
+  // One click handler for every row (rows are rebuilt on each search).
+  el.addEventListener('click', (ev) => {
+    const reader = ev.target.closest('.gn-open-reader');
+    if (reader) {
+      const p = passageOf.get(reader.dataset.id);
+      if (!p) return;
+      persist();
+      gnSetLastId(reader.dataset.id);
+      gnOpenInReader(p.bookId, p.chapter, [overlay]);
+      return;
+    }
+    const row = ev.target.closest('.gn-row');
+    if (row) openNote(row.dataset.id);
+  });
 
   // ----- Jump bar: ↑ Top · ‹ · [current group ▾] · › · ◎ Last opened -----
   // The middle button names the group you are in; it opens an index of every group
@@ -15834,15 +15885,21 @@ async function openGeneralNotesList() {
     persist();
   }
 
-  filterBox.oninput = onFilterChange;
+  // Typing waits a moment so a fast typist does not rebuild the list on every letter.
+  let typeTimer = null;
+  filterBox.oninput = () => { clearTimeout(typeTimer); typeTimer = setTimeout(onFilterChange, 120); };
+  filterBox.onkeydown = (ev) => { if (ev.key === 'Enter') { clearTimeout(typeTimer); onFilterChange(); } };
   catFilter.onchange = onFilterChange;
   bookFilter.onchange = onFilterChange;
   sortSel.onchange = onFilterChange;
   scopeSel.onchange = onFilterChange;
+  widenBtn.onclick = () => { scopeSel.value = 'both'; onFilterChange(); };
   resetBtn.onclick = () => {
+    clearTimeout(typeTimer);
     filterBox.value = '';
     catFilter.value = '';
     bookFilter.value = '';
+    scopeSel.value = 'both';
     onFilterChange();
   };
   if (panel) {
@@ -24173,7 +24230,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
