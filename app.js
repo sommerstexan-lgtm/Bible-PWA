@@ -24,7 +24,7 @@ import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.38.0';
+const APP_VERSION = '7.38.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20597,13 +20597,14 @@ function narrRenderBar() {
 
 // ----- Narrator settings -----
 // v7.38.0: the clearest voices first. Natural / online voices, then Google's, then the rest of English.
-// The basic "Chrome OS …" and eSpeak voices are the most robotic, so they come last.
+// eSpeak voices are the most robotic, so they come last. (On a Chromebook the "Chrome OS …" voices are
+// Google's own and the best a page is given, so they are not marked down.)
 function narrVoiceRank(v) {
   const n = v.name || '';
   const en = /^en/i.test(v.lang || '') ? 0 : 10;
   if (/natural|neural|online|enhanced|premium/i.test(n)) return en + 0;
   if (/^google/i.test(n)) return en + 1;
-  if (/espeak|chrome ?os/i.test(n)) return en + 3;
+  if (/espeak/i.test(n)) return en + 3;
   return en + 2;
 }
 function narrVoiceTag(v) {
@@ -20642,7 +20643,7 @@ function openNarratorSettings() {
         '<label class="narr-field">Speed <select id="narr-rate">' + rates.map((r) => '<option value="' + r + '"' + (r === rate ? ' selected' : '') + '>' + r + '×</option>').join('') + '</select></label>' +
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
-      '<p class="narr-hint">Voices marked <b>best</b> or <b>good</b> (Google, Natural) say names far better than the <b>basic</b> “Chrome OS” voices. Google voices need the internet. On a Chromebook more can be added in Settings → Accessibility → Text-to-Speech.</p>' +
+      '<p class="narr-hint">Voices marked <b>best</b> or <b>good</b> (Natural, Google) sound most natural; <b>basic</b> ones are robotic. On a Chromebook the “Chrome OS” voices are Google’s own: try each number with Test and keep the one you like.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
       '<h3 class="narr-h">Pronunciation</h3>' +
       '<label class="narr-chk"><input type="checkbox" id="narr-pron-on"' + (pronounceOn() ? ' checked' : '') + '> <span>Say names from this list<small>Before a verse is read, each name below is swapped for a sound-it-out spelling. Only the voice hears it; your Bible text never changes. Write syllables in small letters with hyphens (jee-hoh-ad-un), and tap ▶ to hear one.</small></span></label>' +

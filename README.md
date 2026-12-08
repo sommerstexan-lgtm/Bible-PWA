@@ -1,9 +1,12 @@
+## New in 7.38.1
+- On a Chromebook every voice was marked **basic**. The "Chrome OS" voices are Google's own voices, so they are no longer marked down; only eSpeak voices are.
+
 ## New in 7.38.0
 **The narrator says Bible names properly**
 - Speech voices guess at Hebrew and Greek names, so *Jehoaddan*, *Bethshemesh* and *Obededom* came out garbled. The narrator now has a **pronunciation list of about 3,250 KJV names**. These are all the names a voice is likely to get wrong, from *Aaronites* to *Zuzims*, written the traditional English way in sound-it-out syllables (*Amaziah → am-uh-zye-uh*). Just before a verse is spoken, each name is swapped for its spelling. Only the voice hears it; your Bible text never changes.
 - Familiar names that voices already say well (David, Egypt, Peter …) are left alone.
 - **Narrator ⚙ → Pronunciation**: find any name, hear it with **▶**, type a better spelling, or tap **✕** to have it read as written. Type a new word to **+ Add** it. Your changes are marked *yours*; **↺** puts a name back, and **Undo all my changes** resets the list. A switch turns the whole list off.
-- **Better voices first.** The voice lists now put Natural and Google voices at the top, marked **best** / **good**, and the robotic "Chrome OS" voices at the bottom, marked **basic**. Choosing a Google or Natural voice makes the biggest difference.
+- **Better voices first.** The voice lists now put Natural and Google voices at the top, marked **best** / **good**, and robotic eSpeak voices at the bottom, marked **basic**. On a Chromebook the "Chrome OS US English 1–8" voices are Google's own and are not marked down; try each with **Test the voices**.
 - **Test the voices** now reads a verse full of names (Amaziah, Joash, Jehoahaz) so you can hear the difference.
 
 ## New in 7.37.0
