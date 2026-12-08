@@ -1,3 +1,11 @@
+## New in 7.36.0
+**Chapter study steps: the check shows the moment you tap**
+- Tapping **Outline** for a new section added the outline to the verse notes and showed "Outline added…", but the circle only filled in after the reading area behind the panel had been redrawn. On a slower device it looked unticked, and a second tap just as the check appeared could untick it.
+- Now every step circle (Outline, Read, Shape, Write, Compare) shows its check the instant you tap. It is saved straight after, and taps on the step line wait until that save is done, so a double tap can no longer undo it. The slow redraw of the reading area comes last.
+- If an outline line has no verse range, the message now says so ("Nothing added (no verse range in the outline for X)") and the circle stays empty.
+- **Write** still ticks itself when every answer box for the section (and its pair) has something in it; it updates when you leave the answer box.
+- Closing Chapter study while the cursor was still in an answer box gave a hidden error after saving (your answers were saved); that is fixed.
+
 ## New in 7.35.0
 **Paint several colors without tapping Done**
 - With the color tray open, select words, tap a color, then select the next words, **in the same verse or any other verse of the chapter**, and tap the next color. The tray moves to whichever verse you select in. Tap **Done** only when you have finished.

@@ -23,7 +23,7 @@ import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel } from './narrator.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.35.0';
+const APP_VERSION = '7.36.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -18351,7 +18351,8 @@ async function paintChapterStudyBody(overlay) {
           chapterStudy.structDirty = true;
         });
         box.addEventListener('blur', () => {
-          if (chapterStudy.structDirty) saveStructNow();
+          // Closing Chapter study saves first and then clears it; a late blur has nothing to do.
+          if (chapterStudy && chapterStudy.structDirty) saveStructNow();
         });
         attachChapterStudyKeyboardFix(box);
       });
@@ -18911,12 +18912,15 @@ async function studyLoadOutline(overlay, unit) {
     try { await paintVerseNoteState(key); } catch (_) {}
     added++;
   }
-  // v7.14.3: redraw the chapter in the reading area so the new note ranges get their brackets
-  // at once, the same as saving from the Note dialog does.
-  if (added && currentBookId === chapterStudy.bookId && Number(currentChapter) === Number(chapterStudy.chapter)) {
+  return { added, skipped };
+}
+// v7.14.3: redraw the chapter in the reading area so the new note ranges get their brackets
+// at once, the same as saving from the Note dialog does. v7.36.0: run after the check is saved
+// and shown (it is the slow part), not before.
+async function studyRedrawAfterOutline(r) {
+  if (r && r.added && chapterStudy && currentBookId === chapterStudy.bookId && Number(currentChapter) === Number(chapterStudy.chapter)) {
     try { await renderChapter(currentBookId, currentChapter, { preserveScroll: true }); } catch (_) {}
   }
-  return { added, skipped };
 }
 function studyCompareOverlay(overlay, unit) {
   const s = liveStructDraft() || overlay._csStruct;
@@ -19043,14 +19047,20 @@ function renderStudySteps(overlay) {
     renderStudySteps(overlay);
   };
   if (!unit) return;
+  // v7.36.0: show the change at once, then save; taps wait until the save is done.
   const mark = async (step, val) => {
     const cur = data.units[unit.key] || (data.units[unit.key] = {});
     cur[step] = val;
-    await saveStudySteps(overlay);
+    overlay._studyBusy = true;
     renderStudySteps(overlay);
+    try { await saveStudySteps(overlay); }
+    finally { overlay._studyBusy = false; }
   };
   box.querySelectorAll('.study-chk').forEach((c) => {
     c.onclick = () => {
+      // v7.36.0: a step still being saved ignores more taps, so a second tap while the
+      // first is working can never untick it.
+      if (overlay._studyBusy) return;
       const st = list.find((x) => x.id === c.dataset.step);
       // v7.14.2: ticking Outline loads it, so the circle and the word never disagree.
       if (c.dataset.step === 'outline' && !(st && isDone(st))) {
@@ -19062,12 +19072,33 @@ function renderStudySteps(overlay) {
   });
   box.querySelectorAll('.study-act').forEach((b) => {
     b.onclick = async () => {
+      if (overlay._studyBusy) return;
       const step = b.dataset.step;
       if (step === 'outline') {
-        const r = await studyLoadOutline(overlay, unit);
-        showAppStatus(r.added ? 'Outline added to the verse note' + (r.added > 1 ? 's' : '') + ' of ' + unit.label + ', with the verse range.' + (r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') + '.' : '') :
-          'Nothing added' + (r.skipped.length ? ': ' + r.skipped.join(', ') : '') + '.', r.added ? 'done' : 'info');
-        if (r.added || r.skipped.length) await mark('outline', true);
+        // v7.36.0: the check shows the moment you tap. The notes are written next, then the
+        // check is saved, then the message, and the slow redraw of the reading area comes last.
+        // Before, the message came first and the check only after the redraw, so on a slower
+        // device it looked unticked, and a second tap just as it appeared unticked it.
+        overlay._studyBusy = true;
+        const cur = data.units[unit.key] || (data.units[unit.key] = {});
+        const was = !!cur.outline;
+        cur.outline = true;
+        renderStudySteps(overlay);
+        let r = { added: 0, skipped: [] };
+        try {
+          r = await studyLoadOutline(overlay, unit);
+          if (!(r.added || r.skipped.length)) cur.outline = was;
+          await saveStudySteps(overlay);
+          showAppStatus(r.added ? 'Outline added to the verse note' + (r.added > 1 ? 's' : '') + ' of ' + unit.label + ', with the verse range.' + (r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') + '.' : '') :
+            'Nothing added' + (r.skipped.length ? ': ' + r.skipped.join(', ') : ' (no verse range in the outline for ' + unit.label + ')') + '.', r.added ? 'done' : 'info');
+        } catch (_) {
+          cur.outline = was;
+          showAppStatus('Could not add the outline to the notes.', 'fail');
+        } finally {
+          overlay._studyBusy = false;
+          renderStudySteps(overlay);
+        }
+        await studyRedrawAfterOutline(r);
       } else if (step === 'readA' || step === 'readB') {
         const el = unit.els[step === 'readA' ? 0 : 1];
         const ei = overlay._csStruct.elements.indexOf(el);
@@ -19087,6 +19118,7 @@ function renderStudySteps(overlay) {
     };
   });
   box.querySelector('.study-next').onclick = async () => {
+    if (overlay._studyBusy) return;
     const cur = data.units[unit.key] || (data.units[unit.key] = {});
     cur.done = true;
     await saveStudySteps(overlay);
