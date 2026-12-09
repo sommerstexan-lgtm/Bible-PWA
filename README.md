@@ -1,3 +1,9 @@
+## New in 7.42.0
+- **Compare now includes a section's parts** (like B′.1, B′.2, B′.3). A section's meaning is built on its parts, so they come first: each part has all five questions, editable with Copy and Paste, and then come the answers for the whole section.
+- In "What the outline says", each part's outline line is listed under its section, with its own **Copy** button and the pattern of the parts (chiasm, parallel and so on).
+- If the parts leave out a verse, share a verse, or reach outside the section, a **Check the parts** note says so, so a mistake in a part is caught before it carries into the whole section.
+- Part answers changed in Compare save to the same place as the part boxes in Literary structure.
+
 ## New in 7.41.0
 - **A gold Compare button beside Shape.** Once every other step for the letter you are on is checked (Outline, Read, Shape, Write), a gold **Compare** button appears next to **Shape**. After you compare, it reads **Compare ✓**, and you can open it again at any time.
 - **Compare is now a place to work, not only to look.** It shows **all** your answers for the section: all five questions for each section, and all three "together" questions for a pair. Before, it showed only "Main point or event". Every answer is a box you can edit, with **Copy** (the words you selected, or the whole box) and **Paste** (where the cursor is). Beside them is what the outline says, with a **Copy** button on each line and on the "What ties them" or "Why it is the center" note.

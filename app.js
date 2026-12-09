@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.41.0';
+const APP_VERSION = '7.42.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -19035,20 +19035,47 @@ function studyCompareOverlay(overlay, unit) {
     '<button type="button" class="study-cmp-tool" data-act="paste" title="Paste where the cursor is">Paste</button></span>';
   const field = (attrs, q, val, rows) => '<div class="study-cmp-field"><div class="study-cmp-fhead"><b>' + escapeHtml(q) + '</b>' + tools + '</div>' +
     '<textarea class="study-cmp-ta" ' + attrs + ' rows="' + rows + '">' + escapeHtml(String(val || '')) + '</textarea></div>';
+  // v7.42.0: a section's parts (B′.1, B′.2 …) come first, since the section's meaning is built on them.
+  if (!s.partAnswers || typeof s.partAnswers !== 'object') s.partAnswers = {};
+  const partsOf = (el) => {
+    try { return overlay._csOutlineNotes ? subsectionsFor(overlay._csOutlineNotes, el) : null; } catch (_) { return null; }
+  };
   let mine = '';
   unit.els.forEach((e) => {
     const live = findElByLabel(s, e.label);
     const ei = s.elements.indexOf(live);
     if (ei < 0) return;
-    mine += '<h3 class="study-cmp-h">' + escapeHtml(live.label) + ' · ' + escapeHtml(live.range || '') + '</h3>' +
-      INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '"', q, (live.answers || [])[pi], pi === 0 ? 5 : 3)).join('');
+    const sub = partsOf(live);
+    mine += '<h3 class="study-cmp-h">' + escapeHtml(live.label) + ' · ' + escapeHtml(live.range || '') + '</h3>';
+    if (sub && sub.items.length) {
+      sub.items.forEach((it) => {
+        const ans = Array.isArray(s.partAnswers[it.label]) ? s.partAnswers[it.label] : [];
+        mine += '<div class="study-cmp-part"><h4 class="study-cmp-ph">Part ' + escapeHtml(it.label) + ' · ' + escapeHtml(it.range || '') + '</h4>' +
+          INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="sub" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '"', q.replace(/this section$/, 'this part'), ans[pi], pi === 0 ? 4 : 2)).join('') +
+          '</div>';
+      });
+      mine += '<h4 class="study-cmp-ph">The whole of ' + escapeHtml(live.label) + '</h4>';
+    }
+    mine += INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '"', q, (live.answers || [])[pi], pi === 0 ? 5 : 3)).join('');
   });
   if (g) mine += '<h3 class="study-cmp-h">' + escapeHtml(unit.label) + ' together</h3>' +
     COMBINED_PROMPTS.map((q, pi) => field('data-kind="group" data-gi="' + unit.groupIdx + '" data-pi="' + pi + '"', q, (g.answers || [])[pi], 4)).join('');
   const copyBtn = (text) => '<button type="button" class="study-cmp-tool" data-copy="' + attrEsc(text) + '">Copy</button>';
   const outl = unit.els.map((e) => {
     const line = e.label + ' (' + (e.range || '') + ') ' + (e.note || '');
-    return '<div class="study-cmp-outl"><p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>' + copyBtn(line.trim()) + '</div>';
+    let h = '<div class="study-cmp-outl"><p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>' + copyBtn(line.trim()) + '</div>';
+    const sub = partsOf(findElByLabel(s, e.label) || e);
+    if (sub && sub.items.length) {
+      const pat = subPatternLabel(sub.pattern);
+      h += '<div class="study-cmp-parts">' + (pat ? '<p class="study-cmp-pat">Parts of ' + escapeHtml(e.label) + ' · ' + escapeHtml(pat) + '</p>' : '') +
+        sub.items.map((it) => {
+          const pl = it.label + ' (' + (it.range || '') + ') ' + (it.note || '');
+          return '<div class="study-cmp-outl"><p><b>' + escapeHtml(it.label) + ' (' + escapeHtml(it.range || '') + ')</b> ' + escapeHtml(it.note || '') + '</p>' + copyBtn(pl.trim()) + '</div>';
+        }).join('') +
+        (sub.issues && sub.issues.length ? '<p class="study-cmp-warn"><b>Check the parts:</b> ' + sub.issues.map(escapeHtml).join(' ') + '</p>' : '') +
+        '</div>';
+    }
+    return h;
   }).join('');
   const tieLab = unit.center ? 'Why it is the center:' : 'What ties them:';
   const ov = showOverlay(
@@ -19088,7 +19115,12 @@ function studyCompareOverlay(overlay, unit) {
       if (kind === 'missed') { cur.missed = ta.value; return; }
       let list = null;
       let sel = '';
-      if (kind === 'el') {
+      if (kind === 'sub') {
+        const lab = ta.dataset.part;
+        if (!Array.isArray(s.partAnswers[lab])) s.partAnswers[lab] = ['', '', '', '', ''];
+        list = s.partAnswers[lab];
+        sel = 'textarea.cs-struct-answer[data-kind="sub"][data-part="' + CSS.escape(lab) + '"][data-pi="' + pi + '"]';
+      } else if (kind === 'el') {
         const el = s.elements[Number(ta.dataset.ei)];
         if (!el) return;
         if (!Array.isArray(el.answers)) el.answers = ['', '', '', '', ''];
@@ -19105,7 +19137,14 @@ function studyCompareOverlay(overlay, unit) {
       list[pi] = ta.value;
       chapterStudy.structDirty = true;
       const open = overlay.querySelector(sel);
-      if (open) open.value = ta.value;
+      if (open) {
+        open.value = ta.value;
+        const cnt = kind === 'sub' && open.closest('.struct-sub') && open.closest('.struct-sub').querySelector('.struct-sub-count');
+        if (cnt) {
+          const n = list.filter((a) => String(a || '').trim()).length;
+          cnt.textContent = n ? ' · ' + n + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '';
+        }
+      }
     });
   };
   const save = async (mark) => {
