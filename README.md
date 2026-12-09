@@ -1,3 +1,6 @@
+## New in 7.40.1
+- **Chapter study's narrator now has the natural voices too.** Its Voice menu only listed the device's voices, so with a natural voice chosen it said “natural:p_ryan is not on this device” and would not start. It now shows the same list as Narrator settings and reads with the natural voice.
+
 ## New in 7.40.0
 - **New fast natural voices** (Ryan, Joe, Linda, Amy, and British Alan and Cori). On an everyday Chromebook the first natural voices (now called **Natural HD**) could need 5 or more seconds of work for each second of speech, so a chapter could take most of an hour to get ready. The new voices are about 8 times lighter: in testing, Listen started in about 6 seconds and read 16 verses in a row with no pauses. Names still use the exact pronunciations from the list.
 - Each fast voice is a one-time download of about 63 MB, kept by the browser.

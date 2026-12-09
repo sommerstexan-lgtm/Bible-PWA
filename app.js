@@ -21,11 +21,11 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
-import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
+import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.40.0';
+const APP_VERSION = '7.40.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20996,7 +20996,7 @@ function setupChapterStudyNarrator(overlay) {
   }
   function voiceName() {
     const v = voiceSelect.value || '';
-    return v ? escapeHtml(v) : '';
+    return v ? escapeHtml(isNaturalName(v) ? naturalLabel(v) : v) : '';
   }
   const undoAct = { label: 'Undo', fn: () => { if (N.playing) return; N.queue.pop(); N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
   const clearAct = { label: 'Clear', fn: () => { if (N.playing) return; N.queue = []; N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
@@ -21270,23 +21270,9 @@ function setupChapterStudyNarrator(overlay) {
     if (voices.length === lastVoiceCount) return;
     lastVoiceCount = voices.length;
     const saved = narratorStoreGet(NARRATOR_VOICE_KEY);
-    const sorted = voices.slice().sort((a, b) => {
-      const ea = /^en/i.test(a.lang) ? 0 : 1;
-      const eb = /^en/i.test(b.lang) ? 0 : 1;
-      return ea - eb || a.name.localeCompare(b.name);
-    });
-    voiceSelect.innerHTML = '';
-    const ph = document.createElement('option');
-    ph.value = '';
-    ph.textContent = voices.length ? 'Voice' : 'No voices';
-    voiceSelect.appendChild(ph);
-    sorted.forEach((v) => {
-      const opt = document.createElement('option');
-      opt.value = v.name;
-      opt.textContent = v.name + (v.lang ? ' (' + v.lang + ')' : '') + (v.name === saved ? ' ★' : '');
-      voiceSelect.appendChild(opt);
-    });
-    if (saved && voices.some((v) => v.name === saved)) {
+    // v7.40.1: the same list as Narrator settings, natural voices included (they were missing here).
+    voiceSelect.innerHTML = narrVoiceOptions(saved);
+    if (saved && (voices.some((v) => v.name === saved) || (isNaturalName(saved) && naturalSupported()))) {
       voiceSelect.value = saved;
       N.voiceMissing = '';
     } else {
@@ -21319,10 +21305,11 @@ function setupChapterStudyNarrator(overlay) {
       return;
     }
     narratorStoreSet(NARRATOR_VOICE_KEY, name);
+    if (isNaturalName(name)) naturalEnsure(name.slice(NATURAL_PREFIX.length)).catch(() => {});
     N.voiceMissing = '';
     lastVoiceCount = -1;
     populateVoices(); // moves the ★ to the new default
-    say('done', '<b>Voice set to ' + escapeHtml(name) + '.</b> It is now your default for every chapter until you change it.' +
+    say('done', '<b>Voice set to ' + escapeHtml(isNaturalName(name) ? naturalLabel(name) : name) + '.</b> It is now your default for every chapter until you change it.' +
       (N.queue.length ? ' Tap <b>Start</b> to read your ' + N.queue.length + ' item' + (N.queue.length === 1 ? '' : 's') + '.' : ''));
   });
   if (volume) {
@@ -21440,7 +21427,7 @@ function setupChapterStudyNarrator(overlay) {
       return;
     }
     const vn = voiceSelect.value || '';
-    const voice = vn ? allVoices().find((v) => v.name === vn) : null;
+    const voice = vn ? (isNaturalName(vn) ? narr.readingVoice() : allVoices().find((v) => v.name === vn)) : null;
     if (!voice) {
       say('error', N.voiceMissing
         ? '<b>Your default voice “' + escapeHtml(N.voiceMissing) + '” is not on this device.</b> Pick another voice to read with. The narrator never switches voices on its own.'
