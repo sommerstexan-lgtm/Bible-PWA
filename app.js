@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, natura
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.39.2';
+const APP_VERSION = '7.39.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20771,12 +20771,12 @@ function narrShowNaturalStatus(overlay) {
   else if (S.state === 'error') t = '⚠ The natural voice could not load: ' + S.message + ' Check the internet connection and pick the voice again.';
   else if (S.lastError && S.lastError !== 'restarting' && S.lastError !== 'canceled') t = '⚠ The natural voice could not speak: ' + S.lastError + '. Tap Test the voices to try again, or set “Natural voice runs on” to Processor.';
   else if (S.state === 'ready') {
-    const where = S.device === 'webgpu' ? 'using the graphics chip' : 'using the processor';
+    const where = S.device === 'webgpu' ? 'using the graphics chip' : 'using the processor' + (S.threads > 1 ? ', ' + S.threads + ' cores' : ', 1 core');
     if (S.lastSpeed) {
       const x = S.lastSpeed;
       if (x >= 1.15) t = '✅ Natural voice ready (' + where + '). It makes speech ' + x.toFixed(1) + ' times faster than it is read, so reading will be smooth.';
       else if (x >= 0.95) t = '✅ Natural voice ready (' + where + '). It only just keeps up, so there may be a brief pause now and then.';
-      else t = '⚠ Natural voice ready (' + where + '), but slow on this device: about ' + (1 / x).toFixed(1) + ' seconds of work for each second of speech, so expect pauses between verses.';
+      else t = '✅ Natural voice ready (' + where + '). This device needs about ' + (1 / x).toFixed(1) + ' seconds of work for each second of speech, so when you press ▶ the app first gets enough ready (the player counts it down) and then reads without stopping.';
     } else t = '✅ Natural voice ready (' + where + '). Tap Test the voices to hear it.';
   } else if (using) t = 'The natural voice downloads the first time it is used.';
   el.textContent = t;

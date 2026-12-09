@@ -33,7 +33,7 @@ export function naturalSupported() {
 }
 
 // ---------- status (for the settings panel) ----------
-const S = { state: 'idle', loaded: 0, total: 0, message: '', device: '', listeners: new Set(), lastSpeed: 0, lastError: '' };
+const S = { state: 'idle', loaded: 0, total: 0, message: '', device: '', threads: 1, listeners: new Set(), lastSpeed: 0, speedAvg: 0, secsPerChar: 0, lastError: '' };
 export const naturalStatus = S;
 export function onNaturalStatus(fn) { S.listeners.add(fn); return () => S.listeners.delete(fn); }
 function emit() { S.listeners.forEach((fn) => { try { fn(S); } catch (_) {} }); }
@@ -74,7 +74,7 @@ function getWorker() {
       emit();
     } else if (m.type === 'ready') {
       if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-      S.state = 'ready'; S.device = m.device || ''; S.message = ''; emit();
+      S.state = 'ready'; S.device = m.device || ''; S.threads = m.threads || 1; S.message = ''; emit();
       if (readyResolve) readyResolve();
     } else if (m.type === 'audio') {
       const w = waiting.get(m.id);
@@ -126,9 +126,14 @@ function namesFor(text) {
   return out;
 }
 
-// ---------- making audio (with a small cache so the next verse is ready in time) ----------
-const made = new Map();   // key -> Promise<{ audio, rate }>
-const MAX_MADE = 24;
+// ---------- making audio ----------
+// v7.39.3: one verse at a time, in reading order (several at once only slowed each other down).
+// Made verses are kept (up to about 150 MB of sound) so pausing, going back and resuming are instant.
+const made = new Map();   // key -> { promise, done, secs, bytes, job }
+let madeBytes = 0;
+const MAX_BYTES = 150 * 1048576;
+const queue = [];          // jobs waiting their turn
+let busy = false;
 function keyOf(text, voice, speed) { return voice + '|' + speed + '|' + text; }
 
 // v7.39.1: when the graphics chip fails, is silent, or takes too long, move to the processor and try again.
@@ -140,7 +145,6 @@ function switchToProcessor(why) {
   worker = null; readyPromise = null; readyResolve = null;
   waiting.forEach((w) => w.reject(new Error('restarting')));
   waiting.clear();
-  made.clear();
   S.state = 'starting'; S.device = '';
   S.message = 'The graphics chip could not make speech here (' + why + '), so the voice is back on the processor.';
   emit();
@@ -154,7 +158,8 @@ export function naturalSetDevice(dev) {
   try { worker && worker.terminate(); } catch (_) {}
   worker = null; readyPromise = null; readyResolve = null;
   waiting.forEach((w) => w.reject(new Error('restarting')));
-  waiting.clear(); made.clear();
+  waiting.clear();
+  naturalDropQueued(); made.clear(); madeBytes = 0;
   S.state = 'idle'; S.device = ''; S.lastSpeed = 0; S.message = ''; emit();
 }
 export function naturalDeviceSetting() { return forcedDevice(); }
@@ -171,6 +176,9 @@ function makeOnce(text, voice, speed, extraNames) {
         if (timer) clearTimeout(timer);
         const secs = m.audio.length / m.rate;
         S.lastSpeed = secs / Math.max(0.001, (performance.now() - t0) / 1000);
+        // Seconds of sound per character, to guess how long verses not made yet will be.
+        if (text.length > 20) S.secsPerChar = S.secsPerChar ? S.secsPerChar * 0.7 + (secs / text.length) * 0.3 : secs / text.length;
+        S.speedAvg = S.speedAvg ? S.speedAvg * 0.7 + S.lastSpeed * 0.3 : S.lastSpeed;
         S.lastError = '';
         emit();
         resolve({ audio: m.audio, rate: m.rate, onGpu });
@@ -181,32 +189,91 @@ function makeOnce(text, voice, speed, extraNames) {
   }));
 }
 
-export function naturalMake(text, voice, speed, extraNames) {
-  const k = keyOf(text, voice, speed) + (extraNames ? '|' + JSON.stringify(extraNames) : '');
-  if (made.has(k)) return made.get(k);
-  const p = makeOnce(text, voice, speed, extraNames).catch((e) => {
+function runJob(job) {
+  return makeOnce(job.text, job.voice, job.speed, job.extra).catch((e) => {
     const msg = (e && e.message) || 'error';
     if ((e && e.onGpu) || msg === 'restarting') {
       return (msg === 'restarting' ? (switching || naturalEnsure()) : switchToProcessor(msg))
-        .then(() => makeOnce(text, voice, speed, extraNames));
+        .then(() => makeOnce(job.text, job.voice, job.speed, job.extra));
     }
     throw e;
-  }).catch((e) => {
-    S.lastError = (e && e.message) || 'error';
-    emit();
-    throw e;
   });
-  made.set(k, p);
-  p.catch(() => made.delete(k));
-  while (made.size > MAX_MADE) made.delete(made.keys().next().value);
-  return p;
 }
 
-/** Start making a later verse now, so it is ready when its turn comes. */
+function pump() {
+  if (busy || !queue.length) return;
+  const job = queue.shift();
+  busy = true;
+  job.running = true;
+  runJob(job).then(job.resolve, job.reject).finally(() => { busy = false; pump(); });
+}
+
+function evict() {
+  for (const [k, e] of made) {
+    if (madeBytes <= MAX_BYTES) break;
+    if (!e.done) continue;
+    made.delete(k);
+    madeBytes -= e.bytes;
+  }
+}
+
+/** Make (or reuse) the sound for a text. urgent: needed now, so it goes to the front of the line. */
+export function naturalMake(text, voice, speed, extraNames, urgent) {
+  const k = keyOf(text, voice, speed) + (extraNames ? '|' + JSON.stringify(extraNames) : '');
+  const have = made.get(k);
+  if (have) {
+    if (urgent && have.job && !have.job.running) {
+      const i = queue.indexOf(have.job);
+      if (i > 0) { queue.splice(i, 1); queue.unshift(have.job); }
+    }
+    return have.promise;
+  }
+  const entry = { promise: null, done: false, secs: 0, bytes: 0, job: null };
+  entry.promise = new Promise((resolve, reject) => {
+    const job = { text, voice, speed, extra: extraNames, resolve, reject, running: false };
+    entry.job = job;
+    if (urgent) queue.unshift(job); else queue.push(job);
+  }).then((r) => {
+    entry.done = true; entry.job = null;
+    entry.secs = r.audio.length / r.rate;
+    entry.bytes = r.audio.length * 4;
+    madeBytes += entry.bytes;
+    S.lastError = '';
+    evict();
+    return r;
+  }, (e) => {
+    made.delete(k);
+    const msg = (e && e.message) || 'error';
+    if (msg !== 'dropped' && msg !== 'restarting') { S.lastError = msg; emit(); }
+    throw e;
+  });
+  made.set(k, entry);
+  pump();
+  return entry.promise;
+}
+
+/** Put a later verse in line, so it is ready when its turn comes. */
 export function naturalPrefetch(text, voice, speed) {
   if (!text) return;
   naturalMake(text, voice, speed).catch(() => {});
 }
+
+/** Forget verses still waiting in line (after a pause, a stop or a jump). The one being made finishes. */
+export function naturalDropQueued() {
+  while (queue.length) {
+    const job = queue.pop();
+    job.reject(new Error('dropped'));
+  }
+}
+
+/** Seconds of sound for a text if it is made already, else 0. */
+export function naturalMadeSecs(text, voice, speed) {
+  const e = made.get(keyOf(text, voice, speed));
+  return e && e.done ? e.secs : 0;
+}
+
+/** Seconds of sound made per second of work (average), or 0 before the first verse. */
+export function naturalSpeed() { return S.speedAvg || 0; }
 
 // ---------- playing ----------
 let ctx = null;
@@ -227,7 +294,7 @@ export function naturalSpeak(text, voice, { speed = 1, volume = 1, extraNames = 
     const finish = (ok, err) => { if (current && current.finish === finish) current = null; resolve({ ok, err }); };
     current = { src: null, finish, cancel: () => { cancelled = true; } };
     const mine = current;
-    naturalMake(text, voice, speed, extraNames).then(({ audio, rate }) => {
+    naturalMake(text, voice, speed, extraNames, true).then(({ audio, rate }) => {
       if (cancelled || current !== mine) return;
       const buf = c.createBuffer(1, audio.length, rate);
       buf.copyToChannel(audio, 0);

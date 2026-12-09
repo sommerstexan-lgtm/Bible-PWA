@@ -1,3 +1,9 @@
+## New in 7.39.3
+- **Listen no longer stops partway through.** The natural voice is made on the device and can be slower than reading speed, so before the first verse the app now gets enough ready to read straight through, and the player counts it down: "⏳ Getting the reading ready so it plays without stops: about N s". Tested on Genesis 1 with Michael: 16 verses in a row with no pauses between them.
+- Verses are made in order, one at a time. Stopping or jumping to another verse drops the old work, so nothing is left waiting behind it.
+- With a natural voice the reading no longer pauses when the screen locks or the app is hidden.
+- The natural voice starts loading a few seconds after the app opens, so the first Listen starts sooner.
+
 ## New in 7.39.2
 - On some Chromebooks the graphics chip turned the natural voice into **static**. The natural voices now run on the **processor by default**, which gives the same sound on every device. Tested in Chrome: the audio the app plays matches the voice model's reference sound.
 - If static ever reaches the player, the app catches it (static and speech look very different) instead of playing it, and goes back to the processor.

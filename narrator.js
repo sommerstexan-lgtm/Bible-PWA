@@ -17,7 +17,7 @@
 */
 
 import { applyPronounce } from './pronounce.js';
-import { isNaturalName, naturalId, naturalLabel, naturalSupported, naturalSpeak, naturalCancel, naturalPrefetch } from './natural-voice.js';
+import { isNaturalName, naturalId, naturalLabel, naturalSupported, naturalSpeak, naturalCancel, naturalPrefetch, naturalDropQueued, naturalMadeSecs, naturalSpeed, naturalEnsure, naturalStatus } from './natural-voice.js';
 
 export const NARR_KEYS = {
   voice: 'kjv-narrator-voice',           // reading voice (same key as the v7.0.39 Chapter study narrator)
@@ -143,6 +143,7 @@ export function createNarrator() {
   function cancelAll() {
     if (synth) synth.cancel();
     naturalCancel();
+    naturalDropQueued();
   }
   E.current = () => (E.list[E.idx] || null);
   E.onChange = (fn) => { E.listeners.add(fn); return () => E.listeners.delete(fn); };
@@ -230,20 +231,65 @@ export function createNarrator() {
     });
   }
 
-  // v7.39.0: while one verse plays, the natural voice prepares the next two.
-  function prefetchAfter(i) {
+  // ---------- v7.39.3: natural voice, read without stops ----------
+  const AHEAD = 60;   // verses put in line ahead of the one playing
+  function naturalJob(seg) {
     const main = E.readingVoice();
-    const note = E.noteVoice() || main;
+    const v = seg.voice === 'note' ? (E.noteVoice() || main) : main;
+    if (!v || !v.natural || !seg.text) return null;
     const rateN = parseFloat(narrGet('rate'));
-    const speed = isNaN(rateN) ? 1 : Math.max(0.5, Math.min(2, rateN));
-    let n = 0;
-    for (let j = i + 1; j < E.list.length && n < 2; j++) {
-      const seg = E.list[j];
-      if (!seg || !seg.text) continue;
-      const v = seg.voice === 'note' ? note : main;
-      if (v && v.natural) naturalPrefetch(speechText(seg.text, true), v.natural, speed);
-      n++;
+    return { text: speechText(seg.text, true), voice: v.natural, speed: isNaN(rateN) ? 1 : Math.max(0.5, Math.min(2, rateN)) };
+  }
+  function queueAhead(i) {
+    for (let j = i; j < E.list.length && j < i + AHEAD; j++) {
+      const job = naturalJob(E.list[j]);
+      if (job) naturalPrefetch(job.text, job.voice, job.speed);
     }
+  }
+  /** Seconds to wait before playing segment i so that, at the voice's speed, nothing after it stalls. */
+  function waitNeeded(i) {
+    const r = naturalSpeed();
+    const first = naturalJob(E.list[i]);
+    if (!first) return 0;
+    if (!r) return naturalMadeSecs(first.text, first.voice, first.speed) ? 0 : 1;   // speed not known yet
+    const spc = naturalStatus.secsPerChar || 0.07;
+    let t = 0, g = 0, w = 0;
+    for (let k = i; k < E.list.length && k < i + AHEAD; k++) {
+      const seg = E.list[k];
+      if (!seg || !seg.text) continue;
+      const job = naturalJob(seg);
+      const madeSecs = job ? naturalMadeSecs(job.text, job.voice, job.speed) : 0;
+      const dur = madeSecs || (job ? job.text.length * spc / job.speed : seg.text.length * 0.07);
+      if (job && !madeSecs) g += (dur / r) * 1.2;   // 20% margin: guesses of verse length and speed vary
+      w = Math.max(w, g - t);
+      t += dur;
+    }
+    return w;
+  }
+  async function waitForReading(i, id, started) {
+    const job = naturalJob(E.list[i]);
+    if (!job) return true;
+    naturalEnsure().catch(() => {});
+    let shown = false;
+    for (;;) {
+      if (id !== E.runId) return false;
+      // Before the first verse: wait until the whole stretch can play through. After that, only the
+      // next verse has to be ready (re-guessing far ahead mid-reading only caused extra stops).
+      const w = started ? (naturalMadeSecs(job.text, job.voice, job.speed) ? 0 : 1) : waitNeeded(i);
+      if (w <= 0.5 && (started || !naturalSpeed() || w <= 0)) break;
+      const st = naturalStatus.state;
+      E.message = st === 'downloading' || st === 'starting'
+        ? '⏳ Starting the natural voice…'
+        : started ? '⏳ Catching up…'
+        : naturalSpeed()
+          ? '⏳ Getting the reading ready so it plays without stops: about ' + Math.ceil(w) + ' s'
+          : '⏳ Getting the first verse ready…';
+      shown = true;
+      emit();
+      await new Promise((r) => setTimeout(r, started ? 200 : 1000));
+    }
+    if (shown) { E.message = ''; emit(); }
+    return id === E.runId;
   }
 
   async function runFrom(start) {
@@ -257,6 +303,7 @@ export function createNarrator() {
     E.state = 'playing';
     E.message = '';
     lockScreen();
+    let started = false;   // v7.39.3: a natural-voice verse has played in this run
     for (let i = start; i < E.list.length; i++) {
       if (id !== E.runId) return;
       E.idx = i;
@@ -267,10 +314,16 @@ export function createNarrator() {
       }
       emit();
       if (!seg.text) continue;
-      prefetchAfter(i);
+      const natural = !!naturalJob(seg);
+      if (natural) {
+        queueAhead(i);
+        if (!(await waitForReading(i, id, started))) return;
+        started = true;
+      }
       const res = await speakOne(seg);
       if (id !== E.runId) return;
-      if (typeof document !== 'undefined' && document.hidden) {
+      // The natural voice keeps playing in a hidden tab; the device voices stop there.
+      if (!natural && typeof document !== 'undefined' && document.hidden) {
         // Phones stop speech when the screen locks or another app comes up. Hold the place.
         E.state = 'paused';
         E.message = 'Paused: the screen locked or the app was hidden. Tap ▶ to go on from here.';
@@ -430,6 +483,10 @@ export function createNarrator() {
     return seen.length;
   };
 
+  // v7.39.3: with a natural voice chosen, start it while the app opens so ▶ answers sooner.
+  if (naturalSupported() && (isNaturalName(narrGet('voice')) || isNaturalName(narrGet('noteVoice')))) {
+    setTimeout(() => { naturalEnsure().catch(() => {}); }, 4000);
+  }
   if (synth) {
     synth.getVoices();
     const onv = () => emit();
