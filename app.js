@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.42.0';
+const APP_VERSION = '7.43.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -19033,66 +19033,78 @@ function studyCompareOverlay(overlay, unit) {
   const tools = '<span class="study-cmp-tools">' +
     '<button type="button" class="study-cmp-tool" data-act="copy" title="Copy the selected words, or the whole box">Copy</button>' +
     '<button type="button" class="study-cmp-tool" data-act="paste" title="Paste where the cursor is">Paste</button></span>';
-  const field = (attrs, q, val, rows) => '<div class="study-cmp-field"><div class="study-cmp-fhead"><b>' + escapeHtml(q) + '</b>' + tools + '</div>' +
-    '<textarea class="study-cmp-ta" ' + attrs + ' rows="' + rows + '">' + escapeHtml(String(val || '')) + '</textarea></div>';
+  // v7.43.0: a box with nothing in it is kept out of the way. It shows as a small "+ question"
+  // button under the answers, and opens when tapped, so there is less to scroll past.
+  const SHORT_Q = ['Main point', 'Stands out', 'Connections', 'Still open', 'About God', 'How they match', 'Clearer together', 'Adds to the center', 'What I missed'];
+  const LONG_Q = INDIVIDUAL_PROMPTS.concat(COMBINED_PROMPTS, ['What I missed or got wrong']);
+  const shortQ = (q) => { const i = LONG_Q.indexOf(q.replace(/this part$/, 'this section')); return i >= 0 ? SHORT_Q[i] : q; };
+  const field = (attrs, q, val) => {
+    const empty = !String(val || '').trim();
+    return '<div class="study-cmp-field' + (empty ? ' study-cmp-empty' : '') + '"' + (empty ? ' hidden' : '') + ' data-q="' + attrEsc(q) + '" data-short="' + attrEsc(shortQ(q)) + '">' +
+      '<div class="study-cmp-fhead"><b>' + escapeHtml(q) + '</b>' + tools + '</div>' +
+      '<textarea class="study-cmp-ta" ' + attrs + ' rows="2">' + escapeHtml(String(val || '')) + '</textarea></div>';
+  };
+  const answers = (fields) => {
+    const empties = fields.filter((f) => f.indexOf('study-cmp-empty') >= 0).length;
+    const adds = '<div class="study-cmp-adds">' + (empties === fields.length ? '<i class="study-cmp-none">Nothing written yet.</i> ' : '') +
+      fields.map((f) => {
+        if (f.indexOf('study-cmp-empty') < 0) return '';
+        const q = (f.match(/data-q="([^"]*)"/) || [])[1] || '';
+        const sq = (f.match(/data-short="([^"]*)"/) || [])[1] || q;
+        return '<button type="button" class="study-cmp-add" data-q="' + q + '" title="Add: ' + q + '">+ ' + sq + '</button>';
+      }).join('') + '</div>';
+    return fields.join('') + (empties ? adds : '');
+  };
+  const copyBtn = (text) => '<button type="button" class="study-cmp-tool" data-copy="' + attrEsc(text) + '">Copy</button>';
+  const outLine = (label, range, note) => '<div class="study-cmp-outl"><p><b>' + escapeHtml(label) + ' (' + escapeHtml(range || '') + ')</b> ' + escapeHtml(note || '') + '</p>' +
+    copyBtn((label + ' (' + (range || '') + ') ' + (note || '')).trim()) + '</div>';
+  // v7.43.0: one row for each thing being checked: what the outline says on the left, your answers
+  // for it on the right, so the two are always side by side. The whole screen scrolls as one, and
+  // the outline line stays in view beside a long answer.
+  const row = (key, left, title, right) => '<div class="study-cmp-row" data-row="' + attrEsc(key) + '">' +
+    '<div class="study-cmp-left"><div class="study-cmp-stick">' + left + '</div></div>' +
+    '<div class="study-cmp-right"><h3 class="study-cmp-h">' + title + '</h3>' + right + '</div></div>';
   // v7.42.0: a section's parts (B′.1, B′.2 …) come first, since the section's meaning is built on them.
   if (!s.partAnswers || typeof s.partAnswers !== 'object') s.partAnswers = {};
   const partsOf = (el) => {
     try { return overlay._csOutlineNotes ? subsectionsFor(overlay._csOutlineNotes, el) : null; } catch (_) { return null; }
   };
-  let mine = '';
+  const tieLab = unit.center ? 'Why it is the center:' : 'What ties them:';
+  const tieHtml = tie ? '<div class="study-cmp-outl"><p class="shape-why"><b>' + tieLab + '</b> ' + escapeHtml(tie) + '</p>' + copyBtn(tie) + '</div>'
+    : '<p class="study-cmp-none"><i>The outline has no ' + (unit.center ? 'center' : 'pair') + ' note for this.</i></p>';
+  let rows = '';
   unit.els.forEach((e) => {
     const live = findElByLabel(s, e.label);
     const ei = s.elements.indexOf(live);
     if (ei < 0) return;
     const sub = partsOf(live);
-    mine += '<h3 class="study-cmp-h">' + escapeHtml(live.label) + ' · ' + escapeHtml(live.range || '') + '</h3>';
-    if (sub && sub.items.length) {
-      sub.items.forEach((it) => {
-        const ans = Array.isArray(s.partAnswers[it.label]) ? s.partAnswers[it.label] : [];
-        mine += '<div class="study-cmp-part"><h4 class="study-cmp-ph">Part ' + escapeHtml(it.label) + ' · ' + escapeHtml(it.range || '') + '</h4>' +
-          INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="sub" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '"', q.replace(/this section$/, 'this part'), ans[pi], pi === 0 ? 4 : 2)).join('') +
-          '</div>';
-      });
-      mine += '<h4 class="study-cmp-ph">The whole of ' + escapeHtml(live.label) + '</h4>';
-    }
-    mine += INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '"', q, (live.answers || [])[pi], pi === 0 ? 5 : 3)).join('');
-  });
-  if (g) mine += '<h3 class="study-cmp-h">' + escapeHtml(unit.label) + ' together</h3>' +
-    COMBINED_PROMPTS.map((q, pi) => field('data-kind="group" data-gi="' + unit.groupIdx + '" data-pi="' + pi + '"', q, (g.answers || [])[pi], 4)).join('');
-  const copyBtn = (text) => '<button type="button" class="study-cmp-tool" data-copy="' + attrEsc(text) + '">Copy</button>';
-  const outl = unit.els.map((e) => {
-    const line = e.label + ' (' + (e.range || '') + ') ' + (e.note || '');
-    let h = '<div class="study-cmp-outl"><p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>' + copyBtn(line.trim()) + '</div>';
-    const sub = partsOf(findElByLabel(s, e.label) || e);
     if (sub && sub.items.length) {
       const pat = subPatternLabel(sub.pattern);
-      h += '<div class="study-cmp-parts">' + (pat ? '<p class="study-cmp-pat">Parts of ' + escapeHtml(e.label) + ' · ' + escapeHtml(pat) + '</p>' : '') +
-        sub.items.map((it) => {
-          const pl = it.label + ' (' + (it.range || '') + ') ' + (it.note || '');
-          return '<div class="study-cmp-outl"><p><b>' + escapeHtml(it.label) + ' (' + escapeHtml(it.range || '') + ')</b> ' + escapeHtml(it.note || '') + '</p>' + copyBtn(pl.trim()) + '</div>';
-        }).join('') +
-        (sub.issues && sub.issues.length ? '<p class="study-cmp-warn"><b>Check the parts:</b> ' + sub.issues.map(escapeHtml).join(' ') + '</p>' : '') +
-        '</div>';
+      sub.items.forEach((it, k) => {
+        const ans = Array.isArray(s.partAnswers[it.label]) ? s.partAnswers[it.label] : [];
+        const left = (k === 0 && pat ? '<p class="study-cmp-pat">Parts of ' + escapeHtml(live.label) + ' · ' + escapeHtml(pat) + '</p>' : '') +
+          outLine(it.label, it.range, it.note);
+        rows += row(it.label, left, 'Part ' + escapeHtml(it.label) + ' · ' + escapeHtml(it.range || ''),
+          answers(INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="sub" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '"', q.replace(/this section$/, 'this part'), ans[pi]))));
+      });
     }
-    return h;
-  }).join('');
-  const tieLab = unit.center ? 'Why it is the center:' : 'What ties them:';
+    const left = outLine(live.label, live.range, live.note) +
+      (sub && sub.issues && sub.issues.length ? '<p class="study-cmp-warn"><b>Check the parts:</b> ' + sub.issues.map(escapeHtml).join(' ') + '</p>' : '') +
+      (!g ? tieHtml : '');
+    rows += row(live.label, left, (sub && sub.items.length ? 'The whole of ' : '') + escapeHtml(live.label) + ' · ' + escapeHtml(live.range || ''),
+      answers(INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '"', q, (live.answers || [])[pi]))));
+  });
+  if (g) rows += row(unit.label, tieHtml, escapeHtml(unit.label) + ' together',
+    answers(COMBINED_PROMPTS.map((q, pi) => field('data-kind="group" data-gi="' + unit.groupIdx + '" data-pi="' + pi + '"', q, (g.answers || [])[pi]))));
   const ov = showOverlay(
     '<div class="panel study-cmp-panel">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Compare — ' + escapeHtml(unit.label) + '</h2>' +
       '<button type="button" class="close search-close" aria-label="Save and close">×</button></div></div>' +
       '<div class="search-body study-cmp">' +
-        '<p class="study-cmp-tip">Read what the outline says, then check each of your answers against it. Change anything here: it saves to the same answers as Literary structure.</p>' +
-        '<div class="study-cmp-cols">' +
-          '<section class="study-cmp-side"><h3 class="study-cmp-title">What the outline says</h3>' + outl +
-            (tie ? '<div class="study-cmp-outl"><p class="shape-why"><b>' + tieLab + '</b> ' + escapeHtml(tie) + '</p>' + copyBtn(tie) + '</div>'
-              : '<p><i>The outline has no ' + (unit.center ? 'center' : 'pair') + ' note for this.</i></p>') +
-            '<p class="study-cmp-tip">Check the plain sense first: does what you wrote match what is happening in the whole verse, including any half that belongs to the next section?</p>' +
-          '</section>' +
-          '<section><h3 class="study-cmp-title">What you wrote</h3>' + mine + '</section>' +
-        '</div>' +
-        field('data-kind="missed"', 'What I missed or got wrong (optional)', u.missed, 4) +
+        '<p class="study-cmp-tip">Each row puts what the outline says beside what you wrote about it. Check the plain sense first: does your answer match what is happening in the whole verse, including any half that belongs to the next section? Changes here save to the same answers as Literary structure.</p>' +
+        '<div class="study-cmp-heads"><span>What the outline says</span><span>What you wrote</span></div>' +
+        rows +
+        '<div class="study-cmp-missed-row">' + answers([field('data-kind="missed"', 'What I missed or got wrong', u.missed)]) + '</div>' +
         '<p class="study-cmp-msg" aria-live="polite"></p>' +
         '<div class="study-cmp-actions">' +
           '<button type="button" id="study-cmp-save" class="study-cmp-save">Save</button>' +
@@ -19100,6 +19112,32 @@ function studyCompareOverlay(overlay, unit) {
         '</div>' +
       '</div>' +
     '</div>', { center: true });
+  // Boxes fit their words, so a long answer never scrolls inside its own box.
+  const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+  ov.querySelectorAll('.study-cmp-field:not([hidden]) textarea.study-cmp-ta').forEach(grow);
+  ov.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.study-cmp-ta')) grow(e.target); });
+  const panelEl = ov.querySelector('.study-cmp-panel .search-body');
+  ov.addEventListener('click', (e) => {
+    const add = e.target.closest && e.target.closest('.study-cmp-add');
+    if (!add) return;
+    const box = add.closest('.study-cmp-right, .study-cmp-missed-row');
+    const f = box && Array.from(box.querySelectorAll('.study-cmp-field')).find((x) => x.dataset.q === add.dataset.q);
+    if (!f) return;
+    f.hidden = false;
+    add.remove();
+    const none = box.querySelector('.study-cmp-none');
+    if (none) none.remove();
+    const ta = f.querySelector('textarea');
+    grow(ta);
+    ta.focus();
+  });
+  // Opened from a part letter (B′.2), the screen starts at that part's row.
+  const litId = csLitSectionId(overlay);
+  const mSub = /^sub-(\d+)-(\d+)$/.exec(litId || '');
+  if (mSub && overlay._csSubs && overlay._csSubs[litId]) {
+    const r = Array.from(ov.querySelectorAll('.study-cmp-row')).find((x) => x.dataset.row === overlay._csSubs[litId].label);
+    if (r && panelEl) setTimeout(() => { panelEl.scrollTop += r.getBoundingClientRect().top - panelEl.getBoundingClientRect().top - 8; }, 30);
+  }
   const msg = ov.querySelector('.study-cmp-msg');
   const say = (t) => { msg.textContent = t; };
   const saveBtn = ov.querySelector('#study-cmp-save');

@@ -1,3 +1,10 @@
+## New in 7.43.0
+- **Compare lines things up for you.** Each row puts one outline line beside your answers for it: a part (A′.1), then the whole section, then the pair's "What ties them" beside your "together" answers. You no longer scroll two sides to line them up.
+- **The whole screen scrolls as one.** The outline line stays in view beside a long answer as you scroll through it, and nothing shows above the title any more.
+- **Empty boxes are hidden.** A question you haven't answered shows as a small button (**+ Stands out**, **+ Still open** and so on) under your answers. Tap it to open the box.
+- **Boxes fit their words,** so a long answer never scrolls inside its own box.
+- **Opened from a part letter** (like A′.2), Compare starts at that part's row.
+
 ## New in 7.42.0
 - **Compare now includes a section's parts** (like B′.1, B′.2, B′.3). A section's meaning is built on its parts, so they come first: each part has all five questions, editable with Copy and Paste, and then come the answers for the whole section.
 - In "What the outline says", each part's outline line is listed under its section, with its own **Copy** button and the pattern of the parts (chiasm, parallel and so on).
