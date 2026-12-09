@@ -1,3 +1,8 @@
+## New in 7.41.0
+- **A gold Compare button beside Shape.** Once every other step for the letter you are on is checked (Outline, Read, Shape, Write), a gold **Compare** button appears next to **Shape**. After you compare, it reads **Compare ✓**, and you can open it again at any time.
+- **Compare is now a place to work, not only to look.** It shows **all** your answers for the section: all five questions for each section, and all three "together" questions for a pair. Before, it showed only "Main point or event". Every answer is a box you can edit, with **Copy** (the words you selected, or the whole box) and **Paste** (where the cursor is). Beside them is what the outline says, with a **Copy** button on each line and on the "What ties them" or "Why it is the center" note.
+- **Save** keeps your changes without closing. **Save and mark Compared ✓** saves and checks the step. Closing with × or tapping outside also saves. Your answers go to the same place as the Literary structure boxes, so both always show the same words.
+
 ## New in 7.40.1
 - **Chapter study's narrator now has the natural voices too.** Its Voice menu only listed the device's voices, so with a natural voice chosen it said “natural:p_ryan is not on this device” and would not start. It now shows the same list as Narrator settings and reads with the natural voice.
 

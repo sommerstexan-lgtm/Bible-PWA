@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.40.1';
+const APP_VERSION = '7.41.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -18982,51 +18982,188 @@ async function studyRedrawAfterOutline(r) {
     try { await renderChapter(currentBookId, currentChapter, { preserveScroll: true }); } catch (_) {}
   }
 }
+// v7.41.0: Compare is a workspace, not only a view. Every answer for the section or pair (all five
+// for each section, all three for the pair) is an editable box with Copy and Paste, beside what the
+// outline says, with its own Copy buttons. Save writes the answers to the chapter's saved analysis,
+// the same place the Literary structure boxes save to, so both always show the same words.
+function studyEnsureDraft(overlay) {
+  let s = liveStructDraft();
+  if (s) return s;
+  if (!chapterStudy || !overlay._csStruct) return null;
+  chapterStudy.structDraft = JSON.parse(JSON.stringify(overlay._csStruct));
+  chapterStudy.structDraftKey = chapterStudyUserKey();
+  chapterStudy.structDirty = false;
+  return chapterStudy.structDraft;
+}
+// The steps before Compare, for one section or pair: all of them done means Compare is next.
+function studyUnitReadyToCompare(overlay, unit) {
+  if (!unit) return false;
+  const u = studyStepsData(overlay).units[unit.key] || {};
+  const read = !!u.readA && (unit.els.length < 2 || !!u.readB);
+  return !!u.outline && read && !!u.shape && (studyUnitAnswered(overlay, unit) || !!u.answers);
+}
+// The gold Compare button beside Shape shows once every other step of the lit letter is checked.
+function paintStudyCompareBtn(overlay) {
+  const btn = overlay && overlay.querySelector('#cs-compare-btn');
+  if (!btn || !chapterStudy) return;
+  const narrOnMode = overlay._narr && overlay._narr.isOn && overlay._narr.isOn();
+  const unit = narrOnMode ? null : studyStepUnitFor(overlay);
+  const ready = studyUnitReadyToCompare(overlay, unit);
+  btn.hidden = !ready;
+  if (!ready) return;
+  const u = studyStepsData(overlay).units[unit.key] || {};
+  btn.textContent = u.compare ? 'Compare ✓' : 'Compare';
+  btn.title = (u.compare ? 'Compared. Open again: ' : 'Next step: ') + 'your answers for ' + unit.label + ' beside what the outline says';
+  btn.onclick = async () => {
+    const cur = studyStepUnitFor(overlay);
+    if (!cur) return;
+    try { await flushStructureAnalysis(overlay); } catch (_) {}
+    studyCompareOverlay(overlay, cur);
+  };
+}
 function studyCompareOverlay(overlay, unit) {
-  const s = liveStructDraft() || overlay._csStruct;
+  const s = studyEnsureDraft(overlay);
+  if (!s) { showAppStatus('This chapter has no saved outline to compare with.', 'fail'); return; }
   const notes = overlay._csOutlineNotes || { pairs: {}, center: '' };
   const base = String(unit.els[0].label || '').split('/')[0].replace(/[′″'’]+/g, '').replace(/\.\d+$/, '').trim().toUpperCase();
   const tie = unit.center ? (notes.center || '') : ((notes.pairs || {})[base] || '');
-  const g = unit.groupIdx >= 0 && s ? (s.groups || [])[unit.groupIdx] : null;
-  const ans = (list, qs) => qs.map((q, i) => '<p class="study-cmp-q"><b>' + escapeHtml(q) + '</b><br>' +
-    (String((list || [])[i] || '').trim() ? escapeHtml(list[i]).replace(/\n/g, '<br>') : '<i>Not written yet.</i>') + '</p>').join('');
-  let mine = '';
-  unit.els.forEach((e) => {
-    const live = s ? findElByLabel(s, e.label) : e;
-    mine += '<h3 class="study-cmp-h">' + escapeHtml(e.label) + ' · ' + escapeHtml(e.range || '') + '</h3>' + ans(live && live.answers, INDIVIDUAL_PROMPTS.slice(0, 1));
-  });
-  if (g) mine += '<h3 class="study-cmp-h">' + escapeHtml(unit.label) + ' together</h3>' + ans(g.answers, COMBINED_PROMPTS);
-  const outl = unit.els.map((e) => '<p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>').join('');
+  const g = unit.groupIdx >= 0 ? (s.groups || [])[unit.groupIdx] : null;
   const data = studyStepsData(overlay);
   const u = data.units[unit.key] || {};
+  const tools = '<span class="study-cmp-tools">' +
+    '<button type="button" class="study-cmp-tool" data-act="copy" title="Copy the selected words, or the whole box">Copy</button>' +
+    '<button type="button" class="study-cmp-tool" data-act="paste" title="Paste where the cursor is">Paste</button></span>';
+  const field = (attrs, q, val, rows) => '<div class="study-cmp-field"><div class="study-cmp-fhead"><b>' + escapeHtml(q) + '</b>' + tools + '</div>' +
+    '<textarea class="study-cmp-ta" ' + attrs + ' rows="' + rows + '">' + escapeHtml(String(val || '')) + '</textarea></div>';
+  let mine = '';
+  unit.els.forEach((e) => {
+    const live = findElByLabel(s, e.label);
+    const ei = s.elements.indexOf(live);
+    if (ei < 0) return;
+    mine += '<h3 class="study-cmp-h">' + escapeHtml(live.label) + ' · ' + escapeHtml(live.range || '') + '</h3>' +
+      INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '"', q, (live.answers || [])[pi], pi === 0 ? 5 : 3)).join('');
+  });
+  if (g) mine += '<h3 class="study-cmp-h">' + escapeHtml(unit.label) + ' together</h3>' +
+    COMBINED_PROMPTS.map((q, pi) => field('data-kind="group" data-gi="' + unit.groupIdx + '" data-pi="' + pi + '"', q, (g.answers || [])[pi], 4)).join('');
+  const copyBtn = (text) => '<button type="button" class="study-cmp-tool" data-copy="' + attrEsc(text) + '">Copy</button>';
+  const outl = unit.els.map((e) => {
+    const line = e.label + ' (' + (e.range || '') + ') ' + (e.note || '');
+    return '<div class="study-cmp-outl"><p><b>' + escapeHtml(e.label) + ' (' + escapeHtml(e.range || '') + ')</b> ' + escapeHtml(e.note || '') + '</p>' + copyBtn(line.trim()) + '</div>';
+  }).join('');
+  const tieLab = unit.center ? 'Why it is the center:' : 'What ties them:';
   const ov = showOverlay(
     '<div class="panel study-cmp-panel">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Compare — ' + escapeHtml(unit.label) + '</h2>' +
-      '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
+      '<button type="button" class="close search-close" aria-label="Save and close">×</button></div></div>' +
       '<div class="search-body study-cmp">' +
+        '<p class="study-cmp-tip">Read what the outline says, then check each of your answers against it. Change anything here: it saves to the same answers as Literary structure.</p>' +
         '<div class="study-cmp-cols">' +
-          '<section><h3 class="study-cmp-title">What you wrote</h3>' + mine + '</section>' +
-          '<section><h3 class="study-cmp-title">What the outline says</h3>' + outl +
-            (tie ? '<p class="shape-why"><b>' + (unit.center ? 'Why it is the center:' : 'What ties them:') + '</b> ' + escapeHtml(tie) + '</p>' : '<p><i>The outline has no ' + (unit.center ? 'center' : 'pair') + ' note for this.</i></p>') +
+          '<section class="study-cmp-side"><h3 class="study-cmp-title">What the outline says</h3>' + outl +
+            (tie ? '<div class="study-cmp-outl"><p class="shape-why"><b>' + tieLab + '</b> ' + escapeHtml(tie) + '</p>' + copyBtn(tie) + '</div>'
+              : '<p><i>The outline has no ' + (unit.center ? 'center' : 'pair') + ' note for this.</i></p>') +
+            '<p class="study-cmp-tip">Check the plain sense first: does what you wrote match what is happening in the whole verse, including any half that belongs to the next section?</p>' +
           '</section>' +
+          '<section><h3 class="study-cmp-title">What you wrote</h3>' + mine + '</section>' +
         '</div>' +
-        '<p class="study-cmp-tip">Check the plain sense first: does what you wrote match what is happening in the whole verse, including any half that belongs to the next section?</p>' +
-        '<label class="study-cmp-missed">What I missed or got wrong <small>(optional)</small>' +
-          '<textarea id="study-missed" rows="4">' + escapeHtml(u.missed || '') + '</textarea></label>' +
-        '<button type="button" id="study-cmp-done" class="study-cmp-done">Compared ✓</button>' +
+        field('data-kind="missed"', 'What I missed or got wrong (optional)', u.missed, 4) +
+        '<p class="study-cmp-msg" aria-live="polite"></p>' +
+        '<div class="study-cmp-actions">' +
+          '<button type="button" id="study-cmp-save" class="study-cmp-save">Save</button>' +
+          '<button type="button" id="study-cmp-done" class="study-cmp-done">' + (u.compare ? 'Save · Compared ✓' : 'Save and mark Compared ✓') + '</button>' +
+        '</div>' +
       '</div>' +
     '</div>', { center: true });
-  const close = async (mark) => {
-    const t = ov.querySelector('#study-missed');
+  const msg = ov.querySelector('.study-cmp-msg');
+  const say = (t) => { msg.textContent = t; };
+  const saveBtn = ov.querySelector('#study-cmp-save');
+  let dirty = false;
+  const setDirty = (d) => { dirty = d; saveBtn.textContent = d ? 'Save' : 'Saved ✓'; };
+  setDirty(false);
+  // Copies every box into the chapter's answers and into any open Literary structure box.
+  const collect = () => {
     const cur = data.units[unit.key] || (data.units[unit.key] = {});
-    cur.missed = t ? t.value : cur.missed;
-    if (mark) cur.compare = true;
-    await saveStudySteps(overlay);
-    closeOverlay(ov);
-    renderStudySteps(overlay);
+    ov.querySelectorAll('textarea.study-cmp-ta').forEach((ta) => {
+      const kind = ta.dataset.kind;
+      const pi = Number(ta.dataset.pi);
+      if (kind === 'missed') { cur.missed = ta.value; return; }
+      let list = null;
+      let sel = '';
+      if (kind === 'el') {
+        const el = s.elements[Number(ta.dataset.ei)];
+        if (!el) return;
+        if (!Array.isArray(el.answers)) el.answers = ['', '', '', '', ''];
+        list = el.answers;
+        sel = 'textarea.cs-struct-answer[data-kind="el"][data-ei="' + ta.dataset.ei + '"][data-pi="' + pi + '"]';
+      } else if (kind === 'group') {
+        const gg = (s.groups || [])[Number(ta.dataset.gi)];
+        if (!gg) return;
+        if (!Array.isArray(gg.answers)) gg.answers = ['', '', ''];
+        list = gg.answers;
+        sel = 'textarea.cs-struct-answer[data-kind="group"][data-gi="' + ta.dataset.gi + '"][data-pi="' + pi + '"]';
+      }
+      if (!list || String(list[pi] || '') === ta.value) return;
+      list[pi] = ta.value;
+      chapterStudy.structDirty = true;
+      const open = overlay.querySelector(sel);
+      if (open) open.value = ta.value;
+    });
   };
-  ov.querySelector('.search-close').onclick = () => close(false);
-  ov.querySelector('#study-cmp-done').onclick = () => close(true);
+  const save = async (mark) => {
+    if (!chapterStudy || liveStructDraft() !== s) { say('This chapter is no longer open, so nothing was saved.'); return false; }
+    collect();
+    if (mark) (data.units[unit.key] || (data.units[unit.key] = {})).compare = true;
+    let ok = true;
+    if (chapterStudy.structDirty) {
+      try {
+        await storage.saveLiteraryStructure(chapterStudyUserKey(), ((await getStructureRec(chapterStudyUserKey()).catch(() => null)) || {}).outlineText || '', s);
+        chapterStudy.structDirty = false;
+      } catch (_) { ok = false; }
+    }
+    await saveStudySteps(overlay);
+    renderStudySteps(overlay);
+    if (ok) { setDirty(false); say('Saved.'); } else say('Could not save your answers. Try Save again.');
+    return ok;
+  };
+  ov.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.study-cmp-ta')) { setDirty(true); say(''); } });
+  ov.querySelectorAll('textarea.study-cmp-ta').forEach((ta) => attachChapterStudyKeyboardFix(ta));
+  // A tool button does not take focus, so the words selected in the box stay selected.
+  ov.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.study-cmp-tool')) e.preventDefault(); });
+  ov.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('.study-cmp-tool');
+    if (!b) return;
+    if (b.dataset.copy != null) {
+      say((await copyText(b.dataset.copy)) ? 'Copied.' : 'Could not copy. Select the words and press Ctrl+C.');
+      return;
+    }
+    const ta = b.closest('.study-cmp-field').querySelector('textarea');
+    const a = ta.selectionStart;
+    const z = ta.selectionEnd;
+    if (b.dataset.act === 'copy') {
+      const text = (a != null && z > a) ? ta.value.slice(a, z) : ta.value;
+      if (!text.trim()) { say('That box is empty.'); return; }
+      say((await copyText(text)) ? (z > a ? 'Copied the selected words.' : 'Copied the whole box.') : 'Could not copy. Select the words and press Ctrl+C.');
+    } else if (b.dataset.act === 'paste') {
+      let text = '';
+      try { text = await navigator.clipboard.readText(); } catch (_) { text = null; }
+      if (text == null) { say('The browser blocked Paste. Tap in the box and press Ctrl+V.'); return; }
+      if (!text) { say('Nothing has been copied yet.'); return; }
+      const at = a == null ? ta.value.length : a;
+      const end = z == null ? at : z;
+      ta.value = ta.value.slice(0, at) + text + ta.value.slice(end);
+      ta.focus();
+      ta.setSelectionRange(at + text.length, at + text.length);
+      setDirty(true);
+      say('Pasted.');
+    }
+  });
+  // Closing any way saves first: the words are taken at once, so the box can close straight away.
+  const closeSaving = () => { collect(); save(false); closeOverlay(ov); };
+  ov.addEventListener('click', (e) => { if (e.target === ov) { e.stopImmediatePropagation(); closeSaving(); } }, true);
+  ov.querySelector('.search-close').onclick = closeSaving;
+  saveBtn.onclick = () => save(false);
+  ov.querySelector('#study-cmp-done').onclick = async () => {
+    if (await save(true)) { closeOverlay(ov); showAppStatus(unit.label + ' compared and saved.', 'done'); }
+  };
 }
 function studyGoSect(overlay, sectId) {
   const bar = overlay.querySelector('#cs-section-bar');
@@ -19038,7 +19175,7 @@ function renderStudySteps(overlay) {
   if (!box || !chapterStudy) return;
   const s = overlay._csStruct;
   const narrOnMode = overlay._narr && overlay._narr.isOn && overlay._narr.isOn();
-  if (!s || narrOnMode) { box.hidden = true; return; }
+  if (!s || narrOnMode) { box.hidden = true; paintStudyCompareBtn(overlay); return; }
   const data = studyStepsData(overlay);
   const units = studyStepUnits(s);
   const unit = studyStepUnitFor(overlay);
@@ -19086,6 +19223,7 @@ function renderStudySteps(overlay) {
   }
   box.innerHTML = '<div class="study-line">' + html + '</div>';
   box.hidden = false;
+  paintStudyCompareBtn(overlay);
   // Letters whose unit is done get a check on the letter bar.
   const doneLabels = new Set();
   units.forEach((x) => { if (data.units[x.key] && data.units[x.key].done) { doneLabels.add(x.label); x.els.forEach((e) => doneLabels.add(e.label)); } });
@@ -19502,6 +19640,7 @@ function updateSectionBar(overlay) {
     }
     html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
+    if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-compare-btn" id="cs-compare-btn" hidden>Compare</button>';
     // v7.11.1: rebuild the bar only when its buttons change. Saving an answer used to rebuild it
     // while a letter was being tapped, so the tap was lost and a second tap was needed.
     const rebuild = bar._csSig !== html;
@@ -19519,6 +19658,7 @@ function updateSectionBar(overlay) {
       bar.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
       bar._csKeepFocus = true;
     }
+    paintStudyCompareBtn(overlay);
     if (!rebuild) return;
     const csShape = bar.querySelector('#cs-shape-btn');
     if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
