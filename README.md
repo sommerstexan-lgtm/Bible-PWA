@@ -1,3 +1,8 @@
+## New in 7.40.0
+- **New fast natural voices** (Ryan, Joe, Linda, Amy, and British Alan and Cori). On an everyday Chromebook the first natural voices (now called **Natural HD**) could need 5 or more seconds of work for each second of speech, so a chapter could take most of an hour to get ready. The new voices are about 8 times lighter: in testing, Listen started in about 6 seconds and read 16 verses in a row with no pauses. Names still use the exact pronunciations from the list.
+- Each fast voice is a one-time download of about 63 MB, kept by the browser.
+- Anyone using an HD voice is moved once to the matching fast voice (a man's voice to Ryan, a woman's to Linda). The HD voices are still in the list for fast computers.
+
 ## New in 7.39.3
 - **Listen no longer stops partway through.** The natural voice is made on the device and can be slower than reading speed, so before the first verse the app now gets enough ready to read straight through, and the player counts it down: "⏳ Getting the reading ready so it plays without stops: about N s". Tested on Genesis 1 with Michael: 16 verses in a row with no pauses between them.
 - Verses are made in order, one at a time. Stopping or jumping to another verse drops the old work, so nothing is left waiting behind it.

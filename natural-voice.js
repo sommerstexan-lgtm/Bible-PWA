@@ -9,7 +9,15 @@ import { spellingToIpa } from './name-ipa.js';
 import { pronounceMap } from './pronounce.js';
 
 export const NATURAL_PREFIX = 'natural:';
+// v7.40.0: Piper voices (p_…) are about 10 times lighter than Kokoro and keep up with reading on everyday
+// Chromebooks; each is one ~63 MB download. The Kokoro voices sound richer but need a fast computer.
 export const NATURAL_VOICES = [
+  { id: 'p_ryan', label: 'Ryan (American man)', fast: true },
+  { id: 'p_joe', label: 'Joe (American man)', fast: true },
+  { id: 'p_lessac', label: 'Linda (American woman)', fast: true },
+  { id: 'p_amy', label: 'Amy (American woman)', fast: true },
+  { id: 'p_alan', label: 'Alan (British man)', fast: true },
+  { id: 'p_cori', label: 'Cori (British woman)', fast: true },
   { id: 'af_heart', label: 'Heart (American woman)' },
   { id: 'af_bella', label: 'Bella (American woman)' },
   { id: 'af_nicole', label: 'Nicole (American woman, soft)' },
@@ -21,11 +29,13 @@ export const NATURAL_VOICES = [
   { id: 'bm_fable', label: 'Fable (British man)' }
 ];
 
+export function isFastNatural(id) { return /^p_/.test(String(id || '')); }
+function engineOf(voice) { return isFastNatural(voice) ? voice : 'kokoro'; }
 export function isNaturalName(name) { return typeof name === 'string' && name.indexOf(NATURAL_PREFIX) === 0; }
 export function naturalId(name) { return isNaturalName(name) ? name.slice(NATURAL_PREFIX.length) : ''; }
 export function naturalLabel(name) {
   const v = NATURAL_VOICES.find((x) => x.id === naturalId(name));
-  return v ? 'Natural · ' + v.label : name;
+  return v ? (v.fast ? 'Natural · ' : 'Natural HD · ') + v.label : name;
 }
 export function naturalSupported() {
   return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' &&
@@ -42,8 +52,23 @@ function emit() { S.listeners.forEach((fn) => { try { fn(S); } catch (_) {} }); 
 let worker = null;
 let nextId = 1;
 const waiting = new Map();   // id -> { resolve, reject }
-let readyPromise = null;
-let readyResolve = null;
+const ready = new Set();       // engines that can speak now: 'kokoro' or a Piper voice id
+const readyWait = new Map();   // engine -> { promise, resolve }
+let curEngine = '';
+const stats = {};              // engine -> speed numbers (each engine has its own speed)
+function useEngine(key) {
+  if (curEngine === key) return;
+  if (curEngine) stats[curEngine] = { lastSpeed: S.lastSpeed, speedAvg: S.speedAvg, secsPerChar: S.secsPerChar, device: S.device };
+  const st = stats[key] || {};
+  S.lastSpeed = st.lastSpeed || 0; S.speedAvg = st.speedAvg || 0; S.secsPerChar = st.secsPerChar || 0;
+  S.device = key === 'kokoro' ? (st.device || '') : 'wasm';
+  curEngine = key;
+}
+function resetEngines() {
+  ready.clear();
+  readyWait.forEach((w) => w.reject && w.reject(new Error('restarting')));
+  readyWait.clear();
+}
 let watchdog = null;
 // v7.39.2: 'wasm' (processor, the default) or 'webgpu' (graphics chip, chosen in settings).
 const DEVICE_KEY = 'kjv-natural-device-v2';
@@ -74,8 +99,14 @@ function getWorker() {
       emit();
     } else if (m.type === 'ready') {
       if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-      S.state = 'ready'; S.device = m.device || ''; S.threads = m.threads || 1; S.message = ''; emit();
-      if (readyResolve) readyResolve();
+      const key = m.engine === 'piper' ? m.voice : 'kokoro';
+      ready.add(key);
+      S.threads = m.threads || 1;
+      if (key === curEngine) { S.state = 'ready'; S.device = m.device || ''; S.message = ''; }
+      emit();
+      const w = readyWait.get(key);
+      readyWait.delete(key);
+      if (w) w.resolve();
     } else if (m.type === 'audio') {
       const w = waiting.get(m.id);
       waiting.delete(m.id);
@@ -83,7 +114,8 @@ function getWorker() {
     } else if (m.type === 'error') {
       if (m.id == null) {
         S.state = 'error'; S.message = m.message || 'The natural voice could not load.'; emit();
-        readyPromise = null;
+        readyWait.forEach((w) => w.reject(new Error(S.message)));
+        readyWait.clear();
         waiting.forEach((w) => w.reject(new Error(S.message)));
         waiting.clear();
         return;
@@ -97,20 +129,28 @@ function getWorker() {
     S.state = 'error'; S.message = (e && e.message) || 'The natural voice could not start.'; emit();
     waiting.forEach((w) => w.reject(new Error(S.message)));
     waiting.clear();
-    worker = null; readyPromise = null;
+    worker = null; resetEngines();
   };
   return worker;
 }
 
 /** Download (first time) and start the voice. Resolves when it can speak. */
-export function naturalEnsure() {
-  if (S.state === 'ready') return Promise.resolve();
-  if (!readyPromise) {
-    readyPromise = new Promise((res) => { readyResolve = res; });
-    if (S.state !== 'downloading') { S.state = 'starting'; S.message = ''; emit(); }
-    getWorker().postMessage({ type: 'load', device: forcedDevice() });
+export function naturalEnsure(voice) {
+  const key = engineOf(voice);
+  useEngine(key);
+  if (ready.has(key)) {
+    if (S.state !== 'ready') { S.state = 'ready'; S.message = ''; emit(); }
+    return Promise.resolve();
   }
-  return readyPromise;
+  let w = readyWait.get(key);
+  if (!w) {
+    w = {};
+    w.promise = new Promise((res, rej) => { w.resolve = res; w.reject = rej; });
+    readyWait.set(key, w);
+    S.state = 'starting'; S.message = ''; S.loaded = 0; S.total = 0; emit();
+    getWorker().postMessage({ type: 'load', device: key === 'kokoro' ? forcedDevice() : key });
+  } else if (S.state === 'ready') { S.state = 'starting'; emit(); }
+  return w.promise;
 }
 
 // ---------- names: exact pronunciations for the names in this text ----------
@@ -142,13 +182,13 @@ function switchToProcessor(why) {
   if (switching) return switching;
   try { localStorage.setItem(DEVICE_KEY, 'wasm'); } catch (_) {}
   try { worker && worker.terminate(); } catch (_) {}
-  worker = null; readyPromise = null; readyResolve = null;
+  worker = null; resetEngines();
   waiting.forEach((w) => w.reject(new Error('restarting')));
   waiting.clear();
   S.state = 'starting'; S.device = '';
   S.message = 'The graphics chip could not make speech here (' + why + '), so the voice is back on the processor.';
   emit();
-  switching = naturalEnsure().finally(() => { switching = null; });
+  switching = naturalEnsure('kokoro').finally(() => { switching = null; });
   return switching;
 }
 
@@ -156,7 +196,7 @@ function switchToProcessor(why) {
 export function naturalSetDevice(dev) {
   try { localStorage.setItem(DEVICE_KEY, dev === 'webgpu' ? 'webgpu' : 'wasm'); } catch (_) {}
   try { worker && worker.terminate(); } catch (_) {}
-  worker = null; readyPromise = null; readyResolve = null;
+  worker = null; resetEngines();
   waiting.forEach((w) => w.reject(new Error('restarting')));
   waiting.clear();
   naturalDropQueued(); made.clear(); madeBytes = 0;
@@ -165,7 +205,7 @@ export function naturalSetDevice(dev) {
 export function naturalDeviceSetting() { return forcedDevice(); }
 
 function makeOnce(text, voice, speed, extraNames) {
-  return naturalEnsure().then(() => new Promise((resolve, reject) => {
+  return naturalEnsure(voice).then(() => new Promise((resolve, reject) => {
     const id = nextId++;
     const t0 = performance.now();
     const onGpu = S.device === 'webgpu';
@@ -193,7 +233,7 @@ function runJob(job) {
   return makeOnce(job.text, job.voice, job.speed, job.extra).catch((e) => {
     const msg = (e && e.message) || 'error';
     if ((e && e.onGpu) || msg === 'restarting') {
-      return (msg === 'restarting' ? (switching || naturalEnsure()) : switchToProcessor(msg))
+      return (msg === 'restarting' ? (switching || naturalEnsure(job.voice)) : switchToProcessor(msg))
         .then(() => makeOnce(job.text, job.voice, job.speed, job.extra));
     }
     throw e;

@@ -6,6 +6,83 @@
 import { KokoroTTS } from 'kokoro-js';
 import { env } from '@huggingface/transformers';
 import { phonemize } from 'phonemizer';
+import * as ort from 'onnxruntime-web';
+
+/* v7.40.0: Piper voices (MIT; voices from rhasspy/piper-voices). About 10 times lighter than Kokoro, so they
+   keep up with reading on everyday Chromebooks. Each voice is one ~63 MB file, kept in the browser's cache. */
+const PIPER_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/';
+const PIPER = {
+  p_ryan: 'en/en_US/ryan/medium/en_US-ryan-medium',
+  p_lessac: 'en/en_US/lessac/medium/en_US-lessac-medium',
+  p_joe: 'en/en_US/joe/medium/en_US-joe-medium',
+  p_amy: 'en/en_US/amy/medium/en_US-amy-medium',
+  p_alan: 'en/en_GB/alan/medium/en_GB-alan-medium',
+  p_cori: 'en/en_GB/cori/medium/en_GB-cori-medium'
+};
+const PIPER_CACHE = 'kjv-piper-voices-v1';
+const piper = {};   // id -> Promise<{ session, cfg }>
+
+async function cachedBytes(url, onProgress) {
+  let cache = null;
+  try { cache = await caches.open(PIPER_CACHE); } catch (_) {}
+  const hit = cache && await cache.match(url);
+  if (hit) return new Uint8Array(await hit.arrayBuffer());
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('could not download the voice (' + res.status + ')');
+  const total = +res.headers.get('content-length') || 0;
+  const reader = res.body.getReader();
+  const parts = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); loaded += value.length;
+    if (onProgress) onProgress(loaded, total);
+  }
+  const bytes = new Uint8Array(loaded);
+  let o = 0;
+  parts.forEach((p) => { bytes.set(p, o); o += p.length; });
+  if (cache) { try { await cache.put(url, new Response(bytes.slice())); } catch (_) {} }
+  return bytes;
+}
+
+function loadPiper(id) {
+  if (!PIPER[id]) return Promise.reject(new Error('unknown voice ' + id));
+  if (!piper[id]) {
+    const url = PIPER_BASE + PIPER[id];
+    piper[id] = (async () => {
+      ort.env.wasm.wasmPaths = here;
+      ort.env.wasm.numThreads = threads;
+      const cfg = JSON.parse(new TextDecoder().decode(await cachedBytes(url + '.onnx.json')));
+      const bytes = await cachedBytes(url + '.onnx', (loaded, total) =>
+        self.postMessage({ type: 'progress', loaded, total: total || 63e6, file: id, device: 'wasm' }));
+      const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+      self.postMessage({ type: 'ready', threads, device: 'wasm', engine: 'piper', voice: id });
+      return { session, cfg };
+    })().catch((e) => { delete piper[id]; throw e; });
+  }
+  return piper[id];
+}
+
+async function piperSpeak(id, ph, speed) {
+  const { session, cfg } = await loadPiper(id);
+  const map = cfg.phoneme_id_map;
+  const inf = cfg.inference || {};
+  const pieces = [];
+  for (const c of chunks(ph, 400)) {
+    const ids = [...map['^'], ...map['_']];
+    for (const ch of c) if (map[ch]) ids.push(...map[ch], ...map['_']);
+    ids.push(...map['$']);
+    const o = await session.run({
+      input: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
+      input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+      scales: new ort.Tensor('float32', Float32Array.from([inf.noise_scale ?? 0.667, (inf.length_scale ?? 1) / (speed || 1), inf.noise_w ?? 0.8]), [3])
+    });
+    pieces.push(o.output.data);
+    pieces.push(new Float32Array(Math.round(cfg.audio.sample_rate * 0.25)));   // short pause between pieces
+  }
+  return { pieces, rate: cfg.audio.sample_rate };
+}
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 const here = new URL('./', self.location.href).href;
@@ -46,6 +123,7 @@ function fromPretrained(dev) {
 }
 
 function load(force) {
+  if (force && PIPER[force]) return loadPiper(force);
   if (tts) return Promise.resolve(tts);
   if (!loading) {
     // v7.39.2: the processor is the default; it gives the same sound on every device. The graphics chip
@@ -67,7 +145,7 @@ function load(force) {
 const PUNCT = /(\s*[;:,.!?¡¿—…"«»“”(){}\[\]]+\s*)+/g;
 
 /** Text -> phonemes; listed names use their exact pronunciation, everything else espeak-ng's. */
-async function toPhonemes(text, names, lang) {
+async function toPhonemes(text, names, lang, raw) {
   const pieces = [];
   let last = 0;
   for (const m of text.matchAll(PUNCT)) {
@@ -95,7 +173,9 @@ async function toPhonemes(text, names, lang) {
     await flush();
     out.push(seg.join(' '));
   }
-  return out.join('')
+  const joined = out.join('');
+  if (raw) return joined.replace(/ z(?=[;:,.!?¡¿—…"«»“” ]|$)/g, 'z').trim();
+  return joined
     .replace(/ʲ/g, 'j').replace(/r/g, 'ɹ').replace(/x/g, 'k').replace(/ɬ/g, 'l')
     .replace(/ z(?=[;:,.!?¡¿—…"«»“” ]|$)/g, 'z')
     .trim();
@@ -131,12 +211,14 @@ self.onmessage = async (e) => {
   }
   if (m.type !== 'speak') return;
   try {
-    const t = await load();
     const voice = m.voice || 'af_heart';
-    const ph = await toPhonemes(String(m.text || ''), m.names || {}, voice[0] === 'b' ? 'en' : 'en-us');
-    const pieces = [];
+    const isPiper = !!PIPER[voice];
+    const t = isPiper ? null : await load();
+    const ph = await toPhonemes(String(m.text || ''), m.names || {}, voice === 'p_alan' || voice === 'p_cori' || voice[0] === 'b' ? 'en' : 'en-us', isPiper);
+    let pieces = [];
     let rate = 24000;
-    for (const c of chunks(ph)) {
+    if (isPiper) ({ pieces, rate } = await piperSpeak(voice, ph, m.speed));
+    else for (const c of chunks(ph)) {
       const { input_ids } = t.tokenizer(c, { truncation: true });
       const a = await t.generate_from_ids(input_ids, { voice, speed: m.speed || 1 });
       rate = a.sampling_rate;

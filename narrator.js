@@ -17,7 +17,7 @@
 */
 
 import { applyPronounce } from './pronounce.js';
-import { isNaturalName, naturalId, naturalLabel, naturalSupported, naturalSpeak, naturalCancel, naturalPrefetch, naturalDropQueued, naturalMadeSecs, naturalSpeed, naturalEnsure, naturalStatus } from './natural-voice.js';
+import { isFastNatural, isNaturalName, naturalId, naturalLabel, naturalSupported, naturalSpeak, naturalCancel, naturalPrefetch, naturalDropQueued, naturalMadeSecs, naturalSpeed, naturalEnsure, naturalStatus } from './natural-voice.js';
 
 export const NARR_KEYS = {
   voice: 'kjv-narrator-voice',           // reading voice (same key as the v7.0.39 Chapter study narrator)
@@ -269,7 +269,7 @@ export function createNarrator() {
   async function waitForReading(i, id, started) {
     const job = naturalJob(E.list[i]);
     if (!job) return true;
-    naturalEnsure().catch(() => {});
+    naturalEnsure(job.voice).catch(() => {});
     let shown = false;
     for (;;) {
       if (id !== E.runId) return false;
@@ -282,7 +282,8 @@ export function createNarrator() {
         ? '⏳ Starting the natural voice…'
         : started ? '⏳ Catching up…'
         : naturalSpeed()
-          ? '⏳ Getting the reading ready so it plays without stops: about ' + Math.ceil(w) + ' s'
+          ? '⏳ Getting the reading ready so it plays without stops: about ' + Math.ceil(w) + ' s' +
+            (w > 120 && !isFastNatural(job.voice) ? ' (too slow on this device: pick a “Natural ·” voice without HD in ⚙)' : '')
           : '⏳ Getting the first verse ready…';
       shown = true;
       emit();
@@ -484,8 +485,19 @@ export function createNarrator() {
   };
 
   // v7.39.3: with a natural voice chosen, start it while the app opens so ▶ answers sooner.
+  // v7.40.0: the HD (Kokoro) voices were far too slow on everyday Chromebooks. Move anyone using one to
+  // the matching fast natural voice, once; HD can still be chosen again in settings.
+  try {
+    if (!localStorage.getItem('kjv-natural-moved-740')) {
+      localStorage.setItem('kjv-natural-moved-740', '1');
+      ['voice', 'noteVoice'].forEach((k) => {
+        const id = naturalId(narrGet(k));
+        if (id && !isFastNatural(id)) narrSet(k, 'natural:' + (id[1] === 'f' ? 'p_lessac' : 'p_ryan'));
+      });
+    }
+  } catch (_) {}
   if (naturalSupported() && (isNaturalName(narrGet('voice')) || isNaturalName(narrGet('noteVoice')))) {
-    setTimeout(() => { naturalEnsure().catch(() => {}); }, 4000);
+    setTimeout(() => { naturalEnsure(naturalId(narrGet('voice')) || naturalId(narrGet('noteVoice'))).catch(() => {}); }, 4000);
   }
   if (synth) {
     synth.getVoices();

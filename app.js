@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalSupported, natura
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.39.3';
+const APP_VERSION = '7.40.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20617,13 +20617,19 @@ function narrVoiceOptions(saved, allowNone) {
   let html = '<option value="">' + (allowNone ? 'Same as reading voice' : (voices.length || naturalSupported() ? 'Choose a voice' : 'No voices yet')) + '</option>';
   // v7.39.0: natural voices, made by the app itself, come first.
   if (naturalSupported()) {
-    html += '<optgroup label="Natural voices (best · one-time download)">';
-    NATURAL_VOICES.forEach((v) => {
-      const val = NATURAL_PREFIX + v.id;
-      html += '<option value="' + escapeHtml(val) + '"' + (val === saved ? ' selected' : '') + '>' +
-        escapeHtml('Natural · ' + v.label + (val === saved ? ' ★' : '')) + '</option>';
-    });
-    html += '</optgroup><optgroup label="This device’s voices">';
+    // v7.40.0: fast natural voices (keep up on any Chromebook) first; HD ones need a fast computer.
+    const group = (label, list, tag) => {
+      html += '<optgroup label="' + escapeHtml(label) + '">';
+      list.forEach((v) => {
+        const val = NATURAL_PREFIX + v.id;
+        html += '<option value="' + escapeHtml(val) + '"' + (val === saved ? ' selected' : '') + '>' +
+          escapeHtml(tag + v.label + (val === saved ? ' ★' : '')) + '</option>';
+      });
+      html += '</optgroup>';
+    };
+    group('Natural voices (best for this device · about 63 MB each, one time)', NATURAL_VOICES.filter((v) => v.fast), 'Natural · ');
+    group('Natural HD voices (richer, but need a fast computer · 90 MB)', NATURAL_VOICES.filter((v) => !v.fast), 'Natural HD · ');
+    html += '<optgroup label="This device’s voices">';
   }
   voices.forEach((v) => {
     html += '<option value="' + escapeHtml(v.name) + '"' + (v.name === saved ? ' selected' : '') + '>' +
@@ -20656,7 +20662,7 @@ function openNarratorSettings() {
         '<label class="narr-field">Volume <input type="range" id="narr-volume" min="0" max="1" step="0.05" value="' + escapeHtml(narrGet('volume')) + '"></label>' +
       '</div>' +
       '<p id="narr-natural-status" class="narr-hint" aria-live="polite"></p>' +
-      (naturalSupported() ? '<label class="narr-field">Natural voice runs on <small>Processor works on every device. The graphics chip can be faster, but on some Chromebooks it gives static; if it does, the app goes back to the processor by itself.</small>' +
+      (naturalSupported() ? '<label class="narr-field">HD voices run on <small>Only for the “Natural HD” voices. Processor works on every device. The graphics chip can be faster, but on some Chromebooks it gives static; if it does, the app goes back to the processor by itself.</small>' +
         '<select id="narr-natural-device"><option value="wasm">Processor (recommended)</option><option value="webgpu"' + (naturalDeviceSetting() === 'webgpu' ? ' selected' : '') + '>Graphics chip (try it: faster on some devices)</option></select></label>' : '') +
       '<p class="narr-hint"><b>Natural</b> voices sound like a person reading and say every Bible name exactly. They are made on this device: the first time, the voice downloads once (about 90 MB, or 330 MB on devices with a graphics chip that can run it faster) and then works offline. The device’s own voices are kept as a fallback.</p>' +
       '<button type="button" id="narr-test">Test the voices</button>' +
@@ -20742,7 +20748,8 @@ function openNarratorSettings() {
   narrSetupPronounce(overlay);
   // v7.39.0: picking a natural voice starts its one-time download straight away.
   const startNatural = () => {
-    if (isNaturalName(narrGet('voice')) || isNaturalName(narrGet('noteVoice'))) naturalEnsure().catch(() => {});
+    const nv = [narrGet('voice'), narrGet('noteVoice')].find(isNaturalName);
+    if (nv) naturalEnsure(nv.slice(NATURAL_PREFIX.length)).catch(() => {});
     narrShowNaturalStatus(overlay);
   };
   voiceSel.addEventListener('change', startNatural);
@@ -20776,7 +20783,8 @@ function narrShowNaturalStatus(overlay) {
       const x = S.lastSpeed;
       if (x >= 1.15) t = '✅ Natural voice ready (' + where + '). It makes speech ' + x.toFixed(1) + ' times faster than it is read, so reading will be smooth.';
       else if (x >= 0.95) t = '✅ Natural voice ready (' + where + '). It only just keeps up, so there may be a brief pause now and then.';
-      else t = '✅ Natural voice ready (' + where + '). This device needs about ' + (1 / x).toFixed(1) + ' seconds of work for each second of speech, so when you press ▶ the app first gets enough ready (the player counts it down) and then reads without stopping.';
+      else t = '✅ Natural voice ready (' + where + '). This device needs about ' + (1 / x).toFixed(1) + ' seconds of work for each second of speech, so when you press ▶ the app first gets enough ready (the player counts it down) and then reads without stopping.' +
+        (x < 0.7 && S.device !== 'webgpu' && !/^p_/.test((narrGet('voice') || '').slice(NATURAL_PREFIX.length)) ? ' That wait is long on this device: a “Natural ·” voice (not HD) keeps up here.' : '');
     } else t = '✅ Natural voice ready (' + where + '). Tap Test the voices to hear it.';
   } else if (using) t = 'The natural voice downloads the first time it is used.';
   el.textContent = t;
