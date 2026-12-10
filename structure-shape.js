@@ -408,6 +408,61 @@ export function echoWords(textA, textB, max = 14) {
   return out.slice(0, max);
 }
 
+// v7.46.0: phrases two sections share. A phrase is a run of two or more words found in both,
+// inside one verse, that holds at least two words of weight. Here "Lord", "God", "king" and
+// "children" count (the song of the Lord, the children of Israel); joining words such as
+// "of the" or "and he" never make a phrase on their own and are trimmed from its ends.
+const JOIN = new Set(('the a an and of to in on at by for from with unto upon into that this these those it its ' +
+  'he him his she her they them their we us our ye you your thou thee thy i me my is was were be been are am ' +
+  'hath had have has shall will would should not no nor but or so as also then when which who whom what ' +
+  'all even there therefore wherefore yea lo behold did do doth').split(' '));
+const phraseKey = (w) => (w.length >= 3 ? stem(w) : w.toLowerCase());
+export function phraseTokens(text) {
+  return (String(text || '').match(/[A-Za-z]+/g) || []).map((w) => ({ w, k: phraseKey(w), join: JOIN.has(w.toLowerCase()) }));
+}
+export function sharedPhrases(versesA, versesB, max = 30) {
+  const MAXN = 14;
+  const grams = (verses) => {
+    const counts = new Map();
+    verses.forEach((v) => {
+      const t = phraseTokens(v).map((x) => x.k);
+      for (let i = 0; i < t.length; i++) {
+        for (let n = 2; n <= MAXN && i + n <= t.length; n++) {
+          const key = t.slice(i, i + n).join(' ');
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      }
+    });
+    return counts;
+  };
+  const inA = grams(versesA);
+  const inB = grams(versesB);
+  const found = new Map();
+  versesA.forEach((v) => {
+    const t = phraseTokens(v);
+    for (let i = 0; i < t.length; i++) {
+      let best = 0;
+      for (let n = 2; n <= MAXN && i + n <= t.length; n++) {
+        if (inB.has(t.slice(i, i + n).map((x) => x.k).join(' '))) best = n;
+      }
+      if (!best) continue;
+      let a = i;
+      let b = i + best;
+      while (a < b && t[a].join) a++;
+      while (b > a && t[b - 1].join) b--;
+      const run = t.slice(a, b);
+      if (run.length < 2 || run.filter((x) => !x.join).length < 2) continue;
+      const key = run.map((x) => x.k).join(' ');
+      if (!found.has(key)) found.set(key, { text: run.map((x) => x.w).join(' '), key, words: run.length, order: found.size });
+    }
+  });
+  const list = [...found.values()];
+  // Keep only the longest form: "burnt offering" is left out when "the burnt offering began" is shown.
+  const kept = list.filter((p) => !list.some((q) => q !== p && q.words > p.words && (' ' + q.key + ' ').includes(' ' + p.key + ' ')));
+  kept.forEach((p) => { p.countA = inA.get(p.key) || 0; p.countB = inB.get(p.key) || 0; });
+  return kept.sort((x, y) => y.words - x.words || x.order - y.order).slice(0, max);
+}
+
 // "Center: Center: …" → "…"
 export function stripCenterWord(text) {
   return String(text || '').replace(/^\s*(?:(?:the\s+)?(?:center|centre)\s*[:.—–-]\s*)+/i, '');

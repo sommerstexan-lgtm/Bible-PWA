@@ -17,7 +17,7 @@ import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import * as kw from './key-words.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, phraseTokens, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.45.0';
+const APP_VERSION = '7.46.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5504,8 +5504,67 @@ function markEchoWord(textEl, stemKey) {
   });
   return count;
 }
+// v7.46.0: mark every place a phrase (its word keys, space-joined) runs in a card's text.
+// The words may sit in more than one text node; each run is marked node by node.
+function markEchoPhrase(textEl, phraseKey) {
+  const want = String(phraseKey || '').split(' ').filter(Boolean);
+  if (!want.length) return 0;
+  const nodes = [];
+  const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  });
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const toks = [];
+  nodes.forEach((node, ni) => {
+    const re = /[A-Za-z]+/g;
+    let m;
+    while ((m = re.exec(node.nodeValue))) toks.push({ ni, start: m.index, end: m.index + m[0].length, k: phraseTokens(m[0])[0].k });
+  });
+  const ranges = new Map(); // node index -> [[start, end]]
+  let count = 0;
+  for (let i = 0; i + want.length <= toks.length; i++) {
+    let ok = true;
+    for (let j = 0; j < want.length; j++) if (toks[i + j].k !== want[j]) { ok = false; break; }
+    if (!ok) continue;
+    count++;
+    const run = toks.slice(i, i + want.length);
+    run.forEach((t, j) => {
+      const r = ranges.get(t.ni) || [];
+      const prev = r[r.length - 1];
+      // One mark across the words of a run that share a text node.
+      if (prev && j > 0 && run[j - 1].ni === t.ni && prev[1] === run[j - 1].end) prev[1] = t.end;
+      else r.push([t.start, t.end]);
+      ranges.set(t.ni, r);
+    });
+    i += want.length - 1;
+  }
+  ranges.forEach((r, ni) => {
+    const node = nodes[ni];
+    const text = node.nodeValue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    r.forEach(([a, b]) => {
+      if (a > last) frag.appendChild(document.createTextNode(text.slice(last, a)));
+      const mark = document.createElement('mark');
+      mark.className = 'shape-hit';
+      mark.textContent = text.slice(a, b);
+      frag.appendChild(mark);
+      last = b;
+    });
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  });
+  return count;
+}
+// v7.46.0: the "Phrases both share" line above the shared words (two sections or a part and another).
+function sharedPhrasesHtml(versesA, versesB) {
+  const list = sharedPhrases(versesA.map((v) => v.text || ''), versesB.map((v) => v.text || ''));
+  return '<div class="shape-echo shape-phrases"><b>Phrases both share:</b> ' + (list.length
+    ? list.map((p) => '<button type="button" class="shape-chip shape-pchip" data-phrase="' + escapeHtml(p.key) + '" aria-pressed="false">' + escapeHtml(p.text) + '</button>').join(' ')
+    : '<i>none.</i>') + '</div>';
+}
 function wireEchoChips(cmp) {
-  const allChips = $$('.shape-chip[data-stem]', cmp);
+  const allChips = $$('.shape-chip[data-stem], .shape-chip[data-phrase]', cmp);
   if (!allChips.length) return;
   const chips = allChips.filter((c) => !c.classList.contains('shape-rchip'));
   const summary = $('.shape-echo-count', cmp);
@@ -5528,9 +5587,10 @@ function wireEchoChips(cmp) {
       chip.classList.add('shape-chip-on');
       chip.setAttribute('aria-pressed', 'true');
       const key = chip.getAttribute('data-stem');
+      const phrase = chip.getAttribute('data-phrase');
       const parts = cards.map((card) => {
         const textEl = $('.shape-card-text', card);
-        const n = textEl ? markEchoWord(textEl, key) : 0;
+        const n = !textEl ? 0 : phrase ? markEchoPhrase(textEl, phrase) : markEchoWord(textEl, key);
         const badge = $('.shape-count', card);
         if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
         const first = textEl && $('mark.shape-hit', textEl);
@@ -5762,8 +5822,9 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       const pairNote = notes.pairs[row.base] || '';
       html = '<div class="shape-sub">' + escapeHtml(a.el.label) + ' and ' + escapeHtml(b.el.label) + ' side by side</div>' +
         (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + escapeHtml(pairNote) + '</p>' : '') +
+        sharedPhrasesHtml(sectionVerses(book, chapterNum, a.el.range), sectionVerses(book, chapterNum, b.el.range)) +
         '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
-        (echoes.length ? '<p class="shape-hint shape-echo-hint">Tap a word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' : '') +
+        '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
     } else {
       html = '<div class="shape-sub">' + escapeHtml(row.el.label) + (ghostPos >= 0 ? ' — its partner is missing' : '') + '</div>' + sectionCard(row) +
@@ -5838,9 +5899,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (target) {
       const textOf = (range) => sectionVerses(book, chapterNum, range).map((v) => v.text || '').join(' ');
       const echoes = echoWords(textOf(it.range), textOf(target.range), 60);
-      body = '<div class="shape-echo"><b>Words in ' + escapeHtml(it.label) + ' that are also in ' + escapeHtml(target.label) + ':</b> ' +
+      body = sharedPhrasesHtml(sectionVerses(book, chapterNum, it.range), sectionVerses(book, chapterNum, target.range)) +
+        '<div class="shape-echo"><b>Words in ' + escapeHtml(it.label) + ' that are also in ' + escapeHtml(target.label) + ':</b> ' +
         (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note.</i>') + '</div>' +
-        (echoes.length ? '<p class="shape-hint shape-echo-hint">Tap a word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' : '') +
+        '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="shape-pair">' + partCard + sectionCard({ el: { label: target.label, range: target.range, note: target.note }, colorIndex: target.colorIndex }) + '</div>';
     }
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
@@ -5896,7 +5958,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const chip = cmp.querySelector('.shape-chip-on');
     if (chip) {
       const card = chip.closest('.shape-card');
-      place.chip = { stem: chip.getAttribute('data-stem') || '', rep: chip.classList.contains('shape-rchip'), card: card ? card.getAttribute('data-label') || '' : '' };
+      place.chip = { stem: chip.getAttribute('data-stem') || '', phrase: chip.getAttribute('data-phrase') || '', rep: chip.classList.contains('shape-rchip'), card: card ? card.getAttribute('data-label') || '' : '' };
     }
     $$('.shape-card[data-label]', cmp).forEach((card) => {
       const t = $('.shape-card-text', card);
@@ -5970,7 +6032,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         const pos = rowPosOf(saved.sel.row);
         if (pos >= 0) pick(pos, true);
       }
-      if (saved.chip && saved.chip.stem) {
+      if (saved.chip && saved.chip.phrase) {
+        const chip = $$('.shape-pchip', cmp).find((c) => c.getAttribute('data-phrase') === saved.chip.phrase);
+        if (chip) chip.click();
+      } else if (saved.chip && saved.chip.stem) {
         const chips = $$(saved.chip.rep ? '.shape-rchip' : '.shape-chip:not(.shape-rchip):not(.shape-subjump):not(.shape-cmpjump)', cmp);
         const cardOf = (c) => { const card = c.closest('.shape-card'); return card ? card.getAttribute('data-label') || '' : ''; };
         const chip = chips.find((c) => c.getAttribute('data-stem') === saved.chip.stem && (!saved.chip.rep || cardOf(c) === saved.chip.card));

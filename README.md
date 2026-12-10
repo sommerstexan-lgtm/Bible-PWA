@@ -1,3 +1,10 @@
+## New in 7.46.0
+**Phrases both share, above the words both share**
+- Wherever Shape sets two texts side by side (a section and its partner, or a part and what you read it beside), a new line **Phrases both share** comes first. It lists runs of two or more words found in both, such as "burnt offering", "house of the Lord" or "Hezekiah the king".
+- Here **Lord, God, king and children count**, so "the song of the Lord" or "the children of Israel" can be found. Joining words alone ("of the", "and he") never make a phrase, and each phrase is shown in its longest form only.
+- **Tap a phrase** to mark every place it runs in both texts and count it in each, the same as a word.
+- A phrase is looked for inside one verse, not across two.
+
 ## New in 7.45.0
 **In Shape, read any part beside its partner and see the words they share**
 - **Tap a part** (C′.2, B.1, any part in any chapter's outline) and it now opens **beside its partner section**: C′.2 beside C, B′.1 beside B. Before, a part showed alone.
