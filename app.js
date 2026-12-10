@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.46.0';
+const APP_VERSION = '7.47.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5894,16 +5894,22 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     let target = want ? targets.find((t) => t.label === want) : null;
     if (want && !target) target = targets[0] || null;
     subCompare = target ? target.label : '';
-    const partCard = sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex });
-    let body = partCard;
+    const partEl = { label: it.label, range: it.range, note: it.note };
+    let body = sectionCard({ el: partEl, colorIndex: row.colorIndex });
     if (target) {
-      const textOf = (range) => sectionVerses(book, chapterNum, range).map((v) => v.text || '').join(' ');
-      const echoes = echoWords(textOf(it.range), textOf(target.range), 60);
-      body = sharedPhrasesHtml(sectionVerses(book, chapterNum, it.range), sectionVerses(book, chapterNum, target.range)) +
-        '<div class="shape-echo"><b>Words in ' + escapeHtml(it.label) + ' that are also in ' + escapeHtml(target.label) + ':</b> ' +
+      // v7.47.0: the two texts stand in chapter order, the earlier one on the left (C beside C′.1).
+      const firstOf = (range) => { const vv = sectionVerses(book, chapterNum, range); return vv.length ? Number(vv[0].number) : 0; };
+      const tgt = { el: { label: target.label, range: target.range, note: target.note }, colorIndex: target.colorIndex };
+      const own = { el: partEl, colorIndex: row.colorIndex };
+      const [L, R] = firstOf(target.range) < firstOf(it.range) ? [tgt, own] : [own, tgt];
+      const versesOf = (x) => sectionVerses(book, chapterNum, x.el.range);
+      const textOf = (x) => versesOf(x).map((v) => v.text || '').join(' ');
+      const echoes = echoWords(textOf(L), textOf(R), 60);
+      body = sharedPhrasesHtml(versesOf(L), versesOf(R)) +
+        '<div class="shape-echo"><b>Words ' + escapeHtml(L.el.label) + ' and ' + escapeHtml(R.el.label) + ' share:</b> ' +
         (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note.</i>') + '</div>' +
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
-        '<div class="shape-pair">' + partCard + sectionCard({ el: { label: target.label, range: target.range, note: target.note }, colorIndex: target.colorIndex }) + '</div>';
+        '<div class="shape-pair">' + sectionCard(L) + sectionCard(R) + '</div>';
     }
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +

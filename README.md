@@ -1,3 +1,7 @@
+## New in 7.47.0
+- **In Shape, two texts side by side are always in chapter order.** The one that comes first in the chapter is on the left. Reading C′.1 beside C now puts C on the left and C′.1 on the right, the same as the C and C′ view. Before, the part you tapped was always on the left.
+- The line above them reads **"Words C and C′.1 share"**, in the same order.
+
 ## New in 7.46.0
 **Phrases both share, above the words both share**
 - Wherever Shape sets two texts side by side (a section and its partner, or a part and what you read it beside), a new line **Phrases both share** comes first. It lists runs of two or more words found in both, such as "burnt offering", "house of the Lord" or "Hezekiah the king".
