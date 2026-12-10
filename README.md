@@ -1,3 +1,11 @@
+## New in 7.45.0
+**In Shape, read any part beside its partner and see the words they share**
+- **Tap a part** (C′.2, B.1, any part in any chapter's outline) and it now opens **beside its partner section**: C′.2 beside C, B′.1 beside B. Before, a part showed alone.
+- Above the two texts is **"Words in C′.2 that are also in C"**. Tap a word to mark it in both texts and count it in each, the same as for a pair of sections.
+- **Read C′.2 beside:** lists everything you can set it against: the partner section (C), each of the partner's parts (C.1, C.2, C.3), and the other parts of its own section (C′.1, C′.3). Tap **C′.2 alone** to read it by itself.
+- What you choose stays as you move from part to part, and Shape remembers it when you come back.
+- Shape only finds and counts the words. What they mean is left to you.
+
 ## New in 7.44.0
 **Study a chapter in phases: the sections you choose are the only verses shown**
 - **Tap a section letter in the sidebar** (A, B, B.1 …) and the page shows only that section's verses. Tapping another letter replaces it, the same as in Chapter study. You no longer scroll on into verses you have not reached yet.

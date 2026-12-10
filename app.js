@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.44.0';
+const APP_VERSION = '7.45.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5805,7 +5805,20 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       if (arrow) arrow.textContent = list.hidden ? '▸' : '▾';
     };
   });
-  const pickSub = (rowPos, k, noScroll) => {
+  // v7.45.0: a part can be read beside its partner section (C′.2 beside C), a part of it, or a sibling part.
+  const compareTargetsFor = (row, sub, k) => {
+    const out = [];
+    const partner = shape.rows.find((r) => !r.ghost && r.el && r.index === row.partnerIndex);
+    if (partner) {
+      out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex });
+      const psub = subsFor(partner);
+      if (psub) psub.items.forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex }));
+    }
+    sub.items.forEach((x, j) => { if (j !== k) out.push({ label: x.label, range: x.range, note: x.note, colorIndex: row.colorIndex }); });
+    return out;
+  };
+  let subCompare = null; // label of what the open part is read beside; '' = alone
+  const pickSub = (rowPos, k, noScroll, cmpLabel) => {
     const row = shape.rows[rowPos];
     const sub = subsFor(row);
     if (!sub || !sub.items[k]) return;
@@ -5814,15 +5827,35 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (btn) btn.classList.add('shape-on');
     const it = sub.items[k];
     const pat = subPatternLabel(sub.pattern);
+    const targets = compareTargetsFor(row, sub, k);
+    // Start beside the partner section; keep the reader's own choice while moving between parts.
+    let want = cmpLabel !== undefined ? cmpLabel : subCompare !== null ? subCompare : (targets[0] ? targets[0].label : '');
+    let target = want ? targets.find((t) => t.label === want) : null;
+    if (want && !target) target = targets[0] || null;
+    subCompare = target ? target.label : '';
+    const partCard = sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex });
+    let body = partCard;
+    if (target) {
+      const textOf = (range) => sectionVerses(book, chapterNum, range).map((v) => v.text || '').join(' ');
+      const echoes = echoWords(textOf(it.range), textOf(target.range), 60);
+      body = '<div class="shape-echo"><b>Words in ' + escapeHtml(it.label) + ' that are also in ' + escapeHtml(target.label) + ':</b> ' +
+        (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note.</i>') + '</div>' +
+        (echoes.length ? '<p class="shape-hint shape-echo-hint">Tap a word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' : '') +
+        '<div class="shape-pair">' + partCard + sectionCard({ el: { label: target.label, range: target.range, note: target.note }, colorIndex: target.colorIndex }) + '</div>';
+    }
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
-      sectionCard({ el: { label: it.label, range: it.range, note: it.note }, colorIndex: row.colorIndex }) +
+      (targets.length ? '<p class="shape-hint shape-cmpwith">Read ' + escapeHtml(it.label) + ' beside: ' +
+        targets.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + escapeHtml(t.label) + '</button>').join(' ') +
+        ' <button type="button" class="shape-chip shape-cmpjump" data-cmp="" aria-pressed="' + (target ? 'false' : 'true') + '">' + escapeHtml(it.label) + ' alone</button></p>' : '') +
+      body +
       '<div class="shape-actions" style="margin-top:0"><button type="button" class="shape-listen">▶ Listen to ' + escapeHtml(it.label) + '</button></div>' +
       (k + 1 < sub.items.length ? '<p class="shape-hint">When it ends, Continue reads ' + escapeHtml(sub.items[k + 1].label) + '.</p>' : '') +
       '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
         '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
     wireEchoChips(cmp);
     $$('.shape-subjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, Number(j.getAttribute('data-subk'))); });
+    $$('.shape-cmpjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, k, true, j.getAttribute('data-cmp') || ''); });
     const listen = $('.shape-listen', cmp);
     if (listen) listen.onclick = () => narrStart({
       kind: 'section', bookId: book.id, c: Number(chapterNum), elIdx: row.index, elLabel: row.el.label,
@@ -5851,7 +5884,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const subOn = ov.querySelector('.shape-subrow.shape-on[data-subof]');
     if (subOn) {
       const row = shape.rows[Number(subOn.getAttribute('data-subof'))];
-      if (row && row.el) place.sel = { sub: row.el.label, k: Number(subOn.getAttribute('data-subk')) };
+      if (row && row.el) place.sel = { sub: row.el.label, k: Number(subOn.getAttribute('data-subk')), cmp: subCompare === null ? undefined : subCompare };
     } else if (on) {
       const row = shape.rows[Number(on.getAttribute('data-row'))];
       if (row && row.el) place.sel = { row: row.el.label };
@@ -5932,13 +5965,13 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       });
       if (saved.sel && saved.sel.sub) {
         const pos = rowPosOf(saved.sel.sub);
-        if (pos >= 0) pickSub(pos, Number(saved.sel.k) || 0, true);
+        if (pos >= 0) pickSub(pos, Number(saved.sel.k) || 0, true, typeof saved.sel.cmp === 'string' ? saved.sel.cmp : undefined);
       } else if (saved.sel && saved.sel.row) {
         const pos = rowPosOf(saved.sel.row);
         if (pos >= 0) pick(pos, true);
       }
       if (saved.chip && saved.chip.stem) {
-        const chips = $$(saved.chip.rep ? '.shape-rchip' : '.shape-chip:not(.shape-rchip):not(.shape-subjump)', cmp);
+        const chips = $$(saved.chip.rep ? '.shape-rchip' : '.shape-chip:not(.shape-rchip):not(.shape-subjump):not(.shape-cmpjump)', cmp);
         const cardOf = (c) => { const card = c.closest('.shape-card'); return card ? card.getAttribute('data-label') || '' : ''; };
         const chip = chips.find((c) => c.getAttribute('data-stem') === saved.chip.stem && (!saved.chip.rep || cardOf(c) === saved.chip.card));
         if (chip) chip.click();
