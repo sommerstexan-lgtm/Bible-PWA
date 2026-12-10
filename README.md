@@ -1,3 +1,17 @@
+## New in 7.44.0
+**Study a chapter in phases: the sections you choose are the only verses shown**
+- **Tap a section letter in the sidebar** (A, B, B.1 …) and the page shows only that section's verses. Tapping another letter replaces it, the same as in Chapter study. You no longer scroll on into verses you have not reached yet.
+- **All**, the first button under Sections, shows the whole chapter again. It is lit whenever the whole chapter is shown.
+- **To show more than one section**, Ctrl-click a letter (or press and hold it on a touch screen) to add it or take it away.
+- **A gold line at the top** says what is shown: "Showing B (4–11) only · 8 of 36 verses". It has **+ B′ together**, to read a section beside its pair, and **Show all**. With a pair shown it has **B only** and **B′ only**.
+- **At the end of the section** are **Next** and **◂ back** buttons, so moving on is your choice. A part (B.2) moves to the next part, then to the next section. A pair (A + A′) moves inward to the next pair (B + B′), then to the center. After the last section there is a button for the next chapter.
+- **A verse split between two sections** (19a / 19b) shows whole, with the other section's part dimmed where the outline marks the split.
+- **The sidebar and Chapter study keep one place for each chapter.** Studying B in Chapter study opens the reader on B, and the reverse. **Clear place** in Chapter study, or **All** here, shows the whole chapter. A chapter you have not studied this way opens on All.
+- **Everything else follows what is shown.** **Listen to this chapter** reads only the sections shown, and the player's **Continue** offers the same next place as the **Next** button. Search in this chapter and the verse menu look only in what is shown. The **Section** row inside a verse's Tools is now the same control as the sidebar letters. **Clear** in that search no longer resets the sections.
+- **You are never sent to a hidden verse.** If a search result, cross-reference, Go to, anchor or the Narrator goes to a verse outside what is shown, the page moves to that verse's section and says so.
+- Verses outside every section of the outline appear only under **All**. Shape's checks already list them ("Not in any section").
+- Fixed: choosing sections in a verse's Tools left out parts (B.1) and sections that run on into the next chapter.
+
 ## New in 7.43.0
 - **Compare lines things up for you.** Each row puts one outline line beside your answers for it: a part (A′.1), then the whole section, then the pair's "What ties them" beside your "together" answers. You no longer scroll two sides to line them up.
 - **The whole screen scrolls as one.** The outline line stays in view beside a long answer as you scroll through it, and nothing shows above the title any more.

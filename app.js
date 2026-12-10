@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.43.0';
+const APP_VERSION = '7.44.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1437,11 +1437,10 @@ async function init() {
 // ---------- Shared shell actions (v7.0.41) ----------
 // One place for every action the toolbar, the Study sidebar and the Menu offer.
 // Each button names an action; a fix here reaches every place that offers it.
-let sidebarSection = null; // { key: 'bookId.chapter', label } last section letter tapped in the sidebar
 
 const SHELL_ACTIONS = {
   'chapter-study': () => { if (minimizedChapterStudyOverlay) restoreChapterStudy(); else openChapterStudy(); },
-  'listen': () => narrListenChapter(currentBookId, currentChapter),
+  'listen': () => narrListenHere(),
   'listen-to': () => openListenTo(),
   'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
   'cs-narrator': () => openChapterStudyNarrator(),
@@ -1645,10 +1644,21 @@ async function openSwitchChapterFromShell() {
 }
 
 function paintSidebarSection() {
-  const here = currentBookId + '.' + currentChapter;
-  const on = sidebarSection && sidebarSection.key === here ? sidebarSection.label : '';
-  document.querySelectorAll('#sb-structure-btns [data-struct-label]').forEach((b) => {
-    b.classList.toggle('sb-struct-on', !!on && b.getAttribute('data-struct-label') === on);
+  // v7.44.0: lit = shown on the page. All is lit when the whole chapter is shown;
+  // a section whose part is shown gets a gold ring.
+  const active = readerShowActive();
+  const ids = new Set(active ? readerShow.items.map((x) => x.id) : []);
+  const parents = new Set();
+  ids.forEach((id) => { const m = /^sub-(\d+)-/.exec(id); if (m) parents.add('el-' + m[1]); });
+  document.querySelectorAll('#sb-structure-btns [data-show-id]').forEach((b) => {
+    const id = b.getAttribute('data-show-id');
+    b.classList.toggle('sb-struct-on', ids.has(id));
+    b.classList.toggle('sb-struct-parent', !ids.has(id) && parents.has(id));
+    if (ids.has(id)) b.setAttribute('aria-pressed', 'true'); else b.setAttribute('aria-pressed', 'false');
+  });
+  document.querySelectorAll('#sb-structure-btns [data-show-all]').forEach((b) => {
+    b.classList.toggle('sb-struct-on', !active);
+    b.setAttribute('aria-pressed', active ? 'false' : 'true');
   });
 }
 
@@ -2040,15 +2050,22 @@ function renderShell() {
   const sb = document.getElementById('study-sidebar');
   if (sb) {
     sb.addEventListener('click', (e) => {
-      const letter = e.target.closest('[data-struct-label]');
+      // v7.44.0: the section letters choose what the page shows. A tap shows only that
+      // section; Ctrl-click (or a long press) adds or removes it; All shows the whole chapter.
+      if (e.target.closest('[data-show-all]')) {
+        setReaderShow(null);
+        closeSidebarOnPhone();
+        return;
+      }
+      const letter = e.target.closest('[data-show-id]');
       if (letter) {
-        // Jump to the first verse of that section only.
-        // Search scope is controlled separately by the Section row inside verse Tools.
-        const label = letter.getAttribute('data-struct-label');
-        if (!label) return;
-        sidebarSection = { key: currentBookId + '.' + currentChapter, label };
-        paintSidebarSection();
-        highlightFirstVerseOfSection(label, letter.getAttribute('data-struct-range') || '');
+        const longPress = sb._sectLongPress === letter;
+        sb._sectLongPress = null;
+        if (longPress) return; // already added when the press was held
+        const items = readerItemsForId(letter.getAttribute('data-show-id'));
+        if (!items) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) { readerToggleItem(items[0]); return; }
+        setReaderShow(items);
         closeSidebarOnPhone();
         return;
       }
@@ -2062,6 +2079,24 @@ function renderShell() {
       paintSidebarTop();
       closeSidebarOnPhone();
     });
+    // A long press on a section letter adds it to (or takes it from) what is shown.
+    let lpTimer = null;
+    const lpCancel = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+    sb.addEventListener('pointerdown', (e) => {
+      const letter = e.target.closest && e.target.closest('[data-show-id]');
+      lpCancel();
+      if (!letter || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      lpTimer = setTimeout(() => {
+        lpTimer = null;
+        const items = readerItemsForId(letter.getAttribute('data-show-id'));
+        if (!items) return;
+        sb._sectLongPress = letter;
+        readerToggleItem(items[0]);
+        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+      }, 550);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => sb.addEventListener(t, lpCancel));
+    sb.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-show-id]')) e.preventDefault(); });
     // Phone: a tap on the reading area closes the open sidebar.
     document.addEventListener('pointerdown', (e) => {
       if (!sb.classList.contains('open') || !sidebarIsOverlay()) return;
@@ -6953,15 +6988,10 @@ function firstVerseOfSection(el) {
 }
 
 function verseInSelectedSections(verseNum) {
-  if (!currentChapterStructure || !selectedStructureLabels.size) return true; // All
-  const n = Number(verseNum);
-  for (const el of currentChapterStructure.elements) {
-    if (!selectedStructureLabels.has(el.label)) continue;
-    const start = parseRangeStart(el.range);
-    const end = parseRangeEnd(el.range);
-    if (n >= start && n <= end) return true;
-  }
-  return false;
+  // v7.44.0: the sections shown on the page (parts such as B.1, and ranges that run on into
+  // the next chapter, included).
+  if (!currentChapterStructure || !readerShowActive()) return true; // All
+  return readerVerseState(Number(verseNum)) !== '';
 }
 
 function clearStructJumpHits() {
@@ -7003,9 +7033,11 @@ function updateStructureSidebar() {
   // v7.16.1: each call owns the parts it adds. Two calls close together (renderChapter, then a
   // Section-scope tap) both used to add the parts once their notes were read: B.1 B.2 B.3 twice.
   const gen = ++structSidebarGen;
-  box.innerHTML = currentChapterStructure.elements.map(el => {
-    return '<button type="button" class="sb-struct-btn" data-struct-label="' + escapeHtml(el.label) + '" title="Go to ' + escapeHtml(el.range || el.label) + '">' + escapeHtml(el.label) + '</button>';
-  }).join('');
+  // v7.44.0: All first; a tap on a letter shows only that section (Ctrl-click or a long press adds one).
+  box.innerHTML = '<button type="button" class="sb-struct-btn sb-struct-all" data-show-all="1" title="Show the whole chapter">All</button>' +
+    currentChapterStructure.elements.map((el, i) => {
+      return '<button type="button" class="sb-struct-btn" data-show-id="el-' + i + '" data-struct-label="' + escapeHtml(el.label) + '" title="Show only ' + escapeHtml(el.label) + (el.range ? ' (' + escapeHtml(el.range) + ')' : '') + '. Ctrl-click or press and hold to add it to what is shown.">' + escapeHtml(el.label) + '</button>';
+    }).join('');
   paintSidebarSection();
   // v7.7.1: the parts inside each section (Subsections in the study notes), right after it.
   const subKey = currentBookId + '.' + currentChapter;
@@ -7014,18 +7046,388 @@ function updateStructureSidebar() {
     if (gen !== structSidebarGen || currentBookId + '.' + currentChapter !== subKey || currentChapterStructure !== st || !rec) return;
     const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
     box.querySelectorAll('.sb-struct-sub').forEach((b) => b.remove());
-    const btns = [...box.querySelectorAll('.sb-struct-btn[data-struct-label]')];
+    const btns = [...box.querySelectorAll('.sb-struct-btn[data-show-id^="el-"]')];
     st.elements.forEach((el, i) => {
       const sub = subsectionsFor(notes, el);
       const after = btns[i];
       if (!sub || !after) return;
-      after.insertAdjacentHTML('afterend', sub.items.map((it) =>
-        '<button type="button" class="sb-struct-btn sb-struct-sub" data-struct-label="' + escapeHtml(it.label) + '" data-struct-range="' + escapeHtml(it.range) + '" title="Go to ' + escapeHtml(it.range) + '">' + escapeHtml(it.label) + '</button>').join(''));
+      after.insertAdjacentHTML('afterend', sub.items.map((it, k) =>
+        '<button type="button" class="sb-struct-btn sb-struct-sub" data-show-id="sub-' + i + '-' + k + '" data-struct-label="' + escapeHtml(it.label) + '" data-struct-range="' + escapeHtml(it.range) + '" title="Show only ' + escapeHtml(it.label) + ' (' + escapeHtml(it.range) + '), part ' + (k + 1) + ' of ' + escapeHtml(el.label) + '">' + escapeHtml(it.label) + '</button>').join(''));
     });
     paintSidebarSection();
   }).catch(() => {});
   // Also refresh any open verse-tools scope rows
   refreshVerseStructureScopes();
+}
+
+// ===== v7.44.0: Study in phases. The sections chosen in the sidebar are the only verses shown =====
+// readerShow: null = All (the whole chapter). Otherwise { key, items: [{ id, label, range }] }, where
+// id is Chapter study's id for the same place ('el-2' a section, 'sub-2-0' a part of it), so the
+// reader and Chapter study remember one place per chapter (rememberLastSection).
+// A plain tap on a letter replaces what is shown. Ctrl-click (or a long press) adds or removes one.
+let readerShow = null;
+let readerSubs = { key: '', map: {}, lists: {} }; // parts (B.1 …) of each section, from the study notes
+const READER_MULTI_PREFIX = 'kjv-reader-show-';
+
+function readerShowKey() { return currentBookId + '.' + currentChapter; }
+function readerShowActive() { return !!(readerShow && readerShow.key === readerShowKey() && readerShow.items.length); }
+
+async function ensureReaderSubs(bookId, chapterNum, st) {
+  const key = bookId + '.' + chapterNum;
+  const out = { key, map: {}, lists: {} };
+  if (st && Array.isArray(st.elements) && st.elements.length) {
+    try {
+      const rec = await storage.getLiteraryStructureUser(key);
+      if (rec) {
+        const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
+        st.elements.forEach((el, i) => {
+          const sub = subsectionsFor(notes, el);
+          if (!sub || !sub.items || !sub.items.length) return;
+          out.lists[i] = sub.items.map((it) => ({ label: it.label, range: it.range }));
+          sub.items.forEach((it, k) => { out.map['sub-' + i + '-' + k] = { label: it.label, range: it.range, parent: i }; });
+        });
+      }
+    } catch (_) {}
+  }
+  if (bookId + '.' + chapterNum === readerShowKey()) readerSubs = out;
+  return out;
+}
+
+// 'el-2', 'sub-2-0' or 'grp-1' → the items it shows, or null when it no longer exists.
+function readerItemsForId(id) {
+  const s = currentChapterStructure;
+  if (!s || !id) return null;
+  let m = /^el-(\d+)$/.exec(id);
+  if (m) {
+    const el = s.elements[Number(m[1])];
+    return el ? [{ id, label: el.label, range: el.range }] : null;
+  }
+  if (/^sub-\d+-\d+$/.test(id)) {
+    const sp = readerSubs.key === readerShowKey() ? readerSubs.map[id] : null;
+    return sp ? [{ id, label: sp.label, range: sp.range }] : null;
+  }
+  m = /^grp-(\d+)$/.exec(id);
+  if (m) {
+    const g = (s.groups || [])[Number(m[1])];
+    if (!g || !Array.isArray(g.labels)) return null;
+    const items = [];
+    g.labels.forEach((l) => {
+      const el = findElByLabel(s, l);
+      const i = el ? s.elements.indexOf(el) : -1;
+      if (i >= 0 && !items.some((x) => x.id === 'el-' + i)) items.push({ id: 'el-' + i, label: el.label, range: el.range });
+    });
+    return items.length ? items : null;
+  }
+  return null;
+}
+
+// The group (pair) whose sections are exactly these items, or -1.
+function readerGroupIndexFor(items) {
+  const s = currentChapterStructure;
+  if (!s || !items || items.length < 2) return -1;
+  const ids = items.map((x) => x.id).sort().join(',');
+  return (s.groups || []).findIndex((g, gi) => {
+    const its = readerItemsForId('grp-' + gi);
+    return its && its.map((x) => x.id).sort().join(',') === ids;
+  });
+}
+
+// The pair partner of one section (A → A′), as an item, or null.
+function readerPartnerOf(item) {
+  const s = currentChapterStructure;
+  if (!s || !item || !/^el-/.test(item.id)) return null;
+  const parts = labelParts(item.label).map(primeNorm);
+  for (let gi = 0; gi < (s.groups || []).length; gi++) {
+    const g = s.groups[gi];
+    if (!g || !Array.isArray(g.labels) || !g.labels.some((l) => parts.includes(primeNorm(l)))) continue;
+    const its = readerItemsForId('grp-' + gi);
+    const other = its && its.find((x) => x.id !== item.id);
+    if (other) return { gi, item: other };
+  }
+  return null;
+}
+
+// Read the remembered place for this chapter (shared with Chapter study). Does not repaint.
+function loadReaderShow() {
+  readerShow = null;
+  if (!currentChapterStructure) return;
+  const lastId = recallLastSection(currentBookId, currentChapter);
+  if (!lastId) return;
+  let items = null;
+  try {
+    const multi = JSON.parse(localStorage.getItem(READER_MULTI_PREFIX + readerShowKey()) || 'null');
+    if (multi && Array.isArray(multi.ids) && multi.first === lastId) {
+      const all = [];
+      multi.ids.forEach((id) => { const its = readerItemsForId(id); if (its) its.forEach((x) => { if (!all.some((y) => y.id === x.id)) all.push(x); }); });
+      if (all.length) items = all;
+    }
+  } catch (_) {}
+  if (!items) items = readerItemsForId(lastId);
+  if (items && items.length) readerShow = { key: readerShowKey(), items: readerSortItems(items) };
+  selectedStructureLabels = new Set(readerShow ? readerShow.items.map((x) => x.label) : []);
+}
+
+function readerItemStart(item) {
+  const o = spanOrds(item.range);
+  return o ? o.a : parseRangeStart(item.range) * 10;
+}
+function readerSortItems(items) {
+  return items.slice().sort((a, b) => readerItemStart(a) - readerItemStart(b));
+}
+
+function rememberReaderShow() {
+  const key = readerShowKey();
+  try { localStorage.removeItem(READER_MULTI_PREFIX + key); } catch (_) {}
+  if (!readerShowActive()) { clearLastSection(currentBookId, currentChapter); return; }
+  const items = readerShow.items;
+  if (items.length === 1) { rememberLastSection(currentBookId, currentChapter, items[0].id); return; }
+  const gi = readerGroupIndexFor(items);
+  if (gi >= 0) { rememberLastSection(currentBookId, currentChapter, 'grp-' + gi); return; }
+  // Any other set: Chapter study opens on the first; the reader keeps the whole set.
+  rememberLastSection(currentBookId, currentChapter, items[0].id);
+  try { localStorage.setItem(READER_MULTI_PREFIX + key, JSON.stringify({ first: items[0].id, ids: items.map((x) => x.id) })); } catch (_) {}
+}
+
+/** Show only these items (null or [] = All). opts.scroll: false keeps the scroll place. */
+function setReaderShow(items, opts) {
+  opts = opts || {};
+  readerShow = items && items.length ? { key: readerShowKey(), items: readerSortItems(items) } : null;
+  selectedStructureLabels = new Set(readerShow ? readerShow.items.map((x) => x.label) : []);
+  rememberReaderShow();
+  clearStructJumpHits();
+  paintSidebarSection();
+  refreshVerseStructureScopes();
+  updateSearchScopeUI();
+  applyReaderShow();
+  const term = (chapterSearchState && chapterSearchState.term) || '';
+  if (term && term.length >= 2) applyChapterSearch(term, { skipJump: true, quiet: true });
+  else updateVerseSelect(readerVisibleVerseNums());
+  if (opts.scroll !== false) readerScrollToTop();
+}
+
+function readerToggleItem(item) {
+  const cur = readerShowActive() ? readerShow.items.slice() : [];
+  const i = cur.findIndex((x) => x.id === item.id);
+  if (i >= 0) cur.splice(i, 1); else cur.push(item);
+  setReaderShow(cur);
+}
+
+function readerScrollToTop() {
+  const main = document.getElementById('main');
+  if (!main) return;
+  const bar = document.getElementById('reader-show-bar');
+  if (!bar) { main.scrollTop = 0; return; }
+  const chapBar = document.getElementById('chapter-bar');
+  const cover = chapBar ? Math.max(0, chapBar.getBoundingClientRect().bottom - main.getBoundingClientRect().top) : 0;
+  main.scrollTop += bar.getBoundingClientRect().top - main.getBoundingClientRect().top - cover - 8;
+}
+
+// '' = hidden; 'full' = shown whole; 'a' / 'b' = shown, with the other part of the verse dimmed.
+function readerVerseState(n) {
+  if (!readerShowActive()) return 'full';
+  const all = getChapterVerses().map((v) => Number(v.number));
+  const max = all.length ? all[all.length - 1] : 0;
+  const parts = new Set();
+  let held = false;
+  for (const it of readerShow.items) {
+    if (!csRangeHolds(it.range, n, max)) continue;
+    held = true;
+    parts.add(rangePartOfVerse([it.range], n));
+  }
+  if (!held) return '';
+  if (parts.has('') || (parts.has('a') && parts.has('b'))) return 'full';
+  return parts.has('a') ? 'a' : 'b';
+}
+function readerVisibleVerseNums() {
+  return getChapterVerses().map((v) => Number(v.number)).filter((n) => readerVerseState(n) !== '');
+}
+
+function readerItemsText(items, key) {
+  return items.map((x) => x.label + ' (' + String(sectRangeShort(x.range, key)).replace(/-/g, '–') + ')').join(' + ');
+}
+
+// The next or previous place to study, from what is shown now: a part → the next part of its
+// section, then the next section; a pair → the next pair inward, then the center; a section → the next.
+function readerStep(dir) {
+  const s = currentChapterStructure;
+  if (!s || !readerShowActive()) return null;
+  const items = readerShow.items;
+  const els = s.elements;
+  const elItem = (i) => (els[i] ? [{ id: 'el-' + i, label: els[i].label, range: els[i].range }] : null);
+  const gi = readerGroupIndexFor(items);
+  if (gi >= 0) {
+    const groups = s.groups || [];
+    for (let j = gi + dir; j >= 0 && j < groups.length; j += dir) {
+      const its = readerItemsForId('grp-' + j);
+      if (its) return its;
+    }
+    if (dir > 0 && s.center) {
+      const c = findElByLabel(s, s.center);
+      const ci = c ? els.indexOf(c) : -1;
+      if (ci >= 0) return elItem(ci);
+    }
+    return null;
+  }
+  if (items.length === 1) {
+    const m = /^sub-(\d+)-(\d+)$/.exec(items[0].id);
+    if (m) {
+      const p = Number(m[1]);
+      const k = Number(m[2]) + dir;
+      if (readerSubs.map['sub-' + p + '-' + k]) return readerItemsForId('sub-' + p + '-' + k);
+      return elItem(p + dir);
+    }
+    const e = /^el-(\d+)$/.exec(items[0].id);
+    if (e) return elItem(Number(e[1]) + dir);
+    return null;
+  }
+  // Any other set: the section after its last one (or before its first).
+  const idxs = items.map((x) => { const m = /^(?:el|sub)-(\d+)/.exec(x.id); return m ? Number(m[1]) : -1; }).filter((i) => i >= 0);
+  if (!idxs.length) return null;
+  return dir > 0 ? elItem(Math.max(...idxs) + 1) : elItem(Math.min(...idxs) - 1);
+}
+
+function applyReaderShow() {
+  const main = document.getElementById('main');
+  if (!main) return;
+  const on = readerShowActive();
+  const verses = Array.from(main.querySelectorAll('.verse'));
+  let shown = 0;
+  verses.forEach((verse) => {
+    const num = Number((verse.dataset.key || '').split('.').pop());
+    const st = on && num ? readerVerseState(num) : 'full';
+    verse.classList.toggle('sect-hidden', st === '');
+    verse.classList.remove('out-of-scope');
+    const textEl = verse.querySelector('.verse-text');
+    if (textEl) {
+      if (st === 'a' || st === 'b') {
+        if (!textEl.querySelector('.vpart-b')) {
+          const v = getChapterVerses().find((x) => Number(x.number) === num);
+          try { if (v) markVerseParts(textEl, v.text, currentChapterStructure, num); } catch (_) {}
+        }
+        if (tagVerseHalves(textEl) || textEl.querySelector('.vhalf-a, .vhalf-b')) textEl.dataset.keep = st;
+      } else if (textEl.dataset.keep) {
+        delete textEl.dataset.keep;
+      }
+    }
+    if (st !== '') shown++;
+  });
+  // A note's brace around verses that are all hidden goes too.
+  main.querySelectorAll('.note-range-group').forEach((g) => {
+    const vs = g.querySelectorAll('.verse');
+    g.classList.toggle('sect-hidden', on && vs.length > 0 && Array.from(vs).every((v) => v.classList.contains('sect-hidden')));
+  });
+  main.querySelectorAll('#reader-show-bar, #reader-show-foot').forEach((n) => n.remove());
+  if (!on || !verses.length) return;
+  const key = readerShowKey();
+  const items = readerShow.items;
+  const total = verses.length;
+  const many = items.length > 1;
+  const partner = !many ? readerPartnerOf(items[0]) : null;
+  const gi = readerGroupIndexFor(items);
+  const bar = document.createElement('div');
+  bar.id = 'reader-show-bar';
+  bar.className = 'reader-show-bar';
+  bar.innerHTML = '<span class="rs-text">Showing <b>' + escapeHtml(readerItemsText(items, key)) + '</b> only · ' +
+      shown + ' of ' + total + ' verse' + (total === 1 ? '' : 's') + '</span>' +
+    '<span class="rs-btns">' +
+      (partner ? '<button type="button" data-rs="pair" title="Show ' + escapeHtml(items[0].label) + ' and its pair ' + escapeHtml(partner.item.label) + ' together">+ ' + escapeHtml(partner.item.label) + ' together</button>' : '') +
+      (gi >= 0 ? items.map((x) => '<button type="button" data-rs="only" data-id="' + escapeHtml(x.id) + '" title="Show only ' + escapeHtml(x.label) + '">' + escapeHtml(x.label) + ' only</button>').join('') : '') +
+      '<button type="button" data-rs="all" class="rs-all" title="Show the whole chapter">Show all</button>' +
+    '</span>';
+  const firstTop = verses[0].closest('.note-range-group') || verses[0];
+  main.insertBefore(bar, firstTop);
+  const prev = readerStep(-1);
+  const next = readerStep(1);
+  const foot = document.createElement('div');
+  foot.id = 'reader-show-foot';
+  foot.className = 'reader-show-foot';
+  const book = books.find((b) => b.id === currentBookId);
+  const chs = book ? (book.chapters || []).map((c) => Number(c.number)) : [];
+  const nextCh = chs.find((c) => c > Number(currentChapter));
+  foot.innerHTML = '<p class="rs-foot-note">End of ' + escapeHtml(items.map((x) => x.label).join(' + ')) + '. ' +
+      (next ? 'Move on when you are ready.' : 'That is the last section of the outline.') + '</p>' +
+    '<div class="rs-btns">' +
+      (prev ? '<button type="button" data-rs="prev">◂ ' + escapeHtml(readerItemsText(prev, key)) + '</button>' : '') +
+      (next ? '<button type="button" data-rs="next" class="rs-next">Next: ' + escapeHtml(readerItemsText(next, key)) + ' ▸</button>' : '') +
+      '<button type="button" data-rs="all" class="rs-all">Show all</button>' +
+      (!next && nextCh ? '<button type="button" data-rs="next-ch">' + escapeHtml(book.name + ' ' + nextCh) + ' ▸</button>' : '') +
+    '</div>';
+  const lastV = verses[verses.length - 1];
+  const lastTop = lastV.closest('.note-range-group') || lastV;
+  lastTop.after(foot);
+  const onClick = (e) => {
+    const b = e.target.closest('button[data-rs]');
+    if (!b) return;
+    const act = b.dataset.rs;
+    if (act === 'all') { setReaderShow(null, { scroll: false }); showAppStatus('Showing the whole chapter.', 'ok'); }
+    else if (act === 'pair' && partner) setReaderShow([items[0], partner.item], { scroll: false });
+    else if (act === 'only') { const its = readerItemsForId(b.dataset.id); if (its) setReaderShow(its); }
+    else if (act === 'next' && next) setReaderShow(next);
+    else if (act === 'prev' && prev) setReaderShow(prev);
+    else if (act === 'next-ch' && nextCh) renderChapter(currentBookId, nextCh);
+  };
+  bar.onclick = onClick;
+  foot.onclick = onClick;
+}
+
+// A verse you are sent to (search result, cross-reference, Go to, anchor, the Narrator) is never
+// left hidden: the page moves to the section that holds it, and says so.
+function readerRevealVerse(num, opts) {
+  opts = opts || {};
+  if (!readerShowActive() || readerVerseState(Number(num)) !== '') return false;
+  const owners = sectionsForVerse(currentChapterStructure, Number(num));
+  let items = null;
+  if (owners.length) {
+    const o = owners[0];
+    // Stay at the level you were studying: inside a part when you were on parts.
+    const onSub = readerShow.items.length === 1 && /^sub-/.test(readerShow.items[0].id);
+    const subList = readerSubs.lists[o.idx];
+    if (onSub && subList) {
+      const all = getChapterVerses().map((v) => Number(v.number));
+      const max = all.length ? all[all.length - 1] : 0;
+      const k = subList.findIndex((sp) => csRangeHolds(sp.range, Number(num), max));
+      if (k >= 0) items = readerItemsForId('sub-' + o.idx + '-' + k);
+    }
+    if (!items) items = [{ id: 'el-' + o.idx, label: o.el.label, range: o.el.range }];
+  }
+  setReaderShow(items, { scroll: false });
+  if (!opts.quiet) {
+    showAppStatus(items
+      ? 'Verse ' + num + ' is in section ' + items[0].label + ', so the page now shows ' + items[0].label + '.'
+      : 'Verse ' + num + ' is not in any section of the outline, so the whole chapter is shown.', 'info');
+  }
+  return true;
+}
+
+// Listen follows what is shown: one section, one part, or the chosen sections in text order.
+function narrListenHere() {
+  if (!readerShowActive()) { narrListenChapter(currentBookId, currentChapter); return; }
+  const req = readerNarrReq(readerShow.items);
+  if (req) narrStart(req);
+  else narrListenChapter(currentBookId, currentChapter);
+}
+function readerNarrPiece(item) {
+  const s = currentChapterStructure;
+  let m = /^el-(\d+)$/.exec(item.id);
+  if (m) {
+    const el = s && s.elements[Number(m[1])];
+    return el ? { bookId: currentBookId, c: Number(currentChapter), elIdx: Number(m[1]), elLabel: el.label } : null;
+  }
+  m = /^sub-(\d+)-(\d+)$/.exec(item.id);
+  if (m) {
+    const p = Number(m[1]);
+    const el = s && s.elements[p];
+    const list = readerSubs.lists[p];
+    return el && list ? { bookId: currentBookId, c: Number(currentChapter), elIdx: p, elLabel: el.label, subList: list, subK: Number(m[2]) } : null;
+  }
+  return null;
+}
+function readerNarrReq(items) {
+  const title = narrBookName(currentBookId) + ' ' + currentChapter;
+  const parts = items.map(readerNarrPiece).filter(Boolean);
+  if (!parts.length) return null;
+  if (parts.length === 1) return Object.assign({ kind: 'section', title, fromReader: true }, parts[0]);
+  return { kind: 'sections', bookId: currentBookId, c: Number(currentChapter), parts, title, fromReader: true };
 }
 
 function refreshVerseStructureScopes() {
@@ -7217,6 +7619,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
 
   if (currentBookId !== bookId || Number(currentChapter) !== Number(chapterNum)) {
     selectedStructureLabels.clear();
+    readerShow = null;
     // A search carried from a result (or typed here) stays until Clear
     const carried = hl.getActiveSearch();
     chapterSearchState = { term: carried ? carried.query : '', matches: [], lastMatch: 0 };
@@ -7344,6 +7747,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   const enableTap = true;
   currentChapterStructure = await resolveChapterStructure(bookId, chapterNum).catch(() => null);
+  // v7.44.0: the sections remembered for this chapter (shared with Chapter study) are shown.
+  await ensureReaderSubs(bookId, chapterNum, currentChapterStructure);
+  loadReaderShow();
   updateStructureSidebar();
 
   const bracketByVerse = new Map();
@@ -7751,6 +8157,11 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   if (m) m._chromeBound = false;
   installChromeAutoHide();
 
+  applyReaderShow();
+  if (opts.scrollToKey) {
+    const tp = bible.parseKey(String(opts.scrollToKey));
+    if (tp && tp.bookId === bookId && Number(tp.chapter) === Number(chapterNum)) readerRevealVerse(tp.verse);
+  }
   if (opts.scrollToKey) {
     const el = document.getElementById('v-' + String(opts.scrollToKey).replace(/\./g, '-'));
     if (el) {
@@ -7763,6 +8174,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     if (keepVerse) restoreVerseOnScreen(keepVerse);
   } else {
     main.scrollTop = 0;
+    if (readerShowActive()) readerScrollToTop();
   }
   // Restore chapter search after re-render so highlighting a match does not clear the box or jump to the top
   const carriedNow = hl.getActiveSearch();
@@ -20495,11 +20907,30 @@ async function narrStart(req, how) {
     }
     req.continueTo = null;
   } else if (req.kind === 'section') {
+    readerFollowNarr(req);
     const r = await narrSectionSegments(req);
     segs = r.segs;
     req.notes = r.notes;
     req.title = r.title;
     req.continueTo = r.continueTo;
+    if (req.fromReader) readerNarrContinue(req);
+  } else if (req.kind === 'sections') {
+    // v7.44.0: the sections shown on the page, read one after another in text order.
+    readerFollowNarr(req);
+    let unitBase = 0;
+    const labels = [];
+    for (const part of req.parts) {
+      const r = await narrSectionSegments(Object.assign({ title: req.title }, part));
+      let maxU = -1;
+      r.segs.forEach((sg) => { if (typeof sg.unit === 'number') { maxU = Math.max(maxU, sg.unit); sg.unit += unitBase; } });
+      unitBase += maxU + 1;
+      segs = segs.concat(r.segs);
+      req.notes = req.notes.concat(r.notes);
+      labels.push(part.subList ? part.subList[part.subK].label : part.elLabel);
+    }
+    req.title = narrBookName(req.bookId) + ' ' + req.c + ' · Sections ' + labels.join(' + ');
+    req.continueTo = null;
+    readerNarrContinue(req);
   }
   if (narrReq !== req) return; // a newer request started while this one was being built
   if (!segs.some((s) => s.verseKey)) {
@@ -20627,6 +21058,35 @@ async function narrSectionSegments(req) {
   }
   return out;
 }
+// v7.44.0: when Listen reads sections from the reader, the page shows what is being read, and
+// Continue offers the same next place as the page's Next button.
+function readerFollowNarr(req) {
+  if (!req || req.bookId !== currentBookId || Number(req.c) !== Number(currentChapter)) return;
+  if (!req.fromReader && !readerShowActive()) return;
+  const parts = req.kind === 'sections' ? req.parts : [req];
+  const items = [];
+  parts.forEach((p) => {
+    const id = p.subList ? 'sub-' + p.elIdx + '-' + p.subK : 'el-' + p.elIdx;
+    const its = readerItemsForId(id);
+    if (its) items.push(its[0]);
+  });
+  if (!items.length) return;
+  const same = readerShowActive() && readerShow.items.map((x) => x.id).join(',') === readerSortItems(items).map((x) => x.id).join(',');
+  if (!same) setReaderShow(items);
+  req.fromReader = true;
+}
+function readerNarrContinue(req) {
+  if (!req.fromReader || req.bookId !== currentBookId || Number(req.c) !== Number(currentChapter) || !readerShowActive()) return;
+  const next = readerStep(1);
+  const nreq = next ? readerNarrReq(next) : null;
+  if (nreq) {
+    const label = readerItemsText(next, readerShowKey());
+    req.continueTo = { label: (next.length > 1 ? 'Sections ' : 'Section ') + label, section: nreq };
+  } else if (!req.continueTo || req.continueTo.section) {
+    const chObj = narrChapterObj(req.bookId, req.c);
+    req.continueTo = narrNextAfter({ bookId: req.bookId, c: Number(req.c), from: 1, to: narrLastVerse(chObj) });
+  }
+}
 function narrListenBook(bookId) {
   const r = narrPiecesFromRanges([{ book: bookId, c1: 1, v1: 1, c2: 999, v2: 999 }]);
   narrListenPieces(r.pieces, 'All of ' + narrBookName(bookId), r.missing);
@@ -20651,7 +21111,12 @@ function narrMark(seg, scroll) {
   narrUnmark();
   if (!seg) return;
   if (seg.verseKey) {
-    const el = document.getElementById('v-' + seg.verseKey.replace(/\./g, '-'));
+    let el = document.getElementById('v-' + seg.verseKey.replace(/\./g, '-'));
+    // v7.44.0: a verse being read is never hidden; the page moves to its section.
+    if (el && el.classList.contains('sect-hidden')) {
+      readerRevealVerse(Number(seg.verseKey.split('.').pop()));
+      el = document.getElementById('v-' + seg.verseKey.replace(/\./g, '-'));
+    }
     if (el) {
       el.classList.add('narr-reading');
       if (seg.hopVerse && narrReq && narrReq.kind === 'chain') el.classList.add('narr-hop');
@@ -25341,26 +25806,22 @@ function setupVerseNavDelegation() {
     const btn = e.target.closest('button');
     if (!btn) return;
     // Structure scope buttons inside verse Tools
+    // v7.44.0: the same choice as the sidebar letters: a tap shows only that section,
+    // Ctrl-click adds or removes it, All shows the whole chapter.
     if (btn.hasAttribute('data-scope-label')) {
       const label = btn.getAttribute('data-scope-label');
-      if (selectedStructureLabels.has(label)) selectedStructureLabels.delete(label);
-      else selectedStructureLabels.add(label);
-      updateStructureSidebar();
-      clearStructJumpHits();
-      updateSearchScopeUI();
-      applyOutOfScopeDimming();
+      const st = currentChapterStructure;
+      const i = st ? st.elements.findIndex((el) => el.label === label) : -1;
+      const items = i >= 0 ? readerItemsForId('el-' + i) : null;
+      if (!items) return;
+      if (e.ctrlKey || e.metaKey || e.shiftKey) readerToggleItem(items[0]);
+      else setReaderShow(items);
       const term = (chapterSearchState && chapterSearchState.term) || '';
       if (term && term.length >= 2) applyChapterSearch(term);
       return;
     }
     if (btn.hasAttribute('data-scope-all')) {
-      selectedStructureLabels.clear();
-      updateStructureSidebar();
-      clearStructJumpHits();
-      updateSearchScopeUI();
-      applyOutOfScopeDimming();
-      const term = (chapterSearchState && chapterSearchState.term) || '';
-      if (term && term.length >= 2) applyChapterSearch(term, { skipJump: true });
+      setReaderShow(null, { scroll: false });
       return;
     }
     if (btn.classList.contains('search-go')) {
@@ -25374,8 +25835,6 @@ function setupVerseNavDelegation() {
     } else if (btn.classList.contains('search-clear')) {
       hl.clearActiveSearch();
       document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = ''; });
-      selectedStructureLabels.clear();
-      updateStructureSidebar();
       clearStructJumpHits();
       chapterSearchScrollTop = null;
       applyChapterSearch('');
@@ -25416,6 +25875,7 @@ function verseElByNum(num) {
 }
 
 function jumpToVerseNum(num) {
+  readerRevealVerse(num);
   const el = verseElByNum(num);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -25458,16 +25918,8 @@ function updateSearchScopeUI() {
 }
 
 function applyOutOfScopeDimming() {
-  const hasScope = selectedStructureLabels.size > 0 && currentChapterStructure;
-  document.querySelectorAll('.verse').forEach((verse) => {
-    if (!hasScope) {
-      verse.classList.remove('out-of-scope');
-      return;
-    }
-    const num = Number((verse.dataset.key || '').split('.').pop());
-    if (num && !verseInSelectedSections(num)) verse.classList.add('out-of-scope');
-    else verse.classList.remove('out-of-scope');
-  });
+  // v7.44.0: verses outside the sections shown are hidden, not dimmed.
+  applyReaderShow();
 }
 
 function applyChapterSearch(term, opts) {
@@ -25484,7 +25936,7 @@ function applyChapterSearch(term, opts) {
   const prevAnnounced = chapterSearchState.announced || '';
   chapterSearchState = { term: term || '', matches: [], lastMatch: prevTerm === term ? prevMatch : 0, announced: prevAnnounced };
 
-  const allVerses = getChapterVerses().map(v => Number(v.number));
+  const allVerses = readerVisibleVerseNums();
 
   if (!term || term.length < 2) {
     updateVerseSelect(allVerses);

@@ -5495,3 +5495,38 @@ select.book-select-hidden { display: none !important; }
 .collect-side { flex: 0 0 auto; align-self: center; white-space: nowrap; }
 .collect-inline { margin-left: 0.5rem; min-height: 34px; padding: 0.1rem 0.6rem; font-size: 0.9rem; vertical-align: middle; }
 .trail-row .collect-side { margin: 0 0.3rem; min-height: 40px; }
+
+/* v7.44.0: Study in phases. Only the sections chosen in the sidebar are shown. */
+.verse.sect-hidden, .note-range-group.sect-hidden { display: none !important; }
+.study-sidebar .sb-struct-btns button.sb-struct-all { min-width: 3rem; font-weight: 700; }
+.study-sidebar .sb-struct-btns button.sb-struct-parent { box-shadow: inset 0 0 0 2px var(--accent, #4fc3f7); }
+.study-sidebar .sb-struct-btns button { -webkit-touch-callout: none; user-select: none; }
+.reader-show-bar, .reader-show-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0.6rem 0;
+  padding: 0.55rem 0.8rem;
+  border-left: 4px solid #f4c430;
+  border-radius: 8px;
+  background: var(--bg-alt, rgba(255,255,255,0.05));
+  font-size: 0.95rem;
+}
+.reader-show-foot { flex-direction: column; align-items: flex-start; margin: 1rem 0 1.5rem; }
+.reader-show-bar .rs-text { flex: 1 1 14rem; }
+.reader-show-bar .rs-text b { color: #f4c430; }
+.rs-foot-note { margin: 0; color: var(--text-dim, #aaa); }
+.reader-show-bar .rs-btns, .reader-show-foot .rs-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.reader-show-bar button, .reader-show-foot button {
+  min-height: 36px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #444);
+  background: rgba(255,255,255,0.06);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.reader-show-foot button.rs-next { background: #f4c430; color: #111; border-color: #f4c430; font-weight: 700; }
+.reader-show-bar button.rs-all, .reader-show-foot button.rs-all { border-color: var(--accent, #4fc3f7); }
