@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.47.0';
+const APP_VERSION = '7.48.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15793,7 +15793,9 @@ function openGeneralNoteEditor(existing, opts = {}) {
       alert('Could not save the note.');
       return;
     }
-    showAppStatus('Note saved.', 'ok');
+    // v7.48.0: say so when a note has no category, so it is not looked for under one.
+    if (saved && !saved.category) showAppStatus('Note saved as Uncategorized. Pick a category in Edit to see it under one.', 'info');
+    else showAppStatus('Note saved.', 'ok');
     close();
     if (onDone) { onDone(); return; }
     // Show the saved note, ready to read; × goes back to the list.
@@ -16653,7 +16655,9 @@ async function openGeneralNotesList() {
   $('#gn-new', overlay).onclick = () => {
     persist();
     closeOverlay(overlay);
-    openGeneralNoteEditor(null, { fromList: true });
+    // v7.48.0: a new note starts in the category the list is showing (Chapter overviews …).
+    const cat = catFilter.value && catFilter.value !== '__none__' ? catFilter.value : '';
+    openGeneralNoteEditor(null, cat ? { fromList: true, preset: { title: '', category: cat } } : { fromList: true });
   };
   $('#gn-defs', overlay).onclick = () => {
     const defs = getAllCategoryDefs();

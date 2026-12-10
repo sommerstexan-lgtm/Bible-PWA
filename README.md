@@ -1,3 +1,7 @@
+## New in 7.48.0
+- **New note starts in the category the list is showing.** With the General notes list set to **Chapter overviews**, **New note** now opens with Chapter overviews already chosen. Before, it always started as Uncategorized, so a note saved without changing it was hidden by that same filter.
+- **Saving a note with no category says so:** "Note saved as Uncategorized. Pick a category in Edit to see it under one."
+
 ## New in 7.47.0
 - **In Shape, two texts side by side are always in chapter order.** The one that comes first in the chapter is on the left. Reading C′.1 beside C now puts C on the left and C′.1 on the right, the same as the C and C′ view. Before, the part you tapped was always on the left.
 - The line above them reads **"Words C and C′.1 share"**, in the same order.
