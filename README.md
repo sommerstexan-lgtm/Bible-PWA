@@ -1,3 +1,7 @@
+## New in 7.49.0
+- **General notes never hides a match without saying so.** With a Category chosen and a search typed (or a Book chosen), notes that match in another category are counted beside the total: **"+2 in Uncategorized — show"**. Tap it to go to that category. When the matches are in several categories it reads "+3 in other categories (Uncategorized 2, Background & history 1) — show all".
+- When nothing in the chosen category matches, the list says how many match elsewhere instead of only "No note matches."
+
 ## New in 7.48.0
 - **New note starts in the category the list is showing.** With the General notes list set to **Chapter overviews**, **New note** now opens with Chapter overviews already chosen. Before, it always started as Uncategorized, so a note saved without changing it was hidden by that same filter.
 - **Saving a note with no category says so:** "Note saved as Uncategorized. Pick a category in Edit to see it under one."

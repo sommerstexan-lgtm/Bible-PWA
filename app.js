@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.48.0';
+const APP_VERSION = '7.49.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -16180,7 +16180,7 @@ async function openGeneralNotesList() {
         <label class="gn-ctl gn-ctl-wide"><span>Show</span><select id="gn-status"></select></label>
       </div>
       <input id="gn-filter" class="search-box" type="search" placeholder='Search: words in any order, "quotes" for a phrase' autocomplete="off" style="width:100%;margin:0.2rem 0 0.3rem">
-      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
+      <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-othercat" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
       <div class="gn-actions">
         <button type="button" id="gn-new" class="gn-act-main">New note</button>
         <button type="button" id="gn-grid">Coverage grid</button>
@@ -16204,6 +16204,7 @@ async function openGeneralNotesList() {
   const countEl = $('#gn-count', overlay);
   const resetBtn = $('#gn-reset', overlay);
   const widenBtn = $('#gn-widen', overlay);
+  const otherCatBtn = $('#gn-othercat', overlay);
   let shown = [];
 
   $('.search-close', overlay).onclick = () => closeOverlay(overlay);
@@ -16340,6 +16341,17 @@ async function openGeneralNotesList() {
     if (scope !== 'both' && (!f.matcher.isEmpty || f.qRefs)) {
       widen = list.reduce((k, n) => k + (noteMatches(n, f, 'both') ? 1 : 0), 0) - out.length;
     }
+    // v7.49.0: with a Category chosen and something searched, the matches in other categories
+    // (Uncategorized included) are counted, so a note is never hidden without a word.
+    const otherCats = new Map();
+    if (f.cat && (!f.matcher.isEmpty || f.qRefs || f.bookSet)) {
+      const any = Object.assign({}, f, { cat: '' });
+      list.forEach((n) => {
+        if (gnCategoryMatches(n, f.cat) || !noteMatches(n, any, scope)) return;
+        const k = n.category || '__none__';
+        otherCats.set(k, (otherCats.get(k) || 0) + 1);
+      });
+    }
     const sort = sortSel.value;
     const byTitle = (a, b) => gnSortTitle(a).localeCompare(gnSortTitle(b), undefined, { numeric: true, sensitivity: 'base' });
     const ts = (iso) => { const t = Date.parse(iso || ''); return isNaN(t) ? 0 : t; };
@@ -16361,7 +16373,7 @@ async function openGeneralNotesList() {
     loose.sort(sort === 'created' ? (a, b) => (ts(b.createdAt) - ts(a.createdAt)) || byTitle(a, b)
       : sort === 'edited' ? (a, b) => (ts(b.updatedAt || b.createdAt) - ts(a.updatedAt || a.createdAt)) || byTitle(a, b)
       : byTitle);
-    return { out, f, widen, loose };
+    return { out, f, widen, loose, otherCats };
   }
 
   function rowHtml(n, f) {
@@ -16408,7 +16420,7 @@ async function openGeneralNotesList() {
   }
 
   function renderList() {
-    const { out, f, widen, loose } = computeShown();
+    const { out, f, widen, loose, otherCats } = computeShown();
     const showLoose = !!view.showLoose && loose.length > 0;
     shown = showLoose ? out.concat(loose) : out;
     gnNavIds = shown.map(n => n.id);
@@ -16419,12 +16431,21 @@ async function openGeneralNotesList() {
     resetBtn.hidden = !filtered;
     widenBtn.hidden = !(widen > 0);
     if (widen > 0) widenBtn.textContent = `+${widen} in ${scopeSel.value === 'title' ? 'note text' : 'titles'} — search both`;
+    const otherTotal = [...otherCats.values()].reduce((a, b) => a + b, 0);
+    otherCatBtn.hidden = !otherTotal;
+    if (otherTotal) {
+      const nameOf = (k) => (k === '__none__' ? 'Uncategorized' : k);
+      otherCatBtn.textContent = otherCats.size === 1
+        ? `+${otherTotal} in ${nameOf([...otherCats.keys()][0])} — show`
+        : `+${otherTotal} in other categories (${[...otherCats.entries()].map(([k, c]) => nameOf(k) + ' ' + c).join(', ')}) — show all`;
+      otherCatBtn.dataset.cat = otherCats.size === 1 ? [...otherCats.keys()][0] : '';
+    }
     const looseHtml = !loose.length ? '' :
       `<button type="button" class="gn-loose-toggle" aria-expanded="${showLoose}">${showLoose ? '▾' : '▸'} ${loose.length} more note${loose.length === 1 ? '' : 's'} in this category name${loose.length === 1 ? 's' : ''} no book — ${showLoose ? 'hide' : 'show'}</button>`;
     if (!list.length || (!out.length && !showLoose)) {
       el.innerHTML = (!list.length
         ? '<p style="color:var(--text-dim)">None yet. Tap New note and give it a title.</p>'
-        : '<p style="color:var(--text-dim)">No note matches.</p>') + looseHtml;
+        : '<p style="color:var(--text-dim)">' + (otherTotal ? 'No note in this category matches. ' + otherTotal + ' in another category ' + (otherTotal === 1 ? 'does' : 'do') + ': tap the button above to see ' + (otherTotal === 1 ? 'it' : 'them') + '.' : 'No note matches.') + '</p>') + looseHtml;
       renderJump([], []);   // never leave the last list's groups in the bar
       return;
     }
@@ -16634,6 +16655,8 @@ async function openGeneralNotesList() {
   scopeSel.onchange = onFilterChange;
   statusSel.onchange = onFilterChange;
   widenBtn.onclick = () => { scopeSel.value = 'both'; onFilterChange(); };
+  // One other category: go to it. More than one: show every category.
+  otherCatBtn.onclick = () => { catFilter.value = otherCatBtn.dataset.cat || ''; onFilterChange(); };
   resetBtn.onclick = () => {
     clearTimeout(typeTimer);
     filterBox.value = '';
