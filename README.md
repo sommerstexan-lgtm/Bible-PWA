@@ -1,3 +1,8 @@
+## New in 7.53.2
+**Shape: a part is read beside its partner section**
+- In Chapter study, with a part selected (B.1), **Shape** now opens on that part, read beside the partner section (B.1 beside B′), so the phrases and words B.1 shares with B′ are marked. Before, it opened on the whole section B beside B′.
+- The heading over a part now says what it is read beside: *B.1 beside B′ — part 1 of 3 in B*.
+
 ## New in 7.53.1
 **More modern words show the KJV's own wording**
 - **Words about law and justice:** *illegal → unlawful, not lawful* · *lawsuit → go to law* · *jail → prison, ward* · *criminal → malefactor* · *perjury → false witness* · *bribe → gift, reward* · *refugee → stranger, outcasts* · *exile → captivity* · *death penalty → surely be put to death*. *Invasion* notes that the KJV uses it once (1 Samuel 30:14).

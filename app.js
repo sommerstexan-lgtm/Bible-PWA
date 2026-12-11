@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.53.1';
+const APP_VERSION = '7.53.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5943,7 +5943,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="shape-pair">' + sectionCard(L) + sectionCard(R) + '</div>';
     }
-    cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
+    cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + (target ? ' beside ' + escapeHtml(target.label) : '') + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
       (targets.length ? '<p class="shape-hint shape-cmpwith">Read ' + escapeHtml(it.label) + ' beside: ' +
         targets.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + escapeHtml(t.label) + '</button>').join(' ') +
@@ -6053,8 +6053,14 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const saved = getShapePlace(userKey);
   const savedLabel = saved && saved.sel ? (saved.sel.row || saved.sel.sub || '') : '';
   // Opened from Chapter study on another section: go there instead of the old place.
-  const sameSpot = saved && (saved.min || !opts.focusLabel || saved.focus === opts.focusLabel ||
-    savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel)));
+  // opts.focusPart (B.1): the part opened from Chapter study, read beside its partner section.
+  const focusRowPos = opts.focusPart ? rowPosOf(opts.focusLabel) : -1;
+  const focusSub = focusRowPos >= 0 ? subsFor(shape.rows[focusRowPos]) : null;
+  const focusK = focusSub ? focusSub.items.findIndex((x) => x.label === opts.focusPart) : -1;
+  const sameSpot = saved && (focusK >= 0
+    ? (saved.min || (saved.sel && saved.sel.sub === opts.focusLabel && Number(saved.sel.k) === focusK))
+    : (saved.min || !opts.focusLabel || saved.focus === opts.focusLabel ||
+      savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel))));
   const resumed = $('.shape-resumed', ov);
   if (sameSpot && (saved.sel || (saved.open || []).length || saved.scroll || saved.bodyScroll)) {
     restoring = true;
@@ -6083,6 +6089,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     requestAnimationFrame(() => { applyScroll(saved); restoring = false; });
     if (resumed) resumed.hidden = false;
     showAppStatus('Shape: back where you left off.', 'ok');
+  } else if (focusK >= 0) {
+    const t = ov.querySelector('.shape-subtoggle[data-subtoggle="' + focusRowPos + '"]');
+    if (t && t.getAttribute('aria-expanded') !== 'true') t.click();
+    pickSub(focusRowPos, focusK, false, partnerLabel(opts.focusLabel) || undefined);
   } else if (opts.focusLabel) {
     const i = rowPosOf(opts.focusLabel);
     if (i >= 0) pick(i);
@@ -6104,14 +6114,15 @@ async function openShapeFromChapterStudy(overlay) {
   let label = '';
   const on = overlay.querySelector('#cs-section-bar .cs-sect.cs-sect-on');
   if (on && on.dataset.label) label = on.dataset.label.split('/')[0];
-  // A part (D′.1) opens Shape on its section (D′).
-  if (on && on.classList.contains('cs-subsect')) label = label.replace(/\.\d+$/, '');
+  // v7.53.2: a part (D′.1) opens Shape on that part, read beside the partner section (B.1 beside B′).
+  let part = '';
+  if (on && on.classList.contains('cs-subsect')) { part = label; label = label.replace(/\.\d+$/, ''); }
   if (!label && overlay._csStruct && Array.isArray(overlay._csStruct.elements)) {
     const v = Number(chapterStudy.verse) || 0;
     const el = overlay._csStruct.elements.find((e) => sectionVerses(book, chapterStudy.chapter, e.range).some((x) => Number(x.number) === v));
     if (el) label = el.label;
   }
-  await openStructureShape(book, chapterStudy.chapter, { focusLabel: label, studyOverlay: overlay });
+  await openStructureShape(book, chapterStudy.chapter, { focusLabel: label, focusPart: part, studyOverlay: overlay });
 }
 
 async function openBookStructure(book) {
