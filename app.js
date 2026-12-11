@@ -20,12 +20,13 @@ import { getLiteraryStructure } from './literary-structures.js';
 import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, phraseTokens, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
+import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.52.0';
+const APP_VERSION = '7.53.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11347,6 +11348,38 @@ async function openSearch() {
     });
   }
 
+  // v7.53.0: modern words (worry, honor, Holy Spirit) with the words the KJV uses; tap to search.
+  function kjvSuggestHtml(q) {
+    const list = q && q.length >= 3 ? kjvSuggestions(q) : [];
+    if (!list.length) return '';
+    return '<div class="kjv-suggest">' + list.map((g) => {
+      const head = g.spelling
+        ? 'The KJV spells <strong>' + escapeHtml(g.word) + '</strong> as'
+        : (g.also ? 'For <strong>' + escapeHtml(g.word) + '</strong> the KJV also says'
+                  : '<strong>' + escapeHtml(g.word) + '</strong> is not a KJV word. The KJV says');
+      return '<p class="kjv-suggest-row"><span>' + head + ':</span> ' + g.kjv.map((k) =>
+        '<button type="button" class="kjv-suggest-btn" data-word="' + escapeHtml(g.word) + '" data-kjv="' + escapeHtml(k) + '">' + escapeHtml(k) + '</button>').join(' ') +
+        (g.note ? ' <span class="kjv-suggest-note">' + escapeHtml(g.note) + '</span>' : '') + '</p>';
+    }).join('') + '</div>';
+  }
+  function bindKjvSuggest() {
+    $$('.kjv-suggest-btn', resultsEl).forEach((b) => {
+      b.onclick = () => {
+        // Loose words, not a quoted phrase: "take no thought" then also finds "Take therefore no thought" (Matthew 6:34).
+        const kjv = b.dataset.kjv.replace(/,/g, ' ');
+        const word = b.dataset.word;
+        const cur = input.value;
+        // Put the KJV wording in place of the modern word; keep the rest of the search.
+        const pat = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+        const re = new RegExp('(^|[^A-Za-z])' + pat + '(?=[^A-Za-z]|$)', 'i');
+        const next = re.test(cur) ? cur.replace(re, (m, pre) => pre + kjv) : kjv;
+        input.value = next.trim();
+        input.dispatchEvent(new Event('input'));
+        try { input.focus(); } catch (_) {}
+      };
+    });
+  }
+
   // v7.52.0: under No matches, each item of the search with its own count.
   let lastItemCounts = null;
   async function searchItemCounts(q) {
@@ -11531,15 +11564,17 @@ async function openSearch() {
       : (includeOther() && q.length >= 2 && !lastRefHit ? '<p style="color:var(--text-dim);padding:0.4rem 0 0.8rem;font-size:0.92em">No matches outside the KJV.</p>' : '');
     if (!groups.length && !otherGroups.length && !lastSubjects.length && !lastRefHit) {
       // A misspelt name ("Athalia") finds nothing, because Search matches whole words: offer the KJV spelling.
-      const dym = q.length >= 3 ? didYouMeanHtml(q) : '';
+      // A modern word with KJV wordings shown: a spelling guess ("worry" -> "sorry") would only mislead.
+      const dym = q.length >= 3 && !kjvSuggestions(q).length ? didYouMeanHtml(q) : '';
       if (q.length >= 2 && otherHtml) {
         resultsEl.innerHTML = '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + dym + otherHtml;
         bindDidYouMean();
         return;
       }
-      resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + itemCountsHtml() + dym : '';
+      resultsEl.innerHTML = q.length >= 2 ? kjvSuggestHtml(q) + '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + itemCountsHtml() + dym : '';
       bindDidYouMean();
       bindItemCounts();
+      bindKjvSuggest();
       return;
     }
     let wordHtml = '';
@@ -11554,7 +11589,8 @@ async function openSearch() {
       wordHtml = '<p style="color:var(--text-dim);padding:0.4rem 0 0.8rem;font-size:0.92em">No word matches in loaded books.</p>';
     }
     const discHtml = discoverVariantsHtml(q, lastResults);
-    resultsEl.innerHTML = refHtml + varHtml + wordHtml + otherHtml + subHtml + discHtml;
+    resultsEl.innerHTML = kjvSuggestHtml(q) + refHtml + varHtml + wordHtml + otherHtml + subHtml + discHtml;
+    bindKjvSuggest();
     bindSubjectRows(resultsEl);
     bindVerseClicks(resultsEl);
     // Variant spelling clicks: re-search that spelling
@@ -14989,8 +15025,8 @@ async function openSummaryNotesList(resume) {
    ("Finds verses with the word Jeroboam and the phrase “son of Nebat”, all in the same verse.").
    One listener for every box listed here; a new search box only needs a line in this list. */
 const SEARCH_EXPLAIN = [
-  ['#search-input', { noun: 'verses' }],
-  ['.chapter-search', { noun: 'verses' }],
+  ['#search-input', { noun: 'verses', stems: true }],
+  ['.chapter-search', { noun: 'verses', stems: true }],
   ['#gn-filter', { noun: 'notes' }],
   ['#gn-find-q', { mark: true }],
   ['#note-filter', { noun: 'notes', phraseDefault: true }],
@@ -15045,6 +15081,9 @@ function openSearchHelp() {
         <tr><td>Jeroboam or Rehoboam</td><td>verses with <strong>either</strong> one</td></tr>
         <tr><td>"son of Nebat" or "son of Joash"</td><td>either phrase</td></tr>
         <tr><td>"or"</td><td>the word or itself (quote it)</td></tr>
+        <tr><td>sharpen</td><td>in Bible search, word endings count: sharpen, sharpeneth, sharpened; sin, sinned, sinneth</td></tr>
+        <tr><td>"bless"</td><td>only the exact word (quotes turn endings off)</td></tr>
+        <tr><td>worry</td><td>not a KJV word: Search suggests the KJV's own words (take no thought, careful for nothing). Tap one to search it.</td></tr>
       </table>
       <p>Capitals and accents do not matter. Punctuation inside a phrase does not matter (“Lord God” finds “Lord, God”). A number such as 1,000 is not split by its comma, and 40 also finds forty.</p>
       <p>When a search with several items finds nothing, Search shows each item's own count, so you can see which one is misspelt or that they never meet in one verse.</p>
@@ -26261,7 +26300,7 @@ function openHelp() {
 
         <p style="margin-bottom:1rem"><strong>Search</strong><br>
         Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
-        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
+        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. In Bible search, word endings count (sharpen also finds sharpeneth, sin finds sinned and sinneth); a word in quotes is matched exactly. A modern word the KJV does not use (worry, anxious, honor, Holy Spirit) shows the KJV's own wording to tap (take no thought, careful for nothing, honour, Holy Ghost). When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
         Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
         <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
         Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.

@@ -275,7 +275,8 @@ export async function loadBundledTestament(testament, loadedBooks) {
 
 /** The Bible-text matcher every screen uses: whole words, "phrases", 40 = forty. */
 export function bibleMatcher(query, extra) {
-  return createMatcher(query, Object.assign({ wholeWord: true, variants: numberVariants }, extra || {}));
+  // v7.53.0: word endings count (sharpen finds sharpeneth, bless finds blessed); "quotes" stay exact.
+  return createMatcher(query, Object.assign({ wholeWord: true, variants: numberVariants, stems: true, exactPhrases: true }, extra || {}));
 }
 
 function escapeReg(s) {

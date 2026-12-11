@@ -144,9 +144,15 @@ export function describeQuery(q, opts) {
   if (!texts.length) return '';
   if (mark) return 'Marks ' + texts.join(', and also ') + '.';
   const where = noun === 'verses' ? 'in the same verse' : '';
-  if (texts.length > 1) return 'Finds ' + noun + ' with either ' + texts.join(', or ') + '.';
+  if (texts.length > 1) return 'Finds ' + noun + ' with either ' + texts.join(', or ') + '.' + endingsNote(s, opts);
   const multi = /\band\b|the words/.test(texts[0]);
-  return 'Finds ' + noun + ' with ' + texts[0] + (multi && where ? ', all ' + where : '') + '.';
+  return 'Finds ' + noun + ' with ' + texts[0] + (multi && where ? ', all ' + where : '') + '.' + endingsNote(s, opts);
+}
+
+function endingsNote(s, opts) {
+  if (!opts.stems) return '';
+  const hasWord = parseQuery(s).some((u) => u.kind === 'word' && /[a-z]/i.test(u.text));
+  return hasWord ? ' Endings count (bless finds blessed); "quotes" = the exact word.' : '';
 }
 
 /** v7.52.0: a one-line tip when loose words might have been meant as one phrase. */
@@ -191,8 +197,19 @@ function termSource(term, opts) {
   const words = String(term).split(/[^A-Za-z0-9'À-ɏ]+/).filter(Boolean);
   if (!words.length) return null;
   const parts = words.map((w) => escapeReg(w).replace(/'/g, '[' + APOS + ']'));
-  let src = parts.join('[^' + LETTER + ']+');
-  if (opts.stems) src += '(?:s|es|ed|d|eth|est|ing|n|ns|ian|ians|ite|ites)?';
+  const SEP = '[^' + LETTER + ']+';
+  let src = parts.join(SEP);
+  if (opts.stems) {
+    // Endings on the last word. v7.53.0: also a doubled last letter (sin: sinned, sinneth, sinner)
+    // and a dropped e (love: loving).
+    const last = words[words.length - 1];
+    const lastSrc = parts.pop();
+    const forms = [];
+    if (/^[a-z]+$/i.test(last) && /[^aeiou][aeiou][bdgklmnprt]$/i.test(last)) forms.push(lastSrc + escapeReg(last.slice(-1)) + '(?:ed|eth|est|ing|er|ers)');
+    if (/^[a-z]+$/i.test(last) && last.length > 3 && /[^aeiou]e$/i.test(last)) forms.push(lastSrc.slice(0, -1) + 'ing');
+    forms.push(lastSrc + '(?:s|es|ed|d|eth|est|ing|n|ns|ian|ians|ite|ites)?');
+    src = (parts.length ? parts.join(SEP) + SEP : '') + '(?:' + forms.join('|') + ')';
+  }
   if (opts.wholeWord === 'prefix') src += '[' + LETTER + APOS + ']*';
   return src;
 }
@@ -292,7 +309,9 @@ export function createMatcher(query, opts) {
         alts = alts.concat(more.filter((x) => x && String(x).trim()));
       } catch (_) { /* a variant source failing never breaks search */ }
     }
-    return { unit: u, re: buildRegex([...new Set(alts)], opts) };
+    // v7.53.0 exactPhrases: endings count for plain words only; a "quoted" word or a phrase is exact.
+    const uo = (opts.exactPhrases && u.kind === 'phrase') ? Object.assign({}, opts, { stems: false }) : opts;
+    return { unit: u, re: buildRegex([...new Set(alts)], uo) };
   }).filter((x) => x.re);
   if (!unitRes.length) return EMPTY;
 

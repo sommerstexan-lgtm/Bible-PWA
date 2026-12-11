@@ -1,3 +1,9 @@
+## New in 7.53.0
+**Finding verses you remember in other words**
+- **Word endings count in Bible search.** *iron, sharpen* now finds Proverbs 27:17 ("Iron sharpeneth iron"). *bless* finds blessed, blesseth and blessing; *sin* finds sinned, sinneth and sinner; *love* finds loving. Put a word in "quotes" to match it exactly ("bless" finds only bless). The line under the box says so.
+- **Modern words show the KJV's own wording.** Type *worry* and Search says: *worry is not a KJV word. The KJV says: take no thought · careful for nothing · all your care · cast thy burden*. Tap one to search it in place of your word. About 170 entries, each checked against the KJV text: American spellings (honor → honour, neighbor → neighbour, Savior → Saviour), modern words (anxious, gossip → talebearer, lazy → slothful, orphan → fatherless, self-control → temperance, Holy Spirit → Holy Ghost, end times → last days, three strands → threefold cord) and words the KJV uses in another sense (kids are young goats; charity means love).
+- Tapped suggestions search the words loosely, so *take no thought* also finds "Take **therefore** no thought" (Matthew 6:34).
+
 ## New in 7.52.0
 - **Every search box says what it will look for.** Under the box, as you type: *Finds verses with the phrase “Jeroboam king of Israel” and the phrase “son of jerobboam”, all in the same verse.* When loose words might have been meant as one phrase, it adds: *To keep words together as a phrase, put them in "quotes" or set them off with commas.* A **How to search** button opens a short table of the rules.
 - **"or" finds either.** *Jeroboam or Rehoboam*; *"son of Nebat" or "son of Joash"*. Quote it ("or") to find the word itself. Works in every search box, including General notes and Chains.
