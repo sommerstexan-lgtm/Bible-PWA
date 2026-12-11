@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.53.0';
+const APP_VERSION = '7.53.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11567,8 +11567,11 @@ async function openSearch() {
       // A modern word with KJV wordings shown: a spelling guess ("worry" -> "sorry") would only mislead.
       const dym = q.length >= 3 && !kjvSuggestions(q).length ? didYouMeanHtml(q) : '';
       if (q.length >= 2 && otherHtml) {
-        resultsEl.innerHTML = '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + dym + otherHtml;
+        // v7.53.1: keep the KJV-wording suggestions when 1 Enoch is also searched.
+        resultsEl.innerHTML = kjvSuggestHtml(q) + '<p style="color:var(--text-dim);padding:0.5rem 0">No matches in the KJV.</p>' + itemCountsHtml() + dym + otherHtml;
         bindDidYouMean();
+        bindItemCounts();
+        bindKjvSuggest();
         return;
       }
       resultsEl.innerHTML = q.length >= 2 ? kjvSuggestHtml(q) + '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + itemCountsHtml() + dym : '';

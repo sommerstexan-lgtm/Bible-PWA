@@ -1,3 +1,13 @@
+## New in 7.53.1
+**More modern words show the KJV's own wording**
+- **Words about law and justice:** *illegal → unlawful, not lawful* · *lawsuit → go to law* · *jail → prison, ward* · *criminal → malefactor* · *perjury → false witness* · *bribe → gift, reward* · *refugee → stranger, outcasts* · *exile → captivity* · *death penalty → surely be put to death*. *Invasion* notes that the KJV uses it once (1 Samuel 30:14).
+- **Waiting:** *procrastinate → go to the ant* · *impatient → fret not, hasty of spirit* · *hurry → make haste* · *expect → look for, wait for* · *timing → in due season*.
+- **Praying:** *intercede → make intercession, stand in the gap* · *prayer request → requests be made known* · *quiet time → enter into thy closet* · *unanswered prayer → ask amiss* · *chant → vain repetitions*.
+- **Watching:** *alert → be sober, be vigilant* · *pay attention → take heed, hearken* · *focus → looking unto Jesus* · *supervise → oversight* · *careful* (in the KJV, careful means anxious).
+- **Hearing and seeing:** *listen → hearken, give ear* · *ignore → would not hearken, stopped their ears* · *hard of hearing → dull of hearing* · *notice → mark, perceive* · *realize → came to himself* · *stare → gazing* · *discernment → discerning of spirits*.
+- About 110 new entries, each KJV wording checked against the KJV text (each finds at least one verse).
+- **Fix:** with **Also search 1 Enoch** checked, a search that found nothing hid the KJV-wording suggestions (*immigrant* showed only "No matches"). They now show, along with the per-item counts.
+
 ## New in 7.53.0
 **Finding verses you remember in other words**
 - **Word endings count in Bible search.** *iron, sharpen* now finds Proverbs 27:17 ("Iron sharpeneth iron"). *bless* finds blessed, blesseth and blessing; *sin* finds sinned, sinneth and sinner; *love* finds loving. Put a word in "quotes" to match it exactly ("bless" finds only bless). The line under the box says so.
