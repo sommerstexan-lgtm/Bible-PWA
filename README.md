@@ -1,3 +1,8 @@
+## New in 7.53.3
+**Narrator: fix a wrong order without switching modes**
+- Chapter study, Narrator: tapping a letter or verse while reading (or paused on the player bar) no longer says *Reading now. Tap Stop*. It stops the reading and changes the order, so a wrong pick can be tapped again to take it out.
+- New **Clear** button beside Start and Stop empties the whole order and stops any reading, so you can start over. Undo and Clear in the message also work while paused.
+
 ## New in 7.53.2
 **Shape: a part is read beside its partner section**
 - In Chapter study, with a part selected (B.1), **Shape** now opens on that part, read beside the partner section (B.1 beside B′), so the phrases and words B.1 shares with B′ are marked. Before, it opened on the whole section B beside B′.

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.53.2';
+const APP_VERSION = '7.53.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22242,6 +22242,7 @@ function setupChapterStudyNarrator(overlay) {
   const volume = overlay.querySelector('#cs-volume');
   const startBtn = overlay.querySelector('#cs-start-btn');
   const stopBtn = overlay.querySelector('#cs-stop-btn');
+  const clearBtn = overlay.querySelector('#cs-clear-btn');
   const body = overlay.querySelector('#cs-body');
   const bar = overlay.querySelector('#cs-section-bar');
   if (!modeSelect || !voiceSelect || !startBtn || !stopBtn) return;
@@ -22290,8 +22291,12 @@ function setupChapterStudyNarrator(overlay) {
     const v = voiceSelect.value || '';
     return v ? escapeHtml(isNaturalName(v) ? naturalLabel(v) : v) : '';
   }
-  const undoAct = { label: 'Undo', fn: () => { if (N.playing) return; N.queue.pop(); N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
-  const clearAct = { label: 'Clear', fn: () => { if (N.playing) return; N.queue = []; N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
+  // v7.53.3: changing the order while reading (or paused) stops the reading first instead of
+  // refusing, so a wrong pick can always be undone or cleared.
+  const stopForChange = () => { if (N.playing) N.stop(true); };
+  const clearOrder = () => { stopForChange(); N.queue = []; N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); };
+  const undoAct = { label: 'Undo', fn: () => { stopForChange(); N.queue.pop(); N.lastDone = null; paintBadges(); chapterStudyRefreshMsg(overlay); } };
+  const clearAct = { label: 'Clear', fn: clearOrder };
 
   // ----- Structure order and saved orders (v7.0.48) -----
   const hasStruct = () => !!(overlay._csStruct && Array.isArray(overlay._csStruct.elements) && overlay._csStruct.elements.length);
@@ -22463,7 +22468,6 @@ function setupChapterStudyNarrator(overlay) {
   // ----- choosing the order -----
   N.toggleSection = (id, label) => {
     if (!N.isOn() || id === 'clear') return false;
-    if (N.playing) { say('todo', '<b>Reading now.</b> Tap Stop before you change the order.'); return true; }
     if (id === 'empty') {
       const draftKey = chapterStudy.bookId + '.' + chapterStudy.chapter;
       if (loadStructDraft(draftKey).trim()) {
@@ -22473,6 +22477,7 @@ function setupChapterStudyNarrator(overlay) {
       }
       return true;
     }
+    stopForChange();
     const i = N.queue.findIndex((q) => q.type === 'sect' && q.id === id);
     if (i >= 0) {
       N.queue.splice(i, 1);
@@ -22492,7 +22497,7 @@ function setupChapterStudyNarrator(overlay) {
   };
   N.toggleVerse = (n) => {
     if (!N.isOn()) return false;
-    if (N.playing) { say('todo', '<b>Reading now.</b> Tap Stop before you change the order.'); return true; }
+    stopForChange();
     const i = N.queue.findIndex((q) => q.type === 'verse' && q.n === n);
     if (i >= 0) N.queue.splice(i, 1);
     else N.queue.push({ type: 'verse', n });
@@ -22734,10 +22739,20 @@ function setupChapterStudyNarrator(overlay) {
     }
   };
 
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      if (!N.isOn()) return;
+      const had = N.queue.length;
+      clearOrder();
+      if (had) say('info', '<b>Order cleared.</b> Tap letters or verse buttons in the order you want them read.');
+    };
+  }
+
   function updateButtons() {
     const on = N.isOn();
     startBtn.style.display = on ? '' : 'none';
     stopBtn.style.display = on ? '' : 'none';
+    if (clearBtn) clearBtn.style.display = on ? '' : 'none';
   }
   modeSelect.addEventListener('change', () => {
     if (!N.isOn()) N.stop(true);
@@ -22830,7 +22845,7 @@ async function openChapterStudy(startKey, initialView) {
             '<option value="reader">Reader</option>' +
             '<option value="narrator">Narrator</option>' +
           '</select>' +
-                    '<button type="button" id="cs-start-btn" style="min-height:36px;">Start</button><button type="button" id="cs-stop-btn" style="min-height:36px;">Stop</button><select id="cs-voice-select" style="min-height:40px;min-width:140px;padding:0.35rem 2rem 0.35rem 0.6rem;border-radius:8px;background:var(--bg-alt);color:var(--text);border:1px solid var(--border);font-size:0.95rem;appearance:auto;-webkit-appearance:menulist;" title="Choose narration voice"><option value="">Voice</option></select>' +
+                    '<button type="button" id="cs-start-btn" style="min-height:36px;">Start</button><button type="button" id="cs-stop-btn" style="min-height:36px;">Stop</button><button type="button" id="cs-clear-btn" style="min-height:36px;" title="Stop reading and clear the whole order">Clear</button><select id="cs-voice-select" style="min-height:40px;min-width:140px;padding:0.35rem 2rem 0.35rem 0.6rem;border-radius:8px;background:var(--bg-alt);color:var(--text);border:1px solid var(--border);font-size:0.95rem;appearance:auto;-webkit-appearance:menulist;" title="Choose narration voice"><option value="">Voice</option></select>' +
           '<label style="font-size:0.85rem;color:var(--text-dim)">Volume <input type="range" id="cs-volume" min="0" max="1" step="0.05" value="1" style="vertical-align:middle;width:70px;"></label>' +
           
         '</div>' +
