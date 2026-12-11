@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.49.1';
+const APP_VERSION = '7.50.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1412,6 +1412,7 @@ async function init() {
   settings = await storage.getSettings();
   applySettings();
   try { await storage.collapseDuplicateSummaryNotes(); } catch (_) {}
+  try { await addReferenceNotesOnce(); } catch (_) {}
 
   books = await bible.loadSampleIfEmpty();
   mark('after books ' + (books && books.length));
@@ -2949,6 +2950,29 @@ async function printImageUrls(ids) {
   return urls;
 }
 
+/** A note's text as reading HTML (v7.50.0): blank lines part paragraphs; a paragraph whose
+ *  lines all start with | is a table (first row = column heads; a |---| row is skipped);
+ *  a paragraph starting "## " starts with a heading. Plain notes look exactly as before. */
+function noteRichHtml(text) {
+  const paras = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/).map(p => p.replace(/\s+$/, '')).filter(p => p.trim());
+  const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => escapeHtml(c.trim()));
+  return paras.map((p) => {
+    const lines = p.split('\n');
+    let h = '';
+    if (/^##\s+/.test(lines[0])) h = '<h4 class="note-h">' + escapeHtml(lines.shift().replace(/^##\s+/, '')) + '</h4>';
+    if (lines.length >= 2 && lines.every(l => /^\s*\|/.test(l))) {
+      const rows = lines.filter(l => !/^\s*\|?[\s:|-]*-{2,}[\s:|-]*$/.test(l));
+      const head = rows.shift();
+      return h + '<div class="note-table-wrap"><table class="note-table"><thead><tr>' +
+        cells(head).map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + cells(r).map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table></div>';
+    }
+    const rest = lines.join('\n').trim();
+    return h + (rest ? '<p>' + escapeHtml(rest).replace(/\n/g, '<br>') + '</p>' : '');
+  }).join('');
+}
+
 function studyPagePlain(page) {
   const lines = [page.title || '', page.kind || ''];
   (page.blocks || []).forEach((b) => {
@@ -2963,7 +2987,7 @@ function studyPageHtml(page) {
   const blocks = (page.blocks || []).map((b) => {
     const head = b.verse
       ? `<p><strong>${escapeHtml(b.heading)}</strong> ${escapeHtml(b.body || '')}</p>`
-      : `${b.heading ? `<h2>${escapeHtml(b.heading)}</h2>` : ''}${b.body ? `<p>${escapeHtml(b.body)}</p>` : ''}`;
+      : `${b.heading ? `<h2>${escapeHtml(b.heading)}</h2>` : ''}${b.body ? (b.rich ? `<div class="rich">${noteRichHtml(b.body)}</div>` : `<p>${escapeHtml(b.body)}</p>`) : ''}`;
     const imgs = (b.images || []).map((src) => `<img src="${src}" alt="">`).join('');
     return head + imgs;
   }).join('');
@@ -2975,6 +2999,11 @@ function studyPageHtml(page) {
   h2 { font-size: 13pt; font-weight: 700; margin: 0.26in 0 0.06in; }
   p { font-size: 13pt; font-weight: 400; line-height: 1.45; margin: 0 0 0.12in; white-space: pre-wrap; }
   img { display: block; max-width: 100%; margin: 0.12in 0 0.2in; }
+  .rich p { white-space: normal; }
+  h4.note-h { font-size: 13.5pt; margin: 0.22in 0 0.06in; }
+  table.note-table { border-collapse: collapse; width: 100%; margin: 0 0 0.16in; font-size: 10.5pt; }
+  table.note-table th, table.note-table td { border: 1px solid #999; padding: 3px 5px; text-align: left; vertical-align: top; }
+  table.note-table th { background: #eee; }
 </style></head><body>
 <h1>${escapeHtml(page.title || '')}</h1>
 <p class="kind">${escapeHtml(page.kind || '')}</p>
@@ -3176,7 +3205,7 @@ async function pageGeneralNote(live) {
   return {
     title,
     kind: 'General note',
-    blocks: [{ heading: '', body: (live && live.text) || '', images }]
+    blocks: [{ heading: '', body: (live && live.text) || '', images, rich: true }]
   };
 }
 
@@ -14908,6 +14937,23 @@ async function openSummaryNotesList(resume) {
 }
 
 // ---------- General notes (titled, not tied to a verse) ----------
+
+/** v7.50.0: reference notes the app adds to General notes once. A note the user has edited
+ *  is never replaced, and one the user deletes is not brought back. */
+async function addReferenceNotesOnce() {
+  const KEY = 'kjv-ref-notes-added';
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { done = {}; }
+  const mod = await import('./kings-note.js?v=' + APP_VERSION);
+  for (const note of mod.REFERENCE_NOTES || []) {
+    if (done[note.id]) continue;
+    let have = null;
+    try { have = await storage.getGeneralNote(note.id); } catch (_) {}
+    if (!have) await storage.saveGeneralNote({ id: note.id, title: note.title, text: note.text, category: note.category });
+    done[note.id] = new Date().toISOString();
+    localStorage.setItem(KEY, JSON.stringify(done));
+  }
+}
 const GN_REF_ORDER = [1, 0, 2, 3]; // before, key, after, unresolved
 const GN_REF_TITLES = [
   'What happened before the key?',
@@ -15052,6 +15098,13 @@ function openGeneralNoteEditor(existing, opts = {}) {
         <h2 class="gn-head-title" id="gn-head-title"></h2>
         ${gnNavRow}
         <button type="button" class="close gn-close" aria-label="Close">×</button>
+      </div>
+      <div class="gn-find" id="gn-find" role="search">
+        <input type="text" id="gn-find-q" class="gn-find-q" placeholder="Find a word or phrase in this note" aria-label="Find in this note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+        <span class="gn-find-count" id="gn-find-count" aria-live="polite"></span>
+        <button type="button" id="gn-find-prev" aria-label="Previous match" title="Previous (Shift+Enter)" disabled>‹</button>
+        <button type="button" id="gn-find-next" aria-label="Next match" title="Next (Enter)" disabled>›</button>
+        <button type="button" id="gn-find-clear" aria-label="Clear search" title="Clear (Esc)" hidden>✕</button>
       </div>
       <div class="gn-read" id="gn-read" tabindex="0" aria-label="Note"></div>
       <div class="gn-body" id="gn-body">
@@ -15648,9 +15701,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
     return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   }
   function readBodyHtml(text) {
-    const paras = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/).map(p => p.replace(/\s+$/, '')).filter(p => p.trim());
-    if (!paras.length) return '<p class="gn-read-empty">This note is empty. Tap <strong>Edit</strong> to write it.</p>';
-    return paras.map(p => '<p>' + escapeHtml(p).replace(/\n/g, '<br>') + '</p>').join('');
+    if (!String(text || '').trim()) return '<p class="gn-read-empty">This note is empty. Tap <strong>Edit</strong> to write it.</p>';
+    return noteRichHtml(text);
   }
   async function paintRead() {
     if (!readEl) return;
@@ -15677,6 +15729,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
       if (url) img.src = url;
     }
+    runFind(findScrollFirst);
+    findScrollFirst = false;
     const passage = gnPassage(title);
     if (openPassageBtn) {
       openPassageBtn.hidden = !passage;
@@ -15686,6 +15740,139 @@ function openGeneralNoteEditor(existing, opts = {}) {
       }
     }
   }
+  // ----- Find in this note (read view) -----
+  // Type a word or phrase: every match is marked, the first is scrolled into view,
+  // and the bar says how many there are ("2 of 9"). Enter / › = next, Shift+Enter / ‹ = previous.
+  const findBox = $('#gn-find-q', overlay);
+  const findCount = $('#gn-find-count', overlay);
+  const findPrev = $('#gn-find-prev', overlay);
+  const findNext = $('#gn-find-next', overlay);
+  const findClear = $('#gn-find-clear', overlay);
+  let findHits = [];   // one entry per match: the <mark> elements it was split into
+  let findAt = -1;
+  let findNote = '';
+  let findScrollFirst = !!(fromList && opts.mode !== 'edit');
+  function findUnmark() {
+    readEl.querySelectorAll('mark.gn-find-mark').forEach((mk) => {
+      const parent = mk.parentNode;
+      while (mk.firstChild) parent.insertBefore(mk.firstChild, mk);
+      parent.removeChild(mk);
+      try { parent.normalize(); } catch (_) {}
+    });
+    findHits = [];
+    findAt = -1;
+  }
+  function findMarkRanges(m) {
+    const nodes = [];
+    let full = '';
+    // Each block (title, paragraph, line) is kept apart so a phrase never runs across two.
+    const walker = document.createTreeWalker(readEl, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === 1) {
+        if (/^(P|BR|H3|H4|DIV|SPAN|TABLE|TR|TD|TH)$/.test(n.tagName)) full += '\n';
+        continue;
+      }
+      if (n.parentNode && n.parentNode.closest && n.parentNode.closest('.gn-read-meta, .gn-read-images')) continue;
+      const t = n.nodeValue || '';
+      nodes.push({ node: n, start: full.length, end: full.length + t.length });
+      full += t;
+    }
+    const ranges = m.ranges(full, { requireAll: false });
+    const hits = ranges.map(() => []);
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      const r = ranges[i];
+      for (let j = nodes.length - 1; j >= 0; j--) {
+        const info = nodes[j];
+        if (info.end <= r.start || info.start >= r.end) continue;
+        const a = Math.max(r.start, info.start) - info.start;
+        const b = Math.min(r.end, info.end) - info.start;
+        if (b <= a) continue;
+        let target = info.node;
+        if (b < target.nodeValue.length) target.splitText(b);
+        if (a > 0) target = target.splitText(a);
+        const mk = document.createElement('mark');
+        mk.className = 'search-mark gn-find-mark';
+        target.parentNode.insertBefore(mk, target);
+        mk.appendChild(target);
+        hits[i].unshift(mk);
+      }
+    }
+    return hits.filter((h) => h.length);
+  }
+  function findShow(i, scroll) {
+    if (!findHits.length) return;
+    findAt = (i + findHits.length) % findHits.length;
+    readEl.querySelectorAll('mark.gn-find-on').forEach((mk) => mk.classList.remove('gn-find-on'));
+    findHits[findAt].forEach((mk) => mk.classList.add('gn-find-on'));
+    findCount.textContent = (findAt + 1) + ' of ' + findHits.length + ' found' + findNote;
+    if (scroll !== false) {
+      const el = findHits[findAt][0];
+      const box = readEl.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      readEl.scrollTop += (r.top - box.top) - readEl.clientHeight / 3;
+      // A wide table scrolls sideways on a phone: bring the match into view there too.
+      const wrap = el.closest('.note-table-wrap');
+      if (wrap) {
+        const wr = wrap.getBoundingClientRect();
+        if (r.left < wr.left || r.right > wr.right) wrap.scrollLeft += (r.left - wr.left) - 12;
+      }
+    }
+  }
+  // scroll: false when the note is only being redrawn and the reader's place should stay.
+  function runFind(scroll) {
+    if (!findBox || !readEl) return;
+    findUnmark();
+    const raw = String(findBox.value || '').replace(/[“”]/g, '"').trim();
+    findClear.hidden = !raw;
+    findNote = '';
+    if (raw) {
+      // A phrase is found as typed (like Find in a browser). Quotes are optional.
+      const phrase = raw.replace(/"/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (phrase) findHits = findMarkRanges(gnMatcher([phrase]));
+      // Words in any order (as in the list search): if the phrase is not here, find each word.
+      if (!findHits.length) {
+        const terms = gnParseQuery(raw);
+        if (terms.length > 1) {
+          findHits = findMarkRanges(gnMatcher(terms));
+          if (findHits.length) findNote = ' (each word; not as one phrase)';
+        }
+      }
+    }
+    findPrev.disabled = findNext.disabled = findHits.length < 2;
+    if (!raw) { findCount.textContent = ''; return; }
+    if (!findHits.length) { findCount.textContent = 'Not found'; findCount.classList.add('gn-find-none'); return; }
+    findCount.classList.remove('gn-find-none');
+    findShow(0, scroll);
+    findCount.title = findHits.length + (findHits.length === 1 ? ' match' : ' matches') + ' in this note';
+  }
+  if (findBox) {
+    let findTimer = 0;
+    findBox.addEventListener('input', () => {
+      clearTimeout(findTimer);
+      findTimer = setTimeout(() => runFind(true), 150);
+    });
+    findBox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!findHits.length) runFind(true);
+        else findShow(findAt + (e.shiftKey ? -1 : 1));
+      } else if (e.key === 'Escape' && findBox.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        findBox.value = '';
+        runFind(false);
+      }
+    });
+    findPrev.onclick = () => findShow(findAt - 1);
+    findNext.onclick = () => findShow(findAt + 1);
+    findClear.onclick = () => { findBox.value = ''; runFind(false); findBox.focus(); };
+    // Opened from a General notes list search: find that search in the note straight away.
+    if (fromList && opts.mode !== 'edit') {
+      try { const q = (loadGnView().q || '').trim(); if (q) findBox.value = q; } catch (_) {}
+    }
+  }
+
   function setMode(m) {
     mode = m;
     if (panelEl) panelEl.dataset.mode = m;
@@ -15737,7 +15924,12 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S') && mode === 'edit') {
       e.preventDefault();
       $('#gn-save', overlay).click();
-    } else if (e.key === 'e' && mode === 'read' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F') && mode === 'read' && findBox) {
+      e.preventDefault();
+      findBox.focus();
+      findBox.select();
+    } else if (e.key === 'e' && mode === 'read' && !e.ctrlKey && !e.metaKey && !e.altKey &&
+               !(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) {
       e.preventDefault();
       setMode('edit');
     }
@@ -25793,7 +25985,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images); <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images). While reading, the <strong>Find</strong> box at the top marks every place a word or phrase occurs, jumps to the first and shows how many were found (‹ › or Enter step through them); a note opened from a list search arrives with that search already marked. Lines starting with | in a note show as a table, and a paragraph starting ## starts with a heading. <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
