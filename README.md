@@ -1,3 +1,9 @@
+## New in 7.50.1
+- **The Find bar in a General note is easy to see**: a **🔍 Find** box with a coloured border at the top of every open note, with ‹ › and ✕ beside it. Its look now comes with the app itself, so an old saved copy of the style sheet can no longer leave it as a small plain box.
+- **Several words: each in its own colour, each with its own count.** Type *jeroboam king genealogy* and you see chips **All 169 · jeroboam 20 · king 147 · genealogy 2**, each in the colour its word is marked with. Tap a word's chip to step through that word only; **All** steps through every word in note order. The match you are on has an orange ring.
+- **Whole words**: *king* finds king and kings, not kingdom. A word that is nowhere whole (*Jero*) is still found inside words.
+- Words typed together that occur as a phrase (*sins of Jeroboam*) are found as that phrase, as before.
+
 ## New in 7.50.0
 - **Find inside a General note.** Reading a note now has a **Find** box at the top. Type a word or phrase: every place it occurs is highlighted, the note scrolls to the first one, and the box says how many were found ("1 of 16 found"). **‹ ›** or **Enter / Shift+Enter** step through them; **✕** or **Esc** clears. Ctrl+F jumps to the box. Accents and capitals do not matter. If a phrase is not in the note but each of its words is, those words are marked and the count says so.
 - **Opened from a list search, the note arrives already searched.** Search the General notes list (for example *Hezekiah*), tap a note, and it opens with Hezekiah highlighted and the first one in view.

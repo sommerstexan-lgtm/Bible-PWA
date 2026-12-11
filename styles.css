@@ -5531,38 +5531,6 @@ select.book-select-hidden { display: none !important; }
 .reader-show-foot button.rs-next { background: #f4c430; color: #111; border-color: #f4c430; font-weight: 700; }
 .reader-show-bar button.rs-all, .reader-show-foot button.rs-all { border-color: var(--accent, #4fc3f7); }
 
-/* v7.50.0: Find in this note (General note read view) */
-.gn-split-panel .gn-find { display: none; }
-.gn-split-panel[data-mode="read"] .gn-find {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.55rem 1.6rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-alt);
-}
-.gn-find .gn-find-q {
-  flex: 1 1 10rem;
-  min-width: 0;
-  min-height: 42px;
-  padding: 0.3rem 0.7rem;
-  font-size: 1rem;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-}
-.gn-find .gn-find-count { font-size: 0.9rem; color: var(--text-dim); white-space: nowrap; }
-.gn-find .gn-find-count.gn-find-none { color: var(--danger); }
-.gn-find button { min-width: 42px; min-height: 42px; border-radius: 8px; font-size: 1.15rem; padding: 0 0.6rem; }
-.gn-find button[hidden] { display: none; }
-.gn-read mark.gn-find-mark.gn-find-on { background: #ff9800; color: #111; outline: 2px solid #ff9800; border-radius: 2px; }
-@media (max-width: 600px) {
-  .gn-split-panel[data-mode="read"] .gn-find { padding: 0.45rem 0.6rem; flex-wrap: wrap; }
-  .gn-find .gn-find-count { order: 5; flex-basis: 100%; }
-}
-
 /* v7.50.0: headings and tables inside a General note (read view) */
 .gn-read-text .note-h { margin: 1.4em 0 0.5em; font-size: 1.2rem; color: var(--accent); }
 .gn-read-text .note-h:first-child { margin-top: 0.2em; }

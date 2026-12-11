@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.50.0';
+const APP_VERSION = '7.50.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15058,6 +15058,44 @@ async function gnRefStructureFor(bookId, chapter) {
   return s ? { structure: s } : null;
 }
 
+/** v7.50.1: the Find bar's look ships with app.js, so it is right even when the browser
+ *  still holds an older styles.css. */
+function gnEnsureFindStyles() {
+  if (document.getElementById('gn-find-styles')) return;
+  const st = document.createElement('style');
+  st.id = 'gn-find-styles';
+  st.textContent = `
+.gn-split-panel .gn-find { display: none; }
+.gn-split-panel[data-mode="read"] .gn-find { display: block; flex: 0 0 auto; padding: 0.55rem 1.2rem 0.45rem; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+.gn-find .gn-find-row { display: flex; align-items: center; gap: 0.4rem; }
+.gn-find .gn-find-label { font-weight: 700; white-space: nowrap; font-size: 1rem; }
+.gn-find input.gn-find-q { flex: 1 1 8rem; min-width: 0; width: auto; height: 44px; margin: 0; padding: 0.3rem 0.75rem; font-size: 1.05rem; border-radius: 10px; border: 2px solid var(--accent); background: var(--bg); color: var(--text); box-sizing: border-box; }
+.gn-find .gn-find-btn { flex: 0 0 auto; width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border-radius: 10px; font-size: 1.2rem; line-height: 1; }
+.gn-find .gn-find-btn[hidden] { display: none; }
+.gn-find .gn-find-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin-top: 0.35rem; min-height: 0; }
+.gn-find .gn-find-info:empty { display: none; }
+.gn-find .gn-find-count { font-size: 0.9rem; color: var(--text-dim); }
+.gn-find .gn-find-count.gn-find-none { color: var(--danger); }
+.gn-find .gn-find-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.gn-find .gn-find-chip { min-height: 32px; padding: 0.1rem 0.65rem; border-radius: 999px; font-size: 0.85rem; border: 2px solid transparent; color: #111; background: #ddd; }
+.gn-find .gn-find-chip b { font-weight: 800; margin-left: 0.2rem; }
+.gn-find .gn-find-chip.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg-alt); }
+.gn-find .gn-find-chip:disabled { opacity: 0.45; }
+.gn-find-chip.gn-find-c0, .gn-read mark.gn-find-c0 { background: #ffd54f; color: #111; }
+.gn-find-chip.gn-find-c1, .gn-read mark.gn-find-c1 { background: #81d4fa; color: #111; }
+.gn-find-chip.gn-find-c2, .gn-read mark.gn-find-c2 { background: #a5d6a7; color: #111; }
+.gn-find-chip.gn-find-c3, .gn-read mark.gn-find-c3 { background: #f48fb1; color: #111; }
+.gn-find-chip.gn-find-c4, .gn-read mark.gn-find-c4 { background: #ce93d8; color: #111; }
+.gn-find-chip.gn-find-c5, .gn-read mark.gn-find-c5 { background: #ffab91; color: #111; }
+.gn-read mark.gn-find-mark { border-radius: 3px; padding: 0 1px; }
+.gn-read mark.gn-find-mark.gn-find-on { outline: 3px solid #ff6d00; outline-offset: 1px; box-shadow: 0 0 0 5px rgba(255, 109, 0, 0.35); }
+@media (max-width: 600px) {
+  .gn-split-panel[data-mode="read"] .gn-find { padding: 0.45rem 0.6rem 0.4rem; }
+  .gn-find .gn-find-label { display: none; }
+}`;
+  document.head.appendChild(st);
+}
+
 function openGeneralNoteEditor(existing, opts = {}) {
   // opts.preset {title, category}: a fresh note started from the coverage grid.
   const preset = opts && opts.preset ? opts.preset : null;
@@ -15100,11 +15138,17 @@ function openGeneralNoteEditor(existing, opts = {}) {
         <button type="button" class="close gn-close" aria-label="Close">×</button>
       </div>
       <div class="gn-find" id="gn-find" role="search">
-        <input type="text" id="gn-find-q" class="gn-find-q" placeholder="Find a word or phrase in this note" aria-label="Find in this note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-        <span class="gn-find-count" id="gn-find-count" aria-live="polite"></span>
-        <button type="button" id="gn-find-prev" aria-label="Previous match" title="Previous (Shift+Enter)" disabled>‹</button>
-        <button type="button" id="gn-find-next" aria-label="Next match" title="Next (Enter)" disabled>›</button>
-        <button type="button" id="gn-find-clear" aria-label="Clear search" title="Clear (Esc)" hidden>✕</button>
+        <div class="gn-find-row">
+          <label class="gn-find-label" for="gn-find-q">🔍 Find</label>
+          <input type="text" id="gn-find-q" class="gn-find-q" placeholder="Word or phrase in this note" aria-label="Find in this note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" id="gn-find-prev" class="gn-find-btn" aria-label="Previous match" title="Previous (Shift+Enter)" disabled>‹</button>
+          <button type="button" id="gn-find-next" class="gn-find-btn" aria-label="Next match" title="Next (Enter)" disabled>›</button>
+          <button type="button" id="gn-find-clear" class="gn-find-btn" aria-label="Clear search" title="Clear (Esc)" hidden>✕</button>
+        </div>
+        <div class="gn-find-info" id="gn-find-info">
+          <span class="gn-find-count" id="gn-find-count" aria-live="polite"></span>
+          <span class="gn-find-chips" id="gn-find-chips"></span>
+        </div>
       </div>
       <div class="gn-read" id="gn-read" tabindex="0" aria-label="Note"></div>
       <div class="gn-body" id="gn-body">
@@ -15741,17 +15785,23 @@ function openGeneralNoteEditor(existing, opts = {}) {
     }
   }
   // ----- Find in this note (read view) -----
-  // Type a word or phrase: every match is marked, the first is scrolled into view,
-  // and the bar says how many there are ("2 of 9"). Enter / › = next, Shift+Enter / ‹ = previous.
+  // v7.50.1: type a word or phrase. A phrase found as typed is one match. Otherwise each word is
+  // found on its own, in its own colour, with its own count (whole words: king finds kings, not
+  // kingdom; a word found nowhere whole is looked for inside words). Tap a word's chip to step
+  // through that word only. Enter / › = next, Shift+Enter / ‹ = previous.
+  gnEnsureFindStyles();
   const findBox = $('#gn-find-q', overlay);
   const findCount = $('#gn-find-count', overlay);
+  const findChips = $('#gn-find-chips', overlay);
   const findPrev = $('#gn-find-prev', overlay);
   const findNext = $('#gn-find-next', overlay);
   const findClear = $('#gn-find-clear', overlay);
-  let findHits = [];   // one entry per match: the <mark> elements it was split into
-  let findAt = -1;
-  let findNote = '';
+  let findHits = [];     // in note order: { g: group index, marks: [<mark>…] }
+  let findGroups = [];   // { label, count }
+  let findOnly = -1;     // -1 = step through every word; else only this group
+  let findAt = -1;       // index into findList()
   let findScrollFirst = !!(fromList && opts.mode !== 'edit');
+  function findList() { return findOnly < 0 ? findHits : findHits.filter((h) => h.g === findOnly); }
   function findUnmark() {
     readEl.querySelectorAll('mark.gn-find-mark').forEach((mk) => {
       const parent = mk.parentNode;
@@ -15762,10 +15812,10 @@ function openGeneralNoteEditor(existing, opts = {}) {
     findHits = [];
     findAt = -1;
   }
-  function findMarkRanges(m) {
+  // The note's text as one string; each block (title, paragraph, cell, line) is kept apart.
+  function findTextMap() {
     const nodes = [];
     let full = '';
-    // Each block (title, paragraph, line) is kept apart so a phrase never runs across two.
     const walker = document.createTreeWalker(readEl, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null);
     let n;
     while ((n = walker.nextNode())) {
@@ -15778,8 +15828,19 @@ function openGeneralNoteEditor(existing, opts = {}) {
       nodes.push({ node: n, start: full.length, end: full.length + t.length });
       full += t;
     }
-    const ranges = m.ranges(full, { requireAll: false });
-    const hits = ranges.map(() => []);
+    return { nodes, full };
+  }
+  // Ranges of one term in folded text: whole words (with endings) first, letters inside words if none.
+  function findRanges(folded, term) {
+    const q = /\s/.test(term) ? '"' + term + '"' : term;
+    const num = /^\d+$/.test(term);
+    let r = hl.createMatcher(q, { wholeWord: true, stems: !num, minLength: 1 }).ranges(folded, { requireAll: false });
+    if (!r.length && !num) r = hl.createMatcher(q, { wholeWord: false, minLength: 1 }).ranges(folded, { requireAll: false });
+    return r;
+  }
+  function findMarkAll(ranges) {   // ranges: [{start, end, g}] sorted, not overlapping
+    const { nodes } = findMap;
+    const hits = ranges.map((r) => ({ g: r.g, marks: [] }));
     for (let i = ranges.length - 1; i >= 0; i--) {
       const r = ranges[i];
       for (let j = nodes.length - 1; j >= 0; j--) {
@@ -15792,22 +15853,26 @@ function openGeneralNoteEditor(existing, opts = {}) {
         if (b < target.nodeValue.length) target.splitText(b);
         if (a > 0) target = target.splitText(a);
         const mk = document.createElement('mark');
-        mk.className = 'search-mark gn-find-mark';
+        mk.className = 'gn-find-mark gn-find-c' + (r.g % 6);
         target.parentNode.insertBefore(mk, target);
         mk.appendChild(target);
-        hits[i].unshift(mk);
+        hits[i].marks.unshift(mk);
       }
     }
-    return hits.filter((h) => h.length);
+    return hits.filter((h) => h.marks.length);
   }
+  let findMap = null;
   function findShow(i, scroll) {
-    if (!findHits.length) return;
-    findAt = (i + findHits.length) % findHits.length;
+    const list = findList();
     readEl.querySelectorAll('mark.gn-find-on').forEach((mk) => mk.classList.remove('gn-find-on'));
-    findHits[findAt].forEach((mk) => mk.classList.add('gn-find-on'));
-    findCount.textContent = (findAt + 1) + ' of ' + findHits.length + ' found' + findNote;
+    if (!list.length) { findCount.textContent = findHits.length ? 'None for this word' : ''; return; }
+    findAt = (i + list.length) % list.length;
+    const hit = list[findAt];
+    hit.marks.forEach((mk) => mk.classList.add('gn-find-on'));
+    const which = findGroups.length > 1 ? ' · ' + (findOnly < 0 ? 'all words' : findGroups[findOnly].label) : '';
+    findCount.textContent = (findAt + 1) + ' of ' + list.length + ' found' + which;
     if (scroll !== false) {
-      const el = findHits[findAt][0];
+      const el = hit.marks[0];
       const box = readEl.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       readEl.scrollTop += (r.top - box.top) - readEl.clientHeight / 3;
@@ -15819,38 +15884,66 @@ function openGeneralNoteEditor(existing, opts = {}) {
       }
     }
   }
+  function paintChips() {
+    if (findGroups.length < 2) { findChips.innerHTML = ''; return; }
+    findChips.innerHTML = '<button type="button" class="gn-find-chip' + (findOnly < 0 ? ' on' : '') + '" data-g="-1">All ' + findHits.length + '</button>' +
+      findGroups.map((g, i) => '<button type="button" class="gn-find-chip gn-find-c' + (i % 6) + (findOnly === i ? ' on' : '') + '" data-g="' + i + '"' +
+        (g.count ? '' : ' disabled') + '>' + escapeHtml(g.label) + ' <b>' + g.count + '</b></button>').join('');
+    findChips.querySelectorAll('.gn-find-chip').forEach((btn) => {
+      btn.onclick = () => {
+        findOnly = Number(btn.dataset.g);
+        paintChips();
+        findPrev.disabled = findNext.disabled = findList().length < 2;
+        findShow(0, true);
+      };
+    });
+  }
   // scroll: false when the note is only being redrawn and the reader's place should stay.
   function runFind(scroll) {
     if (!findBox || !readEl) return;
     findUnmark();
+    findGroups = [];
+    findOnly = -1;
     const raw = String(findBox.value || '').replace(/[“”]/g, '"').trim();
     findClear.hidden = !raw;
-    findNote = '';
+    findCount.classList.remove('gn-find-none');
     if (raw) {
-      // A phrase is found as typed (like Find in a browser). Quotes are optional.
-      const phrase = raw.replace(/"/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (phrase) findHits = findMarkRanges(gnMatcher([phrase]));
-      // Words in any order (as in the list search): if the phrase is not here, find each word.
-      if (!findHits.length) {
-        const terms = gnParseQuery(raw);
-        if (terms.length > 1) {
-          findHits = findMarkRanges(gnMatcher(terms));
-          if (findHits.length) findNote = ' (each word; not as one phrase)';
-        }
+      findMap = findTextMap();
+      const folded = gnFold(findMap.full);
+      const phrase = gnFold(raw.replace(/"/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase());
+      const terms = gnParseQuery(raw).map(gnFold);
+      let ranges = [];
+      // The whole entry as one phrase first (several words typed together).
+      if (terms.length > 1 && /\s/.test(phrase)) {
+        ranges = findRanges(folded, phrase).map((r) => ({ start: r.start, end: r.end, g: 0 }));
+        if (ranges.length) findGroups = [{ label: raw, count: ranges.length }];
       }
+      if (!ranges.length) {
+        const all = [];
+        terms.forEach((t, gi) => {
+          const r = findRanges(folded, t);
+          findGroups.push({ label: t, count: 0 });
+          r.forEach((x) => all.push({ start: x.start, end: x.end, g: gi }));
+        });
+        // In note order; where two words overlap the first one kept wins.
+        all.sort((a, b) => a.start - b.start || b.end - a.end);
+        let last = -1;
+        all.forEach((x) => { if (x.start >= last) { ranges.push(x); last = x.end; } });
+      }
+      findHits = findMarkAll(ranges);
+      findGroups.forEach((g, i) => { g.count = findHits.filter((h) => h.g === i).length; });
     }
+    paintChips();
     findPrev.disabled = findNext.disabled = findHits.length < 2;
     if (!raw) { findCount.textContent = ''; return; }
-    if (!findHits.length) { findCount.textContent = 'Not found'; findCount.classList.add('gn-find-none'); return; }
-    findCount.classList.remove('gn-find-none');
+    if (!findHits.length) { findCount.textContent = 'Not found in this note'; findCount.classList.add('gn-find-none'); return; }
     findShow(0, scroll);
-    findCount.title = findHits.length + (findHits.length === 1 ? ' match' : ' matches') + ' in this note';
   }
   if (findBox) {
     let findTimer = 0;
     findBox.addEventListener('input', () => {
       clearTimeout(findTimer);
-      findTimer = setTimeout(() => runFind(true), 150);
+      findTimer = setTimeout(() => runFind(true), 200);
     });
     findBox.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
