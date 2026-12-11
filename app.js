@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.50.1';
+const APP_VERSION = '7.51.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -12082,6 +12082,8 @@ function notesReadingPlain(blocks) {
  * words count, and the typed text is one phrase, as these filters always matched.
  */
 function filterMatcher(q) {
+  // v7.51.0: commas and "quotes" work here as in every search (Jeroboam, son of Nebat).
+  if (hl.hasItemCommas(hl.normalizeQuery(q)) || /"/.test(hl.normalizeQuery(q))) return hl.createMatcher(hl.itemsToQuery(q), { wholeWord: false, minLength: 1 });
   const t = hl.normalizeQuery(q).replace(/"/g, '');
   return hl.createMatcher(/\s/.test(t) ? '"' + t + '"' : t, { wholeWord: false, minLength: 1 });
 }
@@ -14548,7 +14550,7 @@ async function openStudyIndex(prefill) {
     const group = findGroupFor(q);
     const confirmed = group ? otherSpellings(group, q) : [];
     const spellings = [q].concat(confirmed, extra).filter((s, i, a) => a.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
-    const noteMatchers = spellings.map((s) => hl.createMatcher(/\s/.test(s) && !s.includes('"') ? '"' + s + '"' : s, { stems: true, minLength: 1 })).filter((m) => !m.isEmpty);
+    const noteMatchers = spellings.map((s) => hl.createMatcher(hl.hasItemCommas(s) ? hl.itemsToQuery(s) : (/\s/.test(s) && !s.includes('"') ? '"' + s + '"' : s), { stems: true, minLength: 1 })).filter((m) => !m.isEmpty);
     const bibleMatchers = spellings.map((s) => bible.bibleMatcher(s)).filter((m) => !m.isEmpty);
 
     // Bible text, every spelling, merged in canon order.
@@ -15140,7 +15142,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       <div class="gn-find" id="gn-find" role="search">
         <div class="gn-find-row">
           <label class="gn-find-label" for="gn-find-q">🔍 Find</label>
-          <input type="text" id="gn-find-q" class="gn-find-q" placeholder="Word or phrase in this note" aria-label="Find in this note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <input type="text" id="gn-find-q" class="gn-find-q" placeholder="Word, phrase, or items: Jeroboam, son of Nebat" aria-label="Find in this note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
           <button type="button" id="gn-find-prev" class="gn-find-btn" aria-label="Previous match" title="Previous (Shift+Enter)" disabled>‹</button>
           <button type="button" id="gn-find-next" class="gn-find-btn" aria-label="Next match" title="Next (Enter)" disabled>›</button>
           <button type="button" id="gn-find-clear" class="gn-find-btn" aria-label="Clear search" title="Clear (Esc)" hidden>✕</button>
@@ -15913,14 +15915,20 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const phrase = gnFold(raw.replace(/"/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase());
       const terms = gnParseQuery(raw).map(gnFold);
       let ranges = [];
-      // The whole entry as one phrase first (several words typed together).
-      if (terms.length > 1 && /\s/.test(phrase)) {
+      // Commas or "quotes": each item is its own word or phrase, exactly as typed.
+      const itemized = hl.hasItemCommas(hl.normalizeQuery(raw)) || /"/.test(raw);
+      // Otherwise the whole entry as one phrase first (several words typed together).
+      if (!itemized && terms.length > 1 && /\s/.test(phrase)) {
         ranges = findRanges(folded, phrase).map((r) => ({ start: r.start, end: r.end, g: 0 }));
         if (ranges.length) findGroups = [{ label: raw, count: ranges.length }];
       }
       if (!ranges.length) {
         const all = [];
-        terms.forEach((t, gi) => {
+        // Small words (of, the, and) are not marked on their own when a real word is there too.
+        const SMALLW = /^(a|an|and|as|at|be|but|by|for|from|he|his|i|in|is|it|of|on|or|that|the|their|them|they|this|to|unto|was|with)$/;
+        const real = terms.filter((t) => /\s/.test(t) || !SMALLW.test(t));
+        const useTerms = real.length ? real : terms;
+        useTerms.forEach((t, gi) => {
           const r = findRanges(folded, t);
           findGroups.push({ label: t, count: 0 });
           r.forEach((x) => all.push({ start: x.start, end: x.end, g: gi }));
@@ -16345,13 +16353,8 @@ function gnBookSet(value) {
 
 /** Search terms: words match in any order; "quoted text" must match exactly. */
 function gnParseQuery(q) {
-  const terms = [];
-  String(q || '').replace(/[“”]/g, '"').toLowerCase().replace(/"([^"]+)"|(\S+)/g, (m, ph, w) => {
-    const t = String(ph || w || '').trim();
-    if (t && t !== '"') terms.push(t);
-    return '';
-  });
-  return terms;
+  // v7.51.0: the shared rules: words, "phrases", and commas between items (Jeroboam, son of Nebat).
+  return hl.parseQuery(q).map((u) => u.text.toLowerCase()).filter(Boolean);
 }
 
 /** One matcher for the General notes search box (letters inside words count, as before).
@@ -16464,7 +16467,7 @@ async function openGeneralNotesList() {
         <label class="gn-ctl"><span>Search in</span><select id="gn-scope"></select></label>
         <label class="gn-ctl gn-ctl-wide"><span>Show</span><select id="gn-status"></select></label>
       </div>
-      <input id="gn-filter" class="search-box" type="search" placeholder='Search: words in any order, "quotes" for a phrase' autocomplete="off" style="width:100%;margin:0.2rem 0 0.3rem">
+      <input id="gn-filter" class="search-box" type="search" placeholder='Search: words, "a phrase", or items with commas' autocomplete="off" style="width:100%;margin:0.2rem 0 0.3rem">
       <div class="gn-count-row"><span id="gn-count"></span><button type="button" id="gn-widen" hidden></button><button type="button" id="gn-othercat" hidden></button><button type="button" id="gn-reset" hidden>Clear filters</button></div>
       <div class="gn-actions">
         <button type="button" id="gn-new" class="gn-act-main">New note</button>
@@ -17458,7 +17461,7 @@ async function openChapterStudySearch() {
   // Shared matcher with word endings (Egypt finds Egyptians); a typed phrase stays one phrase
   function csMatcher(phrase) {
     const q = String(phrase || '').trim();
-    return hl.createMatcher(/\s/.test(q) && !q.includes('"') ? '"' + q + '"' : q, { stems: true, minLength: 1 });
+    return hl.createMatcher(hl.hasItemCommas(q) ? hl.itemsToQuery(q) : (/\s/.test(q) && !q.includes('"') ? '"' + q + '"' : q), { stems: true, minLength: 1 });
   }
   function stemMatch(text, phrase) {
     return csMatcher(phrase).test(text || '');
@@ -26120,7 +26123,7 @@ function openHelp() {
 
         <p style="margin-bottom:1rem"><strong>Search</strong><br>
         Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
-        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. Matches are highlighted in the results.<br>
+        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. Matches are highlighted in the results.<br>
         Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
         <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
         Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.

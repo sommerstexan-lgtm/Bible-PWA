@@ -1,3 +1,12 @@
+## New in 7.51.0
+**One way to search, in every search box**
+- **Commas part a search into items, and an item of several words is a phrase.** *Jeroboam, son of Nebat* finds the word Jeroboam and the phrase "son of Nebat". It is the same as typing *Jeroboam "son of Nebat"*, so use whichever is easier.
+- The rules, everywhere: a single word is a whole word (with endings: king finds kings, not kingdom); words separated by spaces are found in any order; **"quotes"** or **commas** make a phrase; a number such as 1,000 is never split by its comma.
+- This works in Search (verses), Search in this chapter, the verse tools, Study index, Chapter study search, General notes (list and Find inside a note), and the Verse notes, Summary notes and Chains filters.
+- Boxes that always read what you type as one phrase (Study index, Chapter study search, the note filters) still do, until you add a comma or quotes.
+- **Find inside a General note**: each item gets its own colour and count. Small words such as *of* and *the* are no longer marked on their own when a real word is there too.
+- Focused search is unchanged: it finds verses like an anchor verse, not typed words.
+
 ## New in 7.50.1
 - **The Find bar in a General note is easy to see**: a **🔍 Find** box with a coloured border at the top of every open note, with ‹ › and ✕ beside it. Its look now comes with the app itself, so an old saved copy of the style sheet can no longer leave it as a small plain box.
 - **Several words: each in its own colour, each with its own count.** Type *jeroboam king genealogy* and you see chips **All 169 · jeroboam 20 · king 147 · genealogy 2**, each in the colour its word is marked with. Tap a word's chip to step through that word only; **All** steps through every word in note order. The match you are on has an orange ring.

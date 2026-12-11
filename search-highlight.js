@@ -6,6 +6,8 @@
    Query rules (every screen):
      - Words match whole words, in any order:     seed Abraham
      - "Quotes" match an exact phrase:             "the seed of Abraham"
+     - Commas part items; an item of several words is a phrase:
+                                                   Jeroboam, son of Nebat
      - Punctuation and spacing inside a phrase do not matter ("Lord God" finds "Lord, God").
      - ’ and ' are the same letter. Case never matters.
    Options per screen:
@@ -58,6 +60,20 @@ export function normalizeQuery(q) {
 export function parseQuery(q) {
   const s = normalizeQuery(q);
   const units = [];
+  const push = (kind, text) => {
+    const t = String(text || '').replace(/^["']+|["',.;:!?]+$/g, '').trim();
+    if (t && t !== '"') units.push({ kind: /\s/.test(t) ? kind : 'word', text: t });
+  };
+  // v7.51.0: commas part the search into items. Each item of several words is one phrase,
+  // so  Jeroboam, son of Nebat  finds the word Jeroboam and the phrase "son of Nebat".
+  // "Quotes" still make a phrase anywhere. With no comma, words are found on their own as before.
+  if (hasItemCommas(s)) {
+    splitOutsideQuotes(s).forEach((part) => {
+      if (/"/.test(part)) parseQuery(part.replace(/,/g, ' ')).forEach((u) => units.push(u));
+      else push('phrase', part);
+    });
+    return units;
+  }
   s.replace(/"([^"]+)"|(\S+)/g, (m, ph, w) => {
     const t = String(ph || w || '').replace(/^["']+|["',.;:!?]+$/g, '').trim();
     if (!t || t === '"') return '';
@@ -65,6 +81,31 @@ export function parseQuery(q) {
     return '';
   });
   return units;
+}
+
+/** A comma outside quotes, between two items (a number like 1,000 does not count). */
+export function hasItemCommas(q) {
+  const outside = String(q || '').replace(/"[^"]*"/g, ' ');
+  return /,/.test(outside.replace(/(\d),(\d)/g, '$1$2')) && splitOutsideQuotes(q).length > 1;
+}
+
+function splitOutsideQuotes(q) {
+  const parts = [];
+  let cur = '', inQ = false;
+  const s = String(q || '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"') inQ = !inQ;
+    if (c === ',' && !inQ && !(/\d/.test(s[i - 1] || '') && /\d/.test(s[i + 1] || ''))) { parts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts.map((x) => x.trim()).filter((x) => x.replace(/"/g, '').trim());
+}
+
+/** The query written so createMatcher reads it the same: each comma item a "phrase". */
+export function itemsToQuery(q) {
+  return parseQuery(q).map((u) => (u.kind === 'phrase' ? '"' + u.text + '"' : u.text)).join(' ');
 }
 
 /** Regex source for one word or phrase, punctuation-tolerant between words. */
