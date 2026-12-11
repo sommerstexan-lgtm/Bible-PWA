@@ -5546,3 +5546,19 @@ select.book-select-hidden { display: none !important; }
   .gn-read-text .note-table { font-size: 0.85rem; }
   .gn-read-text .note-table th, .gn-read-text .note-table td { padding: 0.3rem 0.4rem; min-width: 5.5em; }
 }
+
+/* v7.52.0: the line under a search box saying what it will look for */
+.search-explain { margin: 0.25rem 0 0.45rem; font-size: 0.88rem; line-height: 1.4; color: var(--text-dim); }
+.search-explain-hint { color: var(--accent); }
+.search-explain-help { margin-left: 0.3rem; min-height: 28px; padding: 0.05rem 0.55rem; font-size: 0.8rem; border-radius: 999px; }
+.gn-find .search-explain { margin: 0.3rem 0 0; }
+.search-items { margin: 0.2rem 0 0.8rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.search-items-why { margin: 0 0 0.2rem; font-size: 0.92rem; }
+.search-item-btn { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0.3rem 0.8rem; text-align: left; border-radius: 8px; }
+.search-item-btn.none { border: 1px solid var(--danger); opacity: 1; }
+.search-item-btn.none .match-count { color: var(--danger); }
+.search-item-or { border: 1px dashed var(--accent); }
+.search-help-panel p { margin: 0 0 0.7rem; line-height: 1.5; }
+.search-help-table { border-collapse: collapse; width: 100%; margin: 0 0 0.8rem; font-size: 0.95rem; }
+.search-help-table th, .search-help-table td { border: 1px solid var(--border); padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+.search-help-table td:first-child { font-family: ui-monospace, Menlo, Consolas, monospace; width: 42%; overflow-wrap: anywhere; }

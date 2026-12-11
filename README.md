@@ -1,3 +1,9 @@
+## New in 7.52.0
+- **Every search box says what it will look for.** Under the box, as you type: *Finds verses with the phrase “Jeroboam king of Israel” and the phrase “son of jerobboam”, all in the same verse.* When loose words might have been meant as one phrase, it adds: *To keep words together as a phrase, put them in "quotes" or set them off with commas.* A **How to search** button opens a short table of the rules.
+- **"or" finds either.** *Jeroboam or Rehoboam*; *"son of Nebat" or "son of Joash"*. Quote it ("or") to find the word itself. Works in every search box, including General notes and Chains.
+- **Why nothing was found.** When a Search with several items finds nothing, each item is listed with its own count: *“Jeroboam king of Israel” 4 verses · “son of jerobboam” not found*. Tap an item to search it alone, or **Find verses with any of these**. Did you mean still offers the right spelling (Jeroboam).
+- Chains search now follows the same rules as every other box (phrases, commas, or).
+
 ## New in 7.51.0
 **One way to search, in every search box**
 - **Commas part a search into items, and an item of several words is a phrase.** *Jeroboam, son of Nebat* finds the word Jeroboam and the phrase "son of Nebat". It is the same as typing *Jeroboam "son of Nebat"*, so use whichever is easier.

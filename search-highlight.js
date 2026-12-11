@@ -8,6 +8,7 @@
      - "Quotes" match an exact phrase:             "the seed of Abraham"
      - Commas part items; an item of several words is a phrase:
                                                    Jeroboam, son of Nebat
+     - "or" between items finds either:            Jeroboam or Rehoboam
      - Punctuation and spacing inside a phrase do not matter ("Lord God" finds "Lord, God").
      - ’ and ' are the same letter. Case never matters.
    Options per screen:
@@ -60,6 +61,12 @@ export function normalizeQuery(q) {
 export function parseQuery(q) {
   const s = normalizeQuery(q);
   const units = [];
+  // v7.52.0: "or" between items finds either. Each unit says which side (branch) it is on.
+  const branches = splitOr(s);
+  if (branches.length > 1) {
+    branches.forEach((br, i) => parseQuery(br).forEach((u) => units.push(Object.assign({}, u, { branch: i }))));
+    return units;
+  }
   const push = (kind, text) => {
     const t = String(text || '').replace(/^["']+|["',.;:!?]+$/g, '').trim();
     if (t && t !== '"') units.push({ kind: /\s/.test(t) ? kind : 'word', text: t });
@@ -81,6 +88,77 @@ export function parseQuery(q) {
     return '';
   });
   return units;
+}
+
+/** v7.52.0: the parts of a search either side of "or" (a word on its own, outside quotes).
+ *  "silver or gold" -> ["silver", "gold"]; quote it ("or") to find the word itself. */
+export function splitOr(q) {
+  const s = String(q || '');
+  const parts = [];
+  let cur = '', inQ = false;
+  const toks = s.split(/("[^"]*"?)/);
+  toks.forEach((t) => {
+    if (/^"/.test(t)) { cur += t; return; }
+    const bits = t.split(/(?:^|[\s,]+)or(?=[\s,]+|$)/i);
+    bits.forEach((bit, i) => {
+      if (i > 0) { parts.push(cur); cur = ''; }
+      cur += bit;
+    });
+  });
+  parts.push(cur);
+  const out = parts.map((x) => x.replace(/^[\s,]+|[\s,]+$/g, '')).filter((x) => x.replace(/"/g, '').trim());
+  return out.length ? out : [s];
+}
+
+export function hasOr(q) { return splitOr(normalizeQuery(q)).length > 1; }
+
+/** v7.52.0: one plain sentence saying what a search box will look for.
+ *  opts.noun: 'verses' | 'notes' | 'this note' ...; opts.phraseDefault: the box reads
+ *  unmarked text as one phrase (note filters). Returns '' for an empty box. */
+export function describeQuery(q, opts) {
+  opts = opts || {};
+  const s = normalizeQuery(q);
+  if (!s.replace(/"/g, '').trim()) return '';
+  const noun = opts.noun || 'verses';
+  const mark = opts.mark;   // "Marks" (Find in a note) instead of "Finds … with"
+  const branchText = (br) => {
+    let units;
+    if (opts.phraseDefault && !/"/.test(br) && !hasItemCommas(br)) {
+      const t = br.replace(/\s+/g, ' ').trim();
+      units = [{ kind: /\s/.test(t) ? 'phrase' : 'word', text: t }];
+    } else units = parseQuery(br);
+    if (!units.length) return '';
+    const one = (u) => (u.kind === 'phrase' ? 'the phrase “' + u.text + '”' : 'the word ' + u.text);
+    if (units.length === 1) return one(units[0]);
+    const words = units.filter((u) => u.kind === 'word');
+    const phrases = units.filter((u) => u.kind === 'phrase');
+    const list = (arr) => arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+    const parts = [];
+    if (words.length > 1) parts.push('the words ' + list(words.map((u) => u.text)) + (mark ? '' : ' (any order)'));
+    else if (words.length) parts.push(one(words[0]));
+    phrases.forEach((u) => parts.push(one(u)));
+    return list(parts);
+  };
+  const branches = splitOr(s);
+  const texts = branches.map(branchText).filter(Boolean);
+  if (!texts.length) return '';
+  if (mark) return 'Marks ' + texts.join(', and also ') + '.';
+  const where = noun === 'verses' ? 'in the same verse' : '';
+  if (texts.length > 1) return 'Finds ' + noun + ' with either ' + texts.join(', or ') + '.';
+  const multi = /\band\b|the words/.test(texts[0]);
+  return 'Finds ' + noun + ' with ' + texts[0] + (multi && where ? ', all ' + where : '') + '.';
+}
+
+/** v7.52.0: a one-line tip when loose words might have been meant as one phrase. */
+export function queryHint(q, opts) {
+  opts = opts || {};
+  const s = normalizeQuery(q);
+  if (!s) return '';
+  const loose = splitOr(s).some((br) => {
+    if (opts.phraseDefault && !/"/.test(br) && !hasItemCommas(br)) return false;
+    return parseQuery(br).filter((u) => u.kind === 'word').length > 1;
+  });
+  return loose ? 'To keep words together as a phrase, put them in "quotes" or set them off with commas.' : '';
 }
 
 /** A comma outside quotes, between two items (a number like 1,000 does not count). */
@@ -180,6 +258,29 @@ export function createMatcher(query, opts) {
   opts = Object.assign({ wholeWord: true, stems: false, variants: null, minLength: 2 }, opts || {});
   const q = normalizeQuery(query);
   if (!q || q.replace(/"/g, '').length < opts.minLength) return EMPTY;
+  // v7.52.0: "a or b": a text matches when either side matches; both sides are highlighted.
+  const branches = splitOr(q);
+  if (branches.length > 1) {
+    const subs = branches.map((br) => createMatcher(br, opts)).filter((m) => !m.isEmpty);
+    if (!subs.length) return EMPTY;
+    if (subs.length === 1) return subs[0];
+    return {
+      query: q,
+      units: parseQuery(q),
+      branches: subs,
+      isEmpty: false,
+      options: opts,
+      test(text) { return subs.some((m) => m.test(text)); },
+      exact(text) { return subs.some((m) => m.exact(text)); },
+      ranges(text, o) {
+        const req = !o || o.requireAll !== false;
+        const per = subs.map((m) => m.ranges(text, o));
+        if (req && per.every((r) => !r.length)) return [];
+        return mergeRanges([].concat(...per));
+      },
+      count(text) { return this.ranges(text).length; }
+    };
+  }
   const units = parseQuery(q);
   if (!units.length) return EMPTY;
 

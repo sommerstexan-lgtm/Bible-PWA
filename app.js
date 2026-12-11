@@ -25,7 +25,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.51.0';
+const APP_VERSION = '7.52.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3465,8 +3465,10 @@ function chainMatchesFilter(chain, q) {
     chain.note || '',
     chainTags(chain).join(' '),
     ...chainNodeList(chain).map((n) => (n.label || formatKeyLabel(n.key)) + ' ' + chainShortRef(n.key) + ' ' + (n.key || '') + ' ' + (n.note || ''))
-  ].join(' ').toLowerCase();
-  return String(q).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  ].join(' ');
+  // v7.52.0: the shared search rules (words in any order, "phrases", commas, or).
+  const m = hl.createMatcher(q, { wholeWord: false, minLength: 1 });
+  return m.isEmpty ? true : m.test(hay);
 }
 function chainPassesChips(chain, chips, book) {
   const ns = chainNodeList(chain);
@@ -11345,6 +11347,43 @@ async function openSearch() {
     });
   }
 
+  // v7.52.0: under No matches, each item of the search with its own count.
+  let lastItemCounts = null;
+  async function searchItemCounts(q) {
+    const units = hl.parseQuery(q);
+    if (units.length < 2) return null;
+    const out = [];
+    for (const u of units) {
+      const uq = u.kind === 'phrase' ? '"' + u.text + '"' : u.text;
+      if (out.some((x) => x.q.toLowerCase() === uq.toLowerCase())) continue;
+      let n = 0;
+      try { n = (await bible.searchBooks(uq, bible.kjvOnly(books))).length; } catch (_) {}
+      out.push({ q: uq, label: u.kind === 'phrase' ? '“' + u.text + '”' : u.text, n });
+    }
+    return out;
+  }
+  function itemCountsHtml() {
+    if (!lastItemCounts || !lastItemCounts.length) return '';
+    const anyZero = lastItemCounts.some((x) => !x.n);
+    const why = anyZero
+      ? 'An item below is found nowhere, so the whole search finds nothing. Check its spelling.'
+      : 'Each item is in the Bible, but never all of them in the same verse. Tap one to search it alone, or join them with <strong>or</strong> to find verses with either.';
+    return '<div class="search-items"><p class="search-items-why">' + why + '</p>' +
+      lastItemCounts.map((x) => '<button type="button" class="search-item-btn' + (x.n ? '' : ' none') + '" data-q="' + escapeHtml(x.q) + '"' + (x.n ? '' : ' disabled') + '>' +
+        '<span>' + escapeHtml(x.label) + '</span><span class="match-count">' + (x.n ? x.n + ' verse' + (x.n === 1 ? '' : 's') : 'not found') + '</span></button>').join('') +
+      (lastItemCounts.filter((x) => x.n).length > 1 ? '<button type="button" class="search-item-btn search-item-or" data-q="' + escapeHtml(lastItemCounts.filter((x) => x.n).map((x) => x.q).join(' or ')) + '"><span>Find verses with any of these</span><span class="match-count">or</span></button>' : '') +
+      '</div>';
+  }
+  function bindItemCounts() {
+    $$('.search-item-btn', resultsEl).forEach((b) => {
+      b.onclick = () => {
+        input.value = b.dataset.q;
+        input.dispatchEvent(new Event('input'));
+        try { input.focus(); } catch (_) {}
+      };
+    });
+  }
+
   // "Did you mean" buttons under No matches: search the corrected words.
   function bindDidYouMean() {
     $$('.spell-dym-btn', resultsEl).forEach((b) => {
@@ -11498,8 +11537,9 @@ async function openSearch() {
         bindDidYouMean();
         return;
       }
-      resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + dym : '';
+      resultsEl.innerHTML = q.length >= 2 ? '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + itemCountsHtml() + dym : '';
       bindDidYouMean();
+      bindItemCounts();
       return;
     }
     let wordHtml = '';
@@ -11661,12 +11701,16 @@ async function openSearch() {
       } else {
         lastSubjects = [];
       }
+      lastItemCounts = null;
       if (q.length >= 2 && !lastRefHit) {
         resultsEl.innerHTML = '<p class="search-scan-status">Scanning loaded KJV…</p>';
         lastResults = await bible.searchBooks(q, bible.kjvOnly(books), (name, n, total) => {
           resultsEl.innerHTML = '<p class="search-scan-status">Scanning ' + escapeHtml(name) + ' (' + n + ' of ' + total + ')…</p>';
         });
         lastOther = await searchOther(q);
+        // v7.52.0: nothing found for several items: count each item on its own, so the
+        // reason shows (a misspelt word, or items that never meet in one verse).
+        if (!lastResults.length && input.value.trim() === q) lastItemCounts = await searchItemCounts(q);
       } else {
         lastResults = [];
         lastOther = [];
@@ -11684,6 +11728,7 @@ async function openSearch() {
     const q = (searchSession.query || '').trim();
     if (q.length < 2) return;
     input.value = q;
+    updateSearchExplain(input);
     if (!topicsPack) {
       try { topicsPack = await storage.getTopicsPack(); } catch (_) { topicsPack = null; }
     }
@@ -14940,6 +14985,78 @@ async function openSummaryNotesList(resume) {
 
 // ---------- General notes (titled, not tied to a verse) ----------
 
+/* v7.52.0: under each search box, one line saying what the search will look for
+   ("Finds verses with the word Jeroboam and the phrase “son of Nebat”, all in the same verse.").
+   One listener for every box listed here; a new search box only needs a line in this list. */
+const SEARCH_EXPLAIN = [
+  ['#search-input', { noun: 'verses' }],
+  ['.chapter-search', { noun: 'verses' }],
+  ['#gn-filter', { noun: 'notes' }],
+  ['#gn-find-q', { mark: true }],
+  ['#note-filter', { noun: 'notes', phraseDefault: true }],
+  ['#sn-filter', { noun: 'notes', phraseDefault: true }],
+  ['#research-find', { noun: 'notes', phraseDefault: true }],
+  ['#cl-q', { noun: 'chains' }],
+  ['#si-q', { noun: 'places', phraseDefault: true }],
+  ['#csq-q', { noun: 'chapters', phraseDefault: true }],
+  ['#wl-q', { noun: 'entries' }],
+  ['#sl-q', { noun: 'entries' }]
+];
+function searchExplainFor(input) {
+  for (const [sel, o] of SEARCH_EXPLAIN) if (input.matches && input.matches(sel)) return o;
+  return null;
+}
+function updateSearchExplain(input) {
+  const o = searchExplainFor(input);
+  if (!o) return;
+  // In a row of buttons the line goes under the whole row.
+  const parent = input.parentElement;
+  let after = input;
+  if (parent && /flex|grid/.test(getComputedStyle(parent).display) && parent.children.length > 1) after = parent;
+  let el = after.nextElementSibling && after.nextElementSibling.classList.contains('search-explain') ? after.nextElementSibling : null;
+  const q = String(input.value || '').trim();
+  const text = q.length >= 2 ? hl.describeQuery(q, o) : '';
+  if (!text) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'search-explain';
+    el.setAttribute('aria-live', 'polite');
+    after.insertAdjacentElement('afterend', el);
+  }
+  const hint = hl.queryHint(q, o);
+  el.innerHTML = escapeHtml(text) + (hint ? ' <span class="search-explain-hint">' + escapeHtml(hint) + '</span>' : '') +
+    ' <button type="button" class="search-explain-help" aria-label="How searching works">How to search</button>';
+  el.querySelector('.search-explain-help').onclick = () => openSearchHelp();
+}
+function openSearchHelp() {
+  const ov = showOverlay(`
+    <div class="panel search-help-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem">
+        <h2 style="margin:0;border:none;padding:0">How to search</h2>
+        <button type="button" class="close" style="float:none;min-width:48px;min-height:48px;font-size:1.4rem" aria-label="Close">×</button>
+      </div>
+      <p>Every search box in the app follows the same rules. The line under the box always says how it read what you typed.</p>
+      <table class="search-help-table">
+        <tr><th>Type</th><th>Finds</th></tr>
+        <tr><td>Jeroboam</td><td>the word Jeroboam (whole word)</td></tr>
+        <tr><td>Jeroboam Nebat</td><td>both words, anywhere in the verse, any order</td></tr>
+        <tr><td>"son of Nebat"</td><td>that exact phrase</td></tr>
+        <tr><td>Jeroboam, son of Nebat</td><td>the word Jeroboam <strong>and</strong> the phrase “son of Nebat” (a comma sets off a phrase, the same as quotes)</td></tr>
+        <tr><td>Jeroboam or Rehoboam</td><td>verses with <strong>either</strong> one</td></tr>
+        <tr><td>"son of Nebat" or "son of Joash"</td><td>either phrase</td></tr>
+        <tr><td>"or"</td><td>the word or itself (quote it)</td></tr>
+      </table>
+      <p>Capitals and accents do not matter. Punctuation inside a phrase does not matter (“Lord God” finds “Lord, God”). A number such as 1,000 is not split by its comma, and 40 also finds forty.</p>
+      <p>When a search with several items finds nothing, Search shows each item's own count, so you can see which one is misspelt or that they never meet in one verse.</p>
+      <p>A few boxes (Study index, Chapter study search, the note filters) read plain text as one phrase. Add a comma, quotes or <em>or</em> there to search items.</p>
+    </div>`);
+  $('.close', ov).onclick = () => closeOverlay(ov);
+}
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && searchExplainFor(t)) updateSearchExplain(t);
+}, true);
+
 /** v7.50.0: reference notes the app adds to General notes once. A note the user has edited
  *  is never replaced, and one the user deletes is not brought back. */
 async function addReferenceNotesOnce() {
@@ -15916,7 +16033,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const terms = gnParseQuery(raw).map(gnFold);
       let ranges = [];
       // Commas or "quotes": each item is its own word or phrase, exactly as typed.
-      const itemized = hl.hasItemCommas(hl.normalizeQuery(raw)) || /"/.test(raw);
+      const itemized = hl.hasItemCommas(hl.normalizeQuery(raw)) || /"/.test(raw) || hl.hasOr(raw);
       // Otherwise the whole entry as one phrase first (several words typed together).
       if (!itemized && terms.length > 1 && /\s/.test(phrase)) {
         ranges = findRanges(folded, phrase).map((r) => ({ start: r.start, end: r.end, g: 0 }));
@@ -15970,7 +16087,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     findClear.onclick = () => { findBox.value = ''; runFind(false); findBox.focus(); };
     // Opened from a General notes list search: find that search in the note straight away.
     if (fromList && opts.mode !== 'edit') {
-      try { const q = (loadGnView().q || '').trim(); if (q) findBox.value = q; } catch (_) {}
+      try { const q = (loadGnView().q || '').trim(); if (q) { findBox.value = q; updateSearchExplain(findBox); } } catch (_) {}
     }
   }
 
@@ -16392,6 +16509,26 @@ function gnMatcher(terms) {
   };
 }
 
+/** v7.52.0: the General notes matcher for a typed search, "or" included
+ *  (Jeroboam or Rehoboam finds notes with either). */
+function gnQueryMatcher(q) {
+  const branches = hl.splitOr(hl.normalizeQuery(q));
+  if (branches.length < 2) return gnMatcher(gnParseQuery(q));
+  const subs = branches.map((b) => gnMatcher(gnParseQuery(b))).filter((m) => !m.isEmpty);
+  if (!subs.length) return GN_NO_MATCH;
+  if (subs.length === 1) return subs[0];
+  return {
+    isEmpty: false,
+    test(t) { return subs.some((m) => m.test(t)); },
+    exact() { return false; },
+    ranges(t, o) {
+      const per = subs.map((m) => m.ranges(t, o));
+      return hl.mergeRanges([].concat(...per));
+    },
+    count(t) { return this.ranges(t).length; }
+  };
+}
+
 /** Title with hits marked. m: a matcher from gnMatcher, or null for none. */
 function gnMark(text, m) {
   if (!m || m.isEmpty) return escapeHtml(String(text || ''));
@@ -16551,6 +16688,7 @@ async function openGeneralNotesList() {
   scopeSel.innerHTML = Object.entries(GN_SCOPES).map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`).join('');
   scopeSel.value = view.scope;
   filterBox.value = view.q || '';
+  updateSearchExplain(filterBox);
   populateCatFilter();
   populateBookFilter();
   populateStatus();
@@ -16602,7 +16740,7 @@ async function openGeneralNotesList() {
     const terms = gnParseQuery(filterBox.value);
     return {
       terms,
-      matcher: gnMatcher(terms),
+      matcher: gnQueryMatcher(filterBox.value),
       qRefs: queryAsRefs(filterBox.value, GN_CHAPTER_COUNTS),
       phrase: gnMatcher([String(filterBox.value || '').replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim()]),
       cat: catFilter.value,
@@ -26123,7 +26261,7 @@ function openHelp() {
 
         <p style="margin-bottom:1rem"><strong>Search</strong><br>
         Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
-        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. Matches are highlighted in the results.<br>
+        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
         Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
         <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
         Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.
