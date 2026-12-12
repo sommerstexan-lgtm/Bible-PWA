@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.59.0';
+const APP_VERSION = '7.59.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6365,6 +6365,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
     }
     cmp.innerHTML = html;
+    cmp._wsOffer = null; // v7.59.1: set again below for this view's own pair or section
     $$('.shape-vtext[data-keep]', cmp).forEach((sp) => {
       const n = Number(sp.dataset.n);
       const v = chapterVerses(book, chapterNum).find((x) => Number(x.number) === n);
@@ -6445,7 +6446,11 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         '<div class="shape-echo"><b>Words ' + escapeHtml(L.el.label) + ' and ' + escapeHtml(R.el.label) + ' share:</b> ' +
         (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note.</i>') + '</div>' +
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
+        // v7.59.1: the word study here is for the two texts on screen (A / A′.1), not the sections' pair.
+        '<div class="ws-panel" data-pair="' + attrEsc(L.el.label + '/' + R.el.label) + '"></div>' +
         '<div class="shape-pair">' + sectionCard(L) + sectionCard(R) + '</div>';
+    } else {
+      body = '<div class="shape-echo-count" hidden></div><div class="ws-panel" data-sect="' + attrEsc(it.label) + '"></div>' + body;
     }
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + (target ? ' beside ' + escapeHtml(target.label) : '') + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
@@ -6457,7 +6462,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       (k + 1 < sub.items.length ? '<p class="shape-hint">When it ends, Continue reads ' + escapeHtml(sub.items[k + 1].label) + '.</p>' : '') +
       '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
         '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
+    cmp._wsOffer = null; // never offer the word study of the view shown before this one
     wireEchoChips(cmp);
+    const wsSub = $('.ws-panel', cmp);
+    if (wsSub) wsMountPanel(cmp, wsSub, { book, chapterNum, structure, subs: allSubs() });
     $$('.shape-subjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, Number(j.getAttribute('data-subk'))); });
     $$('.shape-cmpjump', cmp).forEach((j) => { j.onclick = () => pickSub(rowPos, k, true, j.getAttribute('data-cmp') || ''); });
     const listen = $('.shape-listen', cmp);

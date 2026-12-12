@@ -1,3 +1,7 @@
+## New in 7.59.1
+- **Shape, a part read beside another text:** with A′.1 read beside A, ＋ Add to word study now keeps the word for **A / A′.1**, the two texts on screen. Before, it said and saved **A / A′**, the pair you had looked at earlier. The Word study box now shows under every part view too: for the two texts side by side, or for the part alone (*A′.1 alone*).
+- The note above the button and the place it is saved now always match.
+
 ## New in 7.59.0
 **Word study sits on each section card, above Main point**
 - **Chapter study → Literary structure:** every section card (and every part, B.1, A′.3 …) now opens with a **Word study** box, so you write *Main point* with the words in front of you instead of going back to Shape.
