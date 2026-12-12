@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.53.3';
+const APP_VERSION = '7.54.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22382,7 +22382,7 @@ function setupChapterStudyNarrator(overlay) {
     if (N.lastDone && N.queue.length) {
       return {
         kind: 'done',
-        html: '<b>Finished: ' + N.lastDone.items + ' item' + (N.lastDone.items === 1 ? '' : 's') + ', ' + N.lastDone.verses + ' verse' + (N.lastDone.verses === 1 ? '' : 's') + '.</b> Start reads them again. Clear starts a new order.',
+        html: '<b>Finished: ' + N.lastDone.items + ' item' + (N.lastDone.items === 1 ? '' : 's') + (N.lastDone.notes ? '' : ', ' + N.lastDone.verses + ' verse' + (N.lastDone.verses === 1 ? '' : 's')) + '.</b> Start reads them again. Clear starts a new order.',
         actions: [clearAct]
       };
     }
@@ -22399,6 +22399,7 @@ function setupChapterStudyNarrator(overlay) {
       if (noStruct && hasVerseBtns) how = 'Tap verse buttons in the order you want them read (this chapter has no structure, so the letters cannot be read).';
       else if (noStruct) how = 'This chapter has no structure. Choose Verses in the first menu, then tap verse buttons in the order you want them read.';
       else if (hasVerseBtns) how = 'Tap letters (whole sections) or verse buttons, in the order you want them read.';
+      else if (view === 'structure') how = 'Tap letters in the order you want them read. On this view a letter reads <b>your notes</b> for that section, not its verses. Choose Verses in the first menu to hear the verses.';
       else how = 'Tap letters in the order you want them read. Verse buttons are on the Verses and Verse notes views.';
       const acts = [];
       let extra = '';
@@ -22411,13 +22412,20 @@ function setupChapterStudyNarrator(overlay) {
     }
     return {
       kind: 'todo',
-      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>; tap an item again to take it out.' + (N.voiceMissing || !vn ? voiceBit : ''),
+      html: '<b>' + N.queue.length + ' to read:</b> ' + itemsText() + '. Tap <b>Start</b>; tap an item again to take it out.' +
+        (chapterStudy && chapterStudy.view === 'structure' ? ' On this view letters read <b>your notes</b>, not the verses.' : '') + (N.voiceMissing || !vn ? voiceBit : ''),
       actions: [undoAct, clearAct, saveOrderAct]
     };
   };
 
   function playMsg() {
     const it = N.queue[N.pos.qi];
+    if (N.pos.sect) {
+      return {
+        kind: 'play',
+        html: '<b>Reading ' + (N.pos.qi + 1) + ' of ' + N.queue.length + ':</b> your notes for ' + escapeHtml(itemText(it)) + ' · ' + voiceName() + '. <b>Stop</b> ends reading.'
+      };
+    }
     const nums = it.type === 'verse' ? [it.n] : it.nums;
     const k = nums.indexOf(N.pos.n);
     const half = N.pos.half === 'a' || N.pos.half === 'b' ? N.pos.half : '';
@@ -22616,12 +22624,61 @@ function setupChapterStudyNarrator(overlay) {
   }
 
   // ----- reading (v7.0.48: through the shared narrator, so the player bar shows it too) -----
+  // v7.54.0: on the Literary structure view a letter reads what you wrote for that section
+  // (its fields, in the notes voice) instead of its verses. Verse buttons still read the verse.
+  const notesView = () => !!(chapterStudy && chapterStudy.view === 'structure');
+  function sectionNotes(it) {
+    const d = chapterStudy && chapterStudy.structDraft;
+    const live = d && chapterStudy.structDraftKey === chapterStudy.bookId + '.' + chapterStudy.chapter ? d : overlay._csStruct;
+    if (!live || !Array.isArray(live.elements)) return null;
+    const id = String(it.id);
+    const pick = (prompts, answers) => prompts
+      .map((q, pi) => ({ q, a: String((answers || [])[pi] || '').trim() }))
+      .filter((x) => x.a);
+    if (id.indexOf('sub-') === 0) {
+      const sp = overlay._csSubs && overlay._csSubs[id];
+      if (!sp) return null;
+      const ans = live.partAnswers && live.partAnswers[sp.label];
+      return { heading: 'Part ' + sp.label, fields: pick(INDIVIDUAL_PROMPTS.map((q) => q.replace(/this section$/, 'this part')), ans) };
+    }
+    if (id.indexOf('grp-') === 0) {
+      const g = (live.groups || []).find((x) => (x.labels || []).join('/') === it.label);
+      return { heading: String(it.label).split('/').join(' and ') + ' together', fields: g ? pick(COMBINED_PROMPTS, g.answers) : [] };
+    }
+    const el = findElByLabel(live, it.label);
+    if (!el) return null;
+    return { heading: 'Section ' + el.label + (el.note ? '. ' + el.note : ''), fields: pick(INDIVIDUAL_PROMPTS, el.answers) };
+  }
+  function markSection(id, scroll) {
+    overlay.querySelectorAll('#cs-body .cs-narr-on').forEach((x) => { x.classList.remove('cs-narr-on', 'cs-sect-active'); });
+    if (!id) return;
+    const el = overlay.querySelector('#cs-body [data-sect="' + id + '"]');
+    if (!el) return;
+    if (el.tagName === 'DETAILS') el.open = true;
+    el.classList.add('cs-narr-on', 'cs-sect-active');
+    const scroller = overlay.querySelector('.cs-scroll');
+    if (scroll && scroller) scroller.scrollTop = Math.max(0, el.offsetTop - scroller.offsetTop - 8);
+  }
+
   function run() {
     const verses = chapterStudyVerses();
     const segs = [];
     let unit = 0;
     const readParts = new Map(); // v7.0.50: each verse, or each part, is read once
+    const readNotes = notesView();
+    N.notesMode = readNotes;
     N.queue.forEach((it, qi) => {
+      if (readNotes && it.type === 'sect') {
+        const sn = sectionNotes(it);
+        const n0 = it.nums[0] || 0;
+        const where = itemText(it);
+        const push = (text, voice) => segs.push({ text, voice, unit: unit++, label: where, meta: { qi, n: n0, half: '', sect: it.id } });
+        if (!sn) { push(it.label + '. No notes found for this section.', 'main'); return; }
+        push(sn.heading + '.', 'main');
+        if (!sn.fields.length) { push('No notes written yet.', 'note'); return; }
+        sn.fields.forEach((f) => { push(f.q + '.', 'main'); push(f.a, 'note'); });
+        return;
+      }
       const nums = it.type === 'verse' ? [it.n] : it.nums;
       nums.forEach((n) => {
         const v = verses.find((x) => Number(x.number) === n);
@@ -22664,7 +22721,8 @@ function setupChapterStudyNarrator(overlay) {
       onSegment: (seg) => {
         N.playing = true;
         N.pos = seg.meta;
-        markReading(seg.meta.n, true);
+        if (seg.meta.sect) markSection(seg.meta.sect, true);
+        else { markSection(''); markReading(seg.meta.n, true); }
         const m = playMsg();
         say(m.kind, m.html);
       },
@@ -22672,14 +22730,16 @@ function setupChapterStudyNarrator(overlay) {
         N.playing = false;
         N.pos = null;
         markReading(0);
-        N.lastDone = { items: N.queue.length, verses: segs.length };
+        markSection('');
+        N.lastDone = { items: N.queue.length, verses: segs.length, notes: readNotes };
         chapterStudyRefreshMsg(overlay);
       },
       onStop: (why, seg) => {
-        const where = seg && seg.meta ? bookName() + ' ' + chap() + ':' + seg.meta.n : '';
+        const where = seg && seg.meta ? (seg.meta.sect ? 'your notes for ' + seg.label : bookName() + ' ' + chap() + ':' + seg.meta.n) : '';
         N.playing = false;
         N.pos = null;
         markReading(0);
+        markSection('');
         if (why === 'error') {
           say('error', '<b>The voice stopped with an error' + (where ? ' at ' + escapeHtml(where) : '') + '.</b> Tap ▶ on the player to try again, or pick another voice.');
         } else if (document.body.contains(overlay)) {
@@ -22702,7 +22762,8 @@ function setupChapterStudyNarrator(overlay) {
 
   N.stop = (silent) => {
     if (!N.playing) return false;
-    const where = N.pos ? bookName() + ' ' + chap() + ':' + N.pos.n : '';
+    const it = N.pos && N.queue[N.pos.qi];
+    const where = !N.pos ? '' : (N.pos.sect && it ? 'your notes for ' + itemText(it) : bookName() + ' ' + chap() + ':' + N.pos.n);
     N.playing = false;
     N.pos = null;
     if (N.opts && narr.opts === N.opts) {
@@ -22711,6 +22772,7 @@ function setupChapterStudyNarrator(overlay) {
     }
     N.opts = null;
     markReading(0);
+    markSection('');
     if (!silent) say('info', '<b>Stopped' + (where ? ' at ' + escapeHtml(where) : '') + '.</b> Start reads your order again from the beginning.', [clearAct]);
     return true;
   };

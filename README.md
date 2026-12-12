@@ -1,3 +1,8 @@
+## New in 7.54.0
+**Narrator reads your section notes on the Literary structure view**
+- Chapter study, Narrator: when the first menu shows **Literary structure**, tapping a letter (A, B′, A/A′, B.1 …) now reads what you wrote for that section: its name, then each question you answered and your answer (in the notes voice). Empty questions are skipped. Before, it read the section's verses even though your notes were on screen.
+- The section being read is outlined and scrolled into view. Choose **Verses** in the first menu to hear the verses again.
+
 ## New in 7.53.3
 **Narrator: fix a wrong order without switching modes**
 - Chapter study, Narrator: tapping a letter or verse while reading (or paused on the player bar) no longer says *Reading now. Tap Stop*. It stops the reading and changes the order, so a wrong pick can be tapped again to take it out.
