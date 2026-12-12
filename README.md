@@ -1,3 +1,7 @@
+## New in 7.60.1
+- **Switching to Literary structure lands on your section again.** With A′.1 picked in Verses, choosing Literary structure opened on B′. The new Word study boxes were filled in just after the screen went to A′.1, which pushed A′.1 down and left the card above it in view. They are now filled first, so the screen opens on the section's own heading (A′.1, B, A/A′ …).
+- When a word is added to the word study, the boxes refresh without moving the screen.
+
 ## New in 7.60.0
 **Each word-study tag says what it means, so you tag the same way every time**
 - In Shape, open a word (▸). Under **Tag**, the four meanings are always shown, and the one you chose is highlighted:

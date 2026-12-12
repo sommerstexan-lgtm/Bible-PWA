@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.60.0';
+const APP_VERSION = '7.60.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6067,6 +6067,25 @@ async function csWsPaint(overlay) {
   const ctx = overlay._csWsCtx;
   if (!ctx || ctx.key !== chapterStudy.bookId + '.' + chapterStudy.chapter) return;
   ctx.kept = await wsLoad(ctx.book.id, ctx.chapter);
+  if (overlay._csWsCtx !== ctx) return;
+  csWsFill(overlay, ctx);
+}
+// v7.60.1: fill the boxes at once, keeping what is on screen where it is. A box above the place
+// you are reading can grow when a word is added; the page no longer slides to another section.
+function csWsFill(overlay, ctx) {
+  const scroller = overlay.querySelector('.cs-scroll');
+  let anchor = null;
+  let anchorTop = 0;
+  if (scroller) {
+    const top = scroller.getBoundingClientRect().top;
+    const act = document.activeElement;
+    if (act && scroller.contains(act) && act.tagName === 'TEXTAREA') anchor = act;
+    if (!anchor) {
+      anchor = [...scroller.querySelectorAll('.struct-el > h3, .struct-sub > summary, .struct-group > h3, .sn-q-label, textarea.cs-struct-answer')]
+        .find((n) => n.getBoundingClientRect().bottom > top + 2 && !n.closest('.cs-ws-slot')) || null;
+    }
+    if (anchor) anchorTop = anchor.getBoundingClientRect().top;
+  }
   overlay.querySelectorAll('.cs-ws-slot').forEach((slot) => {
     const unit = ctx.units[slot.dataset.unit];
     if (!unit) return;
@@ -6085,6 +6104,7 @@ async function csWsPaint(overlay) {
       };
     });
   });
+  if (scroller && anchor && anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
 }
 // Word study changed somewhere (Shape, Commentary): refresh the cards in Chapter study.
 window.addEventListener('ws-changed', () => {
@@ -8152,12 +8172,15 @@ function scrollToStructSection(overlay, id) {
   const first = el.querySelector('textarea');
   if (first) {
     setTimeout(() => {
+      // v7.60.1: the Word study box now stands between the heading and the first answer box, so
+      // the box is focused without being scrolled to; the section's heading is put at the top.
+      first._csNoBringIntoView = true;
       first.focus({ preventScroll: true });
       if (scroller) {
-        const q = (el.tagName === 'DETAILS' && el.querySelector('summary')) || el.querySelector('.sn-q-label') || el.querySelector('h3');
+        const q = (el.tagName === 'DETAILS' && el.querySelector('summary')) || el.querySelector(':scope > h3') || el.querySelector('.sn-q-label') || el.querySelector('h3');
         const target = q || first;
-        const tTop = target.offsetTop - scroller.offsetTop;
-        scroller.scrollTop = Math.max(0, tTop - 12);
+        // v7.60.1: measured on screen, so the section's own heading (A′.1 …) is the top line.
+        scroller.scrollTop = Math.max(0, scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12);
       }
     }, 60);
   }
@@ -13751,6 +13774,7 @@ function attachChapterStudyKeyboardFix(box) {
   // 50 ms later moved the box under a touchpad drag and made selecting words jump (Chapter study,
   // verse notes, General notes). Focus the app gives a box itself (returning to your place) still scrolls.
   box.addEventListener('focus', () => {
+    if (box._csNoBringIntoView) { box._csNoBringIntoView = false; return; }
     if (pointerPressedRecently()) return;
     setTimeout(() => {
       if (document.activeElement !== box) return;
@@ -20439,6 +20463,7 @@ async function paintChapterStudyBody(overlay) {
       const CARD_ORDER = [1, 0, 2, 3, 4];
       const promptLabel = (pi, part) => (pi === 1 ? 'Your word study notes' : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsBook = chapterStudyBook();
+      const wsKeptNow = wsBook ? await wsLoad(wsBook.id, chapterStudy.chapter) : [];
       const wsUnits = {};
       const wsAllSubs = [];
       if (partNotes) s.elements.forEach((el) => { const sb = subsectionsFor(partNotes, el); if (sb) sb.items.forEach((it) => wsAllSubs.push(it)); });
@@ -20506,8 +20531,10 @@ async function paintChapterStudyBody(overlay) {
       });
       html += '<button type="button" id="cs-save-struct" style="width:100%;margin-top:0.7rem;min-height:52px">Save structure analysis</button>';
       body.innerHTML = html;
-      overlay._csWsCtx = wsBook ? { key: userKey, book: wsBook, chapter: chapterStudy.chapter, s, notes: partNotes, subs: wsAllSubs, units: wsUnits, kept: [] } : null;
-      if (wsBook) csWsPaint(overlay);
+      overlay._csWsCtx = wsBook ? { key: userKey, book: wsBook, chapter: chapterStudy.chapter, s, notes: partNotes, subs: wsAllSubs, units: wsUnits, kept: wsKeptNow } : null;
+      // v7.60.1: filled now, before the screen goes back to your section, so the boxes do not
+      // push that section down after it is shown (it used to land on the card above it).
+      if (wsBook) csWsFill(overlay, overlay._csWsCtx);
       body.querySelectorAll('textarea.cs-struct-answer').forEach((box) => {
         box.addEventListener('focus', () => {
           const kind = box.dataset.kind;
