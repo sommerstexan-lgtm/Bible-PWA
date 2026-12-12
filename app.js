@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.59.1';
+const APP_VERSION = '7.60.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5595,6 +5595,20 @@ function markEchoPhrase(textEl, phraseKey) {
 // (kind 'ws'), which Export and backups already carry. Your other notes are never changed.
 const WS_TAGS = [['', 'No tag'], ['frame', 'Frame'], ['contrast', 'Contrast'], ['echo', 'Echo'], ['key', 'Key word']];
 const WS_TAG_NAME = { frame: 'Frame', contrast: 'Contrast', echo: 'Echo', key: 'Key word' };
+// v7.60.0: what each tag means, shown under the Tag menu and on every tag pill, so the same tag
+// is used the same way every time.
+const WS_TAG_DEF = {
+  frame: 'The same word or phrase opens and closes a stretch of text (a section, a pair, or the chapter) and marks its edges. In 2 Chronicles 33: "began to reign … in Jerusalem" opens Manasseh\'s reign (v. 1) and Amon\'s (v. 21).',
+  contrast: 'The same word comes back with the opposite sense or outcome. In 2 Chronicles 33: Manasseh "humbled himself" (v. 12); Amon "humbled not himself" (v. 23).',
+  echo: 'A word or phrase in one section is repeated in its partner with the same sense, tying the two together. In 2 Chronicles 33: "did that which was evil in the sight of the Lord" (vv. 2 and 22).',
+  key: 'A word that carries the main idea, because it is used again and again in one place or stands at the center. In 2 Chronicles 33: "altars", used again and again in B (vv. 3, 4, 5) and B′ (vv. 15, 16).'
+};
+const wsTagPill = (tag) => (tag && WS_TAG_NAME[tag] ? '<span class="ws-tagpill" title="' + attrEsc(WS_TAG_NAME[tag] + ': ' + WS_TAG_DEF[tag]) + '">' + WS_TAG_NAME[tag] + '</span>' : '');
+// The four meanings, with the chosen one marked, under the Tag menu.
+function wsTagGuideHtml(current) {
+  return '<div class="ws-tag-guide">' + WS_TAGS.filter(([k]) => k).map(([k, l]) =>
+    '<p class="ws-tag-def' + (k === current ? ' ws-tag-def-on' : '') + '"><b>' + l + '</b> — ' + escapeHtml(WS_TAG_DEF[k]) + '</p>').join('') + '</div>';
+}
 async function wsLoad(bookId, chapter) {
   try {
     const all = await storage.getKeyWords(bookId + '.' + chapter);
@@ -5796,8 +5810,9 @@ function wsMountPanel(cmp, panel, ctx) {
           x.hits.map((h) => '<li><span class="ws-vn">' + h.n + '</span> ' + escapeHtml(h.clip.slice(0, h.at[0])) + '<mark>' + escapeHtml(h.clip.slice(h.at[0], h.at[1])) + '</mark>' + escapeHtml(h.clip.slice(h.at[1])) + '</li>').join('') +
           '</ul></div>').join('') +
         (w.total ? '' : '<p class="ws-none">Not found in ' + escapeHtml(wsScopeName(e.scope)) + '. It may be spelled differently in the KJV.</p>') +
-        '<div class="ws-edit"><label>Tag <select class="ws-tag-sel">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+        '<div class="ws-edit"><label>Tag <select class="ws-tag-sel">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
         '<span class="ws-scope">Kept for <b>' + escapeHtml(wsScopeName(e.scope)) + '</b></span></div>' +
+        wsTagGuideHtml(e.tag || '') +
         '<label class="ws-why-lab">Why it matters</label>' +
         '<textarea class="ws-why cs-answer" rows="3" placeholder="What is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>' +
         (e.from ? '<p class="ws-from">From your note: ' + escapeHtml(e.from) + '</p>' : '') +
@@ -5806,7 +5821,7 @@ function wsMountPanel(cmp, panel, ctx) {
     }
     return '<div class="ws-entry' + (open ? ' ws-open' : '') + '" data-id="' + attrEsc(e.id) + '">' +
       '<div class="ws-row"><button type="button" class="ws-word" title="Mark it in the text">' + escapeHtml(e.text) + '</button>' +
-      (e.tag && WS_TAG_NAME[e.tag] ? '<span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+      wsTagPill(e.tag) +
       '<span class="ws-counts">' + counts + '</span>' +
       (String(e.why || '').trim() && !open ? '<span class="ws-has-why" title="' + attrEsc(e.why) + '">✎</span>' : '') +
       '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
@@ -6014,7 +6029,7 @@ function csWsBlockHtml(ctx, unit) {
   // 1. Your word study.
   if (keptHere.length) {
     html += '<div class="cs-ws-kept"><p class="cs-ws-h">In your word study</p><ul>' + keptHere.map(({ e, per, chapterTotal }) =>
-      '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' <span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+      '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
       (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
       (String(e.why || '').trim() ? '<div class="cs-ws-why">' + escapeHtml(String(e.why).trim()) + '</div>' : '') + '</li>').join('') + '</ul></div>';
@@ -18741,7 +18756,7 @@ async function commentaryModel(bookId, chapter, draft) {
 function cmWordsHtml(words) {
   if (!words || !words.length) return '';
   return '<div class="cm-words"><div class="cm-words-h">Word study</div><ul>' + words.map(({ e, w }) =>
-    '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' <span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+    '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
     ' <span class="cm-word-where">' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
     (String(e.why || '').trim() ? '<div class="cm-word-why">' + escapeHtml(String(e.why).trim()).replace(/\n/g, '<br>') + '</div>' : '') + '</li>').join('') + '</ul></div>';
 }

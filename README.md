@@ -1,3 +1,12 @@
+## New in 7.60.0
+**Each word-study tag says what it means, so you tag the same way every time**
+- In Shape, open a word (▸). Under **Tag**, the four meanings are always shown, and the one you chose is highlighted:
+  - **Frame**: the same word or phrase opens and closes a stretch of text (a section, a pair, or the chapter) and marks its edges.
+  - **Contrast**: the same word comes back with the opposite sense or outcome.
+  - **Echo**: a word or phrase in one section is repeated in its partner with the same sense, tying the two together.
+  - **Key word**: a word that carries the main idea, because it is used again and again in one place or stands at the center.
+- Each meaning has an example from 2 Chronicles 33. Hover over a tag pill (in Shape, on the section cards, or in Commentary) to see its meaning.
+
 ## New in 7.59.1
 - **Shape, a part read beside another text:** with A′.1 read beside A, ＋ Add to word study now keeps the word for **A / A′.1**, the two texts on screen. Before, it said and saved **A / A′**, the pair you had looked at earlier. The Word study box now shows under every part view too: for the two texts side by side, or for the part alone (*A′.1 alone*).
 - The note above the button and the place it is saved now always match.
