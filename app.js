@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.58.0';
+const APP_VERSION = '7.59.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5605,7 +5605,10 @@ async function wsSave(bookId, chapter, items) {
   const key = bookId + '.' + chapter;
   let other = [];
   try { other = (await storage.getKeyWords(key)).filter((k) => !k || k.kind !== 'ws'); } catch (_) {}
-  return storage.setKeyWords(key, other.concat(items));
+  const res = await storage.setKeyWords(key, other.concat(items));
+  // v7.59.0: the section cards in Chapter study show the word study; tell them it changed.
+  try { window.dispatchEvent(new CustomEvent('ws-changed', { detail: { key } })); } catch (_) {}
+  return res;
 }
 // What to look for: one word by its stem (king finds kings), or a phrase word for word.
 function wsMatchOf(text) {
@@ -5938,6 +5941,144 @@ function wsBringIn(structure, subs, items, book, chapterNum) {
   });
   return out;
 }
+
+// ---------- v7.59.0: Word study on each section card in Chapter study → Literary structure ----------
+// The card shows, above "Main point", what the word study found for that section: the words kept
+// in your word study (with where they occur and why they matter), and what the verses themselves
+// show — phrases and words shared with the partner section (or partner part), and words repeated
+// inside the section. Tap one of the found words to keep it in your word study. Nothing typed by
+// you is changed; the counts are found in the verses each time.
+function csWsBase(label) {
+  return String(label || '').split('/')[0].replace(/[′″'’]+/g, '').replace(/\.\d+$/, '').trim().toUpperCase();
+}
+// The sections a section is paired with (A → [A′]; B → [B′, B″]).
+function csWsSectionPartners(s, label) {
+  const els = (s && s.elements) || [];
+  const out = [];
+  (s && s.groups || []).forEach((g) => {
+    const labs = (g && g.labels) || [];
+    if (!labs.includes(label)) return;
+    labs.forEach((l) => {
+      if (l === label || out.some((x) => x.label === l)) return;
+      const el = els.find((e) => e.label === l);
+      if (el) out.push({ label: el.label, range: el.range });
+    });
+  });
+  return out;
+}
+// The parts a part is matched with, from the Inner line (1/3, 2/4 …).
+function csWsPartPartners(sub, k) {
+  if (!sub || !sub.items || !/chiasm|parallel/.test(sub.pattern || '')) return [];
+  const n = sub.items.length;
+  const out = [];
+  const re = /(\d+)\s*\/\s*(\d+)/g;
+  let m;
+  while ((m = re.exec(String(sub.inner || '')))) {
+    const a = Number(m[1]) - 1;
+    const b = Number(m[2]) - 1;
+    if (a < 0 || b < 0 || a >= n || b >= n || a === b) continue;
+    const other = a === k ? b : b === k ? a : -1;
+    if (other >= 0 && !out.some((x) => x.label === sub.items[other].label)) out.push({ label: sub.items[other].label, range: sub.items[other].range });
+  }
+  return out;
+}
+// Kept entries that belong on this card: the pair it is in, the section (or part) itself, and the
+// whole-chapter words that occur in it.
+function csWsKeptFor(kept, unit, book, chapter, structure, subs) {
+  const label = unit.label;
+  return (kept || []).map((e) => {
+    const sc = e.scope || {};
+    const w = wsWhere(e, book, chapter, structure, subs);
+    if (sc.type === 'pair' && (sc.labels || []).includes(label)) return { e, per: w.per };
+    if (sc.type === 'sect' && sc.label === label) return { e, per: w.per };
+    if (!sc.type || sc.type === 'chapter') {
+      // Counted in this section (or part) itself: a part is not one of the chapter's sections.
+      const mine = { label, hits: wsFind(e, sectionVerses(book, chapter, unit.range)) };
+      if (mine.hits.length) return { e, per: [mine], chapterTotal: w.total };
+    }
+    return null;
+  }).filter(Boolean);
+}
+function csWsBlockHtml(ctx, unit) {
+  const { book, chapter, s, notes, kept, subs } = ctx;
+  const vv = sectionVerses(book, chapter, unit.range);
+  const keptHere = csWsKeptFor(kept, unit, book, chapter, s, subs);
+  const keptStems = new Set(kept.filter((e) => {
+    const sc = e.scope || {};
+    return !sc.type || sc.type === 'chapter' || (sc.labels || []).includes(unit.label) || sc.label === unit.label;
+  }).map((e) => e.stem || e.phrase));
+  let html = '<div class="cs-ws-block" data-ws-label="' + attrEsc(unit.label) + '">';
+  html += '<p class="sn-q-label cs-ws-title">Word study</p>';
+  // What the outline says ties the pair (or why the center is the center).
+  if (unit.tie) html += '<p class="cs-ws-tie"><b>' + escapeHtml(unit.tieLabel) + '</b> ' + escapeHtml(unit.tie) + '</p>';
+  // 1. Your word study.
+  if (keptHere.length) {
+    html += '<div class="cs-ws-kept"><p class="cs-ws-h">In your word study</p><ul>' + keptHere.map(({ e, per, chapterTotal }) =>
+      '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' <span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+      ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
+      (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
+      (String(e.why || '').trim() ? '<div class="cs-ws-why">' + escapeHtml(String(e.why).trim()) + '</div>' : '') + '</li>').join('') + '</ul></div>';
+  }
+  // 2. Found in the verses.
+  const chip = (text, sc, count) => {
+    const m = wsMatchOf(text);
+    const k = m.stem || m.phrase;
+    const isKept = keptStems.has(k);
+    return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip' : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
+      (isKept ? ' disabled title="Already in your word study"' : ' title="Keep in your word study"') + '>' + (isKept ? '✓ ' : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
+  };
+  let found = '';
+  unit.partners.forEach((p) => {
+    const pv = sectionVerses(book, chapter, p.range);
+    const phrases = sharedPhrases(vv.map((v) => v.text || ''), pv.map((v) => v.text || '')).slice(0, 10);
+    const words = echoWords(vv.map((v) => v.text || '').join(' '), pv.map((v) => v.text || '').join(' '), 14);
+    const pairSc = { type: 'pair', labels: unit.pairOrder(unit.label, p.label) };
+    found += '<p class="cs-ws-line"><span class="cs-ws-lab">Phrases shared with ' + escapeHtml(p.label) + ':</span> ' +
+      (phrases.length ? phrases.map((x) => chip(x.text, pairSc)).join(' ') : '<i>none</i>') + '</p>';
+    found += '<p class="cs-ws-line"><span class="cs-ws-lab">Words shared with ' + escapeHtml(p.label) + ':</span> ' +
+      (words.length ? words.map((w) => chip(w, pairSc)).join(' ') : '<i>none of note — the link may be an idea rather than a word</i>') + '</p>';
+  });
+  const reps = repeatedWords(vv.map((v) => v.text || '').join(' '), 10);
+  found += '<p class="cs-ws-line"><span class="cs-ws-lab">Repeated in ' + escapeHtml(unit.label) + ':</span> ' +
+    (reps.length ? reps.map((r) => chip(r.word, { type: 'sect', label: unit.label }, r.count)).join(' ') : '<i>no word is used twice</i>') + '</p>';
+  html += '<div class="cs-ws-found"><p class="cs-ws-h">Found in the verses' + (unit.partners.length ? '' : (unit.isPart ? ' (this part has no matching part)' : '')) + '</p>' + found +
+    '<p class="cs-ws-hint">Tap ＋ to keep a word in your word study. In Shape you can tag it and write why it matters.</p></div>';
+  html += '</div>';
+  return html;
+}
+// Fill (or refill) every Word study block on the open Chapter study screen.
+async function csWsPaint(overlay) {
+  if (!overlay || !overlay.isConnected || !chapterStudy || chapterStudy.view !== 'structure') return;
+  const ctx = overlay._csWsCtx;
+  if (!ctx || ctx.key !== chapterStudy.bookId + '.' + chapterStudy.chapter) return;
+  ctx.kept = await wsLoad(ctx.book.id, ctx.chapter);
+  overlay.querySelectorAll('.cs-ws-slot').forEach((slot) => {
+    const unit = ctx.units[slot.dataset.unit];
+    if (!unit) return;
+    try { slot.innerHTML = csWsBlockHtml(ctx, unit); } catch (_) { slot.innerHTML = ''; }
+    slot.querySelectorAll('.cs-ws-chip:not([disabled])').forEach((b) => {
+      b.onclick = async () => {
+        const text = b.dataset.text;
+        const sc = JSON.parse(b.dataset.sc);
+        const list = await wsLoad(ctx.book.id, ctx.chapter);
+        const match = wsMatchOf(text);
+        if (!list.some((e) => wsSameMatch(e, match) && wsScopeKey(e.scope) === wsScopeKey(sc))) {
+          list.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match));
+          await wsSave(ctx.book.id, ctx.chapter, list);
+        }
+        showAppStatus('“' + text + '” kept in your word study (' + wsScopeName(sc) + ').', 'ok');
+      };
+    });
+  });
+}
+// Word study changed somewhere (Shape, Commentary): refresh the cards in Chapter study.
+window.addEventListener('ws-changed', () => {
+  const seen = new Set();
+  document.querySelectorAll('.cs-ws-slot').forEach((slot) => {
+    const ov = slot.closest('.overlay');
+    if (ov && ov._csWsCtx && !seen.has(ov)) { seen.add(ov); csWsPaint(ov); }
+  });
+});
 
 // v7.46.0: the "Phrases both share" line above the shared words (two sections or a part and another).
 function sharedPhrasesHtml(versesA, versesB) {
@@ -8000,7 +8141,7 @@ function scrollToStructSection(overlay, id) {
 }
 const INDIVIDUAL_PROMPTS = [
   'Main point or event in this section',
-  'What stands out or is repeated',
+  'Word study',
   'How this connects to what came before or after',
   'What is still open or unresolved',
   'What this shows about God, people, or the larger story'
@@ -20269,13 +20410,40 @@ async function paintChapterStudyBody(overlay) {
       try { partNotes = parseStudyNotes(splitOutlineNotes((userRec && userRec.outlineText) || '').notes); } catch (_) {}
       if (!s.partAnswers || typeof s.partAnswers !== 'object') s.partAnswers = {};
       const lastPlace = recallLastSection(chapterStudy.bookId, chapterStudy.chapter);
+      // v7.59.0: each card opens with its Word study (what is kept, and what the verses show), then
+      // your word study notes, then Main point, so the commentary is written with the words in view.
+      // Only the order on screen changes: each answer is saved in the same place as before.
+      const CARD_ORDER = [1, 0, 2, 3, 4];
+      const promptLabel = (pi, part) => (pi === 1 ? 'Your word study notes' : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
+      const wsBook = chapterStudyBook();
+      const wsUnits = {};
+      const wsAllSubs = [];
+      if (partNotes) s.elements.forEach((el) => { const sb = subsectionsFor(partNotes, el); if (sb) sb.items.forEach((it) => wsAllSubs.push(it)); });
+      let wsShape = null;
+      try { wsShape = shapeOf(s); } catch (_) {}
+      const elIndex = (l) => s.elements.findIndex((e) => e.label === l);
+      const pairOrder = (a, b) => {
+        const ia = elIndex(a), ib = elIndex(b);
+        if (ia >= 0 && ib >= 0) return ia <= ib ? [a, b] : [b, a];
+        const pa = wsAllSubs.findIndex((x) => x.label === a), pb = wsAllSubs.findIndex((x) => x.label === b);
+        return pa <= pb ? [a, b] : [b, a];
+      };
       s.elements.forEach((el, ei) => {
         const sid = 'el-' + ei;
         html += '<div class="struct-el" data-sect="' + sid + '" style="margin:0.45rem 0;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:8px">';
         html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(el.label) + ' (' + escapeHtml(el.range) + ') — ' + escapeHtml(el.note || '') + '</h3>';
-        INDIVIDUAL_PROMPTS.forEach((p, pi) => {
+        const partners = csWsSectionPartners(s, el.label);
+        const base = csWsBase(el.label);
+        const isCenter = !partners.length && !!(partNotes && partNotes.center) && !!(wsShape && wsShape.rows.some((r) => r.isCenter && r.el && r.el.label === el.label));
+        wsUnits[sid] = {
+          label: el.label, range: el.range, partners, isPart: false, pairOrder,
+          tie: partners.length ? ((partNotes && partNotes.pairs && partNotes.pairs[base]) || '') : (isCenter ? partNotes.center : ''),
+          tieLabel: partners.length ? 'What ties them:' : 'Why it is the center:'
+        };
+        if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + sid + '"></div>';
+        CARD_ORDER.forEach((pi) => {
           const val = (el.answers && el.answers[pi]) || '';
-          html += '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
+          html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, false)) + '</p>' +
             '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>';
         });
         const sub = partNotes ? subsectionsFor(partNotes, el) : null;
@@ -20290,8 +20458,10 @@ async function paintChapterStudyBody(overlay) {
               '<summary><b>' + escapeHtml(it.label) + '</b> <span class="struct-sub-range">(' + escapeHtml(it.range) + ')</span>' +
               (it.note ? ' — ' + escapeHtml(it.note) : '') +
               '<span class="struct-sub-count" data-count-for="' + escapeHtml(pid) + '">' + (filled ? ' · ' + filled + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '') + '</span></summary>';
-            INDIVIDUAL_PROMPTS.forEach((p, pi) => {
-              html += '<p class="sn-q-label">' + escapeHtml(p.replace(/this section$/, 'this part')) + '</p>' +
+            wsUnits[pid] = { label: it.label, range: it.range, partners: csWsPartPartners(sub, k), isPart: true, pairOrder, tie: '', tieLabel: '' };
+            if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + pid + '"></div>';
+            CARD_ORDER.forEach((pi) => {
+              html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true)) + '</p>' +
                 '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="sub" data-ei="' + ei + '" data-k="' + k + '" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>';
             });
             html += '</details>';
@@ -20313,6 +20483,8 @@ async function paintChapterStudyBody(overlay) {
       });
       html += '<button type="button" id="cs-save-struct" style="width:100%;margin-top:0.7rem;min-height:52px">Save structure analysis</button>';
       body.innerHTML = html;
+      overlay._csWsCtx = wsBook ? { key: userKey, book: wsBook, chapter: chapterStudy.chapter, s, notes: partNotes, subs: wsAllSubs, units: wsUnits, kept: [] } : null;
+      if (wsBook) csWsPaint(overlay);
       body.querySelectorAll('textarea.cs-struct-answer').forEach((box) => {
         box.addEventListener('focus', () => {
           const kind = box.dataset.kind;
@@ -20981,7 +21153,7 @@ function studyCompareOverlay(overlay, unit) {
     '<button type="button" class="study-cmp-tool" data-act="paste" title="Paste where the cursor is">Paste</button></span>';
   // v7.43.0: a box with nothing in it is kept out of the way. It shows as a small "+ question"
   // button under the answers, and opens when tapped, so there is less to scroll past.
-  const SHORT_Q = ['Main point', 'Stands out', 'Connections', 'Still open', 'About God', 'How they match', 'Clearer together', 'Adds to the center', 'What I missed'];
+  const SHORT_Q = ['Main point', 'Word study', 'Connections', 'Still open', 'About God', 'How they match', 'Clearer together', 'Adds to the center', 'What I missed'];
   const LONG_Q = INDIVIDUAL_PROMPTS.concat(COMBINED_PROMPTS, ['What I missed or got wrong']);
   const shortQ = (q) => { const i = LONG_Q.indexOf(q.replace(/this part$/, 'this section')); return i >= 0 ? SHORT_Q[i] : q; };
   const field = (attrs, q, val) => {

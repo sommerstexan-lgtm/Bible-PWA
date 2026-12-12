@@ -5639,3 +5639,18 @@ select.book-select-hidden { display: none !important; }
 .cm-words li { margin: 0.25em 0; }
 .cm-word-where { font-family: system-ui, sans-serif; font-size: 0.82em; color: var(--text-dim); }
 .cm-word-why { margin-top: 0.1em; }
+
+/* v7.59.0: Word study at the top of each section card in Chapter study → Literary structure */
+.cs-ws-block { margin: 0.2rem 0 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid rgba(244,196,48,0.55); border-radius: 8px; background: rgba(244,196,48,0.05); }
+.cs-ws-block .cs-ws-title { margin-top: 0; color: #f4c430; }
+.cs-ws-tie { margin: 0.2rem 0 0.4rem; font-size: 0.95rem; line-height: 1.4; }
+.cs-ws-h { margin: 0.35rem 0 0.15rem; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.cs-ws-kept ul { margin: 0.1rem 0 0.3rem; padding-left: 1.1rem; }
+.cs-ws-kept li { margin: 0.2rem 0; line-height: 1.4; }
+.cs-ws-where { color: var(--text-dim); font-size: 0.9rem; }
+.cs-ws-why { margin-top: 0.1rem; font-size: 0.93rem; white-space: pre-wrap; }
+.cs-ws-line { margin: 0.25rem 0; line-height: 1.9; font-size: 0.95rem; }
+.cs-ws-lab { font-weight: 700; margin-right: 0.2rem; }
+.cs-ws-chip { min-height: 32px; padding: 0.1rem 0.55rem; margin: 0 0.1rem; border-radius: 16px; font-size: 0.9rem; border: 1px solid var(--border); background: rgba(255,255,255,0.05); color: var(--text); cursor: pointer; }
+.cs-ws-chip.cs-ws-kept-chip { border-color: #4caf50; color: #8bd48f; cursor: default; opacity: 0.9; }
+.cs-ws-hint { margin: 0.3rem 0 0; font-size: 0.85rem; color: var(--text-dim); }

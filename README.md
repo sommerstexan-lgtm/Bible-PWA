@@ -1,3 +1,10 @@
+## New in 7.59.0
+**Word study sits on each section card, above Main point**
+- **Chapter study → Literary structure:** every section card (and every part, B.1, A′.3 …) now opens with a **Word study** box, so you write *Main point* with the words in front of you instead of going back to Shape.
+- The box shows **What ties them** (the outline's pair note, or why the center is the center), the words **In your word study** for that section with where they occur (*altars B ×3 (vv. 3, 4, 5) · B′ ×2 (vv. 15, 16)*) and your *why it matters*, and what the verses show: **Phrases shared with** the partner, **Words shared with** the partner, and words **Repeated in** the section. A part is compared with its matching part from the Inner line (A′.1 with A′.3).
+- Tap **＋** on a found word or phrase to keep it in your word study (for the pair, or for the section if it is repeated inside it). ✓ marks words already kept. Tagging and *why it matters* are still written in Shape; the cards update as soon as you change the word study there.
+- Order on each card: **Word study**, then **Your word study notes** (the box that was called *What stands out or is repeated*; what you typed there is kept and still in it), then **Main point**, then the other questions. The question is now called **Word study** in Compare, the Narrator and Study index; Commentary still marks these notes *Stands out —* so copied notes read back the same way.
+
 ## New in 7.58.0
 **Word study: keep the words you trace, with where they occur filled in for you**
 - **In Shape**, tap a word or phrase (Words both share, Phrases both share, or Repeated here). Under the count, **＋ Add to word study** keeps it for the pair (A / A′), for that one section, or for the **whole chapter**. You never type where it occurs: the app finds every place in the verses each time, so the counts are always right, even after you edit the outline.
