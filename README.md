@@ -1,3 +1,9 @@
+## New in 7.56.0
+**▶ Listen reads in study order, each section once**
+- **Study order, always.** ▶ Listen on the Commentary page and in a General note reads A, A′, then A / A′ together; B, B′, then B / B′ together … the center last. That is the order you study in, even when the page shows Story order or the note was copied in Story order. The Pairs / Story switch now changes only what you see, print and copy.
+- **Each section once.** A section's parts (B.1, B.2 …) are folded into it: Listen reads the section's notes and skips the parts. If a section has nothing written but its parts do, the parts are read instead, so nothing you wrote is silent. Filler such as *No commentary yet*, *Back to the center* (a repeat of the center's main point) and layout headings (*The story*, *Outside in*) are not read.
+- **Pick shows sections only, and pairs come along.** The Pick row lists A, A′, B, B′, X … (no parts, no pairs). When both sections of a pair are picked, their *together* reflection plays right after the second. **In study order** plays your picks in study order instead of the order you tapped them.
+
 ## New in 7.55.0
 **Listen to a General note, or just the sections you pick**
 - **General notes:** reading a note now has **▶ Listen** at the bottom. It reads the whole note (title first, your words in the notes voice). Select some text first and it reads only that.
