@@ -1,3 +1,11 @@
+## New in 7.58.0
+**Word study: keep the words you trace, with where they occur filled in for you**
+- **In Shape**, tap a word or phrase (Words both share, Phrases both share, or Repeated here). Under the count, **＋ Add to word study** keeps it for the pair (A / A′), for that one section, or for the **whole chapter**. You never type where it occurs: the app finds every place in the verses each time, so the counts are always right, even after you edit the outline.
+- A **Word study** box sits in Shape above the two sections. Each word shows its count in each section (A ×4 · A′ ×2). Tap the word to mark it in the text again; tap ▸ to see each verse with the clause it is in (the lines you used to copy by hand), set a tag (**Frame**, **Contrast**, **Echo**, **Key word**) and write **Why it matters**. It saves as you type.
+- **Bring in from my notes**: reads the *What stands out* notes you have already written for the whole chapter and finds the words you tracked (*"house" is used 3 times …*, *"Hezekiah"* heading a list, *"the house of the Lord" … in this chapter*). Your own explanation after the count becomes the "why". Untick any you don't want, then **Add**. **Your notes are not changed** — nothing needs to be redone.
+- **Commentary → Word study focus** shows the words under their pair or section (and *Words across the chapter* at the top); ▶ Listen reads them: "Shields. Frame. In A, verse 5. In A prime, verses 27 and 29. Why it matters: …". Print and Copy include them.
+- Word study entries are saved with the chapter and are in Export and backups.
+
 ## New in 7.57.0
 **Focus: read and listen to the kind of notes you want right now**
 - **Commentary page:** a **Focus** row under the title. **Story** = main points and pairs (how the chapter flows). **Word study** = what stands out and is repeated, with the pairs. **Everything** = every note. Chips beside them (✓ Story, Word links, Connects, Still open, Shows God, Pairs) turn single kinds on or off; only kinds you have written in this chapter are shown.

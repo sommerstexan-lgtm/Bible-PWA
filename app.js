@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.57.0';
+const APP_VERSION = '7.58.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5588,6 +5588,357 @@ function markEchoPhrase(textEl, phraseKey) {
   });
   return count;
 }
+// ---------- v7.58.0: Word study — words you track across a pair, a section or the chapter ----------
+// An entry is the word (or phrase), where it belongs (a pair, one section, or the whole chapter),
+// a tag and your "why it matters". Where it occurs is never typed or stored: it is found in the
+// verses each time, so the counts are always right. Entries live in the chapter's keyWords record
+// (kind 'ws'), which Export and backups already carry. Your other notes are never changed.
+const WS_TAGS = [['', 'No tag'], ['frame', 'Frame'], ['contrast', 'Contrast'], ['echo', 'Echo'], ['key', 'Key word']];
+const WS_TAG_NAME = { frame: 'Frame', contrast: 'Contrast', echo: 'Echo', key: 'Key word' };
+async function wsLoad(bookId, chapter) {
+  try {
+    const all = await storage.getKeyWords(bookId + '.' + chapter);
+    return all.filter((k) => k && k.kind === 'ws');
+  } catch (_) { return []; }
+}
+async function wsSave(bookId, chapter, items) {
+  const key = bookId + '.' + chapter;
+  let other = [];
+  try { other = (await storage.getKeyWords(key)).filter((k) => !k || k.kind !== 'ws'); } catch (_) {}
+  return storage.setKeyWords(key, other.concat(items));
+}
+// What to look for: one word by its stem (king finds kings), or a phrase word for word.
+function wsMatchOf(text) {
+  const t = String(text || '').replace(/[“”"]/g, '').trim();
+  const toks = phraseTokens(t).map((x) => x.k).filter(Boolean);
+  const words = (t.match(/[A-Za-z]+/g) || []);
+  if (words.length <= 1) return { stem: wordStem((words[0] || '').toLowerCase()) };
+  return { phrase: toks.join(' ') };
+}
+function wsSameMatch(a, b) {
+  return (a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase);
+}
+function wsScopeKey(sc) {
+  if (!sc || sc.type === 'chapter') return 'chapter';
+  if (sc.type === 'pair') return 'pair:' + (sc.labels || []).join('/');
+  return 'sect:' + sc.label;
+}
+function wsScopeName(sc) {
+  if (!sc || sc.type === 'chapter') return 'Whole chapter';
+  if (sc.type === 'pair') return (sc.labels || []).join(' / ');
+  return sc.label;
+}
+// Every place the entry's word or phrase occurs in these verses: [{ n, clip }]. clip is the clause
+// it stands in, the way you copy it into your notes ("Hezekiah had exceeding much riches").
+function wsFind(entry, verses) {
+  const out = [];
+  const want = entry.phrase ? entry.phrase.split(' ') : null;
+  (verses || []).forEach((v) => {
+    const text = String(v.text || '');
+    const re = /[A-Za-z]+/g;
+    const toks = [];
+    let m;
+    while ((m = re.exec(text))) toks.push({ start: m.index, end: m.index + m[0].length, w: m[0] });
+    const hits = [];
+    if (want) {
+      const keys = toks.map((t) => phraseTokens(t.w)[0].k);
+      for (let i = 0; i + want.length <= keys.length; i++) {
+        let ok = true;
+        for (let j = 0; j < want.length; j++) if (keys[i + j] !== want[j]) { ok = false; break; }
+        if (ok) { hits.push([toks[i].start, toks[i + want.length - 1].end]); i += want.length - 1; }
+      }
+    } else if (entry.stem) {
+      toks.forEach((t) => { if (wordStem(t.w.toLowerCase()) === entry.stem) hits.push([t.start, t.end]); });
+    }
+    hits.forEach(([a, b]) => {
+      // The clause around the hit: from the last , ; : before it to the next one after it.
+      let s0 = Math.max(text.lastIndexOf(';', a), text.lastIndexOf(':', a), text.lastIndexOf(',', a));
+      s0 = s0 < 0 ? 0 : s0 + 1;
+      let e0 = [text.indexOf(';', b), text.indexOf(':', b), text.indexOf(',', b), text.indexOf('.', b)].filter((x) => x >= 0);
+      e0 = e0.length ? Math.min(...e0) : text.length;
+      // The hit is kept exactly where it is in the clip, so it can be marked.
+      let before = text.slice(s0, a).replace(/^\s+/, '');
+      let after = text.slice(b, e0).replace(/\s+$/, '');
+      const bw = before.split(/\s+/).filter(Boolean);
+      const aw = after.split(/\s+/).filter(Boolean);
+      if (bw.length + aw.length > 15) {
+        if (bw.length > 6) before = '…' + bw.slice(-6).join(' ') + ' ';
+        if (aw.length > 6) after = (/^\s/.test(after) ? ' ' : '') + aw.slice(0, 6).join(' ') + '…';
+      }
+      const hit = text.slice(a, b);
+      out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length] });
+    });
+  });
+  return out;
+}
+// Sections an entry is counted in: [{ label, range }]. A pair: its two sections. A section or a
+// part: itself. The whole chapter: every section.
+function wsScopeSections(structure, scope, subs) {
+  const els = (structure && Array.isArray(structure.elements)) ? structure.elements : [];
+  const byLabel = (l) => els.find((e) => e.label === l) || (subs || []).find((x) => x.label === l) || null;
+  if (!scope || scope.type === 'chapter') return els.map((e) => ({ label: e.label, range: e.range }));
+  if (scope.type === 'pair') return (scope.labels || []).map(byLabel).filter(Boolean).map((e) => ({ label: e.label, range: e.range }));
+  const one = byLabel(scope.label);
+  return one ? [{ label: one.label, range: one.range }] : [];
+}
+// Where an entry occurs, per section: [{ label, hits: [{ n, clip }] }] and the total.
+function wsWhere(entry, book, chapter, structure, subs) {
+  const per = wsScopeSections(structure, entry.scope, subs).map((x) => ({
+    label: x.label, hits: wsFind(entry, sectionVerses(book, chapter, x.range))
+  }));
+  const shown = entry.scope && entry.scope.type === 'chapter' ? per.filter((x) => x.hits.length) : per;
+  return { per: shown, total: per.reduce((a, x) => a + x.hits.length, 0) };
+}
+const wsVerseList = (hits) => {
+  const ns = [...new Set(hits.map((h) => h.n))];
+  return ns.length ? (ns.length === 1 ? 'v. ' : 'vv. ') + ns.join(', ') : 'not found';
+};
+// One line, as the Commentary shows it: shields — A: v. 5 · A′: vv. 27, 29.
+function wsSummaryText(entry, where) {
+  return where.per.map((x) => x.label + ': ' + (x.hits.length ? '×' + x.hits.length + ' (' + wsVerseList(x.hits) + ')' : '—')).join(' · ');
+}
+function wsSpoken(entry, where) {
+  const sayList = (ns) => (ns.length === 1 ? 'verse ' + ns[0] : 'verses ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1]);
+  const parts = where.per.filter((x) => x.hits.length).map((x) => 'In ' + spokenLabel(x.label) + ', ' + sayList([...new Set(x.hits.map((h) => h.n))]) + '.');
+  return entry.text + '. ' + (entry.tag && WS_TAG_NAME[entry.tag] ? WS_TAG_NAME[entry.tag] + '. ' : '') + parts.join(' ') +
+    (String(entry.why || '').trim() ? ' Why it matters: ' + String(entry.why).trim() : '');
+}
+
+// ----- Bring in from my notes: the words your "What stands out" notes already track -----
+// Finds lines such as  "house" is used 3 times … ,  "seek the Lord" used twice and is the solution,
+// "Hezekiah" (a quoted word heading a list), "Levites":  and  "house of the Lord" this phrase …
+// Your own words after the count become the "why". Nothing in your notes is changed.
+const WS_COUNT_RE = /^(?:[-–•*]\s*)?["“]([^"”]{1,60})["”]\s*(?:,|:)?\s*(.*)$/;
+function wsCandidatesFrom(noteText) {
+  const out = [];
+  String(noteText || '').split(/\n/).forEach((raw) => {
+    const line = raw.trim();
+    if (!line || line.length > 400) return;
+    const m = line.match(WS_COUNT_RE);
+    if (!m) return;
+    const word = m[1].trim().replace(/[.,;:]+$/, '');
+    if (!/[A-Za-z]/.test(word) || word.split(/\s+/).length > 7) return;
+    const rest = m[2].trim();
+    // A quoted heading, or a quote followed by how often it is used. A line that only quotes
+    // the verse (a long quote with nothing after it) is evidence, not a tracked word.
+    const counted = /^(?:is |was |are |were |this phrase |this word |the word |phrase )?(?:is |was )?(?:used|repeated|appears|mentioned|occurs|shows up)\b/i.test(rest) ||
+      /\b(?:used|repeated|appears|mentioned)\s+(?:\d+|once|twice|three|four|five|six|seven|eight|nine|ten)\b/i.test(rest);
+    // A heading: the quote alone (or with a colon, or a short note in brackets after it).
+    const heading = !rest || /^:$/.test(rest) || (/^\([^)]*\)\s*:?$/.test(rest) && rest.length < 160);
+    if (!counted && !(heading && word.split(/\s+/).length <= 5)) return;
+    let why = '';
+    if (counted) {
+      why = rest.replace(/^.*?\b(?:times?|twice|once)\b\s*/i, '').replace(/^(?:in this (?:chapter|section)|in ["“]?[A-Z][′']*["”]?)\s*/i, '')
+        .replace(/^[,:;—–-]\s*/, '').replace(/^\((.*)\)\s*:?$/, '$1').replace(/^and\s+/i, '').trim();
+      if (why.split(/\s+/).length < 3) why = '';
+    } else if (/^\(.*\)\s*:?$/.test(rest)) {
+      why = rest.replace(/^\(|\)\s*:?$/g, '').trim();
+    }
+    out.push({ text: word, why, chapterWide: /in this chapter|in the chapter|throughout the chapter/i.test(rest), line });
+  });
+  return out;
+}
+
+// ----- The Word study panel in Shape (v7.58.0) -----
+// Shows the entries for the pair (or section) on screen, the words kept for either section on
+// its own, and the whole-chapter words. Tap a word to mark it in the text again.
+function wsMountPanel(cmp, panel, ctx) {
+  const { book, chapterNum, structure, subs } = ctx;
+  const pairLabels = panel.dataset.pair ? panel.dataset.pair.split('/') : null;
+  const here = pairLabels || [panel.dataset.sect];
+  const myScope = pairLabels ? { type: 'pair', labels: pairLabels } : { type: 'sect', label: panel.dataset.sect };
+  let items = [];
+  let openId = '';
+  let review = null; // candidates from your notes, while reviewing them
+  const save = async () => { await wsSave(book.id, chapterNum, items); };
+  const belongs = (e) => {
+    const sc = e.scope || {};
+    if (sc.type === 'chapter') return true;
+    if (sc.type === 'pair') return pairLabels && sc.labels && sc.labels.join('/') === pairLabels.join('/');
+    // A section's own words, and those of its parts (A′.1 shows with A′).
+    return here.some((l) => sc.label === l || String(sc.label || '').indexOf(l + '.') === 0);
+  };
+  const where = (e) => wsWhere(e, book, chapterNum, structure, subs);
+  const markInCards = (e) => {
+    const cards = $$('.shape-card', cmp);
+    const summary = $('.shape-echo-count', cmp);
+    $$('.shape-chip', cmp).forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
+    const res = cards.map((card) => {
+      clearEchoMarks(card);
+      const textEl = $('.shape-card-text', card);
+      const n = !textEl ? 0 : e.phrase ? markEchoPhrase(textEl, e.phrase) : markEchoWord(textEl, e.stem);
+      const badge = $('.shape-count', card);
+      if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
+      const first = textEl && $('mark.shape-hit', textEl);
+      if (first) {
+        const box = textEl.getBoundingClientRect();
+        const r = first.getBoundingClientRect();
+        if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
+      }
+      return (card.getAttribute('data-label') || '') + ': ' + n + (n === 1 ? ' time' : ' times');
+    });
+    if (summary) {
+      summary.innerHTML = '<b>“' + escapeHtml(e.text) + '”</b> — ' + escapeHtml(res.join(' · '));
+      summary.hidden = false;
+    }
+  };
+  const entryHtml = (e) => {
+    const w = where(e);
+    const open = openId === e.id;
+    const counts = w.per.map((x) => '<span class="ws-cnt' + (x.hits.length ? '' : ' ws-zero') + '">' + escapeHtml(x.label) + ' ×' + x.hits.length + '</span>').join(' ');
+    let body = '';
+    if (open) {
+      body = '<div class="ws-body">' +
+        w.per.filter((x) => x.hits.length).map((x) => '<div class="ws-where"><b>' + escapeHtml(x.label) + '</b><ul>' +
+          x.hits.map((h) => '<li><span class="ws-vn">' + h.n + '</span> ' + escapeHtml(h.clip.slice(0, h.at[0])) + '<mark>' + escapeHtml(h.clip.slice(h.at[0], h.at[1])) + '</mark>' + escapeHtml(h.clip.slice(h.at[1])) + '</li>').join('') +
+          '</ul></div>').join('') +
+        (w.total ? '' : '<p class="ws-none">Not found in ' + escapeHtml(wsScopeName(e.scope)) + '. It may be spelled differently in the KJV.</p>') +
+        '<div class="ws-edit"><label>Tag <select class="ws-tag-sel">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+        '<span class="ws-scope">Kept for <b>' + escapeHtml(wsScopeName(e.scope)) + '</b></span></div>' +
+        '<label class="ws-why-lab">Why it matters</label>' +
+        '<textarea class="ws-why cs-answer" rows="3" placeholder="What is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>' +
+        (e.from ? '<p class="ws-from">From your note: ' + escapeHtml(e.from) + '</p>' : '') +
+        '<button type="button" class="ws-del">Remove from word study</button>' +
+      '</div>';
+    }
+    return '<div class="ws-entry' + (open ? ' ws-open' : '') + '" data-id="' + attrEsc(e.id) + '">' +
+      '<div class="ws-row"><button type="button" class="ws-word" title="Mark it in the text">' + escapeHtml(e.text) + '</button>' +
+      (e.tag && WS_TAG_NAME[e.tag] ? '<span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+      '<span class="ws-counts">' + counts + '</span>' +
+      (String(e.why || '').trim() && !open ? '<span class="ws-has-why" title="' + attrEsc(e.why) + '">✎</span>' : '') +
+      '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
+      body + '</div>';
+  };
+  const group = (title, list) => (list.length ? '<div class="ws-group"><div class="ws-group-h">' + escapeHtml(title) + '</div>' + list.map(entryHtml).join('') + '</div>' : '');
+  function paint() {
+    const mine = items.filter(belongs);
+    const k = wsScopeKey(myScope);
+    const forThis = mine.filter((e) => wsScopeKey(e.scope) === k);
+    const own = mine.filter((e) => e.scope && e.scope.type === 'sect' && wsScopeKey(e.scope) !== k);
+    const chapter = mine.filter((e) => !e.scope || e.scope.type === 'chapter');
+    const ownGroups = here.map((l) => [l, own.filter((e) => e.scope.label === l || e.scope.label.indexOf(l + '.') === 0)]);
+    let html = '<div class="ws-head"><b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
+      ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') : '') + '</span>' +
+      '<button type="button" class="ws-bring" title="Find the words your What stands out notes already track, in this whole chapter">Bring in from my notes</button></div>';
+    if (review) {
+      html += '<div class="ws-review"><p class="ws-review-h">' + (review.length ? 'Found <b>' + review.length + '</b> word' + (review.length === 1 ? '' : 's') + ' in this chapter’s notes. Untick any you don’t want, then add them. Your notes are not changed.' : 'No tracked words found in this chapter’s notes that are not already in your word study.') + '</p>' +
+        review.map((c, i) => '<label class="ws-cand"><input type="checkbox" data-i="' + i + '"' + (c.on ? ' checked' : '') + '> <b>' + escapeHtml(c.text) + '</b> <span class="ws-cand-sc">' + escapeHtml(wsScopeName(c.scope)) + ' · ' + c.total + (c.total === 1 ? ' time' : ' times') + '</span>' +
+          (c.why ? '<span class="ws-cand-why">' + escapeHtml(c.why) + '</span>' : '') + '</label>').join('') +
+        '<div class="ws-review-btns">' + (review.length ? '<button type="button" class="ws-review-add">Add ' + review.filter((c) => c.on).length + '</button>' : '') + '<button type="button" class="ws-review-cancel">' + (review.length ? 'Cancel' : 'Close') + '</button></div></div>';
+    }
+    html += group(pairLabels ? 'This pair' : 'This section', forThis) +
+      ownGroups.map(([l, list]) => group('In ' + l + ' only', list)).join('') +
+      group('Whole chapter', chapter);
+    if (!mine.length && !review) html += '<p class="ws-empty">Tap a word above (or under Repeated here), then <b>＋ Add to word study</b>. Where it occurs is filled in for you; you write only why it matters.</p>';
+    panel.innerHTML = html;
+    wire();
+  }
+  function wire() {
+    $$('.ws-entry', panel).forEach((row) => {
+      const e = items.find((x) => x.id === row.dataset.id);
+      if (!e) return;
+      $('.ws-word', row).onclick = () => markInCards(e);
+      $('.ws-more', row).onclick = () => { openId = openId === e.id ? '' : e.id; paint(); if (openId) markInCards(e); };
+      const why = $('.ws-why', row);
+      if (why) {
+        let t = 0;
+        why.addEventListener('keydown', (ev) => ev.stopPropagation());
+        why.addEventListener('input', () => { e.why = why.value; clearTimeout(t); t = setTimeout(save, 700); });
+        why.addEventListener('blur', () => { e.why = why.value; save(); });
+      }
+      const sel = $('.ws-tag-sel', row);
+      if (sel) sel.onchange = async () => { e.tag = sel.value; await save(); paint(); };
+      const del = $('.ws-del', row);
+      if (del) del.onclick = async () => {
+        if (String(e.why || '').trim() && !confirm('Remove “' + e.text + '” and what you wrote about it?')) return;
+        items = items.filter((x) => x !== e); openId = ''; await save(); paint();
+      };
+    });
+    $('.ws-bring', panel).onclick = () => { review = wsBringIn(structure, subs, items, book, chapterNum); paint(); };
+    if (review) {
+      $$('.ws-cand input', panel).forEach((cb) => { cb.onchange = () => { review[Number(cb.dataset.i)].on = cb.checked; paint(); }; });
+      const add = $('.ws-review-add', panel);
+      if (add) add.onclick = async () => {
+        const chosen = review.filter((c) => c.on);
+        const now = new Date().toISOString();
+        chosen.forEach((c) => items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: c.text, scope: c.scope, tag: '', why: c.why || '', from: c.line, createdAt: now }, wsMatchOf(c.text))));
+        review = null;
+        await save();
+        paint();
+        showAppStatus(chosen.length + ' word' + (chosen.length === 1 ? '' : 's') + ' added to your word study. Your notes are unchanged.', 'ok');
+      };
+      $('.ws-review-cancel', panel).onclick = () => { review = null; paint(); };
+    }
+  }
+  // Offered after tapping a word: keep it for this pair (or the section it was tapped in), or for the chapter.
+  cmp._wsOffer = (summary, text, sectLabel) => {
+    const word = String(text || '').replace(/\s+\d+$/, '').trim();
+    if (!word) return;
+    const match = wsMatchOf(word);
+    const scope = sectLabel && pairLabels ? { type: 'sect', label: sectLabel } : myScope;
+    const has = (sc) => items.some((e) => wsSameMatch(e, match) && wsScopeKey(e.scope) === wsScopeKey(sc));
+    const btn = (sc, label) => has(sc)
+      ? '<span class="ws-in">✓ In word study (' + escapeHtml(label) + ')</span>'
+      : '<button type="button" class="ws-add" data-sc="' + attrEsc(JSON.stringify(sc)) + '">＋ Add to word study · ' + escapeHtml(label) + '</button>';
+    const box = document.createElement('div');
+    box.className = 'ws-offer';
+    box.innerHTML = btn(scope, wsScopeName(scope)) + ' ' + btn({ type: 'chapter' }, 'whole chapter');
+    summary.appendChild(box);
+    $$('.ws-add', box).forEach((b) => {
+      b.onclick = async () => {
+        const sc = JSON.parse(b.dataset.sc);
+        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
+        items.push(e);
+        openId = e.id;
+        await save();
+        paint();
+        b.outerHTML = '<span class="ws-in">✓ Added</span>';
+        const row = panel.querySelector('.ws-entry[data-id="' + e.id + '"] .ws-why');
+        if (row) row.scrollIntoView({ block: 'nearest' });
+      };
+    });
+  };
+  wsLoad(book.id, chapterNum).then((list) => { items = list; paint(); });
+}
+// Words your notes already track, for the whole chapter, not yet in the word study.
+function wsBringIn(structure, subs, items, book, chapterNum) {
+  const els = (structure && Array.isArray(structure.elements)) ? structure.elements : [];
+  const groups = (structure && Array.isArray(structure.groups)) ? structure.groups : [];
+  const pairOf = (label) => { const g = groups.find((x) => (x.labels || []).includes(label)); return g ? g.labels.slice() : null; };
+  const out = [];
+  const seen = new Set(items.map((e) => wsScopeKey(e.scope) + '|' + (e.stem || e.phrase)));
+  const consider = (note, sectLabel) => {
+    wsCandidatesFrom(note).forEach((c) => {
+      const match = wsMatchOf(c.text);
+      if (!match.stem && !match.phrase) return;
+      const pl = pairOf(sectLabel);
+      let scope = c.chapterWide ? { type: 'chapter' } : pl ? { type: 'pair', labels: pl } : { type: 'sect', label: sectLabel };
+      let w = wsWhere(Object.assign({ scope }, match), book, chapterNum, structure, subs);
+      // Not in the pair? Then it is a word of this section, or of the chapter.
+      if (!w.total && scope.type === 'pair') { scope = { type: 'sect', label: sectLabel }; w = wsWhere(Object.assign({ scope }, match), book, chapterNum, structure, subs); }
+      if (!w.total && scope.type !== 'chapter') { scope = { type: 'chapter' }; w = wsWhere(Object.assign({ scope }, match), book, chapterNum, structure, subs); }
+      if (!w.total) return;
+      const key = wsScopeKey(scope) + '|' + (match.stem || match.phrase);
+      if (seen.has(key)) {
+        // The same word noted again (in the partner's notes): keep the first, add its "why".
+        const prev = out.find((x) => x.key === key);
+        if (prev && c.why && !prev.why.includes(c.why)) prev.why = (prev.why ? prev.why + ' ' : '') + c.why;
+        return;
+      }
+      seen.add(key);
+      out.push({ key, text: c.text, scope, why: c.why, line: sectLabel + ': ' + c.line, total: w.total, on: true });
+    });
+  };
+  els.forEach((el) => {
+    consider((el.answers || [])[1], el.label);
+    (subs || []).filter((p) => String(p.label).indexOf(el.label + '.') === 0).forEach((p) => {
+      const pa = structure.partAnswers && structure.partAnswers[p.label];
+      if (pa) consider(pa[1], el.label);
+    });
+  });
+  return out;
+}
+
 // v7.46.0: the "Phrases both share" line above the shared words (two sections or a part and another).
 function sharedPhrasesHtml(versesA, versesB) {
   const list = sharedPhrases(versesA.map((v) => v.text || ''), versesB.map((v) => v.text || ''));
@@ -5638,6 +5989,7 @@ function wireEchoChips(cmp) {
         summary.innerHTML = '<b>“' + escapeHtml(chip.textContent) + '”</b> — ' +
           parts.map((p) => escapeHtml(p.label) + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ');
         summary.hidden = false;
+        if (cmp._wsOffer) cmp._wsOffer(summary, chip.textContent, null);
       }
     };
   });
@@ -5654,6 +6006,13 @@ function wireEchoChips(cmp) {
       const n = textEl ? markEchoWord(textEl, chip.getAttribute('data-stem')) : 0;
       const badge = card && $('.shape-count', card);
       if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
+      // v7.58.0: a word repeated in one section can be kept for that section.
+      const lab = card ? card.getAttribute('data-label') || '' : '';
+      if (summary) {
+        summary.innerHTML = '<b>“' + escapeHtml(chip.getAttribute('data-word') || chip.textContent) + '”</b> — ' + escapeHtml(lab) + ': ' + n + (n === 1 ? ' time' : ' times');
+        summary.hidden = false;
+        if (cmp._wsOffer) cmp._wsOffer(summary, chip.getAttribute('data-word') || chip.textContent, lab);
+      }
       const first = textEl && $('mark.shape-hit', textEl);
       if (first) {
         const box = textEl.getBoundingClientRect();
@@ -5732,6 +6091,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   // v7.7.0: the parts inside each section (from the Subsections block of the study notes).
   const subsFor = (r) => (r && !r.ghost && r.el ? subsectionsFor(notes, r.el) : null);
   const hasSubs = shape.rows.some((r) => subsFor(r));
+  const allSubs = () => shape.rows.flatMap((r) => { const sb = subsFor(r); return sb ? sb.items : []; });
   // Where this chapter sits in the book's own structure (v7.1.1).
   let placeHtml = '';
   try {
@@ -5844,7 +6204,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (pb) pb.classList.add('shape-partner');
     let html = '';
     if (row.isCenter) {
-      html = '<div class="shape-sub">The center</div>' + sectionCard(row) +
+      html = '<div class="shape-sub">The center</div><div class="shape-echo-count" hidden></div><div class="ws-panel" data-sect="' + attrEsc(row.el.label) + '"></div>' + sectionCard(row) +
         (notes.center ? '<p class="shape-why"><b>Why it is the center:</b> ' + escapeHtml(notes.center) + '</p>' : '');
     } else if (partnerPos >= 0) {
       const a = row.index < shape.rows[partnerPos].index ? row : shape.rows[partnerPos];
@@ -5857,9 +6217,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         sharedPhrasesHtml(sectionVerses(book, chapterNum, a.el.range), sectionVerses(book, chapterNum, b.el.range)) +
         '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
+        '<div class="ws-panel" data-pair="' + attrEsc(a.el.label + '/' + b.el.label) + '"></div>' +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
     } else {
-      html = '<div class="shape-sub">' + escapeHtml(row.el.label) + (ghostPos >= 0 ? ' — its partner is missing' : '') + '</div>' + sectionCard(row) +
+      html = '<div class="shape-sub">' + escapeHtml(row.el.label) + (ghostPos >= 0 ? ' — its partner is missing' : '') + '</div><div class="shape-echo-count" hidden></div><div class="ws-panel" data-sect="' + attrEsc(row.el.label) + '"></div>' + sectionCard(row) +
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
     }
     cmp.innerHTML = html;
@@ -5871,6 +6232,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       else sp.removeAttribute('data-keep');
     });
     wireEchoChips(cmp);
+    const wsEl = $('.ws-panel', cmp);
+    if (wsEl) wsMountPanel(cmp, wsEl, { book, chapterNum, structure, subs: allSubs() });
     $$('.shape-go', cmp).forEach((g) => {
       g.onclick = () => {
         closeOverlay(ov);
@@ -18213,7 +18576,29 @@ async function commentaryModel(bookId, chapter, draft) {
     const found = (list || []).find((n) => n && n.kind !== 'book' && String(n.title || '').trim().toLowerCase() === title);
     overview = found ? cmFilled(found.answers) : [];
   } catch (_) {}
-  return { book, chapter, s, sections, pairs, centers, overview };
+  // v7.58.0: word-study entries, with where they occur (found in the verses now).
+  const subsAll = sections.flatMap((x) => x.parts.map((p) => ({ label: p.label, range: p.range })));
+  const wsItems = await wsLoad(bookId, chapter);
+  const withWhere = (list) => list.map((e) => ({ e, w: wsWhere(e, book, chapter, s, subsAll) }));
+  const sk = (e) => wsScopeKey(e.scope);
+  sections.forEach((x) => {
+    x.words = withWhere(wsItems.filter((e) => sk(e) === 'sect:' + x.label));
+    x.parts.forEach((p) => { p.words = withWhere(wsItems.filter((e) => sk(e) === 'sect:' + p.label)); });
+  });
+  pairs.forEach((p) => { p.words = withWhere(wsItems.filter((e) => sk(e) === 'pair:' + p.label.replace(/\s*\/\s*/g, '/'))); });
+  const chapterWords = withWhere(wsItems.filter((e) => sk(e) === 'chapter'));
+  return { book, chapter, s, sections, pairs, centers, overview, chapterWords };
+}
+function cmWordsHtml(words) {
+  if (!words || !words.length) return '';
+  return '<div class="cm-words"><div class="cm-words-h">Word study</div><ul>' + words.map(({ e, w }) =>
+    '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' <span class="ws-tagpill">' + WS_TAG_NAME[e.tag] + '</span>' : '') +
+    ' <span class="cm-word-where">' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
+    (String(e.why || '').trim() ? '<div class="cm-word-why">' + escapeHtml(String(e.why).trim()).replace(/\n/g, '<br>') + '</div>' : '') + '</li>').join('') + '</ul></div>';
+}
+function cmWordsPlain(words) {
+  return (words || []).map(({ e, w }) => '• ' + e.text + (e.tag && WS_TAG_NAME[e.tag] ? ' [' + WS_TAG_NAME[e.tag] + ']' : '') + ' — ' + wsSummaryText(e, w) +
+    (String(e.why || '').trim() ? '\n  ' + String(e.why).trim() : '')).join('\n');
 }
 
 // ---------- v7.57.0: Focus — which kinds of notes the Commentary shows, reads and copies ----------
@@ -18246,24 +18631,27 @@ function cmFocusModel(m, focus) {
   if (!m || !m.sections) return m;
   const f = new Set(focus && focus.length ? focus : CM_FOCUS_KEYS);
   const keep = (answers) => answers.filter((a) => f.has(CM_FOCUS_KEYS[a.i]));
+  const kw = (list) => (f.has('links') ? (list || []) : []);
   const sections = m.sections.map((x) => {
     const parts = x.parts.map((p) => {
       const answers = keep(p.answers);
-      return Object.assign({}, p, { answers, focusOut: p.answers.length > 0 && !answers.length });
+      const words = kw(p.words);
+      return Object.assign({}, p, { answers, words, focusOut: (p.answers.length > 0 || (p.words || []).length > 0) && !answers.length && !words.length });
     });
     const answers = keep(x.answers);
-    const y = Object.assign({}, x, { answers, parts });
-    y.empty = !answers.length && !parts.some((p) => p.answers.length);
-    y.focusOut = y.empty && !x.empty;
+    const words = kw(x.words);
+    const y = Object.assign({}, x, { answers, parts, words });
+    y.empty = !answers.length && !words.length && !parts.some((p) => p.answers.length || p.words.length);
+    y.focusOut = y.empty && !(x.empty && !(x.words || []).length);
     return y;
   });
   const byId = (id) => sections.find((y) => y.id === id);
   const pairs = m.pairs.map((p) => Object.assign({}, p, {
-    off: !f.has('pairs'), answers: f.has('pairs') ? p.answers : [], sects: p.sects.map((x) => byId(x.id) || x)
+    off: !f.has('pairs') && !kw(p.words).length, answers: f.has('pairs') ? p.answers : [], words: kw(p.words), sects: p.sects.map((x) => byId(x.id) || x)
   }));
   return Object.assign({}, m, {
     sections, pairs, centers: sections.filter((x) => x.center),
-    overview: f.has('story') ? m.overview : [], noStory: !f.has('story'), focus: Array.from(f)
+    overview: f.has('story') ? m.overview : [], noStory: !f.has('story'), focus: Array.from(f), chapterWords: kw(m.chapterWords)
   });
 }
 // Which focus chips are worth showing: kinds with something written in this chapter.
@@ -18272,7 +18660,9 @@ function cmFocusAvailable(m) {
   (m.sections || []).forEach((x) => {
     x.answers.forEach((a) => have.add(CM_FOCUS_KEYS[a.i]));
     x.parts.forEach((p) => p.answers.forEach((a) => have.add(CM_FOCUS_KEYS[a.i])));
+    if ((x.words || []).length || x.parts.some((p) => (p.words || []).length)) have.add('links');
   });
+  if ((m.chapterWords || []).length || (m.pairs || []).some((p) => (p.words || []).length)) have.add('links');
   if ((m.pairs || []).some((p) => p.answers.length)) have.add('pairs');
   if ((m.overview || []).length) have.add('story');
   return CM_FOCUS_KEYS.filter((k) => have.has(k));
@@ -18343,6 +18733,9 @@ function commentaryHtml(m, order) {
   if (m.overview.length) {
     html += '<section class="cm-block cm-overview" data-cm="overview"><h3 class="cm-h">Overview</h3>' + cmAnswersHtml(m.overview, CM_OVERVIEW_LEADS) + '</section>';
   }
+  if ((m.chapterWords || []).length) {
+    html += '<section class="cm-block cm-chapter-words" data-cm="chapter-words"><h3 class="cm-h">Words across the chapter</h3>' + cmWordsHtml(m.chapterWords) + '</section>';
+  }
   cmSteps(m, order).forEach((st) => {
     if (st.kind === 'h') {
       if (st.id === 'shape' && shapeEmpty && order === 'story') return;
@@ -18354,22 +18747,22 @@ function commentaryHtml(m, order) {
         cmTagHtml(x.label, x.range, x.id, x.center ? ' <b class="cm-center-badge">center</b>' : '') +
         (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
         (hasParts ? '' : cmVersesHtml(book, chapter, x.range)) +
-        (x.focusOut ? '<p class="cm-none">Nothing here for this focus.</p>' : x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
+        (x.focusOut ? '<p class="cm-none">Nothing here for this focus.</p>' : x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS) + cmWordsHtml(x.words));
       x.parts.forEach((p) => {
         if (x.focusOut || p.focusOut) return;
         html += '<div class="cm-sub' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
           cmTagHtml(p.label, p.range, p.id) +
           (p.title ? '<h4 class="cm-h4">' + escapeHtml(p.title) + '</h4>' : '') +
           cmVersesHtml(book, chapter, p.range) +
-          (p.answers.length ? cmAnswersHtml(p.answers, CM_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</div>';
+          (p.answers.length || (p.words || []).length ? cmAnswersHtml(p.answers, CM_LEADS) + cmWordsHtml(p.words) : '<p class="cm-none">No commentary yet.</p>') + '</div>';
       });
       html += '</section>';
     } else if (st.kind === 'pair') {
       const p = st.p;
       if (p.off) return;
-      html += '<section class="cm-block cm-pair' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
+      html += '<section class="cm-block cm-pair' + (p.answers.length || (p.words || []).length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
         cmTagHtml(p.label + ' together', '', p.id) +
-        (p.answers.length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</section>';
+        (p.answers.length || (p.words || []).length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) + cmWordsHtml(p.words) : '<p class="cm-none">No commentary yet.</p>') + '</section>';
     } else if (st.kind === 'back') {
       const x = st.x;
       if (m.noStory) return;
@@ -18390,6 +18783,8 @@ function commentaryPage(m, view) {
   const verses = (range) => view.verses ? sectionVerses(m.book, m.chapter, range).map((v) => v.number + ' ' + (v.text || '')).join(' ') : '';
   const push = (heading, text) => { if (heading || text) blocks.push({ heading, body: text }); };
   if (m.overview.length) push('Overview', body(m.overview, CM_OVERVIEW_LEADS));
+  if ((m.chapterWords || []).length) push('Words across the chapter', cmWordsPlain(m.chapterWords));
+  const wb = (words) => ((words || []).length ? 'Word study\n' + cmWordsPlain(words) : '');
   cmSteps(m, view.order).forEach((st) => {
     if (st.kind === 'h') { push(st.text, ''); return; }
     if (st.kind === 'sect') {
@@ -18397,16 +18792,16 @@ function commentaryPage(m, view) {
       if ((x.empty && view.hideEmpty) || x.focusOut) return;
       const head = (st.centerLast ? 'The center: ' : '') + x.label + (x.range ? ' · ' + cmRangeText(x.range) : '') + (x.title ? ' — ' + x.title : '');
       const vt = x.parts.length ? '' : verses(x.range);
-      push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS)].filter(Boolean).join('\n\n'));
+      push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS), wb(x.words)].filter(Boolean).join('\n\n'));
       x.parts.forEach((p) => {
         if ((!p.answers.length && view.hideEmpty) || p.focusOut) return;
         push(p.label + (p.range ? ' · ' + cmRangeText(p.range) : '') + (p.title ? ' — ' + p.title : ''),
-          [verses(p.range), p.answers.length ? body(p.answers, CM_LEADS) : 'No commentary yet.'].filter(Boolean).join('\n\n'));
+          [verses(p.range), p.answers.length || (p.words || []).length ? body(p.answers, CM_LEADS) : 'No commentary yet.', wb(p.words)].filter(Boolean).join('\n\n'));
       });
     } else if (st.kind === 'pair') {
       const p = st.p;
-      if (p.off || (!p.answers.length && view.hideEmpty)) return;
-      push(p.label + ' together', p.answers.length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.');
+      if (p.off || (!p.answers.length && !(p.words || []).length && view.hideEmpty)) return;
+      push(p.label + ' together', [p.answers.length || (p.words || []).length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.', wb(p.words)].filter(Boolean).join('\n\n'));
     } else if (st.kind === 'back') {
       const x = st.x;
       const main = x.answers.find((a) => a.i === 0);
@@ -18456,6 +18851,16 @@ function commentarySegments(m, view) {
     segs.push({ unit: 'overview', label: 'Overview', voice: 'main', text: 'Overview.', meta: { cm: 'overview' } });
     say('overview', 'Overview', m.overview, CM_OVERVIEW_LEADS);
   }
+  // v7.58.0: word-study entries, one by one: "Shields. Frame. In A, verse 5. In A prime, verses 27 and 29. Why it matters: …"
+  const sayWords = (unit, label, words) => {
+    if (!(words || []).length) return;
+    segs.push({ unit, label, voice: 'main', text: 'Word study.', meta: { cm: unit } });
+    words.forEach(({ e, w }) => segs.push({ unit, label, voice: 'note', text: wsSpoken(e, w), meta: { cm: unit } }));
+  };
+  if ((m.chapterWords || []).length) {
+    segs.push({ unit: 'chapter-words', label: 'Words across the chapter', voice: 'main', text: 'Words across the chapter.', meta: { cm: 'chapter-words' } });
+    m.chapterWords.forEach(({ e, w }) => segs.push({ unit: 'chapter-words', label: 'Words across the chapter', voice: 'note', text: wsSpoken(e, w), meta: { cm: 'chapter-words' } }));
+  }
   cmSteps(m, view.order).forEach((st) => {
     if (st.kind === 'sect') {
       const x = st.x;
@@ -18467,18 +18872,21 @@ function commentarySegments(m, view) {
       const foldParts = view.listen && x.answers.length > 0;
       if (!x.parts.length || foldParts) verses(x.id, x.label, x.range);
       say(x.id, x.label, x.answers, CM_LEADS);
+      sayWords(x.id, x.label, x.words);
       if (foldParts) return;
       x.parts.forEach((p) => {
         if ((!p.answers.length && view.hideEmpty) || p.focusOut) return;
         head(p.id, p.label, p.range, p.title);
         verses(p.id, p.label, p.range);
         say(p.id, p.label, p.answers, CM_LEADS);
+        sayWords(p.id, p.label, p.words);
       });
     } else if (st.kind === 'pair') {
       const p = st.p;
-      if (p.off || !p.answers.length) return;
+      if (p.off || (!p.answers.length && !(p.words || []).length)) return;
       segs.push({ unit: p.id, label: p.label, voice: 'main', text: spokenLabel(p.label.replace(/\s*\/\s*/g, '/')) + ', together.', meta: { cm: p.id } });
       say(p.id, p.label, p.answers, CM_PAIR_LEADS);
+      sayWords(p.id, p.label, p.words);
     } else if (st.kind === 'back') {
       const x = st.x;
       const main = x.answers.find((a) => a.i === 0);

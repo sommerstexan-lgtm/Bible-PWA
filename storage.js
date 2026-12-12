@@ -893,8 +893,11 @@ export async function importAllData(data, { replace = true } = {}) {
     for (const rec of data.keyWords) {
       if (!rec || !rec.key || !Array.isArray(rec.items)) continue;
       const local = await getKeyWords(rec.key);
-      const have = new Set(local.map((k) => String(k.text || '').toLowerCase()));
-      const merged = local.concat(rec.items.filter((k) => k && k.text && !have.has(String(k.text).toLowerCase())));
+      // v7.58.0: word-study entries (kind 'ws') are merged by id, so the same word kept for two
+      // different pairs stays two entries; older key words by their text, as before.
+      const sameKey = (k) => (k && k.kind === 'ws' ? 'ws:' + k.id : 'kw:' + String((k && k.text) || '').toLowerCase());
+      const have = new Set(local.map(sameKey));
+      const merged = local.concat(rec.items.filter((k) => k && k.text && !have.has(sameKey(k))));
       await setKeyWords(rec.key, merged);
     }
   }
