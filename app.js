@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.54.0';
+const APP_VERSION = '7.55.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15372,6 +15372,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
         </div>
         <div class="gn-foot-read">
           <button type="button" id="gn-edit" class="gn-primary">Edit</button>
+          <button type="button" id="gn-listen" class="gn-listen" title="Read this note aloud. Select text first to hear only that; use Pick to choose sections.">▶ Listen</button>
+          <button type="button" id="gn-pick" aria-pressed="false" title="Pick the sections to play, in the order you tap them" hidden>Pick</button>
           <button type="button" id="gn-open-passage" hidden>Open passage</button>
         </div>
         <div class="gn-foot-more">
@@ -15385,7 +15387,10 @@ function openGeneralNoteEditor(existing, opts = {}) {
   overlay.classList.add('gn-editor-overlay');
   const panelEl = $('.gn-split-panel', overlay);
   const gnImgs = mountNoteImages(overlay, existing && existing.imageIds);
-  const close = () => closeOverlay(overlay);
+  const close = () => {
+    if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
+    closeOverlay(overlay);
+  };
   const onDoneRef = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
   let sealGeneralNoteDraft = () => {};
 
@@ -15935,6 +15940,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     readEl.innerHTML =
       '<h3 class="gn-read-title">' + escapeHtml(title) + '</h3>' +
       '<div class="gn-read-meta">' + meta + '</div>' +
+      '<div class="pick-row" id="gn-pick-row" hidden></div>' +
       '<div class="gn-read-text">' + readBodyHtml($('#gn-text', overlay).value) + '</div>' +
       (ids.length ? '<div class="gn-read-images">' + ids.map(id =>
         '<button type="button" class="gn-read-img" data-id="' + escapeHtml(id) + '" aria-label="Open image"><img alt="" data-src-id="' + escapeHtml(id) + '"></button>').join('') + '</div>' : '');
@@ -15945,6 +15951,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
       if (url) img.src = url;
     }
+    paintGnPicks();
     runFind(findScrollFirst);
     findScrollFirst = false;
     const passage = gnPassage(title);
@@ -15955,6 +15962,159 @@ function openGeneralNoteEditor(existing, opts = {}) {
         openPassageBtn.onclick = () => gnOpenInReader(passage.bookId, passage.chapter, [overlay]);
       }
     }
+  }
+  // ----- Listen to this note (v7.55.0) -----
+  // ▶ Listen reads: the text you selected in the note, else the sections you picked (in the order
+  // you tapped them), else the whole note. A section starts at a paragraph whose first line is a
+  // structure label, as Commentary → Copy writes them: "A · vv. 1–8 — …", "B.1 · v. 3", "A / A′
+  // together", "Back to the center: X". Headings in the reading voice, your words in the notes voice.
+  const GN_SECT_RE = /^(?:(The center|Back to the center):\s*)?([A-Z](?:′|″|'|’)*(?:\.\d+)?(?:\s*\/\s*[A-Z](?:′|″|'|’)*(?:\.\d+)?)*)(?=\s*(?:·|—|–|-|:|together\b|$))/;
+  const GN_PART_RE = /^(Overview|Outside in|The story|Seeing the shape|Literary commentary)\s*$/i;
+  const gnPicks = [];
+  const gnListenBtn = $('#gn-listen', overlay);
+  const gnPickBtn = $('#gn-pick', overlay);
+  let gnSel = '';
+  const firstLine = (el) => String(el.innerText || el.textContent || '').split('\n')[0].trim();
+  // Blocks of the note, each with the section it belongs to.
+  function gnBlocks() {
+    const box = readEl && readEl.querySelector('.gn-read-text');
+    if (!box) return { blocks: [], sects: [] };
+    const blocks = [];
+    const sects = [];
+    let cur = null;
+    Array.from(box.children).forEach((el) => {
+      const line = firstLine(el);
+      const mt = line.length < 220 ? line.match(GN_SECT_RE) : null;
+      if (mt && el.tagName === 'P') {
+        const base = (mt[1] && /back/i.test(mt[1]) ? 'Back to ' : '') + mt[2].replace(/\s*\/\s*/g, '/');
+        let id = base, n = 2;
+        while (sects.some((x) => x.id === id)) id = base + ' (' + (n++) + ')';
+        cur = { id, label: id, line };
+        sects.push(cur);
+      } else if (GN_PART_RE.test(line) && el.tagName === 'P' && !line.includes('\n')) {
+        cur = null;
+      }
+      blocks.push({ el, sect: cur ? cur.id : '', head: !!(mt && el.tagName === 'P') });
+    });
+    return { blocks, sects };
+  }
+  // How a heading line should sound: "A′ · vv. 1–8 — Title" → "A prime, verses 1 to 8. Title."
+  function gnSpokenHead(line) {
+    const mt = line.match(GN_SECT_RE);
+    let rest = mt ? line.slice(mt[0].length) : line;
+    rest = rest.replace(/^\s*·\s*/, ', ')
+      .replace(/\bvv\.\s*/g, 'verses ').replace(/\bv\.\s*/g, 'verse ')
+      .replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2')
+      .replace(/\s*—\s*/, '. ');
+    const lead = mt ? (mt[1] ? mt[1] + ', ' : '') + spokenLabel(mt[2].replace(/\s*\/\s*/g, '/')) : '';
+    return (lead + rest).trim().replace(/[.:,]?$/, '.');
+  }
+  function gnBlockSegs(b, bi, out) {
+    const el = b.el;
+    const text = String(el.innerText || el.textContent || '').trim();
+    if (!text) return;
+    const meta = { gnb: bi };
+    const lab = b.sect || 'Note';
+    if (b.head) {
+      const lines = text.split('\n');
+      out.push({ text: gnSpokenHead(lines.shift().trim()), voice: 'main', unit: bi, label: lab, meta });
+      const rest = lines.join(' ').trim();
+      if (rest) out.push({ text: rest, voice: 'note', unit: bi, label: lab, meta });
+      return;
+    }
+    if (/^H\d$/.test(el.tagName)) { out.push({ text: text + '.', voice: 'main', unit: bi, label: lab, meta }); return; }
+    // Each line ends with a pause ("Outside in" is a heading, not the start of the next sentence).
+    out.push({ text: text.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (/[.!?:;,…"”’)]$/.test(l) ? l : l + '.')).join(' '), voice: 'note', unit: bi, label: lab, meta });
+  }
+  function paintGnPicks() {
+    const row = readEl && readEl.querySelector('#gn-pick-row');
+    const { sects } = gnBlocks();
+    if (gnPickBtn) gnPickBtn.hidden = sects.length < 2;
+    for (let i = gnPicks.length - 1; i >= 0; i--) if (!sects.some((x) => x.id === gnPicks[i])) gnPicks.splice(i, 1);
+    const on = gnPickBtn && !gnPickBtn.hidden && gnPickBtn.getAttribute('aria-pressed') === 'true';
+    if (gnListenBtn) gnListenBtn.textContent = gnPicks.length ? '▶ ' + gnPicks.length + ' picked' : '▶ Listen';
+    if (!row) return;
+    row.hidden = !on;
+    if (!on) return;
+    row.innerHTML = '<span class="pick-hint">Tap in the order to play:</span>' +
+      sects.map((x) => {
+        const k = gnPicks.indexOf(x.id);
+        return '<button type="button" class="pick-chip' + (/\.\d/.test(x.id) ? ' pick-part' : '') + (k >= 0 ? ' pick-on' : '') + '" data-sect="' + attrEsc(x.id) + '" title="' + attrEsc(x.line) + '">' +
+          escapeHtml(x.label) + (k >= 0 ? '<span class="pick-ord">' + (k + 1) + '</span>' : '') + '</button>';
+      }).join('') +
+      (gnPicks.length ? '<button type="button" class="pick-clear">Clear</button>' : '');
+    row.querySelectorAll('.pick-chip').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.sect;
+        const k = gnPicks.indexOf(id);
+        if (k >= 0) gnPicks.splice(k, 1); else gnPicks.push(id);
+        if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
+        paintGnPicks();
+      };
+    });
+    const cl = row.querySelector('.pick-clear');
+    if (cl) cl.onclick = () => { gnPicks.length = 0; paintGnPicks(); };
+  }
+  if (gnPickBtn) gnPickBtn.onclick = () => {
+    const on = gnPickBtn.getAttribute('aria-pressed') !== 'true';
+    gnPickBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    gnPickBtn.classList.toggle('active', on);
+    paintGnPicks();
+  };
+  // Tapping ▶ can clear a selection before the click arrives, so keep it from the press.
+  const grabSel = () => {
+    const sel = window.getSelection ? window.getSelection() : null;
+    const t = sel && !sel.isCollapsed && readEl && readEl.contains(sel.anchorNode) ? String(sel.toString() || '').trim() : '';
+    gnSel = t;
+  };
+  if (gnListenBtn) {
+    gnListenBtn.addEventListener('pointerdown', grabSel);
+    gnListenBtn.addEventListener('mousedown', grabSel);
+    gnListenBtn.onclick = () => {
+      if (!gnSel) grabSel();
+      const title = ($('#gn-title', overlay).value || '').trim() || 'Untitled note';
+      const { blocks } = gnBlocks();
+      const segs = [];
+      let what;
+      if (gnSel) {
+        segs.push({ text: gnSel.replace(/\s+/g, ' '), voice: 'note', unit: 0, label: 'Selected text', meta: {} });
+        what = 'the selected text';
+      } else if (gnPicks.length) {
+        gnPicks.forEach((id) => blocks.forEach((b, bi) => { if (b.sect === id) gnBlockSegs(b, bi, segs); }));
+        what = gnPicks.length + ' picked section' + (gnPicks.length === 1 ? '' : 's');
+      } else {
+        segs.push({ text: title + '.', voice: 'main', unit: -1, label: title, meta: {} });
+        blocks.forEach((b, bi) => gnBlockSegs(b, bi, segs));
+        what = 'the whole note';
+      }
+      gnSel = '';
+      if (!segs.length || (segs.length === 1 && segs[0].unit === -1)) { showAppStatus('Nothing to read in this note.', 'fail'); return; }
+      const unmark = () => readEl.querySelectorAll('.gn-reading').forEach((n) => n.classList.remove('gn-reading'));
+      narrReq = null;
+      narrBarOpen = true;
+      const problem = narr.play(segs, {
+        source: 'gnote',
+        overlay,
+        title: title,
+        onSegment: (seg) => {
+          if (!document.body.contains(overlay)) return;
+          unmark();
+          const b = seg.meta && seg.meta.gnb != null ? blocks[seg.meta.gnb] : null;
+          if (!b || !document.body.contains(b.el)) return;
+          b.el.classList.add('gn-reading');
+          const r = b.el.getBoundingClientRect();
+          const v = readEl.getBoundingClientRect();
+          if (r.top < v.top || r.top > v.bottom - 60) readEl.scrollTop += r.top - v.top - 8;
+        },
+        onEnd: () => { unmark(); narrRenderBar(); },
+        onStop: () => { unmark(); }
+      });
+      narrRenderBar();
+      if (problem) {
+        showAppStatus(problem, 'fail');
+        if (/voice/i.test(problem) && narr.hasSpeech()) openNarratorSettings();
+      } else showAppStatus('Reading ' + what + '.', 'ok');
+    };
   }
   // ----- Find in this note (read view) -----
   // v7.50.1: type a word or phrase. A phrase found as typed is one match. Otherwise each word is
@@ -16152,6 +16312,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       paintRead();
       try { readEl.focus({ preventScroll: true }); } catch (_) {}
     } else {
+      if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
       paintRefToggle();
       setTimeout(() => {
         const t = $('#gn-title', overlay);
@@ -18116,12 +18277,14 @@ async function openCommentary(bookId, chapter, opts = {}) {
       '<div class="cm-head">' +
         '<div class="search-header-top"><h2 class="search-title" style="margin:0">Commentary · <span style="white-space:nowrap">' + escapeHtml(title) + '</span></h2>' +
           '<button type="button" id="cm-listen" class="cm-btn" title="Read the commentary aloud, in this order">▶ Listen</button>' +
+          '<button type="button" id="cm-pick" class="cm-btn" aria-pressed="false" title="Pick the sections to play, in the order you tap them">Pick</button>' +
           '<button type="button" id="cm-shape" class="cm-btn" title="Open Shape">Shape</button>' +
           '<button type="button" id="cm-print" class="cm-btn">Print</button>' +
           '<button type="button" id="cm-copy" class="cm-btn">Copy</button>' +
           '<button type="button" id="cm-find" class="cm-btn" title="Find a word in this commentary (also helps with spelling)">Find</button>' +
           '<button type="button" class="close search-close" id="cm-close" aria-label="Close">×</button></div>' +
         '<div class="find-bar" id="cm-find-bar" hidden></div>' +
+        '<div class="pick-row" id="cm-pick-row" hidden></div>' +
         '<div class="cm-tools">' +
           '<div class="cm-jumps">' + jump + '</div>' +
           '<div class="cm-switches">' + orderSwitch +
@@ -18177,8 +18340,71 @@ async function openCommentary(bookId, chapter, opts = {}) {
     if (opts.csOverlay) { close(); openShapeFromChapterStudy(opts.csOverlay); }
     else openStructureShape(m.book, chapter);
   };
-  $('#cm-listen', overlay).onclick = () => {
-    const segs = commentarySegments(m, view);
+  // v7.55.0: Pick — tap sections, parts and pairs in the order you want them; Listen plays only those.
+  const picks = [];
+  const pickRow = $('#cm-pick-row', overlay);
+  const pickBtn = $('#cm-pick', overlay);
+  const listenBtn = $('#cm-listen', overlay);
+  const unitName = (u) => {
+    if (u === 'overview') return 'Overview';
+    if (u.indexOf('back-') === 0) { const x = m.sections.find((y) => y.id === u.slice(5)); return 'Back to ' + (x ? x.label : 'center'); }
+    for (const x of m.sections) {
+      if (x.id === u) return x.label;
+      const pt = (x.parts || []).find((y) => y.id === u);
+      if (pt) return pt.label;
+    }
+    const pr = (m.pairs || []).find((y) => y.id === u);
+    return pr ? pr.label.replace(/\s*\/\s*/g, '/') : u;
+  };
+  // Units that have something to read, in page order (a section's parts come right after it).
+  const pickUnits = () => {
+    const seen = [];
+    commentarySegments(m, Object.assign({}, view, { hideEmpty: true })).forEach((sg) => { if (!seen.includes(sg.unit)) seen.push(sg.unit); });
+    return seen;
+  };
+  const paintPicks = () => {
+    const on = pickBtn.getAttribute('aria-pressed') === 'true';
+    pickRow.hidden = !on;
+    listenBtn.textContent = picks.length ? '▶ Listen to ' + picks.length + ' picked' : '▶ Listen';
+    if (!on) return;
+    const units = pickUnits();
+    for (let i = picks.length - 1; i >= 0; i--) if (!units.includes(picks[i])) picks.splice(i, 1);
+    pickRow.innerHTML = '<span class="pick-hint">Tap in the order to play:</span>' +
+      units.map((u) => {
+        const k = picks.indexOf(u);
+        return '<button type="button" class="cm-jump pick-chip' + (u.indexOf('sub-') === 0 ? ' pick-part' : '') + (k >= 0 ? ' pick-on' : '') + '" data-unit="' + attrEsc(u) + '">' +
+          escapeHtml(unitName(u)) + (k >= 0 ? '<span class="pick-ord">' + (k + 1) + '</span>' : '') + '</button>';
+      }).join('') +
+      (picks.length ? '<button type="button" class="cm-btn pick-clear">Clear</button>' : '');
+    pickRow.querySelectorAll('.pick-chip').forEach((b) => {
+      b.onclick = () => {
+        const u = b.dataset.unit;
+        const k = picks.indexOf(u);
+        if (k >= 0) picks.splice(k, 1); else picks.push(u);
+        if (narr.opts && narr.opts.source === 'commentary') narrClose();
+        paintPicks();
+      };
+    });
+    const cl = pickRow.querySelector('.pick-clear');
+    if (cl) cl.onclick = () => { picks.length = 0; paintPicks(); };
+  };
+  pickBtn.onclick = () => {
+    const on = pickBtn.getAttribute('aria-pressed') !== 'true';
+    pickBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    pickBtn.classList.toggle('active', on);
+    paintPicks();
+  };
+  listenBtn.onclick = () => {
+    let segs = commentarySegments(m, view);
+    if (picks.length) {
+      const all = commentarySegments(m, Object.assign({}, view, { hideEmpty: true }));
+      segs = [];
+      // A whole section brings its parts with it, unless you picked a part on its own.
+      const expand = (u) => (u.indexOf('el-') === 0
+        ? [u].concat(pickUnits().filter((x) => x.indexOf('sub-' + u.slice(3) + '-') === 0 && !picks.includes(x)))
+        : [u]);
+      picks.forEach((p) => expand(p).forEach((u) => all.forEach((sg) => { if (sg.unit === u) segs.push(sg); })));
+    }
     if (!segs.length) { showAppStatus('Nothing to read.', 'fail'); return; }
     if (opts.csOverlay && opts.csOverlay._narr) opts.csOverlay._narr.stop(true);
     narrReq = null;
@@ -18215,6 +18441,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
       article.innerHTML = commentaryHtml(m, view.order);
       bindEdits();
       paint();
+      paintPicks();
       remember();
       scroller.scrollTop = 0;
       finder.refresh();
@@ -26349,7 +26576,7 @@ function openHelp() {
         From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
 
         <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images). While reading, the <strong>Find</strong> box at the top marks every place a word or phrase occurs, jumps to the first and shows how many were found (‹ › or Enter step through them); a note opened from a list search arrives with that search already marked. Lines starting with | in a note show as a table, and a paragraph starting ## starts with a heading. <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document.
+        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images). While reading, the <strong>Find</strong> box at the top marks every place a word or phrase occurs, jumps to the first and shows how many were found (‹ › or Enter step through them); a note opened from a list search arrives with that search already marked. Lines starting with | in a note show as a table, and a paragraph starting ## starts with a heading. <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document. <strong>▶ Listen</strong> reads the note aloud: select some text first to hear only that. In a note with structure sections (a copied Commentary: <em>A · vv. 1–8 — …</em>), <strong>Pick</strong> shows the section letters; tap them in the order you want, and ▶ plays only those.
         These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
 
         <p style="margin-bottom:1rem"><strong>Study Index</strong><br>

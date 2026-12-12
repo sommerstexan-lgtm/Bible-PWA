@@ -1,3 +1,10 @@
+## New in 7.55.0
+**Listen to a General note, or just the sections you pick**
+- **General notes:** reading a note now has **▶ Listen** at the bottom. It reads the whole note (title first, your words in the notes voice). Select some text first and it reads only that.
+- In a note that holds a commentary (pasted from Commentary → Copy, with headings like *A · vv. 1–8 — …*, *A / A′ together*, *B.1 · v. 9*), a **Pick** button shows the section letters. Tap them in the order you want; green numbers show the order, and the button says **▶ 2 picked**. Tap a letter again to take it out, or **Clear**. Section headings are said properly: "A prime, verses 24 to 33."
+- **Commentary page:** a new **Pick** button beside ▶ Listen does the same: tap sections, parts and pairs (A, B.1, A/A′ …) in any order and ▶ Listen plays only those. Picking a whole section includes its parts unless you pick a part on its own.
+- The part being read is highlighted and kept in view.
+
 ## New in 7.54.0
 **Narrator reads your section notes on the Literary structure view**
 - Chapter study, Narrator: when the first menu shows **Literary structure**, tapping a letter (A, B′, A/A′, B.1 …) now reads what you wrote for that section: its name, then each question you answered and your answer (in the notes voice). Empty questions are skipped. Before, it read the section's verses even though your notes were on screen.

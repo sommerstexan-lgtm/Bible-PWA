@@ -5568,3 +5568,16 @@ select.book-select-hidden { display: none !important; }
 .kjv-suggest-row { margin: 0.15rem 0; line-height: 2.1; font-size: 0.95rem; }
 .kjv-suggest-btn { min-height: 34px; padding: 0.1rem 0.7rem; margin: 0.1rem 0.15rem; border-radius: 999px; font-size: 0.92rem; }
 .kjv-suggest-note { display: block; color: var(--text-dim); font-size: 0.85rem; line-height: 1.4; }
+
+/* v7.55.0: Pick sections to play (Commentary, General note) */
+.pick-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0.5rem 0 0.6rem; padding: 0.45rem 0.5rem; border: 1px dashed var(--border); border-radius: 8px; }
+.pick-row[hidden] { display: none; }
+.pick-hint { font-size: 0.88rem; color: var(--text-dim); margin-right: 0.2rem; }
+.pick-chip { position: relative; min-width: 40px; min-height: 36px; padding: 0.1rem 0.55rem; font-weight: 700; font-size: 0.92rem; border-radius: 6px; }
+.pick-chip.pick-part { font-size: 0.82rem; border-style: dashed; }
+.pick-chip.pick-on { border-color: var(--success); box-shadow: 0 0 0 1px var(--success); }
+.pick-ord { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--success); color: #0b1a24; font-size: 0.75rem; line-height: 20px; text-align: center; }
+.pick-clear { min-height: 36px; padding: 0 0.7rem; font-size: 0.9rem; }
+#cm-pick.active, #gn-pick.active { background: var(--accent); color: #0b1a24; font-weight: 700; }
+.gn-split-panel .gn-foot .gn-listen { background: #1e5a32; color: #fff; }
+.gn-reading { background: rgba(244, 196, 48, 0.14); border-radius: 6px; box-shadow: -6px 0 0 rgba(244, 196, 48, 0.14), 6px 0 0 rgba(244, 196, 48, 0.14); }
