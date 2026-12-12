@@ -5581,3 +5581,13 @@ select.book-select-hidden { display: none !important; }
 #cm-pick.active, #gn-pick.active { background: var(--accent); color: #0b1a24; font-weight: 700; }
 .gn-split-panel .gn-foot .gn-listen { background: #1e5a32; color: #fff; }
 .gn-reading { background: rgba(244, 196, 48, 0.14); border-radius: 6px; box-shadow: -6px 0 0 rgba(244, 196, 48, 0.14), 6px 0 0 rgba(244, 196, 48, 0.14); }
+
+/* v7.57.0: Focus (Commentary and General note) */
+.cm-focus { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-top: 0.45rem; }
+.cm-focus-h { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 0.15rem; }
+.cm-focus .cm-preset.active, .pick-preset.active { background: var(--accent); color: #0b1a24; font-weight: 700; }
+.cm-focus-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 0.25rem; }
+.cm-fchip { min-height: 32px; padding: 0.1rem 0.6rem; font-size: 0.85rem; border-radius: 16px; opacity: 0.7; }
+.cm-fchip.on { opacity: 1; border-color: var(--success); color: var(--text); }
+.pick-preset { min-height: 34px; padding: 0 0.7rem; font-size: 0.9rem; border-radius: 6px; }
+.gn-focus-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; width: 100%; padding-bottom: 0.4rem; margin-bottom: 0.2rem; border-bottom: 1px dashed var(--border); }

@@ -1,3 +1,11 @@
+## New in 7.57.0
+**Focus: read and listen to the kind of notes you want right now**
+- **Commentary page:** a **Focus** row under the title. **Story** = main points and pairs (how the chapter flows). **Word study** = what stands out and is repeated, with the pairs. **Everything** = every note. Chips beside them (✓ Story, Word links, Connects, Still open, Shows God, Pairs) turn single kinds on or off; only kinds you have written in this chapter are shown.
+- The page, **▶ Listen**, **Print** and **Copy** all follow the focus, so what you see is what you hear. A section with notes, but none in focus, says *Nothing here for this focus* on the page and is skipped when listening. Your focus is remembered; **Story** is the starting focus.
+- **Word notes are spoken cleanly:** ==== lines are skipped, *compared to A'1* is said "Compared with A prime, part 1", and each list line gets a pause.
+- **General notes:** the **Choose** button (was Pick) now has the same Focus row above the section letters, for notes copied from Commentary with Labels on (*Stands out — …*). ▶ Listen follows it, and says which focus it is using.
+- A section's parts are read when the section has nothing written *in focus* (in Word study, B.1's word notes are read when B has none).
+
 ## New in 7.56.0
 **▶ Listen reads in study order, each section once**
 - **Study order, always.** ▶ Listen on the Commentary page and in a General note reads A, A′, then A / A′ together; B, B′, then B / B′ together … the center last. That is the order you study in, even when the page shows Story order or the note was copied in Story order. The Pairs / Story switch now changes only what you see, print and copy.

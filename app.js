@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.56.0';
+const APP_VERSION = '7.57.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15373,7 +15373,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
         <div class="gn-foot-read">
           <button type="button" id="gn-edit" class="gn-primary">Edit</button>
           <button type="button" id="gn-listen" class="gn-listen" title="Read this note aloud. Select text first to hear only that; use Pick to choose sections.">▶ Listen</button>
-          <button type="button" id="gn-pick" aria-pressed="false" title="Pick the sections to play, in the order you tap them" hidden>Pick</button>
+          <button type="button" id="gn-pick" aria-pressed="false" title="Choose what to play: a focus (Story, Word study …) and which sections" hidden>Choose</button>
           <button type="button" id="gn-open-passage" hidden>Open passage</button>
         </div>
         <div class="gn-foot-more">
@@ -15976,6 +15976,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   const GN_EMPTY_RE = /^(No commentary yet\.?|No main point written for the center yet\.?)$/i;
   const gnPicks = [];
   let gnPickStudy = false;
+  let gnFocus = cmFocusGet();
   const gnListenBtn = $('#gn-listen', overlay);
   const gnPickBtn = $('#gn-pick', overlay);
   let gnSel = '';
@@ -16010,6 +16011,25 @@ function openGeneralNoteEditor(existing, opts = {}) {
       out.blocks.push({ el, sect: cur ? cur.id : '', head });
       if (cur) cur.blocks.push(bi); else out.intro.push(bi);
     });
+    // v7.57.0: which kind of note each block is, from the lead the Commentary copy puts on it
+    // ("Stands out — …"). A paragraph with no lead continues the one before it; the first is the
+    // main point (Story). Everything in a pair section is Pairs.
+    const LEAD_RE = /^(Stands out|Connects|Still open|Shows|How they correspond|Read together|Toward the center)\s+—\s+/;
+    const LEAD_KEY = { 'Stands out': 'links', 'Connects': 'connects', 'Still open': 'open', 'Shows': 'shows' };
+    out.sects.forEach((x) => {
+      let prev = 'story';
+      x.blocks.forEach((bi, k) => {
+        const b = out.blocks[bi];
+        const t = String(b.el.innerText || '').trim();
+        const body = (k === 0 ? t.split('\n').slice(1).join('\n') : t).trim();
+        const lm = body.match(LEAD_RE);
+        if (x.kind === 'pair') b.field = 'pairs';
+        else if (lm) b.field = LEAD_KEY[lm[1]] || 'pairs';
+        else b.field = prev;
+        prev = b.field;
+        b.body = body;
+      });
+    });
     // Has the section anything written besides its heading line?
     out.sects.forEach((x) => {
       x.written = x.blocks.some((bi, k) => {
@@ -16027,7 +16047,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
   // Section ids in study order: per pair, its sections then the pair; then sections in no pair;
   // the center last. Parts follow their section only when it has nothing written.
-  function gnStudyOrder(g) {
+  function gnStudyOrder(g, focus) {
     const main = g.sects.filter((x) => x.kind === 'sect');
     const pairs = g.sects.filter((x) => x.kind === 'pair');
     const byLabel = (l) => main.find((x) => x.label === l);
@@ -16036,14 +16056,18 @@ function openGeneralNoteEditor(existing, opts = {}) {
     pairs.forEach((p) => { p.pairOf.forEach((l) => add(byLabel(l))); add(p); });
     main.filter((x) => !x.center).forEach(add);
     main.filter((x) => x.center).forEach(add);
-    return gnWithParts(g, order);
+    return gnWithParts(g, order, focus);
   }
-  function gnWithParts(g, ids) {
+  function gnWithParts(g, ids, focus) {
     const out = [];
+    // Written in focus: has a block of a focused kind with real text.
+    const writtenIn = (x) => (focus
+      ? x.blocks.some((bi) => { const b = g.blocks[bi]; return b.body && !GN_EMPTY_RE.test(b.body) && focus.includes(b.field); })
+      : x.written);
     ids.forEach((id) => {
       out.push(id);
       const x = g.sects.find((y) => y.id === id);
-      if (x && x.kind === 'sect' && !x.written) {
+      if (x && x.kind === 'sect' && !writtenIn(x)) {
         g.sects.filter((y) => y.kind === 'part' && y.parent === x.label).forEach((y) => out.push(y.id));
       }
     });
@@ -16061,19 +16085,28 @@ function openGeneralNoteEditor(existing, opts = {}) {
     return (lead + rest).trim().replace(/[.:,]?$/, '.');
   }
   const withStop = (t) => t.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (/[.!?:;,…"”’)]$/.test(l) ? l : l + '.')).join(' ');
-  function gnBlockSegs(b, bi, out) {
+  const gnSpeakBody = (b, t) => {
+    const lm = t.match(/^(Stands out|Connects|Still open|Shows|How they correspond|Read together|Toward the center)\s+—\s+/);
+    const lead = lm ? lm[1] + '. ' : '';
+    const body = lm ? t.slice(lm[0].length) : t;
+    return lead + (b.field === 'links' ? cmSpeakWordNotes(body) : withStop(body));
+  };
+  function gnBlockSegs(b, bi, out, focus) {
     const el = b.el;
     const text = String(el.innerText || el.textContent || '').trim();
     if (!text || b.skip) return;
     const meta = { gnb: bi };
     const lab = b.sect || 'Note';
+    const inFocus = !focus || !b.field || focus.includes(b.field);
     if (b.head) {
       const lines = text.split('\n');
       out.push({ text: gnSpokenHead(lines.shift().trim()), voice: 'main', unit: bi, label: lab, meta });
       const rest = lines.join('\n').trim();
-      if (rest && !GN_EMPTY_RE.test(rest)) out.push({ text: withStop(rest), voice: 'note', unit: bi, label: lab, meta });
+      if (rest && inFocus && !GN_EMPTY_RE.test(rest)) out.push({ text: gnSpeakBody(b, rest), voice: 'note', unit: bi, label: lab, meta });
       return;
     }
+    if (!inFocus) return;
+    if (b.field && b.sect) { if (!GN_EMPTY_RE.test(text)) out.push({ text: gnSpeakBody(b, text), voice: 'note', unit: bi, label: lab, meta }); return; }
     if (/^H\d$/.test(el.tagName)) { out.push({ text: text + '.', voice: 'main', unit: bi, label: lab, meta }); return; }
     if (GN_EMPTY_RE.test(text)) return;
     // Each line ends with a pause ("Outside in" is a heading, not the start of the next sentence).
@@ -16084,6 +16117,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     const g = gnBlocks();
     const main = g.sects.filter((x) => x.kind === 'sect');
     if (gnPickBtn) gnPickBtn.hidden = main.length < 2;
+    gnFocus = cmFocusGet();
     for (let i = gnPicks.length - 1; i >= 0; i--) if (!main.some((x) => x.id === gnPicks[i])) gnPicks.splice(i, 1);
     const on = gnPickBtn && !gnPickBtn.hidden && gnPickBtn.getAttribute('aria-pressed') === 'true';
     if (gnListenBtn) gnListenBtn.textContent = gnPicks.length ? '▶ ' + gnPicks.length + ' picked' : '▶ Listen';
@@ -16092,7 +16126,14 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (!on) return;
     const study = gnStudyOrder(g);
     const shown = study.map((id) => main.find((x) => x.id === id)).filter(Boolean);
-    row.innerHTML = '<span class="pick-hint">' + (gnPickStudy ? 'Pick sections (played in study order):' : 'Tap in the order to play:') + '</span>' +
+    const kinds = CM_FOCUS_KEYS.filter((k) => g.blocks.some((b) => b.field === k && b.body && !GN_EMPTY_RE.test(b.body)));
+    const pre = cmFocusPreset(gnFocus);
+    const focusRow = kinds.length > 1 ? '<div class="gn-focus-row"><span class="pick-hint">Focus:</span>' +
+      [['story', 'Story'], ['words', 'Word study'], ['all', 'Everything']].map(([k, l]) =>
+        '<button type="button" class="pick-preset' + (pre === k ? ' active' : '') + '" data-preset="' + k + '">' + l + '</button>').join('') +
+      kinds.map((k) => { const on = gnFocus.includes(k); return '<button type="button" class="cm-fchip' + (on ? ' on' : '') + '" data-fk="' + k + '">' + (on ? '✓ ' : '') + escapeHtml(CM_FOCUS_NAMES[k]) + '</button>'; }).join('') +
+      '</div>' : '';
+    row.innerHTML = focusRow + '<span class="pick-hint">' + (gnPickStudy ? 'Pick sections (played in study order):' : 'Tap in the order to play:') + '</span>' +
       shown.map((x) => {
         const k = gnPicks.indexOf(x.id);
         return '<button type="button" class="pick-chip' + (k >= 0 ? ' pick-on' : '') + '" data-sect="' + attrEsc(x.id) + '" title="' + attrEsc(x.line) + '">' +
@@ -16110,6 +16151,21 @@ function openGeneralNoteEditor(existing, opts = {}) {
       };
     });
     row.querySelector('.pick-study').onclick = () => { gnPickStudy = !gnPickStudy; paintGnPicks(); };
+    const setF = (list) => {
+      gnFocus = list.length ? list : CM_FOCUS_PRESETS.story.slice();
+      cmFocusSet(gnFocus);
+      if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
+      paintGnPicks();
+    };
+    row.querySelectorAll('.pick-preset').forEach((b) => { b.onclick = () => setF(CM_FOCUS_PRESETS[b.dataset.preset].slice()); });
+    row.querySelectorAll('.cm-fchip').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.fk;
+        const next = gnFocus.includes(k) ? gnFocus.filter((x) => x !== k) : gnFocus.concat(k);
+        if (!next.some((x) => kinds.includes(x))) { showAppStatus('Keep at least one kind of note in focus.', 'info'); return; }
+        setF(CM_FOCUS_KEYS.filter((x) => next.includes(x)));
+      };
+    });
     const cl = row.querySelector('.pick-clear');
     if (cl) cl.onclick = () => { gnPicks.length = 0; paintGnPicks(); };
   }
@@ -16133,25 +16189,36 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const g = gnBlocks();
       const { blocks } = g;
       const segs = [];
-      const readSect = (id) => { const x = g.sects.find((y) => y.id === id); if (x) x.blocks.forEach((bi) => gnBlockSegs(blocks[bi], bi, segs)); };
+      // Kinds of notes this note has; Focus only applies when it has more than one.
+      const kinds = new Set(blocks.filter((b) => b.field && b.body && !GN_EMPTY_RE.test(b.body)).map((b) => b.field));
+      const focus = kinds.size > 1 ? gnFocus : null;
+      const readSect = (id) => {
+        const x = g.sects.find((y) => y.id === id);
+        if (!x) return;
+        // A section with nothing in focus is left out, heading and all.
+        if (focus && !x.blocks.some((bi) => blocks[bi].body && !GN_EMPTY_RE.test(blocks[bi].body) && focus.includes(blocks[bi].field))) return;
+        x.blocks.forEach((bi) => gnBlockSegs(blocks[bi], bi, segs, focus));
+      };
       let what;
       if (gnSel) {
         segs.push({ text: gnSel.replace(/\s+/g, ' '), voice: 'note', unit: 0, label: 'Selected text', meta: {} });
         what = 'the selected text';
       } else if (gnPicks.length) {
-        const study = gnStudyOrder(g);
+        const study = gnStudyOrder(g, focus);
         const seq = gnPickStudy ? study.filter((id) => gnPicks.includes(id)) : gnPicks.slice();
         const pairs = g.sects.filter((x) => x.kind === 'pair').map((p) => ({
           id: p.id, sects: p.pairOf.map((l) => { const y = g.sects.find((z) => z.kind === 'sect' && z.label === l); return y ? y.id : '?'; })
         }));
-        gnWithParts(g, pickOrderWithPairs(seq, pairs)).forEach(readSect);
+        gnWithParts(g, pickOrderWithPairs(seq, pairs), focus).forEach(readSect);
         what = gnPicks.length + ' picked section' + (gnPicks.length === 1 ? '' : 's') + (gnPickStudy ? ', in study order' : '');
+        if (focus) what += ' · Focus: ' + (({ story: 'Story', words: 'Word study', all: 'Everything' })[cmFocusPreset(gnFocus)] || gnFocus.map((k) => CM_FOCUS_NAMES[k]).join(', '));
       } else {
         segs.push({ text: title + '.', voice: 'main', unit: -1, label: title, meta: {} });
         g.intro.forEach((bi) => gnBlockSegs(blocks[bi], bi, segs));
-        const order = g.sects.length ? gnStudyOrder(g) : [];
+        const order = g.sects.length ? gnStudyOrder(g, focus) : [];
         order.forEach(readSect);
         what = g.sects.some((x) => x.kind === 'sect') ? 'the whole note, in study order' : 'the whole note';
+        if (focus) what += ' · Focus: ' + (({ story: 'Story', words: 'Word study', all: 'Everything' })[cmFocusPreset(gnFocus)] || gnFocus.map((k) => CM_FOCUS_NAMES[k]).join(', '));
       }
       gnSel = '';
       if (!segs.length || (segs.length === 1 && segs[0].unit === -1)) { showAppStatus('Nothing to read in this note.', 'fail'); return; }
@@ -18149,6 +18216,80 @@ async function commentaryModel(bookId, chapter, draft) {
   return { book, chapter, s, sections, pairs, centers, overview };
 }
 
+// ---------- v7.57.0: Focus — which kinds of notes the Commentary shows, reads and copies ----------
+// Section fields: 0 main point (Story), 1 stands out (Word links), 2 connects, 3 still open, 4 shows.
+const CM_FOCUS_KEYS = ['story', 'links', 'connects', 'open', 'shows', 'pairs'];
+const CM_FOCUS_NAMES = { story: 'Story', links: 'Word links', connects: 'Connects', open: 'Still open', shows: 'Shows God', pairs: 'Pairs' };
+const CM_FOCUS_PRESETS = {
+  story: ['story', 'pairs'],
+  words: ['links', 'pairs'],
+  all: CM_FOCUS_KEYS.slice()
+};
+const CM_FOCUS_KEY = 'kjv-commentary-focus';
+function cmFocusGet() {
+  try {
+    const f = JSON.parse(localStorage.getItem(CM_FOCUS_KEY) || 'null');
+    if (Array.isArray(f)) { const ok = f.filter((k) => CM_FOCUS_KEYS.includes(k)); if (ok.length) return ok; }
+  } catch (_) {}
+  return CM_FOCUS_PRESETS.story.slice();
+}
+function cmFocusSet(list) {
+  try { localStorage.setItem(CM_FOCUS_KEY, JSON.stringify(list)); } catch (_) {}
+}
+function cmFocusPreset(list) {
+  const same = (a, b) => a.length === b.length && a.every((k) => b.includes(k));
+  return Object.keys(CM_FOCUS_PRESETS).find((k) => same(list, CM_FOCUS_PRESETS[k])) || '';
+}
+// The model with only the focused fields. A section that has notes, but none in focus, is
+// marked focusOut: the page says so, and Listen, Print and Copy leave it out.
+function cmFocusModel(m, focus) {
+  if (!m || !m.sections) return m;
+  const f = new Set(focus && focus.length ? focus : CM_FOCUS_KEYS);
+  const keep = (answers) => answers.filter((a) => f.has(CM_FOCUS_KEYS[a.i]));
+  const sections = m.sections.map((x) => {
+    const parts = x.parts.map((p) => {
+      const answers = keep(p.answers);
+      return Object.assign({}, p, { answers, focusOut: p.answers.length > 0 && !answers.length });
+    });
+    const answers = keep(x.answers);
+    const y = Object.assign({}, x, { answers, parts });
+    y.empty = !answers.length && !parts.some((p) => p.answers.length);
+    y.focusOut = y.empty && !x.empty;
+    return y;
+  });
+  const byId = (id) => sections.find((y) => y.id === id);
+  const pairs = m.pairs.map((p) => Object.assign({}, p, {
+    off: !f.has('pairs'), answers: f.has('pairs') ? p.answers : [], sects: p.sects.map((x) => byId(x.id) || x)
+  }));
+  return Object.assign({}, m, {
+    sections, pairs, centers: sections.filter((x) => x.center),
+    overview: f.has('story') ? m.overview : [], noStory: !f.has('story'), focus: Array.from(f)
+  });
+}
+// Which focus chips are worth showing: kinds with something written in this chapter.
+function cmFocusAvailable(m) {
+  const have = new Set();
+  (m.sections || []).forEach((x) => {
+    x.answers.forEach((a) => have.add(CM_FOCUS_KEYS[a.i]));
+    x.parts.forEach((p) => p.answers.forEach((a) => have.add(CM_FOCUS_KEYS[a.i])));
+  });
+  if ((m.pairs || []).some((p) => p.answers.length)) have.add('pairs');
+  if ((m.overview || []).length) have.add('story');
+  return CM_FOCUS_KEYS.filter((k) => have.has(k));
+}
+// Word-study notes spoken cleanly: ==== rules are dropped, "compared to A'1" becomes a heading,
+// and each list line ends with a pause.
+function cmSpeakWordNotes(text) {
+  return String(text || '').split(/\n/).map((l) => l.trim())
+    .filter((l) => l && !/^[=\-_*~#]{3,}$/.test(l))
+    .map((l) => {
+      const cmp = l.match(/^compared (?:to|with)\s+([A-Z][′'’″]*)\s*\.?\s*(\d+)?\s*:?$/i);
+      if (cmp) return 'Compared with ' + spokenLabel(cmp[1].replace(/['’]/g, '′') + (cmp[2] ? '.' + cmp[2] : '')) + '.';
+      l = l.replace(/^[-–•*]\s*/, '').replace(/^v(\d+)\b/i, 'verse $1,');
+      return /[.!?:;,…"”’)]$/.test(l) ? l : l + '.';
+    }).join(' ');
+}
+
 function cmParas(text) {
   return String(text).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 }
@@ -18196,12 +18337,15 @@ function cmSteps(m, order) {
 
 function commentaryHtml(m, order) {
   const { book, chapter } = m;
+  // Story order with pairs out of focus: no "Seeing the shape" heading over nothing.
+  const shapeEmpty = m.pairs.every((p) => p.off) && m.noStory;
   let html = '';
   if (m.overview.length) {
     html += '<section class="cm-block cm-overview" data-cm="overview"><h3 class="cm-h">Overview</h3>' + cmAnswersHtml(m.overview, CM_OVERVIEW_LEADS) + '</section>';
   }
   cmSteps(m, order).forEach((st) => {
     if (st.kind === 'h') {
+      if (st.id === 'shape' && shapeEmpty && order === 'story') return;
       html += '<h2 class="cm-part-h"' + (st.id ? ' data-cm="' + st.id + '"' : '') + '>' + escapeHtml(st.text) + '</h2>';
     } else if (st.kind === 'sect') {
       const x = st.x;
@@ -18210,8 +18354,9 @@ function commentaryHtml(m, order) {
         cmTagHtml(x.label, x.range, x.id, x.center ? ' <b class="cm-center-badge">center</b>' : '') +
         (x.title ? '<h3 class="cm-h">' + escapeHtml(x.title) + '</h3>' : '') +
         (hasParts ? '' : cmVersesHtml(book, chapter, x.range)) +
-        (x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
+        (x.focusOut ? '<p class="cm-none">Nothing here for this focus.</p>' : x.empty ? '<p class="cm-none">No commentary yet.</p>' : cmAnswersHtml(x.answers, CM_LEADS));
       x.parts.forEach((p) => {
+        if (x.focusOut || p.focusOut) return;
         html += '<div class="cm-sub' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
           cmTagHtml(p.label, p.range, p.id) +
           (p.title ? '<h4 class="cm-h4">' + escapeHtml(p.title) + '</h4>' : '') +
@@ -18221,11 +18366,13 @@ function commentaryHtml(m, order) {
       html += '</section>';
     } else if (st.kind === 'pair') {
       const p = st.p;
+      if (p.off) return;
       html += '<section class="cm-block cm-pair' + (p.answers.length ? '' : ' cm-empty') + '" data-cm="' + p.id + '">' +
         cmTagHtml(p.label + ' together', '', p.id) +
         (p.answers.length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) : '<p class="cm-none">No commentary yet.</p>') + '</section>';
     } else if (st.kind === 'back') {
       const x = st.x;
+      if (m.noStory) return;
       const main = x.answers.find((a) => a.i === 0);
       html += '<section class="cm-block cm-pair cm-center' + (main ? '' : ' cm-empty') + '" data-cm="back-' + x.id + '">' +
         cmTagHtml('Back to the center: ' + x.label, x.range, x.id) +
@@ -18247,23 +18394,23 @@ function commentaryPage(m, view) {
     if (st.kind === 'h') { push(st.text, ''); return; }
     if (st.kind === 'sect') {
       const x = st.x;
-      if (x.empty && view.hideEmpty) return;
+      if ((x.empty && view.hideEmpty) || x.focusOut) return;
       const head = (st.centerLast ? 'The center: ' : '') + x.label + (x.range ? ' · ' + cmRangeText(x.range) : '') + (x.title ? ' — ' + x.title : '');
       const vt = x.parts.length ? '' : verses(x.range);
       push(head, [vt, x.empty ? 'No commentary yet.' : body(x.answers, CM_LEADS)].filter(Boolean).join('\n\n'));
       x.parts.forEach((p) => {
-        if (!p.answers.length && view.hideEmpty) return;
+        if ((!p.answers.length && view.hideEmpty) || p.focusOut) return;
         push(p.label + (p.range ? ' · ' + cmRangeText(p.range) : '') + (p.title ? ' — ' + p.title : ''),
           [verses(p.range), p.answers.length ? body(p.answers, CM_LEADS) : 'No commentary yet.'].filter(Boolean).join('\n\n'));
       });
     } else if (st.kind === 'pair') {
       const p = st.p;
-      if (!p.answers.length && view.hideEmpty) return;
+      if (p.off || (!p.answers.length && view.hideEmpty)) return;
       push(p.label + ' together', p.answers.length ? body(p.answers, CM_PAIR_LEADS) : 'No commentary yet.');
     } else if (st.kind === 'back') {
       const x = st.x;
       const main = x.answers.find((a) => a.i === 0);
-      if (!main && view.hideEmpty) return;
+      if (m.noStory || (!main && view.hideEmpty)) return;
       push('Back to the center: ' + x.label + (x.title ? ' — ' + x.title : ''), main ? main.text : 'No main point written for the center yet.');
     }
   });
@@ -18297,7 +18444,9 @@ function commentarySegments(m, view) {
     meta: { cm: unit }
   });
   const say = (unit, label, answers, leads) => answers.forEach((a) => segs.push({
-    unit, label, voice: 'note', text: (view.labels && leads[a.i] ? leads[a.i] + '. ' : '') + a.text, meta: { cm: unit }
+    unit, label, voice: 'note',
+    text: (view.labels && leads[a.i] ? leads[a.i] + '. ' : '') + (leads === CM_LEADS && a.i === 1 ? cmSpeakWordNotes(a.text) : a.text),
+    meta: { cm: unit }
   }));
   const verses = (unit, label, range) => {
     if (!view.verses) return;
@@ -18310,7 +18459,7 @@ function commentarySegments(m, view) {
   cmSteps(m, view.order).forEach((st) => {
     if (st.kind === 'sect') {
       const x = st.x;
-      if (x.empty && view.hideEmpty) return;
+      if ((x.empty && view.hideEmpty) || x.focusOut) return;
       if (st.centerLast) segs.push({ unit: x.id, label: 'Center ' + x.label, voice: 'main', text: 'The center.', meta: { cm: x.id } });
       head(x.id, x.label, x.range, x.title);
       // v7.56.0: Listen reads a section once, its parts folded in: the parts are read only when
@@ -18320,20 +18469,20 @@ function commentarySegments(m, view) {
       say(x.id, x.label, x.answers, CM_LEADS);
       if (foldParts) return;
       x.parts.forEach((p) => {
-        if (!p.answers.length && view.hideEmpty) return;
+        if ((!p.answers.length && view.hideEmpty) || p.focusOut) return;
         head(p.id, p.label, p.range, p.title);
         verses(p.id, p.label, p.range);
         say(p.id, p.label, p.answers, CM_LEADS);
       });
     } else if (st.kind === 'pair') {
       const p = st.p;
-      if (!p.answers.length) return;
+      if (p.off || !p.answers.length) return;
       segs.push({ unit: p.id, label: p.label, voice: 'main', text: spokenLabel(p.label.replace(/\s*\/\s*/g, '/')) + ', together.', meta: { cm: p.id } });
       say(p.id, p.label, p.answers, CM_PAIR_LEADS);
     } else if (st.kind === 'back') {
       const x = st.x;
       const main = x.answers.find((a) => a.i === 0);
-      if (!main) return;
+      if (!main || m.noStory) return;
       const unit = 'back-' + x.id;
       segs.push({ unit, label: 'Center ' + x.label, voice: 'main', text: 'Back to the center, ' + spokenLabel(x.label) + '.', meta: { cm: unit } });
       say(unit, 'Center ' + x.label, [main], CM_LEADS);
@@ -18354,7 +18503,10 @@ async function openCommentary(bookId, chapter, opts = {}) {
   }
   document.querySelectorAll('.cm-panel').forEach((p) => { const ov = p.closest('.overlay'); if (ov) closeOverlay(ov); });
   const prefs = cmPrefs();
-  const view = { labels: prefs.labels, hideEmpty: prefs.hideEmpty, verses: false, size: prefs.size, order: prefs.order };
+  const view = { labels: prefs.labels, hideEmpty: prefs.hideEmpty, verses: false, size: prefs.size, order: prefs.order, focus: cmFocusGet() };
+  // v7.57.0: the page, Listen, Print and Copy all use the focused model.
+  const fm = () => cmFocusModel(m, view.focus);
+  const focusAvail = cmFocusAvailable(m);
   const jump = m.sections.map((x) => '<button type="button" class="cm-jump" data-go="' + x.id + '"' + (x.empty ? ' data-empty="1"' : '') + '>' + escapeHtml(x.label) + '</button>').join('') +
     (m.pairs.length || m.centers.length ? '<button type="button" class="cm-jump cm-jump-shape" data-go="shape" title="Jump to Seeing the shape: the pairs, then back to the center">Pairs</button>' : '');
   const orderSwitch = m.pairs.length ? '<span class="cm-order" role="group" aria-label="Reading order">' +
@@ -18373,6 +18525,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
           '<button type="button" class="close search-close" id="cm-close" aria-label="Close">×</button></div>' +
         '<div class="find-bar" id="cm-find-bar" hidden></div>' +
         '<div class="pick-row" id="cm-pick-row" hidden></div>' +
+        '<div class="cm-focus" id="cm-focus" role="group" aria-label="Focus"></div>' +
         '<div class="cm-tools">' +
           '<div class="cm-jumps">' + jump + '</div>' +
           '<div class="cm-switches">' + orderSwitch +
@@ -18384,7 +18537,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(m, view.order) + '</article></div>' +
+      '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(fm(), view.order) + '</article></div>' +
     '</div>'
   );
   const scroller = $('.cm-scroll', overlay);
@@ -18422,12 +18575,50 @@ async function openCommentary(bookId, chapter, opts = {}) {
     scroller.scrollTop = Math.max(0, el.offsetTop - scroller.offsetTop - 6);
   };
   overlay.querySelectorAll('.cm-jump').forEach((b) => { b.onclick = () => goTo(b.dataset.go); });
-  $('#cm-print', overlay).onclick = () => printStudyPage(commentaryPage(m, view));
-  $('#cm-copy', overlay).onclick = () => copyStudyPage(commentaryPage(m, view));
+  $('#cm-print', overlay).onclick = () => printStudyPage(commentaryPage(fm(), view));
+  $('#cm-copy', overlay).onclick = () => copyStudyPage(commentaryPage(fm(), view));
   $('#cm-shape', overlay).onclick = () => {
     if (opts.csOverlay) { close(); openShapeFromChapterStudy(opts.csOverlay); }
     else openStructureShape(m.book, chapter);
   };
+  // ----- Focus (v7.57.0) -----
+  const focusBox = $('#cm-focus', overlay);
+  const rerenderFocus = () => {
+    if (narr.opts && narr.opts.source === 'commentary') narrClose();
+    article.innerHTML = commentaryHtml(fm(), view.order);
+    bindEdits();
+    paint();
+    paintPicks();
+    paintFocus();
+    finder.refresh();
+  };
+  const setFocus = (list) => {
+    view.focus = list.length ? list : CM_FOCUS_PRESETS.story.slice();
+    cmFocusSet(view.focus);
+    rerenderFocus();
+  };
+  function paintFocus() {
+    if (!focusBox) return;
+    const pre = cmFocusPreset(view.focus);
+    const presets = [['story', 'Story', 'Main points and pairs: how the chapter flows'], ['words', 'Word study', 'What stands out and is repeated, with the pairs'], ['all', 'Everything', 'Every note you wrote']];
+    focusBox.innerHTML = '<span class="cm-focus-h">Focus</span>' +
+      presets.map(([k, l, t]) => '<button type="button" class="cm-btn cm-preset' + (pre === k ? ' active' : '') + '" data-preset="' + k + '" title="' + t + '" aria-pressed="' + (pre === k) + '">' + l + '</button>').join('') +
+      '<span class="cm-focus-sep" aria-hidden="true"></span>' +
+      focusAvail.map((k) => {
+        const on = view.focus.includes(k);
+        return '<button type="button" class="cm-fchip' + (on ? ' on' : '') + '" data-fk="' + k + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + escapeHtml(CM_FOCUS_NAMES[k]) + '</button>';
+      }).join('');
+    focusBox.querySelectorAll('.cm-preset').forEach((b) => { b.onclick = () => setFocus(CM_FOCUS_PRESETS[b.dataset.preset].slice()); });
+    focusBox.querySelectorAll('.cm-fchip').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.fk;
+        const next = view.focus.includes(k) ? view.focus.filter((x) => x !== k) : view.focus.concat(k);
+        if (!next.some((x) => focusAvail.includes(x))) { showAppStatus('Keep at least one kind of note in focus.', 'info'); return; }
+        setFocus(CM_FOCUS_KEYS.filter((x) => next.includes(x)));
+      };
+    });
+  }
+
   // v7.55.0 / v7.56.0: Pick — tap sections in the order you want them; Listen plays only those.
   // Listen always reads in study order (A, A′, A/A′ … center last), whatever the page shows,
   // with each section's parts folded in. A pair's reflection follows its second section.
@@ -18441,7 +18632,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
   // Sections that can be picked, in study order (overview first).
   const pickUnits = () => {
     const seen = [];
-    commentarySegments(m, Object.assign(listenView(), { hideEmpty: true })).forEach((sg) => {
+    commentarySegments(fm(), Object.assign(listenView(), { hideEmpty: true })).forEach((sg) => {
       const u = sg.unit;
       if ((u === 'overview' || u.indexOf('el-') === 0) && !seen.includes(u)) seen.push(u);
     });
@@ -18487,7 +18678,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
     paintPicks();
   };
   listenBtn.onclick = () => {
-    const all = commentarySegments(m, Object.assign(listenView(), picks.length ? { hideEmpty: true } : {}));
+    const all = commentarySegments(fm(), Object.assign(listenView(), picks.length ? { hideEmpty: true } : {}));
     let segs = all;
     if (picks.length) {
       const study = pickUnits();
@@ -18535,7 +18726,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
       if (view.order === b.dataset.order) return;
       if (narr.opts && narr.opts.source === 'commentary') narrClose();
       view.order = b.dataset.order;
-      article.innerHTML = commentaryHtml(m, view.order);
+      article.innerHTML = commentaryHtml(fm(), view.order);
       bindEdits();
       paint();
       paintPicks();
@@ -18544,6 +18735,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
       finder.refresh();
     };
   });
+  paintFocus();
   // Ticking Verses changes what can be found: search again.
   $('#cm-verses', overlay).addEventListener('change', () => finder.refresh());
   return overlay;
