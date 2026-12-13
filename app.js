@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.68.2';
+const APP_VERSION = '7.69.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1473,6 +1473,10 @@ const SHELL_ACTIONS = {
     if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
     openGuidedStudy({ mode: 'review' });
   },
+  'chapter-stands': () => {
+    if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
+    openGuidedStudy({ status: true });
+  },
   'guided': () => {
     if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
     openGuidedStudy();
@@ -1739,6 +1743,7 @@ const SB_GROUPS = [
     { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
     { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
     { a: 'review', l: 'Review a chapter', t: 'Go back over what you wrote: the whole chapter, one pair or one part, and correct it', k: 'review revise correct check again reconsider article changed my mind earlier study' },
+    { a: 'chapter-stands', l: 'Where this chapter stands', t: 'Every section, part and pair: what is written and its word study', k: 'status where it stands progress overview inventory what is done missing chapter' },
     { a: 'guided', l: 'Guided study', t: 'A checklist for this chapter, one box at a time, from reading it through to the finished story', k: 'guided study checklist step by step procedure walk through beginner one box at a time' },
     { a: 'repeats', l: 'Repeats', t: 'Words and phrases this chapter repeats, and where', k: 'repeats repeated words phrases repetition count frequency key words survey leitwort lens' },
     { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
@@ -5820,6 +5825,44 @@ function wsNotesPlain(e, order, spoken) {
   return wsNoteLines(e, order).map((n) => (n.label ? 'In ' + (spoken ? spokenLabel(n.label) : n.label) + ': ' : (wsTogetherName(e) ? wsTogetherName(e) + ': ' : '')) + n.text).join(spoken ? ' ' : '\n  ');
 }
 
+// v7.69.0: one section's own note for a word, and nothing else ('' when none).
+function wsOwnNote(e, label) {
+  const sc = e.scope || {};
+  if (sc.type === 'sect') return sc.label === label ? String(e.why || '').trim() : '';
+  return String((e.whyBy || {})[label] || '').trim();
+}
+// The words of two sections side by side: what you wrote in A, what you wrote in B, and the
+// Together note, never run together. A part (D′.3) counts with its section (D′).
+function wsCompareHtml(kept, A, B) {
+  const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
+  const keysOf = (e) => {
+    const sc = e.scope || {};
+    const k = new Set(Object.keys(e.whyBy || {}));
+    if (sc.type === 'sect') k.add(sc.label);
+    if (sc.type === 'pair') (sc.labels || []).forEach((l) => k.add(l));
+    return [...k];
+  };
+  const list = (kept || []).filter((e) => keysOf(e).some((l) => touches(l, A) || touches(l, B)));
+  if (!list.length) return '<p class="wsc-none">No words kept for ' + escapeHtml(A) + ' or ' + escapeHtml(B) + ' yet.</p>';
+  const col = (e, X) => {
+    const lines = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
+    return lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== X ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('')
+      : '<div class="wsc-empty">—</div>';
+  };
+  return '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>' + list.map((e) => {
+    const sc = e.scope || {};
+    const both = sc.type === 'pair' && (sc.labels || []).some((l) => touches(l, A)) && (sc.labels || []).some((l) => touches(l, B));
+    const tog = both && String(e.why || '').trim() ? String(e.why).trim() : '';
+    const uns = wsUnsorted(e) ? String(e.why || '').trim() : '';
+    return '<div class="wsc-row"><div class="wsc-word"><b>' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
+      ' <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span></div>' +
+      '<div class="wsc-col">' + col(e, A) + '</div><div class="wsc-col">' + col(e, B) + '</div>' +
+      (uns ? '<div class="wsc-tog wsc-uns"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(uns) + '</div>'
+        : tog ? '<div class="wsc-tog"><span class="ws-note-lab">Together:</span> ' + escapeHtml(tog).replace(/\n/g, '<br>') + '</div>' : '') +
+      '</div>';
+  }).join('') + '</div>';
+}
+
 // The word editor (Shape's tray, Shape's list, Chapter study's section cards): where it is kept,
 // its tag, and its notes. o: { e, justAdded, choices() → scopes, where() → wsWhere, here (section
 // opened from), onScope(sc) → ok, onTag(tag), onWhy(field, text), onSplit(), onUndo(),
@@ -6781,9 +6824,14 @@ function csWsBlockHtml(ctx, unit) {
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
       (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
-      // v7.65.0: this card's own note first; the partner's note below it, dimmed.
-      wsNotesHtml(e, [unit.label, String(unit.label).replace(/\.\d+$/, '')].concat(per.map((x) => x.label)),
-        { focus: unit.label, focusBase: String(unit.label).replace(/\.\d+$/, '') }) + '</li>').join('') + '</ul></div>';
+      // v7.69.0: only this card's own note. The partner's and the Together note are read on the
+      // pair's card, side by side, where the two are compared.
+      (() => {
+        const own = wsOwnNote(e, unit.label);
+        return (own ? '<div class="cs-ws-why"><span class="ws-note-lab">In ' + escapeHtml(unit.label) + ':</span> ' + escapeHtml(own).replace(/\n/g, '<br>') + '</div>'
+          : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.</div>') +
+          (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
+      })() + '</li>').join('') + '</ul></div>';
   }
   // 2. Found in the verses.
   const chip = (text, sc, count) => {
@@ -6938,6 +6986,7 @@ function csWsFill(overlay, ctx) {
       };
     });
   });
+  overlay.querySelectorAll('.cs-ws-cmp').forEach((box) => { box.innerHTML = wsCompareHtml(ctx.kept, box.dataset.a, box.dataset.b); });
   if (scroller && anchor && anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
 }
 // Word study changed somewhere (Shape, Commentary): refresh the cards in Chapter study.
@@ -21574,6 +21623,8 @@ async function paintChapterStudyBody(overlay) {
         const sid = 'grp-' + gi;
         html += '<div class="struct-group" data-sect="' + sid + '" style="margin:0.45rem 0;padding:0.4rem 0.5rem;border:1px solid var(--accent);border-radius:8px">';
         html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(g.labels.join(' / ')) + ' together</h3>';
+        // v7.69.0: the word study of the two, side by side, for writing the pair analysis.
+        if (wsBook && g.labels.length === 2) html += '<details class="cs-ws-cmp-wrap" open><summary class="sn-q-label">Word study, side by side</summary><div class="cs-ws-cmp" data-a="' + attrEsc(g.labels[0]) + '" data-b="' + attrEsc(g.labels[1]) + '"></div></details>';
         // v7.67.0: the matched parts of this pair (chosen in Guided study), each with its own box.
         const ppUnit = { key: g.labels.join('/'), els: g.labels.map((l) => findElByLabel(s, l)).filter(Boolean), groupIdx: gi };
         const ppList = ppUnit.els.length === 2 ? gdMatchPairs(s, partNotes, ppUnit) : [];
@@ -22457,6 +22508,7 @@ async function openGuidedStudy(opts = {}) {
   let steps = build();
   let i = Math.max(0, Math.min(Number(gdState(key)[atKey()]) || 0, steps.length - 1));
   let listOpen = false;
+  let statusOpen = !!opts.status;
   const title = book.name + ' ' + chapter;
 
   const ov = document.createElement('div');
@@ -22545,6 +22597,7 @@ async function openGuidedStudy(opts = {}) {
         ? (() => { const rv = rvGet(); const qs = steps.filter((x) => x.kind === 'q'); return rv && rv.on ? '<span class="gd-count">Reviewed ' + qs.filter((x) => (rv.reviewed || {})[gdStepId(x)]).length + ' of ' + qs.length + '</span>' : ''; })()
         : '<span class="gd-count">Step ' + (i + 1) + ' of ' + n + '</span>') +
       (dl.length ? '<button type="button" class="gd-deferred" title="Steps you skipped: tap to see them">' + dl.length + ' deferred</button>' : '') +
+      '<button type="button" class="gd-stand" aria-pressed="' + statusOpen + '" title="Everything written for this chapter, section by section">Where it stands</button>' +
       '<button type="button" class="gd-all" aria-expanded="' + listOpen + '">' + (listOpen ? 'Hide steps' : 'All steps') + '</button></div>' +
       (listOpen ? '<div class="gd-list">' +
         '<div class="gd-order">Order: <button type="button" class="gd-ord" data-o="pairs" aria-pressed="' + (ctx.order === 'pairs') + '">Side by side (pairs, outside in)</button>' +
@@ -22555,7 +22608,9 @@ async function openGuidedStudy(opts = {}) {
           return head + '<button type="button" class="gd-li' + (k === i ? ' gd-here' : '') + (done ? ' gd-done' : '') + '" data-k="' + k + '">' +
             '<span class="gd-li-mark">' + (x.kind === 'check' || x.kind === 'land' ? '☰' : done ? '✓' : k < i ? '!' : '○') + '</span> ' + escapeHtml(stepName(x)) + '</button>';
         }).join('') + '</div>' : '');
-    prog.querySelector('.gd-all').onclick = () => { listOpen = !listOpen; paint(); };
+    prog.querySelector('.gd-all').onclick = () => { listOpen = !listOpen; statusOpen = false; paint(); };
+    prog.querySelector('.gd-stand').onclick = () => { statusOpen = !statusOpen; listOpen = false; paint(); };
+    if (statusOpen) { paintStatus(); return; }
     prog.querySelectorAll('.gd-msw').forEach((b) => {
       b.onclick = async () => {
         if (b.dataset.m === ctx.mode) return;
@@ -22654,7 +22709,8 @@ async function openGuidedStudy(opts = {}) {
         const tie = st.t.kind === 'group' ? tieFor(st.both[0].label) : '';
         html += (tie ? '<p class="gd-tie"><b>What the outline says ties them:</b> ' + escapeHtml(tie) + '</p>' : '') +
           '<div class="gd-sides">' + st.both.map((x) => '<div class="gd-side"><b>' + escapeHtml(x.label) + '</b> ' + escapeHtml(cmRangeText(x.range)) + notesOf(x.t, x.label) +
-            '<details class="gd-vfold"><summary>Verses</summary>' + versesHtml(x.range) + '</details></div>').join('') + '</div>';
+            '<details class="gd-vfold"><summary>Verses</summary>' + versesHtml(x.range) + '</details></div>').join('') + '</div>' +
+          '<details class="gd-wsc" open><summary>Word study, side by side</summary><div class="gd-wsc-body" data-a="' + attrEsc(st.both[0].label) + '" data-b="' + attrEsc(st.both[1].label) + '">…</div></details>';
       } else if (st.t.kind === 'ov') {
         html += '<p class="gd-tip">Now the whole chapter, in a sentence or two each. Write for someone who has not studied it.</p>';
       } else {
@@ -22776,13 +22832,15 @@ async function openGuidedStudy(opts = {}) {
       ta.addEventListener('blur', () => saveNow());
       setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (_) {} }, 30);
     }
+    const wsc = body.querySelector('.gd-wsc-body');
+    if (wsc) wsLoad(book.id, chapter).then((list) => { if (wsc.isConnected) wsc.innerHTML = wsCompareHtml(list, wsc.dataset.a, wsc.dataset.b); });
     const kept = body.querySelector('.gd-kept');
     if (kept) {
       wsLoad(book.id, chapter).then((list) => {
         const mine = list.filter((e) => { const sc = e.scope || {}; return sc.label === st.label || (sc.labels || []).includes(st.label); });
         if (!kept.isConnected) return;
         kept.innerHTML = mine.length ? '<p class="gd-note-q">In your word study for ' + escapeHtml(st.label) + ':</p><ul>' + mine.map((e) => '<li><b>' + escapeHtml(e.text) + '</b>' +
-          wsNotesHtml(e, [st.label], { focus: st.label, cls: 'gd-ws-why' }) + '</li>').join('') + '</ul>' : '';
+          (wsOwnNote(e, st.label) ? '<div class="gd-ws-why">' + escapeHtml(wsOwnNote(e, st.label)) + '</div>' : '<div class="gd-ws-why ws-note-none">No note for ' + escapeHtml(st.label) + ' yet.</div>') + '</li>').join('') + '</ul>' : '';
       });
     }
     const q = (sel) => body.querySelector(sel);
@@ -22966,6 +23024,93 @@ async function openGuidedStudy(opts = {}) {
     if (story) story.onclick = async () => { await saveNow(); openCommentary(book.id, chapter, { order: 'story' }); };
     paintFoot();
   }
+  // v7.69.0: where the chapter stands: every section, part and pair, what is written in it and
+  // its word study, with Go to the first empty box. Nothing here changes anything.
+  function paintStatus() {
+    const plan = ctx.mode === 'study' ? steps : gdPlan(ctx);
+    const SHORT = { el: ['Main point', 'Word study', 'Connects', 'Still open', 'Shows'], sub: ['Main point', 'Word study', 'Connects', 'Still open', 'Shows'],
+      group: ['Correspond', 'Clearer together', 'Toward the center'], ppair: ['Correspond', 'Clearer together', 'Toward the center'], ov: ['Key verse', 'Before the key', 'After the key', 'Unresolved'] };
+    const row = (name, range, pred, kind, wsLabel) => {
+      const qs = plan.map((x, k) => ({ x, k })).filter(({ x }) => x.kind === 'q' && pred(x));
+      if (!qs.length) return '';
+      const filled = qs.filter(({ x }) => gdGet(ctx, x.t, x.pi).trim());
+      const missing = qs.filter(({ x }) => !gdGet(ctx, x.t, x.pi).trim());
+      const k = (missing[0] || qs[0]).k;
+      return '<div class="gd-st-row' + (missing.length ? '' : ' gd-st-full') + '"><div class="gd-st-top"><b>' + escapeHtml(name) + '</b>' + (range ? ' <span class="gd-note-q">' + escapeHtml(cmRangeText(range)) + '</span>' : '') +
+        ' <span class="gd-st-n">' + filled.length + ' of ' + qs.length + '</span><button type="button" class="gd-st-go" data-k="' + k + '">' + (missing.length ? 'Write' : 'Open') + '</button></div>' +
+        '<div class="gd-st-qs">' + qs.map(({ x }) => '<span class="gd-st-q' + (gdGet(ctx, x.t, x.pi).trim() ? ' gd-done' : '') + '">' + (gdGet(ctx, x.t, x.pi).trim() ? '✓ ' : '○ ') + escapeHtml((SHORT[kind] || [])[x.pi] || x.prompt) + '</span>').join('') + '</div>' +
+        (wsLabel ? '<div class="gd-st-ws" data-l="' + attrEsc(wsLabel) + '"></div>' : '') + '</div>';
+    };
+    let html = '<div class="gd-st-headrow"><h3 class="gd-h">Where ' + escapeHtml(title) + ' stands</h3><button type="button" class="gd-st-back">◀ Back to the step</button></div>' +
+      '<p class="gd-tip">Everything written for this chapter, in the order of the text. Each section and part counts only its own boxes and its own word-study notes. <b>Write</b> opens the first empty box there.</p>';
+    if (!ctx.s) html += '<p class="gd-tip">No outline yet.</p>';
+    else {
+      html += row('Overview of the chapter', '', (x) => x.t.kind === 'ov', 'ov', '');
+      html += '<div class="gd-st-h">Sections and parts</div>';
+      ctx.s.elements.forEach((el, ei) => {
+        html += row(el.label + (el.note ? ' — ' + el.note : ''), el.range, (x) => x.t.kind === 'el' && x.t.ei === ei, 'el', el.label);
+        const sub = notes ? subsectionsFor(notes, el) : null;
+        if (sub) sub.items.forEach((it) => { html += '<div class="gd-st-part">' + row(it.label + (it.note ? ' — ' + it.note : ''), it.range, (x) => x.t.kind === 'sub' && x.t.label === it.label, 'sub', it.label) + '</div>'; });
+      });
+      const units = studyStepUnits(ctx.s).filter((u) => u.groupIdx >= 0);
+      if (units.length) html += '<div class="gd-st-h">Pairs</div>';
+      units.forEach((u) => {
+        const need = gdNeedsMatch(ctx.s, notes, u);
+        const m = (ctx.s.partMatch || {})[u.key];
+        const mk = plan.findIndex((x) => x.kind === 'match' && x.unit.key === u.key);
+        html += row(u.label.replace('/', ' / ') + ' together', '', (x) => x.t.kind === 'group' && x.t.gi === u.groupIdx, 'group', '') +
+          (need ? '<div class="gd-st-part gd-st-match">' + (m ? '✓ Matching parts: ' + escapeHtml(m.mode === 'number' ? 'same order' : m.mode === 'reverse' ? 'reverse order' : m.mode === 'none' ? 'none match' : 'chosen') : '○ Which parts match is not set yet') +
+            (mk >= 0 ? ' <button type="button" class="gd-st-go" data-k="' + mk + '">' + (m ? 'Change' : 'Set it') + '</button>' : '') + '</div>' : '');
+        gdMatchPairs(ctx.s, notes, u).forEach(([a, b]) => { const pk = gdPP(a.label, b.label); html += '<div class="gd-st-part">' + row(pk + ' together', '', (x) => x.t.kind === 'ppair' && x.t.pk === pk, 'ppair', '') + '</div>'; });
+      });
+      html += '<div class="gd-st-h">Word study</div><div class="gd-st-wsall">…</div>';
+    }
+    body.innerHTML = html;
+    body.scrollTop = 0;
+    body.querySelector('.gd-st-back').onclick = () => { statusOpen = false; paint(); };
+    body.querySelectorAll('.gd-st-go').forEach((b) => {
+      b.onclick = async () => {
+        statusOpen = false;
+        if (ctx.mode !== 'study') { await saveNow(); gdSetState(key, { [atKey()]: i, mode: 'study' }); ctx.mode = 'study'; steps = build(); }
+        go(Number(b.dataset.k));
+      };
+    });
+    wsLoad(book.id, chapter).then((list) => {
+      if (!body.isConnected) return;
+      const rel = (e, l) => { const sc = e.scope || {}; return (sc.type === 'sect' && sc.label === l) || (sc.type === 'pair' && (sc.labels || []).includes(l)) || Object.keys(e.whyBy || {}).includes(l); };
+      body.querySelectorAll('.gd-st-ws').forEach((d) => {
+        const l = d.dataset.l;
+        const mine = list.filter((e) => rel(e, l));
+        if (!mine.length) { d.innerHTML = '<span class="gd-note-q">Word study: no words kept for ' + escapeHtml(l) + '.</span>'; return; }
+        const withNote = mine.filter((e) => wsOwnNote(e, l));
+        const without = mine.filter((e) => !wsOwnNote(e, l));
+        d.innerHTML = '<span class="gd-note-q">Word study for ' + escapeHtml(l) + ':</span> ' +
+          withNote.map((e) => '<span class="gd-st-w gd-done">✓ ' + escapeHtml(e.text) + '</span>').join('') +
+          without.map((e) => '<span class="gd-st-w">○ ' + escapeHtml(e.text) + '</span>').join('') +
+          (without.length ? ' <span class="gd-note-q">(○ = no note for ' + escapeHtml(l) + ' yet)</span>' : '');
+      });
+      const all = body.querySelector('.gd-st-wsall');
+      if (all) {
+        const uns = list.filter((e) => wsUnsorted(e));
+        const none = list.filter((e) => !wsHasWhy(e));
+        all.innerHTML = '<ul class="gd-checks">' +
+          '<li class="' + (uns.length ? 'gd-bad' : 'gd-ok') + '">' + (uns.length ? '○ ' + uns.length + ' old note' + (uns.length === 1 ? '' : 's') + ' not sorted by section: ' + uns.map((e) => '<b>' + escapeHtml(e.text) + '</b> (' + escapeHtml(wsScopeName(e.scope)) + ')').join(', ') : '✓ Every word-study note is filed under its section.') + '</li>' +
+          '<li class="' + (none.length ? 'gd-bad' : 'gd-ok') + '">' + (none.length ? '○ ' + none.length + ' word' + (none.length === 1 ? '' : 's') + ' with no note anywhere: ' + none.map((e) => '<b>' + escapeHtml(e.text) + '</b>').join(', ') : '✓ Every kept word has a note.') + '</li>' +
+          '<li class="gd-ok">' + list.length + ' word' + (list.length === 1 ? '' : 's') + ' kept in this chapter. Open Shape to sort or write them.</li></ul>' +
+          '<div class="gd-actions"><button type="button" class="gd-open-shape">Open Shape</button></div>';
+        const sb = all.querySelector('.gd-open-shape');
+        if (sb) sb.onclick = () => openStructureShape(book, chapter);
+      }
+    });
+    const back = ov.querySelector('.gd-back');
+    const next = ov.querySelector('.gd-next');
+    back.disabled = true;
+    next.textContent = 'Back to the step ▶';
+    next.classList.remove('gd-skip');
+    next.hidden = false;
+    next.onclick = () => { statusOpen = false; paint(); next.onclick = () => (i === steps.length - 1 ? close() : go(i + 1)); };
+    ov.querySelector('.gd-pos').textContent = '';
+  }
   function paintFoot() {
     const st = steps[i];
     const back = ov.querySelector('.gd-back');
@@ -22975,10 +23120,10 @@ async function openGuidedStudy(opts = {}) {
     next.textContent = i === steps.length - 1 ? (ctx.mode === 'review' ? 'Close' : 'Finish') : (done ? 'Next ▶' : 'Skip for now ▶');
     next.classList.toggle('gd-skip', !done);
     next.hidden = ctx.mode === 'review' && st.kind === 'rstart' && !((rvGet() || {}).on);
+    next.onclick = () => (i === steps.length - 1 ? close() : go(i + 1));
     ov.querySelector('.gd-pos').textContent = st.kind === 'q' && !done ? 'Skipping leaves it on the deferred list' : '';
   }
   ov.querySelector('.gd-back').onclick = () => go(i - 1);
-  ov.querySelector('.gd-next').onclick = () => (i === steps.length - 1 ? close() : go(i + 1));
   // Repeats marked done, or the lens changed, while this is open.
   const onLens = () => { if (!ov.isConnected) { window.removeEventListener('lens-changed', onLens); return; } if (steps[i].kind === 'repeats') paint(); else { applyLens(body, key, '.gd-vt'); paintFoot(); } };
   window.addEventListener('lens-changed', onLens);

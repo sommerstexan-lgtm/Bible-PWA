@@ -1,3 +1,9 @@
+## New in 7.69.0
+**Word-study notes kept apart, and where a chapter stands**
+- **A section's card shows only its own notes.** On Chapter study's section and part cards, each kept word shows just *In D′.3: …*: no partner's note and no Together note. A word with no note for that section says so.
+- **Comparing two sections keeps them apart.** Each pair's *together* card in Chapter study now opens with **Word study, side by side**: every word kept for either section, with what you wrote in D in one column, what you wrote in D′ (or its parts, labelled *D′.2: …*) in the other, and the Together note on its own line below. Guided study's *together* steps show the same table.
+- **Where it stands:** in Guided study (the **Where it stands** button), or **Where this chapter stands** in the tools list. It lists every section, part and pair in the order of the text: which of its boxes are written (✓) and which are not (○), its word-study words with ✓ for those that have a note for that section, whether the matching parts are set, any word-study notes not yet sorted by section, and words with no note at all. **Write** opens the first empty box there. Nothing on this page changes anything.
+
 ## New in 7.68.2
 - In the word editor (Shape's tray, the section cards and the word list), **tap the verse line** under *In D* / *In D′* (*▸ v. 14 “Hilkiah the priest…”*) to read **the whole verses right there**, with the word marked. Tap it again, or **Fold the verses ▴**, to close them. You never leave the editor, so your place and what you were writing stay exactly as they were.
 
