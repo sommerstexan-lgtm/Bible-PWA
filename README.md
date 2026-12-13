@@ -1,3 +1,11 @@
+## New in 7.65.0
+**Word-study notes by section**
+- A word kept for a pair (D / D′) now has a note for **each section it is in** (*In D*, *In D′*), plus a **Together** note for what the pair shows. Each section box shows the verse it is in, so you can see which section you are writing about. The box for the section you opened it from comes first to your cursor and is marked *you are here*.
+- If the word is in only one of the two, only that section's box shows, plus **＋ note for D′ (not found there)**, for a word that matters because it is missing.
+- A word kept for the whole chapter has **Notes by section** (folded; it opens when you have written one) and an **Across the chapter** note.
+- On Chapter study's section cards, card D shows your D note first, with D′'s note below it, dimmed; card D′ shows the reverse. Commentary, Listen and *Word study · all words* show each note with its label.
+- **Notes written before this** are not split for you. They show as the Together note, marked *written before notes were kept by section*: select the part about one section and tap **→ D** or **→ D′** to move it there, or tap **Sorted ✓** if the rest is about both. **Bring in from my notes** now files what you wrote under a section as that section's note.
+
 ## New in 7.64.0
 **Repeats by Hebrew and Greek word (Strong's numbers)**
 - In **Repeats**, switch **English / Hebrew / Greek**. In Hebrew / Greek, words are counted by the original word under the English (its Strong's number), so one word the KJV gives in several ways is counted once. Each row shows the number, the word (*ʿasah*), a short meaning and the English the KJV uses for it in this chapter (*did 3, workmen 3, wrought 2, do 2, perform 1*), with the same section cells and hints as the English list.

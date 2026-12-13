@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.64.0';
+const APP_VERSION = '7.65.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5728,7 +5728,7 @@ function wsSpoken(entry, where) {
   const sayList = (ns) => (ns.length === 1 ? 'verse ' + ns[0] : 'verses ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1]);
   const parts = where.per.filter((x) => x.hits.length).map((x) => 'In ' + spokenLabel(x.label) + ', ' + sayList([...new Set(x.hits.map((h) => h.n))]) + '.');
   return entry.text + '. ' + (entry.tag && WS_TAG_NAME[entry.tag] ? WS_TAG_NAME[entry.tag] + '. ' : '') + parts.join(' ') +
-    (String(entry.why || '').trim() ? ' Why it matters: ' + String(entry.why).trim() : '');
+    (wsHasWhy(entry) ? ' ' + wsNotesPlain(entry, where.per.map((x) => x.label), true) : '');
 }
 
 // ----- Bring in from my notes: the words your "What stands out" notes already track -----
@@ -5766,10 +5766,54 @@ function wsCandidatesFrom(noteText) {
   return out;
 }
 
-// v7.62.0: the word editor, the same in Shape's tray and on Chapter study's section cards: where
-// the word is kept, its tag and why it matters, with Undo (just added) or Remove (with Undo).
-// o: { e, justAdded, choices() → scopes, onScope(sc) → ok, onTag(tag), onWhy(text),
-//      onUndo(), onRemove() → restore(), focus }
+// v7.65.0: notes by section. A word kept for a pair (or the chapter) gets a note for each section
+// it is in ("In D", "In D′") as well as the note on the whole ("Together"), so what it means in
+// one section is never mixed with the other. A section it is not found in can still have a note
+// (+ note for D′), for a word that matters by being missing there.
+// e.why is the Together note (or the only note, for a word kept for one section); e.whyBy holds
+// the section notes. e.split marks a word whose notes are kept apart: a note written before this
+// (without e.split) is shown as "not yet sorted by section" until it is moved or marked sorted.
+function wsSetNote(e, field, text) {
+  // A word with no note from before is kept by section from its first note on.
+  if (!e.split && !String(e.why || '').trim()) e.split = true;
+  if (!field) { e.why = text; return; }
+  const by = Object.assign({}, e.whyBy || {});
+  if (String(text || '').trim()) by[field] = text; else delete by[field];
+  e.whyBy = by;
+}
+function wsHasWhy(e) {
+  return !!(String(e.why || '').trim() || Object.values(e.whyBy || {}).some((t) => String(t || '').trim()));
+}
+const wsMultiScope = (e) => { const t = (e.scope || {}).type; return t === 'pair' || t === 'chapter' || !t; };
+const wsUnsorted = (e) => wsMultiScope(e) && !e.split && !!String(e.why || '').trim();
+const wsTogetherName = (e) => { const t = (e.scope || {}).type; return t === 'pair' ? 'Together' : t === 'sect' ? '' : 'Across the chapter'; };
+// The notes to show, in section order: [{ label, text }], the Together note last (label '').
+function wsNoteLines(e, order) {
+  const by = e.whyBy || {};
+  const keys = Object.keys(by).filter((k) => String(by[k] || '').trim());
+  order = [...new Set(order || [])];
+  const ord = (order || []).filter((l) => keys.includes(l)).concat(keys.filter((k) => !(order || []).includes(k)));
+  const out = ord.map((l) => ({ label: l, text: String(by[l]).trim() }));
+  if (String(e.why || '').trim()) out.push({ label: '', text: String(e.why).trim() });
+  return out;
+}
+function wsNotesHtml(e, order, opts) {
+  const o = opts || {};
+  return wsNoteLines(e, order).map((n) => {
+    const dim = o.focus && n.label && n.label !== o.focus && n.label !== o.focusBase;
+    const lab = n.label ? 'In ' + n.label : (wsTogetherName(e) ? wsTogetherName(e) + (wsUnsorted(e) ? ' (not yet sorted by section)' : '') : '');
+    return '<div class="' + (o.cls || 'cs-ws-why') + (dim ? ' ws-note-dim' : '') + '">' + (lab ? '<span class="ws-note-lab">' + escapeHtml(lab) + ':</span> ' : '') +
+      escapeHtml(n.text).replace(/\n/g, '<br>') + '</div>';
+  }).join('');
+}
+function wsNotesPlain(e, order, spoken) {
+  return wsNoteLines(e, order).map((n) => (n.label ? 'In ' + (spoken ? spokenLabel(n.label) : n.label) + ': ' : (wsTogetherName(e) ? wsTogetherName(e) + ': ' : '')) + n.text).join(spoken ? ' ' : '\n  ');
+}
+
+// The word editor (Shape's tray, Shape's list, Chapter study's section cards): where it is kept,
+// its tag, and its notes. o: { e, justAdded, choices() → scopes, where() → wsWhere, here (section
+// opened from), onScope(sc) → ok, onTag(tag), onWhy(field, text), onSplit(), onUndo(),
+// onRemove() → restore() or null, focus }
 function wsScopeSelectHtml(choices, cur, cls) {
   return '<select class="' + cls + '">' + choices.map((x, i) => '<option value="' + i + '"' + (wsScopeKey(x) === wsScopeKey(cur) ? ' selected' : '') + '>' +
     escapeHtml(wsScopeName(x)) + '</option>').join('') + '</select>';
@@ -5782,12 +5826,48 @@ function wsRemovedNote(box, text, onUndo) {
 function wsEditor(box, o) {
   const e = o.e;
   const choices = o.choices();
+  const sc = e.scope || {};
+  const multi = wsMultiScope(e);
+  const w = o.where ? o.where() : { per: [] };
+  const by = e.whyBy || {};
+  o.opened = o.opened || new Set();
+  const sects = multi ? w.per : [];
+  const shown = sects.filter((x) => x.hits.length || String(by[x.label] || '').trim() || o.opened.has(x.label));
+  const absent = sc.type === 'pair' ? sects.filter((x) => !shown.includes(x)) : [];
+  const here = o.here && shown.some((x) => x.label === o.here) ? o.here
+    : (o.here && shown.some((x) => x.label === String(o.here).replace(/\.\d+$/, '')) ? String(o.here).replace(/\.\d+$/, '') : '');
+  const clipOf = (x) => (x.hits.length
+    ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
+    : 'not found here');
+  const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
+    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + ' <span class="ws-ed-clip">' + escapeHtml(clipOf(x)) + '</span></div>' +
+    '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
+  let notes = '';
+  if (shown.length) {
+    const inner = shown.map(boxHtml).join('');
+    if (sc.type === 'pair') notes += inner;
+    else {
+      const written = shown.filter((x) => String(by[x.label] || '').trim()).length;
+      notes += '<details class="ws-ed-by"' + (written || here || o.openBy ? ' open' : '') + '><summary>Notes by section (' + written + ' of ' + shown.length + ' written)</summary>' + inner + '</details>';
+    }
+  }
+  notes += absent.map((x) => '<button type="button" class="ws-ed-addsect" data-f="' + attrEsc(x.label) + '" title="For a word that matters by being missing there">＋ note for ' + escapeHtml(x.label) + ' (not found there)</button>').join('');
+  const togetherLab = sc.type === 'pair' ? 'Together: why it matters' : sc.type === 'sect' ? 'Why it matters' : 'Across the chapter: why it matters';
+  const unsorted = wsUnsorted(e);
+  const targets = sc.type === 'pair' ? sects : shown;
+  // A box drawn again drops its old boxes; their blur must not write old text back.
+  const gen = (box._wsGen = (box._wsGen || 0) + 1);
   box.innerHTML = '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
     '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
     '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
       : (o.onRemove ? '<button type="button" class="ws-ed-remove" title="Remove from word study (you can undo)">Remove</button>' : '')) + '</div>' +
-    '<textarea class="ws-ed-why" rows="2" placeholder="Why it matters: what is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>';
+    notes +
+    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b></div>' +
+    '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
+    (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
+      targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
+      '<button type="button" class="ws-ed-sorted" title="The rest is about both: stop asking">Sorted ✓</button></div>' : '');
   const scSel = $('.ws-ed-scope', box);
   scSel.onchange = async () => {
     const ok = await o.onScope(choices[Number(scSel.value)] || e.scope);
@@ -5803,12 +5883,47 @@ function wsEditor(box, o) {
     const restore = await o.onRemove();
     if (restore && box.isConnected) wsRemovedNote(box, e.text, async () => { await restore(); wsEditor(box, Object.assign({}, o, { justAdded: false, focus: false })); });
   };
-  const why = $('.ws-ed-why', box);
-  let t = 0;
-  why.addEventListener('keydown', (ev) => ev.stopPropagation());
-  why.addEventListener('input', () => { clearTimeout(t); const v = why.value; t = setTimeout(() => o.onWhy(v), 700); });
-  why.addEventListener('blur', () => { clearTimeout(t); if (why.value !== (e.why || '')) o.onWhy(why.value); });
-  if (o.justAdded && o.focus !== false) why.focus({ preventScroll: true });
+  $$('textarea.ws-ed-why', box).forEach((ta) => {
+    const f = ta.dataset.f || '';
+    let t = 0;
+    const cur = () => (f ? (e.whyBy || {})[f] || '' : e.why || '');
+    ta.addEventListener('keydown', (ev) => ev.stopPropagation());
+    ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) o.onWhy(f, v); }, 700); });
+    ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) o.onWhy(f, ta.value); });
+  });
+  $$('.ws-ed-addsect', box).forEach((b) => {
+    b.onclick = () => {
+      o.opened.add(b.dataset.f);
+      wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+      const ta = box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(b.dataset.f) + '"]');
+      if (ta) ta.focus({ preventScroll: true });
+    };
+  });
+  // Move the selected part of an old note into one section's note.
+  $$('.ws-ed-move', box).forEach((b) => {
+    b.addEventListener('pointerdown', (ev) => ev.preventDefault()); // keep the selection in the box
+    b.onclick = async () => {
+      const ta = box.querySelector('textarea.ws-ed-why[data-f=""]');
+      const a = ta ? ta.selectionStart : 0;
+      const z = ta ? ta.selectionEnd : 0;
+      if (!ta || a === z) { showAppStatus('Select the part about ' + b.dataset.f + ' in the note first, then tap → ' + b.dataset.f + '.', 'fail'); return; }
+      const label = b.dataset.f;
+      const piece = ta.value.slice(a, z).trim();
+      const rest = (ta.value.slice(0, a) + ' ' + ta.value.slice(z)).replace(/[ \t]{2,}/g, ' ').replace(/^\s+|\s+$/g, '');
+      const prev = String((e.whyBy || {})[label] || '').trim();
+      o.opened.add(label);
+      await o.onWhy(label, prev ? prev + '\n' + piece : piece);
+      await o.onWhy('', rest);
+      if (!rest && o.onSplit) await o.onSplit();
+      wsEditor(box, Object.assign(o, { justAdded: false, focus: false, openBy: true }));
+    };
+  });
+  const sorted = $('.ws-ed-sorted', box);
+  if (sorted) sorted.onclick = async () => { if (o.onSplit) await o.onSplit(); wsEditor(box, Object.assign(o, { justAdded: false, focus: false })); };
+  if (o.justAdded && o.focus !== false) {
+    const ta = (here && box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(here) + '"]')) || box.querySelector('textarea.ws-ed-why[data-f=""]');
+    if (ta) ta.focus({ preventScroll: true });
+  }
 }
 
 // v7.64.0: Strong's numbers for Repeats, the lens and the word study. The tags (strongs-align.json)
@@ -6194,7 +6309,7 @@ async function openRepeats(book, chapterNum) {
         const items = await wsLoad(book.id, chapterNum);
         const match = it.strong ? { strong: it.strong, ck: it.ck } : it.phrase ? { phrase: it.phrase } : { stem: it.stem };
         if (!items.some((e) => wsSameMatch(e, match))) {
-          items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: it.text, scope: { type: 'chapter' }, tag: '', why: '', createdAt: new Date().toISOString() }, match));
+          items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: it.text, scope: { type: 'chapter' }, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, match));
           await wsSave(book.id, chapterNum, items);
         }
         kept = items;
@@ -6315,25 +6430,25 @@ function wsMountPanel(cmp, panel, ctx) {
           x.hits.map((h) => '<li><span class="ws-vn">' + h.n + '</span> ' + escapeHtml(h.clip.slice(0, h.at[0])) + '<mark>' + escapeHtml(h.clip.slice(h.at[0], h.at[1])) + '</mark>' + escapeHtml(h.clip.slice(h.at[1])) + '</li>').join('') +
           '</ul></div>').join('') +
         (w.total ? '' : '<p class="ws-none">Not found in ' + escapeHtml(wsScopeName(e.scope)) + '. It may be spelled differently in the KJV.</p>') +
-        '<div class="ws-edit"><label>Tag <select class="ws-tag-sel">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-        '<label class="ws-scope">Kept for ' + scopeSelectHtml(e.scope, 'ws-scope-sel') + '</label></div>' +
+        // v7.65.0: the same editor as the tray, with a note for each section.
+        '<div class="ws-ed-mount"></div>' +
         wsTagGuideHtml(e.tag || '') +
-        '<label class="ws-why-lab">Why it matters</label>' +
-        '<textarea class="ws-why cs-answer" rows="3" placeholder="What is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>' +
         (e.from ? '<p class="ws-from">From your note: ' + escapeHtml(e.from) + '</p>' : '') +
-        '<button type="button" class="ws-del">Remove from word study</button>' +
       '</div>';
     }
     return '<div class="ws-entry' + (open ? ' ws-open' : '') + '" data-id="' + attrEsc(e.id) + '">' +
       '<div class="ws-row"><button type="button" class="ws-word" title="Mark it in the text">' + escapeHtml(e.text) + '</button>' +
       wsTagPill(e.tag) +
       '<span class="ws-counts">' + counts + '</span>' +
-      (String(e.why || '').trim() && !open ? '<span class="ws-has-why" title="' + attrEsc(e.why) + '">✎</span>' : '') +
+      (wsHasWhy(e) && !open ? '<span class="ws-has-why" title="' + attrEsc(wsNotesPlain(e, w.per.map((x) => x.label))) + '">✎</span>' : '') +
       '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
       body + '</div>';
   };
   const group = (title, list) => (list.length ? '<div class="ws-group"><div class="ws-group-h">' + escapeHtml(title) + '</div>' + list.map(entryHtml).join('') + '</div>' : '');
   function paint(fromTray) {
+    // A note being written in the list is left as it is (the tray still updates).
+    const act = document.activeElement;
+    if (act && act.tagName === 'TEXTAREA' && panel.contains(act)) { if (trayRefresh && !fromTray) trayRefresh(); return; }
     const mine = items.filter(belongs);
     const k = wsScopeKey(myScope);
     const forThis = mine.filter((e) => wsScopeKey(e.scope) === k);
@@ -6342,7 +6457,7 @@ function wsMountPanel(cmp, panel, ctx) {
     const ownGroups = here.map((l) => [l, own.filter((e) => e.scope.label === l || e.scope.label.indexOf(l + '.') === 0)]);
     // v7.61.0: the list folds to one line, so the verses stay near the top; the tray adds words.
     const open = wsPanelOpen || !!review;
-    const noWhy = mine.filter((e) => !String(e.why || '').trim()).length;
+    const noWhy = mine.filter((e) => !wsHasWhy(e)).length;
     let html = '<div class="ws-head"><button type="button" class="ws-toggle" aria-expanded="' + open + '" title="' + (open ? 'Fold the word study' : 'Open the word study') + '">' +
       '<span class="ws-arrow">' + (open ? '▾' : '▸') + '</span> <b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
       ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') + (noWhy ? ' · ' + noWhy + ' without a why' : '') : 'no words yet') + '</span></button>' +
@@ -6375,23 +6490,22 @@ function wsMountPanel(cmp, panel, ctx) {
       if (!e) return;
       $('.ws-word', row).onclick = () => markInCards(e);
       $('.ws-more', row).onclick = () => { openId = openId === e.id ? '' : e.id; paint(); if (openId) markInCards(e); };
-      const why = $('.ws-why', row);
-      if (why) {
-        let t = 0;
-        why.addEventListener('keydown', (ev) => ev.stopPropagation());
-        why.addEventListener('input', () => { e.why = why.value; clearTimeout(t); t = setTimeout(save, 700); });
-        why.addEventListener('blur', () => { e.why = why.value; save(); if (trayRefresh) trayRefresh(); });
-      }
-      const sel = $('.ws-tag-sel', row);
-      if (sel) sel.onchange = async () => { e.tag = sel.value; await save(); paint(); };
-      const scSel = $('.ws-scope-sel', row);
-      if (scSel) scSel.onchange = async () => { await setScope(e, scopeFromSelect(scSel, e.scope)); paint(); };
-      const del = $('.ws-del', row);
-      // v7.62.0: no "are you sure"; Undo brings it back, with what you wrote.
-      if (del) del.onclick = async () => {
-        removed = { e, at: items.indexOf(e) };
-        items = items.filter((x) => x !== e); openId = ''; await save(); paint();
-      };
+      const mount = $('.ws-ed-mount', row);
+      if (mount) wsEditor(mount, {
+        e, justAdded: false, here: here.length === 1 ? here[0] : '',
+        where: () => where(e),
+        choices: () => scopeChoices(e.scope),
+        onScope: async (sc) => { const ok = await setScope(e, sc); paint(); return ok; },
+        onTag: async (tag) => { e.tag = tag; await save(); paint(); },
+        onWhy: async (f, text) => { wsSetNote(e, f, text); await save(); if (trayRefresh) trayRefresh(); },
+        onSplit: async () => { e.split = true; await save(); },
+        // v7.62.0: no "are you sure"; Undo brings it back, with what you wrote.
+        onRemove: async () => {
+          removed = { e, at: items.indexOf(e) };
+          items = items.filter((x) => x !== e); openId = ''; await save(); paint();
+          return null;
+        }
+      });
     });
     const rs = $('.ws-removed-slot', panel);
     if (rs && removed) {
@@ -6414,7 +6528,7 @@ function wsMountPanel(cmp, panel, ctx) {
       if (add) add.onclick = async () => {
         const chosen = review.filter((c) => c.on);
         const now = new Date().toISOString();
-        chosen.forEach((c) => items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: c.text, scope: c.scope, tag: '', why: c.why || '', from: c.line, createdAt: now }, wsMatchOf(c.text))));
+        chosen.forEach((c) => items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: c.text, scope: c.scope, tag: '', why: c.whyBy ? '' : c.why || '', whyBy: c.whyBy || undefined, split: !!c.whyBy || !c.why, from: c.line, createdAt: now }, wsMatchOf(c.text))));
         review = null;
         await save();
         paint();
@@ -6445,7 +6559,7 @@ function wsMountPanel(cmp, panel, ctx) {
         const sc = scopeFromSelect(scSel, def);
         let e = items.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(sc));
         if (!e) {
-          e = Object.assign({ id: newId(), kind: 'ws', text: word, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
+          e = Object.assign({ id: newId(), kind: 'ws', text: word, scope: sc, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, match);
           items.push(e);
           await save();
           repaint();
@@ -6454,11 +6568,13 @@ function wsMountPanel(cmp, panel, ctx) {
       };
     };
     const drawEdit = (e, justAdded) => wsEditor(box, {
-      e, justAdded,
+      e, justAdded, here: sectLabel,
+      where: () => wsWhere(e, book, chapterNum, structure, subs),
       choices: () => scopeChoices(e.scope),
       onScope: async (sc) => { const ok = await setScope(e, sc); repaint(); return ok; },
       onTag: async (tag) => { e.tag = tag; await save(); repaint(); },
-      onWhy: async (text) => { e.why = text; await save(); repaint(); },
+      onWhy: async (f, text) => { wsSetNote(e, f, text); await save(); repaint(); },
+      onSplit: async () => { e.split = true; await save(); repaint(); },
       onUndo: async () => { items = items.filter((x) => x !== e); await save(); repaint(); drawAdd(); },
       onRemove: async () => {
         const at = items.indexOf(e);
@@ -6502,10 +6618,13 @@ function wsBringIn(structure, subs, items, book, chapterNum) {
         // The same word noted again (in the partner's notes): keep the first, add its "why".
         const prev = out.find((x) => x.key === key);
         if (prev && c.why && !prev.why.includes(c.why)) prev.why = (prev.why ? prev.why + ' ' : '') + c.why;
+        if (prev && prev.whyBy && c.why) { const b = String(sectLabel).replace(/\.\d+$/, ''); prev.whyBy[b] = (prev.whyBy[b] ? prev.whyBy[b] + ' ' : '') + c.why; }
         return;
       }
       seen.add(key);
-      out.push({ key, text: c.text, scope, why: c.why, line: sectLabel + ': ' + c.line, total: w.total, on: true });
+      // v7.65.0: for a pair, what you wrote under a section stays that section's note.
+      const whyBy = scope.type === 'pair' ? (c.why ? { [String(sectLabel).replace(/\.\d+$/, '')]: c.why } : {}) : null;
+      out.push({ key, text: c.text, scope, why: c.why, whyBy, line: sectLabel + ': ' + c.line, total: w.total, on: true });
     });
   };
   els.forEach((el) => {
@@ -6593,7 +6712,9 @@ function csWsBlockHtml(ctx, unit) {
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
       (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
-      (String(e.why || '').trim() ? '<div class="cs-ws-why">' + escapeHtml(String(e.why).trim()) + '</div>' : '') + '</li>').join('') + '</ul></div>';
+      // v7.65.0: this card's own note first; the partner's note below it, dimmed.
+      wsNotesHtml(e, [unit.label, String(unit.label).replace(/\.\d+$/, '')].concat(per.map((x) => x.label)),
+        { focus: unit.label, focusBase: String(unit.label).replace(/\.\d+$/, '') }) + '</li>').join('') + '</ul></div>';
   }
   // 2. Found in the verses.
   const chip = (text, sc, count) => {
@@ -6665,7 +6786,8 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
     return true;
   };
   wsEditor($('.cs-ws-ed-body', box), {
-    e, justAdded: !!ed.justAdded, focus: !!ed.focus,
+    e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label,
+    where: () => wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs),
     choices: () => csWsScopeChoices(unit, e.scope),
     onScope: async (sc) => {
       if ((ctx.kept || []).some((x) => x.id !== e.id && wsSameMatch(x, e) && wsScopeKey(x.scope) === wsScopeKey(sc))) {
@@ -6677,7 +6799,8 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
       return true;
     },
     onTag: async (tag) => { e.tag = tag; await upd((x) => { x.tag = tag; }); },
-    onWhy: async (text) => { e.why = text; await upd((x) => { x.why = text; }); },
+    onWhy: async (f, text) => { wsSetNote(e, f, text); await upd((x) => { wsSetNote(x, f, text); }); },
+    onSplit: async () => { e.split = true; await upd((x) => { x.split = true; }); },
     onUndo: async () => { ctx.edit = null; await upd((x, list) => list.filter((y) => y.id !== x.id)); },
     onRemove: async () => {
       ctx.edit = { slot: ed.slot, removed: { e: Object.assign({}, e), at: (ctx.kept || []).findIndex((x) => x.id === e.id) } };
@@ -6737,7 +6860,7 @@ function csWsFill(overlay, ctx) {
         const match = wsMatchOf(text);
         let e = list.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(sc));
         if (e) { ctx.kept = list; openEntry(e); return; }
-        e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
+        e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: sc, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, match);
         list.push(e);
         // v7.62.0: the editor opens on this card, ready for why it matters.
         ctx.edit = { slot: unitKey, id: e.id, justAdded: true, focus: true };
@@ -7168,15 +7291,15 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const subs = allSubs();
     const entryHtml = (e) => {
       const w = wsWhere(e, book, chapterNum, structure, subs);
-      const why = String(e.why || '').trim();
+      const why = wsHasWhy(e);
       return '<div class="wso-entry"><div class="wso-row"><button type="button" class="wso-word" data-id="' + attrEsc(e.id) + '" title="Open it in its pair">' + escapeHtml(e.text) + '</button>' +
         wsTagPill(e.tag) + '<span class="wso-scope">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
         '<span class="wso-where">' + escapeHtml(wsSummaryText(e, w) || 'not found') + '</span></div>' +
-        (why ? '<div class="wso-why">' + escapeHtml(why) + '</div>' : '<div class="wso-nowhy">No why yet</div>') + '</div>';
+        (why ? wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'wso-why' }) : '<div class="wso-nowhy">No why yet</div>') + '</div>';
     };
     const pairs = units.filter((u) => u.pair);
     const pairsWith = pairs.filter((u) => byUnit[units.indexOf(u)].length).length;
-    const noWhy = items.filter((e) => !String(e.why || '').trim()).length;
+    const noWhy = items.filter((e) => !wsHasWhy(e)).length;
     let html = '<div class="shape-sub">Word study — all words in ' + escapeHtml(title) + '</div>' +
       '<p class="wso-sum">' + (pairs.length ? '<b>' + pairsWith + ' of ' + pairs.length + '</b> pairs have a word · ' : '') +
       '<b>' + items.length + '</b> ' + (items.length === 1 ? 'word' : 'words') + (noWhy ? ' · <b class="wso-warn">' + noWhy + '</b> without a why' : (items.length ? ' · every word has a why' : '')) + '</p>';
@@ -19626,11 +19749,11 @@ function cmWordsHtml(words) {
   return '<div class="cm-words"><div class="cm-words-h">Word study</div><ul>' + words.map(({ e, w }) =>
     '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
     ' <span class="cm-word-where">' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
-    (String(e.why || '').trim() ? '<div class="cm-word-why">' + escapeHtml(String(e.why).trim()).replace(/\n/g, '<br>') + '</div>' : '') + '</li>').join('') + '</ul></div>';
+    wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + '</li>').join('') + '</ul></div>';
 }
 function cmWordsPlain(words) {
   return (words || []).map(({ e, w }) => '• ' + e.text + (e.tag && WS_TAG_NAME[e.tag] ? ' [' + WS_TAG_NAME[e.tag] + ']' : '') + ' — ' + wsSummaryText(e, w) +
-    (String(e.why || '').trim() ? '\n  ' + String(e.why).trim() : '')).join('\n');
+    (wsHasWhy(e) ? '\n  ' + wsNotesPlain(e, w.per.map((x) => x.label)) : '')).join('\n');
 }
 
 // ---------- v7.57.0: Focus — which kinds of notes the Commentary shows, reads and copies ----------

@@ -5776,3 +5776,22 @@ mark.lens-mark mark.shape-hit, mark.shape-hit mark.lens-mark { border-bottom: 3p
 .rep-orig b { color: var(--text); }
 .panel button.rep-hidden { min-height: 36px; padding: 0 0.75rem; font-size: 0.88rem; border-radius: 8px; }
 .panel button.rep-hidden[aria-pressed="true"] { background: #f2c94c; color: #111; font-weight: 700; }
+
+/* v7.65.0: word-study notes by section */
+.ws-ed-sect, .ws-ed-together { margin-top: 0.5rem; }
+.ws-ed-sect-h { font-size: 0.88rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.45rem; }
+.ws-ed-sect-h b { color: var(--text); }
+.ws-ed-clip { color: var(--text-dim); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; flex: 1 1 10rem; min-width: 0; }
+.ws-ed-you { font-size: 0.75rem; padding: 0 0.35rem; border-radius: 999px; background: rgba(244, 196, 48, 0.2); color: #f4c430; }
+.ws-ed-here textarea.ws-ed-why { border-color: rgba(244, 196, 48, 0.6); }
+.ws-ed-sect textarea.ws-ed-why, .ws-ed-together textarea.ws-ed-why { margin-top: 0.2rem; }
+button.ws-ed-addsect { display: block; margin-top: 0.4rem; min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; border-radius: 6px; border: 1px dashed var(--border); background: transparent; color: var(--text-dim); }
+details.ws-ed-by { margin-top: 0.45rem; }
+details.ws-ed-by > summary { cursor: pointer; font-size: 0.88rem; color: var(--text-dim); min-height: 30px; line-height: 30px; }
+.ws-ed-legacy { margin-top: 0.4rem; padding: 0.4rem 0.5rem; border-radius: 6px; background: rgba(244, 196, 48, 0.1); font-size: 0.85rem; color: var(--text-dim); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.ws-ed-legacy button { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; border-radius: 6px; }
+.ws-note-lab { font-weight: 600; font-size: 0.85em; color: var(--text-dim); }
+.ws-note-dim { opacity: 0.55; }
+.ws-offer > .ws-ed-sect, .ws-offer > .ws-ed-together, .ws-offer > details.ws-ed-by, .ws-offer > .ws-ed-legacy, .ws-offer > button.ws-ed-addsect { flex: 1 1 100%; width: 100%; }
+/* The tray stays short enough to read the verses above it. */
+.shape-tray .ws-offer { max-height: 55vh; overflow-y: auto; }
