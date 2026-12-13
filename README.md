@@ -1,3 +1,7 @@
+## New in 7.60.2
+- **Labels saved with a typed apostrophe now show as true primes everywhere.** The book's outline for 2 Chronicles was saved before labels were cleaned, so Shape said *chapter 33 is in D'*. Every saved outline (a chapter's or a book's) is now read through one place that turns ' into ′ and '' or " into ″, so D' shows and matches as D′ in Shape, the book note, the section bar, the Reader, Chapter study, Study index and exports. Answers stay with their sections.
+- The **In the book** note writes both sections the same way: *D′ (2 Chronicles 33)* and *Its partner is D (2 Chronicles 25–28)*.
+
 ## New in 7.60.1
 - **Switching to Literary structure lands on your section again.** With A′.1 picked in Verses, choosing Literary structure opened on B′. The new Word study boxes were filled in just after the screen went to A′.1, which pushed A′.1 down and left the card above it in view. They are now filled first, so the screen opens on the section's own heading (A′.1, B, A/A′ …).
 - When a word is added to the word study, the boxes refresh without moving the screen.

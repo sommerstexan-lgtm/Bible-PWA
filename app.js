@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.60.1';
+const APP_VERSION = '7.60.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5405,7 +5405,7 @@ async function saveOutlineKeepingAnswers(userKey, text) {
   const parsed = parseStructureFromOutline(text);
   let old = null;
   try {
-    const rec = await storage.getLiteraryStructureUser(userKey);
+    const rec = await getStructureUserClean(userKey);
     old = rec && rec.structure && Array.isArray(rec.structure.elements) ? rec.structure : null;
   } catch (_) {}
   let out = parsed;
@@ -6247,7 +6247,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     dropMinimizedShape();
   }
   const structure = await resolveChapterStructure(book.id, chapterNum).catch(() => null);
-  const rec = await storage.getLiteraryStructureUser(userKey).catch(() => null);
+  const rec = await getStructureUserClean(userKey).catch(() => null);
   const title = book.name + ' ' + chapterNum;
   if (!structure) {
     const ov = showOverlay('<div class="panel" style="max-width:560px"><div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
@@ -6271,7 +6271,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   // Where this chapter sits in the book's own structure (v7.1.1).
   let placeHtml = '';
   try {
-    const bookRec = await storage.getLiteraryStructureUser(book.id + '.book');
+    const bookRec = await getStructureUserClean(book.id + '.book');
     const bst = bookRec && String(bookRec.outlineText || '').trim() ? (bookRec.structure || parseStructureFromOutline(bookRec.outlineText)) : null;
     if (bst) {
       const bshape = shapeOf(bst, { bookLevel: true });
@@ -6283,9 +6283,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         const partner = bshape.rows.find((p) => !p.ghost && p.index === r.partnerIndex);
         return '<div class="shape-place" style="border-left-color:' + shapeColor(r.colorIndex) + '">' +
           '<b>In the book:</b> chapter ' + chapterNum + ' is in <b style="color:' + shapeColor(r.colorIndex) + '">' + escapeHtml(r.el.label) + '</b> ' +
-          escapeHtml(book.name + ' ' + String(r.el.range).replace(/-/g, '–')) + (r.isCenter ? ' — <b>the center of the book</b>' : '') + ': ' +
+          escapeHtml('(' + book.name + ' ' + String(r.el.range).replace(/-/g, '–') + ')') + (r.isCenter ? ' — <b>the center of the book</b>' : '') + ': ' +
           escapeHtml(stripCenterWord(r.el.note || '')) +
-          (partner ? '<br><span class="shape-dim">Its partner is ' + escapeHtml(partner.el.label) + ' ' + escapeHtml(String(partner.el.range).replace(/-/g, '–')) + ': ' + escapeHtml(partner.el.note || '') + '</span>' : '') +
+          // v7.60.2: the partner is written the same way: label, then (book chapters).
+          (partner ? '<br><span class="shape-dim">Its partner is ' + escapeHtml(partner.el.label) + ' ' + escapeHtml('(' + book.name + ' ' + String(partner.el.range).replace(/-/g, '–') + ')') + ': ' + escapeHtml(stripCenterWord(partner.el.note || '')) + '</span>' : '') +
           '</div>';
       }).join('');
     }
@@ -6675,7 +6676,7 @@ async function openShapeFromChapterStudy(overlay) {
 async function openBookStructure(book) {
   if (!book) return;
   let all = [];
-  try { all = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+  try { all = await getAllStructuresClean() || []; } catch (_) {}
   const mine = all.filter((r) => r && String(r.key || '').startsWith(book.id + '.'));
   const bookRec = mine.find((r) => r.key === book.id + '.book') || null;
   const chapterCount = (book.chapters || []).length;
@@ -7509,8 +7510,34 @@ function upgradeStructure(oldS, outlineText) {
   fresh.v = STRUCT_PARSE_VERSION;
   return fresh;
 }
+// v7.60.2: every saved outline is read through here, so a label saved before labels were cleaned
+// (D' with a typed apostrophe, B'' …) is shown and matched as D′ and B″ everywhere: Shape, the
+// book's place note, the section bar, the Reader, Chapter study. Nothing is lost: answers stay
+// with their sections, which keep their order.
+async function getStructureUserClean(key) {
+  return cleanStructRec(await storage.getLiteraryStructureUser(key));
+}
+async function getAllStructuresClean() {
+  const all = await storage.getAllLiteraryStructures();
+  return Array.isArray(all) ? all.map(cleanStructRec) : all;
+}
+function cleanStructRec(rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  const out = Object.assign({}, rec);
+  if (typeof rec.outlineText === 'string') out.outlineText = normalizeOutlineLabels(rec.outlineText);
+  const st = rec.structure;
+  if (st && typeof st === 'object') {
+    const fixLabel = (l) => labelParts(fixPrimeChars(String(l || '').replace(/\s*\/\s*/g, '/'))).join('/');
+    out.structure = Object.assign({}, st, {
+      elements: Array.isArray(st.elements) ? st.elements.map((e) => (e && typeof e === 'object' ? Object.assign({}, e, { label: fixLabel(e.label) }) : e)) : st.elements,
+      groups: Array.isArray(st.groups) ? st.groups.map((g) => (g && Array.isArray(g.labels) ? Object.assign({}, g, { labels: g.labels.map(fixLabel) }) : g)) : st.groups
+    });
+    if (typeof st.center === 'string') out.structure.center = fixLabel(st.center);
+  }
+  return out;
+}
 async function getStructureRec(key) {
-  const rec = await storage.getLiteraryStructureUser(key);
+  const rec = await getStructureUserClean(key);
   if (rec && rec.structure) {
     rememberSplitStructure(key, rec.structure);
     const kp = String(key).split('.');
@@ -7736,7 +7763,7 @@ function updateStructureSidebar() {
   // v7.7.1: the parts inside each section (Subsections in the study notes), right after it.
   const subKey = currentBookId + '.' + currentChapter;
   const st = currentChapterStructure;
-  storage.getLiteraryStructureUser(subKey).then((rec) => {
+  getStructureUserClean(subKey).then((rec) => {
     if (gen !== structSidebarGen || currentBookId + '.' + currentChapter !== subKey || currentChapterStructure !== st || !rec) return;
     const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
     box.querySelectorAll('.sb-struct-sub').forEach((b) => b.remove());
@@ -7771,7 +7798,7 @@ async function ensureReaderSubs(bookId, chapterNum, st) {
   const out = { key, map: {}, lists: {} };
   if (st && Array.isArray(st.elements) && st.elements.length) {
     try {
-      const rec = await storage.getLiteraryStructureUser(key);
+      const rec = await getStructureUserClean(key);
       if (rec) {
         const notes = parseStudyNotes(splitOutlineNotes(rec.outlineText || '').notes);
         st.elements.forEach((el, i) => {
@@ -15065,7 +15092,7 @@ async function openStudyIndex(prefill) {
     const hits = [];
     const add = (h) => { h.m = pickM(h.text); hits.push(h); };
     let structures = [], notes = [], shared = [], summaries = [], general = [], chains = [];
-    try { structures = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+    try { structures = await getAllStructuresClean() || []; } catch (_) {}
     try { notes = await storage.getAllNotes() || []; } catch (_) {}
     try { shared = await storage.getAllSharedNotes() || []; } catch (_) {}
     try { summaries = await storage.getAllSummaryNotes() || []; } catch (_) {}
@@ -18175,7 +18202,7 @@ function openGnCoverageGrid(list, passageOf, listOverlay, onShowInList) {
   async function loadStudy() {
     let sums = [], structs = [], vnotes = [];
     try { sums = await storage.getAllSummaryNotes() || []; } catch (_) {}
-    try { structs = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+    try { structs = await getAllStructuresClean() || []; } catch (_) {}
     try { vnotes = await storage.getAllNotes() || []; } catch (_) {}
     const sm = new Set();
     sums.forEach(n => {
@@ -18506,7 +18533,7 @@ async function openChapterStudySearch() {
   let notes = [], summaries = [], structures = [];
   try { notes = await storage.getAllNotes() || []; } catch (_) {}
   try { summaries = await storage.getAllSummaryNotes() || []; } catch (_) {}
-  try { structures = await storage.getAllLiteraryStructures() || []; } catch (_) {}
+  try { structures = await getAllStructuresClean() || []; } catch (_) {}
 
   const overlay = showOverlay(`
     <div class="panel gn-work-panel" id="csq-panel">
@@ -26231,7 +26258,7 @@ async function structureKeyWords(bookId, chapterNum) {
   let outline = '';
   let saved = '';
   try {
-    const rec = await storage.getLiteraryStructureUser(key);
+    const rec = await getStructureUserClean(key);
     if (rec && rec.outlineText) { outline = rec.outlineText; saved = String(rec.savedAt || '') + outline.length; }
   } catch (_) {}
   if (!outline) {
