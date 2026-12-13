@@ -5672,14 +5672,51 @@ select.book-select-hidden { display: none !important; }
 .shape-tray .tray-what { flex: 1 1 auto; color: #f4c430; line-height: 1.35; }
 .panel .shape-tray button.tray-x { flex: 0 0 auto; min-height: 32px; min-width: 32px; padding: 0; border-radius: 6px; font-size: 0.95rem; }
 .shape-tray .ws-offer { align-items: center; margin-top: 0.35rem; }
-.shape-tray .ws-tray-for, .shape-tray .ws-tray-row label { font-size: 0.88rem; color: var(--text-dim); }
+.shape-tray .ws-tray-for { font-size: 0.88rem; color: var(--text-dim); }
 .shape-tray select { min-height: 34px; margin-left: 0.25rem; }
-.shape-tray .ws-tray-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; width: 100%; }
-.panel .shape-tray button.ws-tray-undo { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; margin-left: auto; }
-.shape-tray .ws-tray-why { width: 100%; min-height: 3.2em; margin-top: 0.35rem; font-family: inherit; font-size: 0.98rem; padding: 0.35rem 0.45rem; }
 .shape-card-text.shape-tappable { cursor: pointer; -webkit-user-select: text; user-select: text; }
 .shape-card-text.shape-tappable mark.shape-hit { cursor: pointer; }
 /* The Word study list folds to one line. */
 .panel .ws-head button.ws-toggle { display: inline-flex; align-items: baseline; gap: 0.3rem; flex: 1 1 auto; min-height: 36px; padding: 0.1rem 0.3rem; text-align: left; background: transparent; border: none; color: var(--text); font: inherit; cursor: pointer; }
 .ws-head .ws-arrow { color: var(--accent); width: 1em; }
 .ws-scope select { min-height: 32px; margin-left: 0.25rem; }
+
+/* v7.62.0: the word editor (Shape's tray and Chapter study's section cards) */
+.ws-ed-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; width: 100%; }
+.ws-ed-row label { font-size: 0.88rem; color: var(--text-dim); }
+.ws-ed-row select { min-height: 34px; margin-left: 0.25rem; }
+.ws-ed-row button.ws-ed-undo, .ws-ed-row button.ws-ed-remove, .ws-ed-row button.ws-ed-restore { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; margin-left: auto; border-radius: 6px; }
+.ws-ed-row button.ws-ed-remove { color: var(--danger); }
+.ws-removed span { font-size: 0.9rem; }
+textarea.ws-ed-why { display: block; width: 100%; box-sizing: border-box; min-height: 3.4em; margin-top: 0.35rem; padding: 0.4rem 0.5rem; font-family: inherit; font-size: 1rem; line-height: 1.4; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); caret-color: #f4c430; resize: vertical; user-select: text; -webkit-user-select: text; }
+.ws-removed-slot { margin: 0.4rem 0 0.2rem; padding: 0.3rem 0.5rem; border: 1px dashed var(--border); border-radius: 8px; }
+.panel .ws-head button.ws-all { min-height: 34px; padding: 0 0.7rem; font-size: 0.85rem; }
+/* On Chapter study's section cards */
+.cs-ws-ed { margin-top: 0.45rem; padding: 0.45rem 0.6rem 0.55rem; border: 1px solid #f4c430; border-radius: 8px; background: #2b2718; }
+.cs-ws-ed .tray-top { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.3rem; }
+.cs-ws-ed .tray-what { flex: 1 1 auto; color: #f4c430; line-height: 1.35; font-size: 0.95rem; }
+.cs-ws-ed button.tray-x { flex: 0 0 auto; min-height: 32px; min-width: 32px; padding: 0; border-radius: 6px; }
+.cs-ws-kept button.cs-ws-open { min-height: 30px; padding: 0 0.5rem; font-weight: 700; border-radius: 6px; }
+.cs-ws-chip.cs-ws-kept-chip { cursor: pointer; }
+
+/* v7.62.0: in Shape the two sections are shown in full: one scroll for the whole screen, no
+   small scroll box inside each card. */
+.panel.shape-panel .shape-card-text { max-height: none; overflow: visible; }
+
+/* v7.62.0: Word study, all words */
+.panel button.shape-wsall { min-height: 32px; padding: 0.05rem 0.7rem; margin-left: 0.3rem; font-size: 0.85rem; border-radius: 999px; border: 1px solid var(--accent); }
+.wso-sum { margin: 0.2rem 0 0.6rem; font-size: 0.95rem; }
+.wso-warn { color: #f2c94c; }
+.wso-unit { margin: 0 0 0.6rem; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; }
+.wso-unit-empty { border-style: dashed; opacity: 0.85; }
+.wso-unit-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; margin-bottom: 0.25rem; }
+.panel button.wso-open { min-height: 32px; padding: 0 0.6rem; font-weight: 700; border-radius: 6px; }
+.wso-note { font-size: 0.85rem; color: var(--text-dim); }
+.wso-entry { border-top: 1px solid var(--border); padding: 0.3rem 0; }
+.wso-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
+.panel button.wso-word { min-height: 30px; padding: 0 0.55rem; font-weight: 700; border-radius: 6px; background: #3a3420; color: #f4c430; }
+.wso-scope { font-size: 0.78rem; color: var(--text-dim); }
+.wso-where { font-size: 0.85rem; color: var(--text-dim); }
+.wso-why { margin: 0.15rem 0 0 0.2rem; font-size: 0.93rem; white-space: pre-wrap; }
+.wso-nowhy { margin: 0.15rem 0 0 0.2rem; font-size: 0.85rem; font-style: italic; color: #f2c94c; }
+.wso-empty { margin: 0.2rem 0; font-size: 0.88rem; color: var(--text-dim); }

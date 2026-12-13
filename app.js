@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.61.0';
+const APP_VERSION = '7.62.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5756,6 +5756,51 @@ function wsCandidatesFrom(noteText) {
   return out;
 }
 
+// v7.62.0: the word editor, the same in Shape's tray and on Chapter study's section cards: where
+// the word is kept, its tag and why it matters, with Undo (just added) or Remove (with Undo).
+// o: { e, justAdded, choices() → scopes, onScope(sc) → ok, onTag(tag), onWhy(text),
+//      onUndo(), onRemove() → restore(), focus }
+function wsScopeSelectHtml(choices, cur, cls) {
+  return '<select class="' + cls + '">' + choices.map((x, i) => '<option value="' + i + '"' + (wsScopeKey(x) === wsScopeKey(cur) ? ' selected' : '') + '>' +
+    escapeHtml(wsScopeName(x)) + '</option>').join('') + '</select>';
+}
+function wsRemovedNote(box, text, onUndo) {
+  box.innerHTML = '<div class="ws-ed-row ws-removed"><span>Removed “' + escapeHtml(text) + '” from your word study.</span>' +
+    '<button type="button" class="ws-ed-restore">Undo</button></div>';
+  $('.ws-ed-restore', box).onclick = (ev) => { ev.stopPropagation(); onUndo(); };
+}
+function wsEditor(box, o) {
+  const e = o.e;
+  const choices = o.choices();
+  box.innerHTML = '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
+    '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
+    '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
+      : (o.onRemove ? '<button type="button" class="ws-ed-remove" title="Remove from word study (you can undo)">Remove</button>' : '')) + '</div>' +
+    '<textarea class="ws-ed-why" rows="2" placeholder="Why it matters: what is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>';
+  const scSel = $('.ws-ed-scope', box);
+  scSel.onchange = async () => {
+    const ok = await o.onScope(choices[Number(scSel.value)] || e.scope);
+    if (!ok) scSel.value = String(Math.max(0, choices.findIndex((x) => wsScopeKey(x) === wsScopeKey(e.scope))));
+  };
+  const tag = $('.ws-ed-tag', box);
+  tag.onchange = () => o.onTag(tag.value);
+  const undo = $('.ws-ed-undo', box);
+  if (undo) undo.onclick = (ev) => { ev.stopPropagation(); o.onUndo(); };
+  const rm = $('.ws-ed-remove', box);
+  if (rm) rm.onclick = async (ev) => {
+    ev.stopPropagation();
+    const restore = await o.onRemove();
+    if (restore && box.isConnected) wsRemovedNote(box, e.text, async () => { await restore(); wsEditor(box, Object.assign({}, o, { justAdded: false, focus: false })); });
+  };
+  const why = $('.ws-ed-why', box);
+  let t = 0;
+  why.addEventListener('keydown', (ev) => ev.stopPropagation());
+  why.addEventListener('input', () => { clearTimeout(t); const v = why.value; t = setTimeout(() => o.onWhy(v), 700); });
+  why.addEventListener('blur', () => { clearTimeout(t); if (why.value !== (e.why || '')) o.onWhy(why.value); });
+  if (o.justAdded && o.focus !== false) why.focus({ preventScroll: true });
+}
+
 // ----- The Word study panel in Shape (v7.58.0) -----
 let wsPanelOpen = false; // v7.61.0: the list is folded until you open it (kept while the app is open)
 // Shows the entries for the pair (or section) on screen, the words kept for either section on
@@ -5768,6 +5813,7 @@ function wsMountPanel(cmp, panel, ctx) {
   let items = [];
   let openId = '';
   let review = null; // candidates from your notes, while reviewing them
+  let removed = null; // v7.62.0: the word just removed from the list, until Undo or the next removal
   const save = async () => { await wsSave(book.id, chapterNum, items); };
   const belongs = (e) => {
     const sc = e.scope || {};
@@ -5862,13 +5908,15 @@ function wsMountPanel(cmp, panel, ctx) {
     let html = '<div class="ws-head"><button type="button" class="ws-toggle" aria-expanded="' + open + '" title="' + (open ? 'Fold the word study' : 'Open the word study') + '">' +
       '<span class="ws-arrow">' + (open ? '▾' : '▸') + '</span> <b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
       ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') + (noWhy ? ' · ' + noWhy + ' without a why' : '') : 'no words yet') + '</span></button>' +
-      (open ? '<button type="button" class="ws-bring" title="Find the words your What stands out notes already track, in this whole chapter">Bring in from my notes</button>' : '') + '</div>';
+      (open ? (cmp._wsOverview ? '<button type="button" class="ws-all" title="Every word in this chapter\'s word study, pair by pair">All words ›</button>' : '') +
+        '<button type="button" class="ws-bring" title="Find the words your What stands out notes already track, in this whole chapter">Bring in from my notes</button>' : '') + '</div>';
     if (!open) {
       panel.innerHTML = html;
       wire();
       if (trayRefresh && !fromTray) trayRefresh();
       return;
     }
+    if (removed) html += '<div class="ws-removed-slot"></div>';
     if (review) {
       html += '<div class="ws-review"><p class="ws-review-h">' + (review.length ? 'Found <b>' + review.length + '</b> word' + (review.length === 1 ? '' : 's') + ' in this chapter’s notes. Untick any you don’t want, then add them. Your notes are not changed.' : 'No tracked words found in this chapter’s notes that are not already in your word study.') + '</p>' +
         review.map((c, i) => '<label class="ws-cand"><input type="checkbox" data-i="' + i + '"' + (c.on ? ' checked' : '') + '> <b>' + escapeHtml(c.text) + '</b> <span class="ws-cand-sc">' + escapeHtml(wsScopeName(c.scope)) + ' · ' + c.total + (c.total === 1 ? ' time' : ' times') + '</span>' +
@@ -5901,12 +5949,25 @@ function wsMountPanel(cmp, panel, ctx) {
       const scSel = $('.ws-scope-sel', row);
       if (scSel) scSel.onchange = async () => { await setScope(e, scopeFromSelect(scSel, e.scope)); paint(); };
       const del = $('.ws-del', row);
+      // v7.62.0: no "are you sure"; Undo brings it back, with what you wrote.
       if (del) del.onclick = async () => {
-        if (String(e.why || '').trim() && !confirm('Remove “' + e.text + '” and what you wrote about it?')) return;
+        removed = { e, at: items.indexOf(e) };
         items = items.filter((x) => x !== e); openId = ''; await save(); paint();
       };
     });
+    const rs = $('.ws-removed-slot', panel);
+    if (rs && removed) {
+      const r = removed;
+      wsRemovedNote(rs, r.e.text, async () => {
+        if (!items.includes(r.e)) items.splice(Math.max(0, r.at), 0, r.e);
+        removed = null;
+        await save();
+        paint();
+      });
+    }
     $('.ws-toggle', panel).onclick = () => { wsPanelOpen = !(wsPanelOpen || !!review); if (!wsPanelOpen) review = null; paint(); };
+    const all = $('.ws-all', panel);
+    if (all) all.onclick = () => cmp._wsOverview();
     const bring = $('.ws-bring', panel);
     if (bring) bring.onclick = () => { review = wsBringIn(structure, subs, items, book, chapterNum); paint(); };
     if (review) {
@@ -5954,25 +6015,21 @@ function wsMountPanel(cmp, panel, ctx) {
         drawEdit(e, true);
       };
     };
-    const drawEdit = (e, justAdded) => {
-      box.innerHTML = '<div class="ws-tray-row"><span class="ws-in">✓ ' + (justAdded ? 'Added' : 'In word study') + '</span>' +
-        '<label>for ' + scopeSelectHtml(e.scope, 'ws-tray-scope') + '</label>' +
-        '<label>Tag <select class="ws-tray-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-        (justAdded ? '<button type="button" class="ws-tray-undo">Undo</button>' : '') + '</div>' +
-        '<textarea class="ws-tray-why cs-answer" rows="2" placeholder="Why it matters: what is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>';
-      const scSel = $('.ws-tray-scope', box);
-      scSel.onchange = async () => { await setScope(e, scopeFromSelect(scSel, e.scope)); repaint(); drawEdit(e, justAdded); };
-      const tag = $('.ws-tray-tag', box);
-      tag.onchange = async () => { e.tag = tag.value; await save(); repaint(); };
-      const undo = $('.ws-tray-undo', box);
-      if (undo) undo.onclick = async () => { items = items.filter((x) => x !== e); await save(); repaint(); drawAdd(); };
-      const why = $('.ws-tray-why', box);
-      let t = 0;
-      why.addEventListener('keydown', (ev) => ev.stopPropagation());
-      why.addEventListener('input', () => { e.why = why.value; clearTimeout(t); t = setTimeout(async () => { await save(); repaint(); }, 700); });
-      why.addEventListener('blur', async () => { clearTimeout(t); e.why = why.value; await save(); repaint(); });
-      if (justAdded) why.focus({ preventScroll: true });
-    };
+    const drawEdit = (e, justAdded) => wsEditor(box, {
+      e, justAdded,
+      choices: () => scopeChoices(e.scope),
+      onScope: async (sc) => { const ok = await setScope(e, sc); repaint(); return ok; },
+      onTag: async (tag) => { e.tag = tag; await save(); repaint(); },
+      onWhy: async (text) => { e.why = text; await save(); repaint(); },
+      onUndo: async () => { items = items.filter((x) => x !== e); await save(); repaint(); drawAdd(); },
+      onRemove: async () => {
+        const at = items.indexOf(e);
+        items = items.filter((x) => x !== e);
+        await save();
+        repaint();
+        return async () => { if (!items.includes(e)) items.splice(Math.max(0, at), 0, e); await save(); repaint(); };
+      }
+    });
     // The list changed (an entry removed, a why written there): show the tray's word as it is now.
     trayRefresh = () => {
       if (!box.isConnected || box.contains(document.activeElement)) return;
@@ -5982,7 +6039,7 @@ function wsMountPanel(cmp, panel, ctx) {
     const e = findEntry();
     if (e) drawEdit(e, false); else drawAdd();
   };
-  wsLoad(book.id, chapterNum).then((list) => { items = list; paint(); });
+  cmp._wsReady = wsLoad(book.id, chapterNum).then((list) => { items = list; paint(); });
 }
 // Words your notes already track, for the whole chapter, not yet in the word study.
 function wsBringIn(structure, subs, items, book, chapterNum) {
@@ -6095,7 +6152,7 @@ function csWsBlockHtml(ctx, unit) {
   // 1. Your word study.
   if (keptHere.length) {
     html += '<div class="cs-ws-kept"><p class="cs-ws-h">In your word study</p><ul>' + keptHere.map(({ e, per, chapterTotal }) =>
-      '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
+      '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
       (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
       (String(e.why || '').trim() ? '<div class="cs-ws-why">' + escapeHtml(String(e.why).trim()) + '</div>' : '') + '</li>').join('') + '</ul></div>';
@@ -6106,7 +6163,7 @@ function csWsBlockHtml(ctx, unit) {
     const k = m.stem || m.phrase;
     const isKept = keptStems.has(k);
     return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip' : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
-      (isKept ? ' disabled title="Already in your word study"' : ' title="Keep in your word study"') + '>' + (isKept ? '✓ ' : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
+      (isKept ? ' data-kept="1" title="In your word study: tap to tag it and write why it matters"' : ' title="Keep in your word study"') + '>' + (isKept ? '✓ ' : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
   };
   let found = '';
   unit.partners.forEach((p) => {
@@ -6123,9 +6180,74 @@ function csWsBlockHtml(ctx, unit) {
   found += '<p class="cs-ws-line"><span class="cs-ws-lab">Repeated in ' + escapeHtml(unit.label) + ':</span> ' +
     (reps.length ? reps.map((r) => chip(r.word, { type: 'sect', label: unit.label }, r.count)).join(' ') : '<i>no word is used twice</i>') + '</p>';
   html += '<div class="cs-ws-found"><p class="cs-ws-h">Found in the verses' + (unit.partners.length ? '' : (unit.isPart ? ' (this part has no matching part)' : '')) + '</p>' + found +
-    '<p class="cs-ws-hint">Tap ＋ to keep a word in your word study. In Shape you can tag it and write why it matters.</p></div>';
-  html += '</div>';
+    '<p class="cs-ws-hint">Tap ＋ to keep a word in your word study. Tap a ✓ word to tag it and write why it matters.</p></div>';
+  html += '<div class="cs-ws-ed-wrap"></div></div>';
   return html;
+}
+// v7.62.0: the entry a card's ✓ word stands for: kept for this card's pair, the card itself, or the chapter.
+function csWsEntryFor(kept, match, unit) {
+  const mine = (kept || []).filter((e) => wsSameMatch(e, match));
+  const sc = (e) => e.scope || {};
+  return mine.find((e) => sc(e).type === 'pair' && (sc(e).labels || []).includes(unit.label)) ||
+    mine.find((e) => sc(e).type === 'sect' && sc(e).label === unit.label) ||
+    mine.find((e) => !sc(e).type || sc(e).type === 'chapter') || null;
+}
+// Where a word can be kept from a card: with each partner, the card alone, or the whole chapter.
+function csWsScopeChoices(unit, cur) {
+  const list = unit.partners.map((p) => ({ type: 'pair', labels: unit.pairOrder(unit.label, p.label) }));
+  list.push({ type: 'sect', label: unit.label }, { type: 'chapter' });
+  if (cur && !list.some((x) => wsScopeKey(x) === wsScopeKey(cur))) list.splice(list.length - 1, 0, cur);
+  return list;
+}
+// The editor on a card (ctx.edit = { slot, id, justAdded, focus } or { slot, removed: { e, at } }).
+// Each change is saved to the word study at once; the other cards and Shape update from it.
+function csWsDrawEditor(overlay, ctx, unit, box, ed) {
+  if (ed.removed) {
+    const r = ed.removed;
+    wsRemovedNote(box, r.e.text, async () => {
+      const list = await wsLoad(ctx.book.id, ctx.chapter);
+      if (!list.some((x) => x.id === r.e.id)) list.splice(Math.max(0, Math.min(r.at, list.length)), 0, r.e);
+      ctx.edit = { slot: ed.slot, id: r.e.id };
+      await wsSave(ctx.book.id, ctx.chapter, list);
+    });
+    return;
+  }
+  const e = (ctx.kept || []).find((x) => x.id === ed.id);
+  if (!e) { ctx.edit = null; box.innerHTML = ''; return; }
+  const w = wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs);
+  box.innerHTML = '<div class="cs-ws-ed"><div class="tray-top"><span class="tray-what"><b>“' + escapeHtml(e.text) + '”</b> — ' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
+    '<button type="button" class="tray-x" aria-label="Close" title="Close">✕</button></div><div class="cs-ws-ed-body"></div></div>';
+  $('.tray-x', box).onclick = () => { ctx.edit = null; csWsFill(overlay, ctx); };
+  const upd = async (fn) => {
+    const list = await wsLoad(ctx.book.id, ctx.chapter);
+    const x = list.find((y) => y.id === e.id);
+    if (!x) return false;
+    const out = fn(x, list);
+    await wsSave(ctx.book.id, ctx.chapter, Array.isArray(out) ? out : list);
+    return true;
+  };
+  wsEditor($('.cs-ws-ed-body', box), {
+    e, justAdded: !!ed.justAdded, focus: !!ed.focus,
+    choices: () => csWsScopeChoices(unit, e.scope),
+    onScope: async (sc) => {
+      if ((ctx.kept || []).some((x) => x.id !== e.id && wsSameMatch(x, e) && wsScopeKey(x.scope) === wsScopeKey(sc))) {
+        showAppStatus('“' + e.text + '” is already kept for ' + wsScopeName(sc) + '.', 'fail');
+        return false;
+      }
+      e.scope = sc;
+      await upd((x) => { x.scope = sc; });
+      return true;
+    },
+    onTag: async (tag) => { e.tag = tag; await upd((x) => { x.tag = tag; }); },
+    onWhy: async (text) => { e.why = text; await upd((x) => { x.why = text; }); },
+    onUndo: async () => { ctx.edit = null; await upd((x, list) => list.filter((y) => y.id !== x.id)); },
+    onRemove: async () => {
+      ctx.edit = { slot: ed.slot, removed: { e: Object.assign({}, e), at: (ctx.kept || []).findIndex((x) => x.id === e.id) } };
+      await upd((x, list) => list.filter((y) => y.id !== x.id));
+      return null; // the card shows "Removed … Undo" when it is filled again
+    }
+  });
+  ed.focus = false;
 }
 // Fill (or refill) every Word study block on the open Chapter study screen.
 async function csWsPaint(overlay) {
@@ -6153,20 +6275,35 @@ function csWsFill(overlay, ctx) {
     if (anchor) anchorTop = anchor.getBoundingClientRect().top;
   }
   overlay.querySelectorAll('.cs-ws-slot').forEach((slot) => {
-    const unit = ctx.units[slot.dataset.unit];
+    const unitKey = slot.dataset.unit;
+    const unit = ctx.units[unitKey];
     if (!unit) return;
+    // v7.62.0: a card you are writing in (its Why it matters box) is left as it is.
+    const act = document.activeElement;
+    if (act && act.tagName === 'TEXTAREA' && slot.contains(act)) return;
     try { slot.innerHTML = csWsBlockHtml(ctx, unit); } catch (_) { slot.innerHTML = ''; }
-    slot.querySelectorAll('.cs-ws-chip:not([disabled])').forEach((b) => {
+    const edBox = slot.querySelector('.cs-ws-ed-wrap');
+    if (edBox && ctx.edit && ctx.edit.slot === unitKey) csWsDrawEditor(overlay, ctx, unit, edBox, ctx.edit);
+    const openEntry = (e) => {
+      if (!e) return;
+      ctx.edit = { slot: unitKey, id: e.id };
+      csWsFill(overlay, ctx);
+    };
+    slot.querySelectorAll('.cs-ws-open').forEach((b) => { b.onclick = () => openEntry((ctx.kept || []).find((x) => x.id === b.dataset.id)); });
+    slot.querySelectorAll('.cs-ws-chip[data-kept]').forEach((b) => { b.onclick = () => openEntry(csWsEntryFor(ctx.kept, wsMatchOf(b.dataset.text), unit)); });
+    slot.querySelectorAll('.cs-ws-chip:not([data-kept])').forEach((b) => {
       b.onclick = async () => {
         const text = b.dataset.text;
         const sc = JSON.parse(b.dataset.sc);
         const list = await wsLoad(ctx.book.id, ctx.chapter);
         const match = wsMatchOf(text);
-        if (!list.some((e) => wsSameMatch(e, match) && wsScopeKey(e.scope) === wsScopeKey(sc))) {
-          list.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match));
-          await wsSave(ctx.book.id, ctx.chapter, list);
-        }
-        showAppStatus('“' + text + '” kept in your word study (' + wsScopeName(sc) + ').', 'ok');
+        let e = list.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(sc));
+        if (e) { ctx.kept = list; openEntry(e); return; }
+        e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
+        list.push(e);
+        // v7.62.0: the editor opens on this card, ready for why it matters.
+        ctx.edit = { slot: unitKey, id: e.id, justAdded: true, focus: true };
+        await wsSave(ctx.book.id, ctx.chapter, list);
       };
     });
   });
@@ -6435,7 +6572,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
           '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
         (opts.studyOverlay ? '<button type="button" id="shape-back" class="shape-back">← Back to Chapter study</button>' : '') +
         '<p class="shape-hint shape-resumed" hidden>Picked up where you left off. <button type="button" class="shape-fresh">↺ Start fresh</button></p>' +
-        '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') + '</p>' +
+        '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') +
+          ' <button type="button" class="shape-wsall" title="Every word in this chapter\'s word study, pair by pair">Word study · all words</button></p>' +
         shapeLadderHtml(shape, { subsFor }) +
         '<div id="shape-compare"></div>' +
         studyNotesHtml(notes) +
@@ -6471,6 +6609,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     };
   }
   const cmp = $('#shape-compare', ov);
+  let wsOverviewOn = false; // v7.62.0: the all-words view is on screen
 
   const sectionCard = (row) => {
     const el = row.el;
@@ -6495,6 +6634,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     '</div>';
   };
   const pick = (i, noScroll) => {
+    wsOverviewOn = false;
     $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
     const row = shape.rows[i];
     if (!row || row.ghost) return;
@@ -6553,6 +6693,92 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $$('.shape-row[data-row]', ov).forEach((b) => { b.onclick = () => pick(Number(b.getAttribute('data-row'))); });
+  // v7.62.0: the whole chapter's word study on one screen, pair by pair: what is kept, where it
+  // occurs and why it matters, with the pairs that have no word yet and the words with no why.
+  // Tap a word to open its pair with the word marked and the tray open on it.
+  const baseOfLabel = (l) => String(l || '').replace(/\.\d+$/, '');
+  const showWsOverview = async (noScroll) => {
+    const items = await wsLoad(book.id, chapterNum);
+    $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
+    subCompare = null;
+    wsOverviewOn = true;
+    const units = [];
+    const seen = new Set();
+    shape.rows.forEach((row, pos) => {
+      if (row.ghost || !row.el || seen.has(pos)) return;
+      seen.add(pos);
+      const pPos = row.isCenter ? -1 : shape.rows.findIndex((r) => !r.ghost && r.el && r.index === row.partnerIndex);
+      if (pPos >= 0) {
+        seen.add(pPos);
+        units.push({ pos, labels: [row.el.label, shape.rows[pPos].el.label], notes: [row.el.note, shape.rows[pPos].el.note], pair: true });
+      } else units.push({ pos, labels: [row.el.label], notes: [row.el.note], center: !!row.isCenter });
+    });
+    const unitOf = (e) => {
+      const sc = e.scope || {};
+      if (!sc.type || sc.type === 'chapter') return -1;
+      const labs = sc.type === 'pair' ? (sc.labels || []) : [sc.label];
+      return units.findIndex((u) => labs.some((l) => u.labels.includes(baseOfLabel(l))));
+    };
+    const byUnit = units.map(() => []);
+    const chapterWide = [];
+    items.forEach((e) => { const i = unitOf(e); if (i >= 0) byUnit[i].push(e); else chapterWide.push(e); });
+    const subs = allSubs();
+    const entryHtml = (e) => {
+      const w = wsWhere(e, book, chapterNum, structure, subs);
+      const why = String(e.why || '').trim();
+      return '<div class="wso-entry"><div class="wso-row"><button type="button" class="wso-word" data-id="' + attrEsc(e.id) + '" title="Open it in its pair">' + escapeHtml(e.text) + '</button>' +
+        wsTagPill(e.tag) + '<span class="wso-scope">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
+        '<span class="wso-where">' + escapeHtml(wsSummaryText(e, w) || 'not found') + '</span></div>' +
+        (why ? '<div class="wso-why">' + escapeHtml(why) + '</div>' : '<div class="wso-nowhy">No why yet</div>') + '</div>';
+    };
+    const pairs = units.filter((u) => u.pair);
+    const pairsWith = pairs.filter((u) => byUnit[units.indexOf(u)].length).length;
+    const noWhy = items.filter((e) => !String(e.why || '').trim()).length;
+    let html = '<div class="shape-sub">Word study — all words in ' + escapeHtml(title) + '</div>' +
+      '<p class="wso-sum">' + (pairs.length ? '<b>' + pairsWith + ' of ' + pairs.length + '</b> pairs have a word · ' : '') +
+      '<b>' + items.length + '</b> ' + (items.length === 1 ? 'word' : 'words') + (noWhy ? ' · <b class="wso-warn">' + noWhy + '</b> without a why' : (items.length ? ' · every word has a why' : '')) + '</p>';
+    units.forEach((u, i) => {
+      const list = byUnit[i];
+      html += '<div class="wso-unit' + (list.length ? '' : ' wso-unit-empty') + '"><div class="wso-unit-h">' +
+        '<button type="button" class="wso-open" data-pos="' + u.pos + '" title="Open ' + attrEsc(u.labels.join(' and ')) + '">' + escapeHtml(u.labels.join(' / ')) + (u.center ? ' · center' : '') + '</button>' +
+        '<span class="wso-note">' + escapeHtml(u.notes.filter(Boolean).join(' · ')) + '</span></div>' +
+        (list.length ? list.map(entryHtml).join('') : '<p class="wso-empty">No words yet. Tap ' + escapeHtml(u.labels.join(' / ')) + ' to look for one.</p>') + '</div>';
+    });
+    if (chapterWide.length) html += '<div class="wso-unit"><div class="wso-unit-h"><b>Whole chapter</b></div>' + chapterWide.map(entryHtml).join('') + '</div>';
+    if (!items.length) html += '<p class="wso-empty">Nothing in this chapter\'s word study yet. Open a pair, tap a word, then ＋ Add to word study.</p>';
+    cmp.innerHTML = '<div class="wso">' + html + '</div>';
+    cmp._wsOffer = null;
+    $$('.wso-open', cmp).forEach((b) => { b.onclick = () => pick(Number(b.dataset.pos)); });
+    $$('.wso-word', cmp).forEach((b) => {
+      b.onclick = async () => {
+        const e = items.find((x) => x.id === b.dataset.id);
+        if (!e) return;
+        const sc = e.scope || {};
+        const labs = sc.type === 'pair' ? (sc.labels || []) : sc.type === 'sect' ? [sc.label] : [];
+        const part = labs.find((l) => /\.\d+$/.test(l));
+        if (part) {
+          const rp = rowPosOf(baseOfLabel(part));
+          const sb = rp >= 0 ? subsFor(shape.rows[rp]) : null;
+          const k = sb ? sb.items.findIndex((x) => x.label === part) : -1;
+          if (k < 0) return;
+          const t = ov.querySelector('.shape-subtoggle[data-subtoggle="' + rp + '"]');
+          if (t && t.getAttribute('aria-expanded') !== 'true') t.click();
+          pickSub(rp, k, false, sc.type === 'pair' ? (labs.find((l) => l !== part) || '') : undefined);
+        } else {
+          let label = labs[0];
+          if (!label) { const w = wsWhere(e, book, chapterNum, structure, subs); const hit = w.per.find((x) => x.hits.length); label = hit ? hit.label : ''; }
+          const pos = rowPosOf(label);
+          if (pos < 0) return;
+          pick(pos);
+        }
+        if (cmp._wsReady) await cmp._wsReady;
+        if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase });
+      };
+    });
+    if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  cmp._wsOverview = () => showWsOverview();
+  $$('.shape-wsall', ov).forEach((b) => { b.onclick = () => showWsOverview(); });
   // v7.7.0: open / close a section's parts; tap a part to read it.
   $$('.shape-subtoggle', ov).forEach((t) => {
     t.onclick = () => {
@@ -6578,6 +6804,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   };
   let subCompare = null; // label of what the open part is read beside; '' = alone
   const pickSub = (rowPos, k, noScroll, cmpLabel) => {
+    wsOverviewOn = false;
     const row = shape.rows[rowPos];
     const sub = subsFor(row);
     if (!sub || !sub.items[k]) return;
@@ -6677,6 +6904,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       const t = $('.shape-card-text', card);
       if (t && t.scrollTop) place.cards[card.getAttribute('data-label')] = t.scrollTop;
     });
+    if (wsOverviewOn) place.overview = true;
     return place;
   };
   let saveTimer = 0;
@@ -6737,7 +6965,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     : (saved.min || !opts.focusLabel || saved.focus === opts.focusLabel ||
       savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel))));
   const resumed = $('.shape-resumed', ov);
-  if (sameSpot && (saved.sel || (saved.open || []).length || saved.scroll || saved.bodyScroll)) {
+  if (sameSpot && (saved.sel || saved.overview || (saved.open || []).length || saved.scroll || saved.bodyScroll)) {
     restoring = true;
     try {
       (saved.open || []).forEach((label) => {
@@ -6763,6 +6991,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         cmp._echoPick(saved.pick.text, saved.pick.card || '');
       }
     } catch (_) {}
+    if (saved.overview && !saved.sel) showWsOverview(true).then(() => applyScroll(saved)).catch(() => {});
     requestAnimationFrame(() => { applyScroll(saved); restoring = false; });
     if (resumed) resumed.hidden = false;
     showAppStatus('Shape: back where you left off.', 'ok');

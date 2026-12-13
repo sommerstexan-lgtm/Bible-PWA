@@ -1,3 +1,10 @@
+## New in 7.62.0
+**Word study works the same everywhere, with Undo, full sections and an all-words view**
+- **Chapter study → Literary structure:** on each section card, tap **＋** on a word and it is kept *and* opens right there: choose where it is kept (with the partner, this section, or the whole chapter), pick a **Tag** and write **Why it matters**. Tap a **✓** word, or a word under *In your word study*, to open it again. Before, these could only be done in Shape. The partner's card and Shape update as you type.
+- **Remove has Undo instead of "are you sure".** In Shape's tray, in Shape's Word study list and on the section cards, **Remove** takes the word out and shows *Removed "book" from your word study · Undo*. Undo brings it back with its tag and what you wrote.
+- **Shape shows both sections in full.** The small scroll box inside each card is gone, so one scroll moves the whole screen. Before, the mouse wheel or a swipe often moved the wrong area.
+- **Word study · all words** (in Shape, beside *Tap a section…*, or **All words ›** in the open Word study list): the whole chapter's word study, pair by pair, with each word's tag, where it occurs and why it matters. The top line shows how far you are (*3 of 4 pairs have a word · 11 words · 2 without a why*). Pairs with no word and words with no why are marked. Tap a pair to open it, or tap a word to open its pair with the word marked and the tray open on it.
+
 ## New in 7.61.0
 **Word study without scrolling back up: the word tray**
 - **In Shape, what you tap now shows at the bottom of the screen**, wherever you are reading. Tap a word under *Repeated here*, a shared word or phrase, or a word you kept, and a tray holds to the bottom of Shape with its count in each section (*"book" — D: 5 times*) and **＋ Add to word study**. Before, the button appeared at the top of the pair, so you had to scroll back up to keep a word.
