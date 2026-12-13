@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.62.0';
+const APP_VERSION = '7.63.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1469,6 +1469,11 @@ const SHELL_ACTIONS = {
     setAnchorHere();
     showAppStatus('Anchor set to ' + seat.label + '.', 'ok');
   },
+  'repeats': () => {
+    const book = books.find((b) => b.id === currentBookId);
+    if (book && currentChapter) openRepeats(book, currentChapter);
+    else showAppStatus('Open a chapter first.', 'fail');
+  },
   'structure-shape': () => {
     const book = books.find((b) => b.id === currentBookId);
     if (book && currentChapter) openStructureShape(book, currentChapter);
@@ -1725,6 +1730,7 @@ const SB_GROUPS = [
     { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
     { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
     { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
+    { a: 'repeats', l: 'Repeats', t: 'Words and phrases this chapter repeats, and where', k: 'repeats repeated words phrases repetition count frequency key words survey leitwort lens' },
     { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
     { a: 'book-structure', l: 'Book structure', t: 'Every chapter outline in this book', k: 'book structure outline overview whole book chapters' },
     { a: 'crossrefs', l: 'Cross-references', t: 'Related verses for the verse you are on', k: 'cross references xref tsk related verses parallel passages links' },
@@ -5506,10 +5512,10 @@ function clearEchoMarks(root) {
     parent.normalize();
   });
 }
-function markEchoWord(textEl, stemKey) {
+function markEchoWord(textEl, stemKey, cls) {
   const nodes = [];
   const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   });
   while (walker.nextNode()) nodes.push(walker.currentNode);
   let count = 0;
@@ -5524,7 +5530,7 @@ function markEchoWord(textEl, stemKey) {
       if (!frag) frag = document.createDocumentFragment();
       if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
       const mark = document.createElement('mark');
-      mark.className = 'shape-hit';
+      mark.className = cls || 'shape-hit';
       mark.textContent = m[0];
       frag.appendChild(mark);
       last = m.index + m[0].length;
@@ -5538,12 +5544,12 @@ function markEchoWord(textEl, stemKey) {
 }
 // v7.46.0: mark every place a phrase (its word keys, space-joined) runs in a card's text.
 // The words may sit in more than one text node; each run is marked node by node.
-function markEchoPhrase(textEl, phraseKey) {
+function markEchoPhrase(textEl, phraseKey, cls) {
   const want = String(phraseKey || '').split(' ').filter(Boolean);
   if (!want.length) return 0;
   const nodes = [];
   const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   });
   while (walker.nextNode()) nodes.push(walker.currentNode);
   const toks = [];
@@ -5578,7 +5584,7 @@ function markEchoPhrase(textEl, phraseKey) {
     r.forEach(([a, b]) => {
       if (a > last) frag.appendChild(document.createTextNode(text.slice(last, a)));
       const mark = document.createElement('mark');
-      mark.className = 'shape-hit';
+      mark.className = cls || 'shape-hit';
       mark.textContent = text.slice(a, b);
       frag.appendChild(mark);
       last = b;
@@ -5800,6 +5806,250 @@ function wsEditor(box, o) {
   why.addEventListener('blur', () => { clearTimeout(t); if (why.value !== (e.why || '')) o.onWhy(why.value); });
   if (o.justAdded && o.focus !== false) why.focus({ preventScroll: true });
 }
+
+// ---------- v7.63.0: Repeats — what a chapter says more than once, and the lens ----------
+// Start a chapter here: every word and phrase it repeats, with how often and where it falls (by
+// section once there is an outline, by verse before). Turn on up to 4 of them as the lens: they
+// are marked in color, each its own, wherever you read the chapter (here, Chapter study, Shape).
+// Nothing is painted or saved in the verses: turn a word off and its marks are gone. Keep a word
+// and it goes into your word study for the whole chapter.
+const LENS_KEY = 'kjv-rep-lens';
+const LENS_MAX = 4;
+const REP_DONE_KEY = 'kjv-rep-surveyed';
+function lensAll() { try { const o = JSON.parse(localStorage.getItem(LENS_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
+function lensGet(key) { const l = lensAll()[key]; return Array.isArray(l) ? l.slice(0, LENS_MAX) : []; }
+function lensSet(key, list) {
+  const all = lensAll();
+  delete all[key];
+  if (list.length) all[key] = list.slice(0, LENS_MAX).map((x) => ({ text: x.text, stem: x.stem || '', phrase: x.phrase || '' }));
+  const keys = Object.keys(all);
+  if (keys.length > 80) delete all[keys[0]];
+  try { localStorage.setItem(LENS_KEY, JSON.stringify(all)); } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent('lens-changed', { detail: { key } })); } catch (_) {}
+}
+const lensSame = (a, b) => !!((a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase));
+// Turn a word on (when there is room) or off. Returns false when the lens is full.
+function lensToggle(key, item) {
+  const list = lensGet(key);
+  const i = list.findIndex((x) => lensSame(x, item));
+  if (i >= 0) { list.splice(i, 1); lensSet(key, list); return true; }
+  if (list.length >= LENS_MAX) { showAppStatus('The lens holds ' + LENS_MAX + ' words. Turn one off first.', 'fail'); return false; }
+  list.push(item);
+  lensSet(key, list);
+  return true;
+}
+function repSurveyed(key) { try { return (JSON.parse(localStorage.getItem(REP_DONE_KEY) || '[]')).includes(key); } catch (_) { return false; } }
+function repSetSurveyed(key, on) {
+  let l = [];
+  try { l = JSON.parse(localStorage.getItem(REP_DONE_KEY) || '[]'); } catch (_) {}
+  l = l.filter((k) => k !== key);
+  if (on) l.push(key);
+  try { localStorage.setItem(REP_DONE_KEY, JSON.stringify(l.slice(-400))); } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent('lens-changed', { detail: { key } })); } catch (_) {}
+}
+function clearLensMarks(root) {
+  $$('mark.lens-mark', root).forEach((m) => {
+    const p = m.parentNode;
+    while (m.firstChild) p.insertBefore(m.firstChild, m);
+    p.removeChild(m);
+    p.normalize();
+  });
+}
+// Mark the lens words in every element matching selector under root.
+function applyLens(root, key, selector) {
+  if (!root) return;
+  const list = lensGet(key);
+  $$(selector, root).forEach((el) => {
+    clearLensMarks(el);
+    list.forEach((it, i) => {
+      const cls = 'lens-mark lens-c' + i;
+      if (it.phrase) markEchoPhrase(el, it.phrase, cls);
+      else if (it.stem) markEchoWord(el, it.stem, cls);
+    });
+  });
+}
+// The lens words as colored chips (× turns one off) and a button to open Repeats.
+function lensBarHtml(key) {
+  const list = lensGet(key);
+  return '<span class="lens-lab">Lens</span>' + (list.length
+    ? list.map((x, i) => '<span class="lens-chip lens-c' + i + '"><span class="lens-dot"></span>' + escapeHtml(x.text) +
+      '<button type="button" class="lens-off" data-i="' + i + '" aria-label="Turn off ' + attrEsc(x.text) + '" title="Turn off">×</button></span>').join('')
+    : '<span class="lens-none">no words on</span>') +
+    '<button type="button" class="lens-open" title="What this chapter repeats, and where">' + (repSurveyed(key) ? 'Repeats' : 'Start here: Repeats') + '</button>';
+}
+function wireLensBar(bar, key, open) {
+  $$('.lens-off', bar).forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); const l = lensGet(key); l.splice(Number(b.dataset.i), 1); lensSet(key, l); }; });
+  const o = $('.lens-open', bar);
+  if (o) o.onclick = (ev) => { ev.stopPropagation(); open(); };
+}
+// Phrases of 2–8 words the chapter uses more than once (not starting or ending on "the", "and" …),
+// each in its longest form: "the book of the law" hides "book of the" when they always come together.
+function chapterPhrases(verses) {
+  const counts = new Map();
+  verses.forEach((v) => {
+    const t = phraseTokens(v.text || '');
+    for (let i = 0; i < t.length; i++) {
+      if (t[i].join) continue;
+      for (let n = 2; n <= 8 && i + n <= t.length; n++) {
+        const run = t.slice(i, i + n);
+        if (run[n - 1].join || run.filter((x) => !x.join).length < 2) continue;
+        const key = run.map((x) => x.k).join(' ');
+        const c = counts.get(key);
+        if (c) c.count++;
+        else counts.set(key, { key, text: run.map((x) => x.w).join(' '), words: n, count: 1 });
+      }
+    }
+  });
+  const list = [...counts.values()].filter((p) => p.count >= 2);
+  return list.filter((p) => !list.some((q) => q !== p && q.words > p.words && q.count >= p.count && (' ' + q.key + ' ').includes(' ' + p.key + ' ')));
+}
+// Everything the Repeats screen lists: [{ kind, text, stem|phrase, count, verses, per, notes }].
+function chapterRepeats(book, chapterNum, structure) {
+  const verses = chapterVerses(book, chapterNum);
+  const els = structure && Array.isArray(structure.elements) ? structure.elements : [];
+  const groups = structure && Array.isArray(structure.groups) ? structure.groups : [];
+  const nums = verses.map((v) => Number(v.number));
+  const firstN = nums[0] || 1;
+  const lastN = nums[nums.length - 1] || 1;
+  const edge = Math.max(1, Math.round(nums.length / 8));
+  const build = (kind, text, match) => {
+    const hits = wsFind(match, verses);
+    if (hits.length < 2) return null;
+    const vs = [...new Set(hits.map((h) => h.n))];
+    const per = els.map((el) => ({ label: el.label, n: wsFind(match, sectionVerses(book, chapterNum, el.range)).length }));
+    const notes = [];
+    if (vs[0] - firstN < edge && lastN - vs[vs.length - 1] < edge && vs.length >= 2) notes.push('start and end');
+    groups.forEach((g) => {
+      const labs = g.labels || [];
+      if (labs.length >= 2 && labs.every((l) => (per.find((x) => x.label === l) || {}).n)) notes.push('in ' + labs.join(' and '));
+    });
+    const inSects = per.filter((x) => x.n);
+    if (els.length > 2 && inSects.length === 1 && hits.length >= 3) notes.push('only in ' + inSects[0].label);
+    return Object.assign({ kind, text, count: hits.length, verses: vs, first: hits[0].n, per, notes }, match);
+  };
+  const words = repeatedWords(verses.map((v) => v.text || '').join(' '), 500)
+    .map((r) => build('word', r.word, { stem: r.stem })).filter(Boolean);
+  const phrases = chapterPhrases(verses).map((p) => build('phrase', p.text, { phrase: p.key })).filter(Boolean);
+  return { words, phrases, verses };
+}
+const repState = { tab: 'words', sort: 'count' };
+async function openRepeats(book, chapterNum) {
+  if (!book) return;
+  const key = book.id + '.' + chapterNum;
+  const title = book.name + ' ' + chapterNum;
+  const structure = await resolveChapterStructure(book.id, chapterNum).catch(() => null);
+  const data = chapterRepeats(book, chapterNum, structure);
+  let kept = await wsLoad(book.id, chapterNum);
+  const els = structure && Array.isArray(structure.elements) ? structure.elements : [];
+  const ov = showOverlay('<div class="panel rep-panel" style="max-width:720px">' +
+    '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Repeats — ' + escapeHtml(title) + '</h2>' +
+    '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
+    '<div class="search-body rep-body"></div></div>');
+  $('.search-close', ov).onclick = () => closeOverlay(ov);
+  const body = $('.rep-body', ov);
+  const spreadHtml = (it) => {
+    if (els.length) {
+      return '<span class="rep-spread">' + it.per.map((x) => '<span class="rep-cell' + (x.n ? ' rep-cell-on' : '') + '" title="' + attrEsc(x.label + ': ' + x.n) + '">' +
+        '<span class="rep-cell-l">' + escapeHtml(x.label) + '</span><span class="rep-cell-n">' + (x.n || '·') + '</span></span>').join('') + '</span>';
+    }
+    return '<span class="rep-verses">' + (it.verses.length === 1 ? 'v. ' : 'vv. ') + it.verses.join(', ') + '</span>';
+  };
+  const isKept = (it) => kept.some((e) => wsSameMatch(e, it));
+  const rowHtml = (it, idx) => {
+    const lens = lensGet(key);
+    const li = lens.findIndex((x) => lensSame(x, it));
+    return '<div class="rep-row' + (li >= 0 ? ' rep-on' : '') + '">' +
+      '<button type="button" class="rep-word' + (li >= 0 ? ' lens-c' + li : '') + '" data-idx="' + idx + '" aria-pressed="' + (li >= 0) + '" title="' + (li >= 0 ? 'Turn off in the lens' : 'Turn on in the lens: marked in color wherever you read') + '">' +
+        '<span class="lens-dot"></span>' + escapeHtml(it.text) + ' <span class="rep-n">×' + it.count + '</span></button>' +
+      spreadHtml(it) +
+      (it.notes.length ? '<span class="rep-notes">' + escapeHtml(it.notes.join(' · ')) + '</span>' : '') +
+      (isKept(it) ? '<span class="rep-kept">✓ in word study</span>' : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
+      '</div>';
+  };
+  const textHtml = () => {
+    const vHtml = (vv) => vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
+    if (els.length) {
+      return els.map((el) => '<div class="rep-sect"><div class="rep-sect-h"><b>' + escapeHtml(el.label) + '</b> ' + escapeHtml(String(el.range || '').replace(/-/g, '–')) +
+        (el.note ? ' — ' + escapeHtml(el.note) : '') + '</div><div class="rep-text">' + vHtml(sectionVerses(book, chapterNum, el.range)) + '</div></div>').join('');
+    }
+    return '<div class="rep-text">' + vHtml(data.verses) + '</div>';
+  };
+  let textOpen = true;
+  function paint() {
+    const list = (repState.tab === 'phrases' ? data.phrases : data.words).slice();
+    if (repState.sort === 'order') list.sort((a, b) => a.first - b.first || b.count - a.count);
+    else list.sort((a, b) => b.count - a.count || a.first - b.first);
+    const shown = list.slice(0, repState.tab === 'phrases' ? 60 : 80);
+    const done = repSurveyed(key);
+    const scroll = $('.rep-panel', ov).scrollTop;
+    body.innerHTML =
+      (done ? '<p class="rep-intro rep-intro-short">Tap a word to turn it on in the <b>lens</b> (up to ' + LENS_MAX + '). <b>Start and end</b> may frame the chapter; <b>two sections</b> may be a pair; <b>one place</b> may mark a section.</p>' :
+      '<p class="rep-intro"><b>Start here, before you outline.</b> These are the words and phrases this chapter uses more than once, and where they fall' +
+        (els.length ? ' in each section' : '') + '. A word near the <b>start and end</b> may frame the chapter; one found in <b>two sections</b> may tie them as a pair; one used again and again in <b>one place</b> may mark a section. Tap a word to turn it on in the <b>lens</b> (up to ' + LENS_MAX + ', each in its own color): it is marked wherever you read this chapter: below, in Chapter study and in Shape.</p>') +
+      '<div class="lens-bar rep-lens-bar">' + lensBarHtml(key).replace(/<button type="button" class="lens-open"[^]*$/, '') + (lensGet(key).length ? '<button type="button" class="rep-lens-clear">Clear lens</button>' : '') + '</div>' +
+      '<div class="rep-tools"><span class="rep-seg"><button type="button" class="rep-tab" data-tab="words" aria-pressed="' + (repState.tab === 'words') + '">Words ' + data.words.length + '</button>' +
+        '<button type="button" class="rep-tab" data-tab="phrases" aria-pressed="' + (repState.tab === 'phrases') + '">Phrases ' + data.phrases.length + '</button></span>' +
+        '<span class="rep-seg"><button type="button" class="rep-sort" data-sort="count" aria-pressed="' + (repState.sort === 'count') + '">Most used</button>' +
+        '<button type="button" class="rep-sort" data-sort="order" aria-pressed="' + (repState.sort === 'order') + '">Chapter order</button></span></div>' +
+      (repState.tab === 'words' ? '<p class="rep-hint">Everyday words (Lord, said, came …) are left out. Words are matched by stem: <i>king</i> also finds <i>kings</i>.</p>' : '<p class="rep-hint">Each phrase is shown in its longest form.</p>') +
+      (shown.length ? '<div class="rep-list">' + shown.map((it) => rowHtml(it, list.indexOf(it))).join('') + '</div>' : '<p class="rep-hint">Nothing here is used twice.</p>') +
+      (list.length > shown.length ? '<p class="rep-hint">Showing ' + shown.length + ' of ' + list.length + '.</p>' : '') +
+      '<details class="rep-read"' + (textOpen ? ' open' : '') + '><summary>The chapter with your lens</summary>' + textHtml() + '</details>' +
+      '<div class="rep-foot"><button type="button" class="rep-done' + (done ? ' is-done' : '') + '">' + (done ? '✓ Looked at the repeats for this chapter' : 'Done looking at the repeats') + '</button></div>';
+    applyLens(body, key, '.rep-text');
+    $('.rep-panel', ov).scrollTop = scroll;
+    $$('.rep-word', body).forEach((b) => { b.onclick = () => { const it = list[Number(b.dataset.idx)]; if (it) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase }); }; });
+    $$('.rep-keep', body).forEach((b) => {
+      b.onclick = async () => {
+        const it = list[Number(b.dataset.idx)];
+        if (!it) return;
+        const items = await wsLoad(book.id, chapterNum);
+        const match = it.phrase ? { phrase: it.phrase } : { stem: it.stem };
+        if (!items.some((e) => wsSameMatch(e, match))) {
+          items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: it.text, scope: { type: 'chapter' }, tag: '', why: '', createdAt: new Date().toISOString() }, match));
+          await wsSave(book.id, chapterNum, items);
+        }
+        kept = items;
+        const lens = lensGet(key);
+        if (!lens.some((x) => lensSame(x, it)) && lens.length < LENS_MAX) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase });
+        else paint();
+        showAppStatus('“' + it.text + '” kept in your word study (whole chapter). Tag it and say why in Shape or on a section card.', 'ok');
+      };
+    });
+    $$('.rep-tab', body).forEach((b) => { b.onclick = () => { repState.tab = b.dataset.tab; paint(); }; });
+    $$('.rep-sort', body).forEach((b) => { b.onclick = () => { repState.sort = b.dataset.sort; paint(); }; });
+    const clr = $('.rep-lens-clear', body);
+    if (clr) clr.onclick = () => lensSet(key, []);
+    $$('.lens-off', body).forEach((b) => { b.onclick = () => { const l = lensGet(key); l.splice(Number(b.dataset.i), 1); lensSet(key, l); }; });
+    $('.rep-read', body).addEventListener('toggle', (ev) => { textOpen = ev.target.open; });
+    $('.rep-done', body).onclick = () => { repSetSurveyed(key, !repSurveyed(key)); };
+  }
+  const onLens = (ev) => {
+    if (!ov.isConnected) { window.removeEventListener('lens-changed', onLens); return; }
+    if (!ev.detail || ev.detail.key === key) paint();
+  };
+  window.addEventListener('lens-changed', onLens);
+  paint();
+}
+// Open Repeats for the chapter on screen in Chapter study.
+function openRepeatsFromChapterStudy() {
+  if (!chapterStudy) return;
+  const book = books.find((b) => b.id === chapterStudy.bookId);
+  if (book) openRepeats(book, chapterStudy.chapter);
+}
+// The lens in Chapter study: the verse text and the verse at the top.
+function applyChapterStudyLens(overlay) {
+  if (!overlay || !chapterStudy) return;
+  applyLens(overlay, chapterStudy.bookId + '.' + chapterStudy.chapter, '.cs-verse-text, #cs-strip');
+}
+window.addEventListener('lens-changed', (ev) => {
+  const strip = document.getElementById('cs-strip');
+  const ov = strip && strip.closest('.overlay');
+  if (ov && chapterStudy && (!ev.detail || ev.detail.key === chapterStudy.bookId + '.' + chapterStudy.chapter)) {
+    applyChapterStudyLens(ov);
+    renderStudySteps(ov);
+  }
+});
 
 // ----- The Word study panel in Shape (v7.58.0) -----
 let wsPanelOpen = false; // v7.61.0: the list is folded until you open it (kept while the app is open)
@@ -6515,10 +6765,13 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const ov = showOverlay('<div class="panel" style="max-width:560px"><div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
       '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
       '<div class="search-body" style="padding:0.6rem 0.8rem"><p class="theme-note">This chapter has no outline yet. Add one in Structure, and its shape is drawn here.</p>' +
+      '<p class="theme-note">Before you outline, see what the chapter repeats: words at its start and end, or used in two places, often show where sections begin and end and which ones pair up.</p>' +
+      '<button type="button" id="shape-reps" style="width:100%;min-height:48px;margin-bottom:0.4rem">' + (repSurveyed(userKey) ? 'Repeats' : 'Start here: Repeats') + '</button>' +
       '<div style="display:flex;gap:0.4rem;flex-wrap:wrap"><button type="button" id="shape-add" style="flex:1;min-height:48px">Add structure</button>' +
       '<button type="button" id="shape-bookbtn" class="quiet" style="flex:1;min-height:48px">Book structure</button></div></div></div>');
     $('.search-close', ov).onclick = () => closeOverlay(ov);
     $('#shape-add', ov).onclick = () => { closeOverlay(ov); openChapterStructure(book, chapterNum); };
+    $('#shape-reps', ov).onclick = () => { closeOverlay(ov); openRepeats(book, chapterNum); };
     $('#shape-bookbtn', ov).onclick = () => { closeOverlay(ov); openBookStructure(book); };
     return;
   }
@@ -6574,6 +6827,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         '<p class="shape-hint shape-resumed" hidden>Picked up where you left off. <button type="button" class="shape-fresh">↺ Start fresh</button></p>' +
         '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') +
           ' <button type="button" class="shape-wsall" title="Every word in this chapter\'s word study, pair by pair">Word study · all words</button></p>' +
+        '<div class="lens-bar shape-lens-bar"></div>' +
         shapeLadderHtml(shape, { subsFor }) +
         '<div id="shape-compare"></div>' +
         studyNotesHtml(notes) +
@@ -6674,6 +6928,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       if (v && structure && markVerseParts(sp, v.text || '', splitStructByChapter.has(ck) ? ck : structure, n)) tagVerseHalves(sp);
       else sp.removeAttribute('data-keep');
     });
+    applyLens(cmp, userKey, '.shape-card-text'); // v7.63.0
     wireEchoChips(cmp);
     const wsEl = $('.ws-panel', cmp);
     if (wsEl) wsMountPanel(cmp, wsEl, { book, chapterNum, structure, subs: allSubs() });
@@ -6746,7 +7001,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     });
     if (chapterWide.length) html += '<div class="wso-unit"><div class="wso-unit-h"><b>Whole chapter</b></div>' + chapterWide.map(entryHtml).join('') + '</div>';
     if (!items.length) html += '<p class="wso-empty">Nothing in this chapter\'s word study yet. Open a pair, tap a word, then ＋ Add to word study.</p>';
+    if (!repSurveyed(userKey)) html = '<p class="wso-rep">Not done yet for this chapter: <button type="button" class="wso-reps">See what it repeats</button></p>' + html;
     cmp.innerHTML = '<div class="wso">' + html + '</div>';
+    const wr = $('.wso-reps', cmp);
+    if (wr) wr.onclick = () => openRepeats(book, chapterNum);
     cmp._wsOffer = null;
     $$('.wso-open', cmp).forEach((b) => { b.onclick = () => pick(Number(b.dataset.pos)); });
     $$('.wso-word', cmp).forEach((b) => {
@@ -6778,6 +7036,18 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   cmp._wsOverview = () => showWsOverview();
+  // v7.63.0: the lens: words from Repeats, marked in color in the cards.
+  const lensBar = $('.shape-lens-bar', ov);
+  const paintLensBar = () => { if (lensBar) { lensBar.innerHTML = lensBarHtml(userKey); wireLensBar(lensBar, userKey, () => openRepeats(book, chapterNum)); } };
+  paintLensBar();
+  const onLens = (ev) => {
+    if (!ov.isConnected) { window.removeEventListener('lens-changed', onLens); return; }
+    if (ev.detail && ev.detail.key !== userKey) return;
+    paintLensBar();
+    applyLens(cmp, userKey, '.shape-card-text');
+    if (wsOverviewOn) showWsOverview(true);
+  };
+  window.addEventListener('lens-changed', onLens);
   $$('.shape-wsall', ov).forEach((b) => { b.onclick = () => showWsOverview(); });
   // v7.7.0: open / close a section's parts; tap a part to read it.
   $$('.shape-subtoggle', ov).forEach((t) => {
@@ -6851,6 +7121,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       '<p class="shape-hint">Parts of ' + escapeHtml(row.el.label) + ': ' + sub.items.map((x, j) =>
         '<button type="button" class="shape-chip shape-subjump" data-subk="' + j + '" aria-pressed="' + (j === k ? 'true' : 'false') + '">' + escapeHtml(x.label) + '</button>').join(' ') + '</p>';
     cmp._wsOffer = null; // never offer the word study of the view shown before this one
+    applyLens(cmp, userKey, '.shape-card-text'); // v7.63.0
     wireEchoChips(cmp);
     const wsSub = $('.ws-panel', cmp);
     if (wsSub) wsMountPanel(cmp, wsSub, { book, chapterNum, structure, subs: allSubs() });
@@ -20677,7 +20948,8 @@ function paintChapterStudyStrip(overlay) {
   }
   chapterStudy.verse = Number(hit.number);
   if (verseSelect) verseSelect.value = String(hit.number);
-  strip.innerHTML = '<strong>' + escapeHtml(chapterStudyLabel(hit.number)) + '</strong> ' + chapterStudyColoredHtml(hit.text || '', chapterStudyKey(hit.number));
+  strip.innerHTML = '<strong class="lens-skip">' + escapeHtml(chapterStudyLabel(hit.number)) + '</strong> ' + chapterStudyColoredHtml(hit.text || '', chapterStudyKey(hit.number));
+  applyLens(strip.parentNode, chapterStudy.bookId + '.' + chapterStudy.chapter, '#cs-strip'); // v7.63.0
 }
 
 function markChapterStudyVerse(overlay, skipScroll) {
@@ -21221,6 +21493,7 @@ async function paintChapterStudyBody(overlay) {
   }
   wireChapterStudyColorButtons(overlay);
   applyChapterStudySectionFilter(overlay);
+  applyChapterStudyLens(overlay); // v7.63.0
   markChapterStudyVerse(overlay);
   overlay.querySelectorAll('.cs-tab').forEach((tab) => {
     tab.classList.toggle('cs-tab-on', tab.dataset.view === view);
@@ -21826,6 +22099,12 @@ function renderStudySteps(overlay) {
   const idx = unit ? units.findIndex((x) => x.key === unit.key) : -1;
   const nextUnit = unit ? units.slice(idx + 1).concat(units.slice(0, idx)).find((x) => !(data.units[x.key] && data.units[x.key].done)) : null;
   let html = '<button type="button" class="study-toggle" aria-expanded="' + open + '" title="' + (open ? 'Fold the study steps' : 'Show the study steps') + '">' + (open ? '▾' : '▸') + ' Steps</button>';
+  // v7.63.0: the chapter's first step, before any pair: what the chapter repeats.
+  const repKey = chapterStudy.bookId + '.' + chapterStudy.chapter;
+  const repDone = repSurveyed(repKey);
+  const lensN = lensGet(repKey).length;
+  html += '<span class="study-pill' + (repDone ? ' study-done' : '') + '"><button type="button" class="study-rep study-pill-btn" title="What this chapter repeats, and where: do it first, before the pairs">' +
+    (repDone ? '✓ Repeats' : '1st: Repeats') + (lensN ? ' · lens ' + lensN : '') + '</button></span>';
   if (!unit) {
     html += '<span class="study-muted">Tap a letter to begin</span>' +
       (firstOpen ? '<button type="button" class="study-start study-pill-btn" data-sect="' + escapeHtml(firstOpen.sectId) + '">Start ' + escapeHtml(firstOpen.label) + '</button>' : '');
@@ -21859,6 +22138,8 @@ function renderStudySteps(overlay) {
   units.forEach((x) => { if (data.units[x.key] && data.units[x.key].done) { doneLabels.add(x.label); x.els.forEach((e) => doneLabels.add(e.label)); } });
   overlay.querySelectorAll('#cs-section-bar .cs-sect[data-label]').forEach((b) => b.classList.toggle('cs-sect-studied', doneLabels.has(b.dataset.label)));
 
+  const repBtn = box.querySelector('.study-rep');
+  if (repBtn) repBtn.onclick = () => openRepeatsFromChapterStudy();
   box.querySelector('.study-toggle').onclick = () => {
     try { localStorage.setItem('kjv-cs-steps-open', open ? '0' : '1'); } catch (_) {}
     renderStudySteps(overlay);
@@ -22435,6 +22716,7 @@ async function refreshChapterStudyColors(overlay) {
     p.innerHTML = html;
     if (hadParts && overlay._csStruct && markVerseParts(p, v.text, overlay._csStruct, n)) tagVerseHalves(p);
   });
+  applyChapterStudyLens(overlay);
   paintChapterStudyStrip(overlay);
 }
 
@@ -22554,7 +22836,16 @@ function chapterStudyDefaultMessage(overlay) {
       kind: 'todo',
       html: loadStructDraft(chapterStudy.bookId + '.' + chapterStudy.chapter).trim()
         ? head + '<b>Your outline for this chapter is not saved yet,</b> so the letters are only placeholders. Choose <b>Literary structure</b> in the first menu and tap <b>Save this outline</b>.'
-        : head + 'No literary structure yet, so the letters are only placeholders. Choose <b>Literary structure</b> in the first menu, then tap <b>Define literary structure</b>.'
+        : head + 'No literary structure yet, so the letters are only placeholders. <b>Start by seeing what the chapter repeats:</b> it often shows where sections begin and end. Then choose <b>Literary structure</b> in the first menu and tap <b>Define literary structure</b>.',
+      actions: [{ label: 'See what it repeats', fn: () => openRepeatsFromChapterStudy() }]
+    };
+  }
+  // v7.63.0: until the repeats have been looked at, say so first (reading and structure screens).
+  if ((view === 'verses' || view === 'structure') && !repSurveyed(chapterStudy.bookId + '.' + chapterStudy.chapter)) {
+    return {
+      kind: 'todo',
+      html: head + '<b>First step for this chapter:</b> see what it repeats, and where. Words at the start and end, or in two sections, often show the frame and the pairs.',
+      actions: [{ label: 'See what it repeats', fn: () => openRepeatsFromChapterStudy() }]
     };
   }
   const tips = {

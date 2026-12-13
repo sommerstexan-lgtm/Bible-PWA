@@ -1,3 +1,11 @@
+## New in 7.63.0
+**Repeats: start each chapter with what it says more than once, and see it in color without highlighting**
+- **Repeats** (Tools → Structure, Shape, or the Steps line in Chapter study): every word and phrase the chapter uses more than once, with its count and **where it falls**. With an outline, a row of section cells shows the count in each section (*book ×10 · D 5 · E 2 · D′ 1 …*). Before an outline, it lists the verses. Sort by **Most used** or **Chapter order**; **Words** and **Phrases** are listed apart. Everyday words are left out, words are matched by stem (*king* finds *kings*), and each phrase is shown in its longest form.
+- Hints point to what matters for structure: **start and end** (near both ends of the chapter, a possible frame), **in D and D′** (in both sections of a pair) and **only in D′** (used again and again in one place).
+- **The lens instead of highlighting.** Tap up to 4 words or phrases to turn them on. Each gets its own color and is marked wherever you read the chapter: in Repeats (*The chapter with your lens*), in Chapter study's verses and in Shape's cards. Nothing is painted or saved in the verses, and your color highlights are untouched. Turn a word off (×) and its marks are gone. The lens is kept for each chapter.
+- **＋ Keep** puts a word in your word study for the whole chapter and turns it on in the lens.
+- **So it is not skipped:** Chapter study's Steps line starts with **1st: Repeats**. Until you tap **Done looking at the repeats**, Chapter study's message says it is the first step and offers **See what it repeats**. A chapter with no outline yet says to start there, and so do Shape's *no outline yet* screen and **Word study · all words**.
+
 ## New in 7.62.0
 **Word study works the same everywhere, with Undo, full sections and an all-words view**
 - **Chapter study → Literary structure:** on each section card, tap **＋** on a word and it is kept *and* opens right there: choose where it is kept (with the partner, this section, or the whole chapter), pick a **Tag** and write **Why it matters**. Tap a **✓** word, or a word under *In your word study*, to open it again. Before, these could only be done in Shape. The partner's card and Shape update as you type.

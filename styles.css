@@ -5720,3 +5720,53 @@ textarea.ws-ed-why { display: block; width: 100%; box-sizing: border-box; min-he
 .wso-why { margin: 0.15rem 0 0 0.2rem; font-size: 0.93rem; white-space: pre-wrap; }
 .wso-nowhy { margin: 0.15rem 0 0 0.2rem; font-size: 0.85rem; font-style: italic; color: #f2c94c; }
 .wso-empty { margin: 0.2rem 0; font-size: 0.88rem; color: var(--text-dim); }
+
+/* v7.63.0: Repeats and the lens. Four lens colors, drawn as a tint with a colored underline so
+   they sit apart from your saved color highlights. */
+.lens-c0 { --lc: #ff9f43; --lt: rgba(255, 159, 67, 0.28); }
+.lens-c1 { --lc: #4dd0e1; --lt: rgba(77, 208, 225, 0.26); }
+.lens-c2 { --lc: #f06292; --lt: rgba(240, 98, 146, 0.26); }
+.lens-c3 { --lc: #aed581; --lt: rgba(174, 213, 129, 0.28); }
+mark.lens-mark { background: var(--lt); color: inherit; border-bottom: 3px solid var(--lc); border-radius: 2px; padding: 0 1px; }
+mark.lens-mark mark.shape-hit, mark.shape-hit mark.lens-mark { border-bottom: 3px solid var(--lc, #f4c430); }
+.lens-dot { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 0.3em; background: var(--lc, transparent); border: 1px solid var(--lc, var(--border)); vertical-align: 0.02em; }
+.lens-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; margin: 0.2rem 0 0.5rem; font-size: 0.88rem; }
+.lens-lab { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.lens-none { color: var(--text-dim); font-style: italic; }
+.lens-chip { display: inline-flex; align-items: center; padding: 0 0 0 0.5rem; border-radius: 999px; border: 1px solid var(--lc); background: var(--lt); font-weight: 600; }
+.panel .lens-chip button.lens-off, .lens-chip button.lens-off { min-height: 28px; min-width: 28px; padding: 0; margin-left: 0.15rem; background: transparent; border: none; color: var(--text); font-size: 1rem; cursor: pointer; }
+.panel .lens-bar button.lens-open, .panel button.rep-lens-clear { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; border-radius: 999px; border: 1px solid var(--accent); }
+.rep-intro { margin: 0 0 0.5rem; font-size: 0.95rem; line-height: 1.45; }
+.rep-tools { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; margin: 0.3rem 0; }
+.rep-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.panel .rep-seg button { min-height: 36px; padding: 0 0.75rem; border: none; border-radius: 0; background: transparent; font-size: 0.9rem; }
+.panel .rep-seg button[aria-pressed="true"] { background: var(--accent); color: #111; font-weight: 700; }
+.rep-hint { margin: 0.25rem 0 0.4rem; font-size: 0.84rem; color: var(--text-dim); }
+.rep-list { margin: 0.2rem 0 0.6rem; }
+.rep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding: 0.3rem 0; border-top: 1px solid var(--border); }
+.rep-row.rep-on { background: rgba(255,255,255,0.03); }
+.panel button.rep-word { min-height: 34px; padding: 0 0.6rem; font-weight: 700; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; }
+.panel button.rep-word[aria-pressed="true"] { background: var(--lt); border-color: var(--lc); }
+.rep-n { font-weight: 600; color: var(--text-dim); }
+.rep-spread { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.rep-cell { display: inline-flex; flex-direction: column; align-items: center; min-width: 1.75rem; padding: 0 0.15rem; border-radius: 4px; background: rgba(255,255,255,0.04); line-height: 1.1; }
+.rep-cell-on { background: rgba(244,196,48,0.22); }
+.rep-cell-l { font-size: 0.66rem; color: var(--text-dim); }
+.rep-cell-n { font-size: 0.82rem; font-weight: 700; }
+.rep-cell:not(.rep-cell-on) .rep-cell-n { color: var(--text-dim); font-weight: 400; }
+.rep-verses { font-size: 0.85rem; color: var(--text-dim); }
+.rep-notes { font-size: 0.8rem; color: #f2c94c; }
+.panel button.rep-keep { min-height: 30px; padding: 0 0.6rem; margin-left: auto; font-size: 0.82rem; border-radius: 6px; }
+.rep-kept { margin-left: auto; font-size: 0.8rem; color: var(--success); font-weight: 700; }
+.rep-read { margin: 0.4rem 0; }
+.rep-read summary { cursor: pointer; font-weight: 700; padding: 0.3rem 0; }
+.rep-sect { margin: 0.35rem 0 0.5rem; }
+.rep-sect-h { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 0.15rem; }
+.rep-sect-h b { color: var(--text); }
+.rep-text { font-size: 0.98rem; line-height: 1.6; }
+.rep-foot { margin-top: 0.6rem; }
+.panel button.rep-done { width: 100%; min-height: 46px; font-weight: 700; }
+.panel button.rep-done.is-done { border-color: var(--success); color: var(--success); }
+.wso-rep { margin: 0 0 0.5rem; padding: 0.35rem 0.55rem; border-left: 3px solid #f2c94c; font-size: 0.9rem; }
+.panel button.wso-reps { min-height: 32px; padding: 0 0.6rem; margin-left: 0.3rem; font-size: 0.85rem; }
+.study-rep { white-space: nowrap; }
