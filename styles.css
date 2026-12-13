@@ -5904,3 +5904,7 @@ textarea.gd-ta { display: block; width: 100%; box-sizing: border-box; min-height
 textarea.gd-rv-reason { display: block; width: 100%; box-sizing: border-box; min-height: 4.5em; margin-top: 0.3rem; padding: 0.5rem 0.6rem; font-family: inherit; font-size: 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 .gd-past ul { padding-left: 1.1rem; margin: 0.2rem 0; }
 .gd-foot .gd-next[hidden] { display: none; }
+
+/* v7.68.1: Done instead of a bare ✕ on the word-study tray, and a Saved ✓ note */
+.panel .shape-tray button.tray-done, .cs-ws-ed button.tray-done { min-width: 0; padding: 0 0.75rem; font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
+.ws-ed-saved { font-size: 0.82rem; color: #81c784; min-width: 4.5em; }

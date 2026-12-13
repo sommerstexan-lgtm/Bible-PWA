@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.68.0';
+const APP_VERSION = '7.68.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5871,7 +5871,8 @@ function wsEditor(box, o) {
     '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
     '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
-      : (o.onRemove ? '<button type="button" class="ws-ed-remove" title="Remove from word study (you can undo)">Remove</button>' : '')) + '</div>' +
+      : (o.onRemove ? '<button type="button" class="ws-ed-remove" title="Remove from word study (you can undo)">Remove</button>' : '')) +
+    '<span class="ws-ed-saved" aria-live="polite"></span></div>' +
     notes +
     '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b></div>' +
     '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
@@ -5897,9 +5898,20 @@ function wsEditor(box, o) {
     const f = ta.dataset.f || '';
     let t = 0;
     const cur = () => (f ? (e.whyBy || {})[f] || '' : e.why || '');
+    // v7.68.1: say so when a note is saved (it saves as you type and when you leave the box).
+    const savedEl = box.querySelector('.ws-ed-saved');
+    const write = (v) => {
+      if (savedEl) savedEl.textContent = 'Saving…';
+      Promise.resolve(o.onWhy(f, v)).then(() => {
+        if (!savedEl || !savedEl.isConnected) return;
+        savedEl.textContent = 'Saved ✓';
+        clearTimeout(savedEl._t);
+        savedEl._t = setTimeout(() => { if (savedEl.isConnected) savedEl.textContent = ''; }, 2500);
+      }, () => { if (savedEl) savedEl.textContent = 'Not saved: try again'; });
+    };
     ta.addEventListener('keydown', (ev) => ev.stopPropagation());
-    ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) o.onWhy(f, v); }, 700); });
-    ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) o.onWhy(f, ta.value); });
+    ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) write(v); }, 700); });
+    ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) write(ta.value); });
   });
   $$('.ws-ed-addsect', box).forEach((b) => {
     b.onclick = () => {
@@ -6785,7 +6797,7 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
   if (!e) { ctx.edit = null; box.innerHTML = ''; return; }
   const w = wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs);
   box.innerHTML = '<div class="cs-ws-ed"><div class="tray-top"><span class="tray-what"><b>“' + escapeHtml(e.text) + '”</b> — ' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
-    '<button type="button" class="tray-x" aria-label="Close" title="Close">✕</button></div><div class="cs-ws-ed-body"></div></div>';
+    '<button type="button" class="tray-x tray-done" aria-label="Done" title="Your notes save as you type. Done closes this.">Done ✓</button></div><div class="cs-ws-ed-body"></div></div>';
   $('.tray-x', box).onclick = () => { ctx.edit = null; csWsFill(overlay, ctx); };
   const upd = async (fn) => {
     const list = await wsLoad(ctx.book.id, ctx.chapter);
@@ -6940,7 +6952,7 @@ function wireEchoChips(cmp) {
     if (!summary) return;
     summary.innerHTML = '<div class="tray-top"><span class="tray-what"><b>“' + escapeHtml(pick.text) + '”</b> — ' +
       escapeHtml(parts.map((p) => p.label + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ')) + '</span>' +
-      '<button type="button" class="tray-x" aria-label="Clear the marks" title="Clear the marks">✕</button></div>';
+      '<button type="button" class="tray-x tray-done" aria-label="Done" title="Your notes save as you type. Done closes this and clears the marks.">Done ✓</button></div>';
     summary.hidden = false;
     $('.tray-x', summary).onclick = (ev) => { ev.stopPropagation(); reset(); };
     if (cmp._wsOffer) cmp._wsOffer(summary, pick.text, sectLabel, pick);

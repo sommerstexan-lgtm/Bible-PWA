@@ -1,3 +1,6 @@
+## New in 7.68.1
+- The word-study tray (Shape) and the word editor on Chapter study's cards now close with **Done ✓** instead of a bare ✕. Notes save as you type and when you leave a box, so Done never loses anything; a small **Saved ✓** now appears beside the editor each time a note is saved.
+
 ## New in 7.68.0
 **Review: go back over a chapter and correct it**
 - In Guided study, switch **Study / Review** at the top (or open **Review a chapter** from the tools list). Review works on any chapter, however it was first studied.
