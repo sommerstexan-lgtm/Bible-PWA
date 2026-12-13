@@ -5908,3 +5908,11 @@ textarea.gd-rv-reason { display: block; width: 100%; box-sizing: border-box; min
 /* v7.68.1: Done instead of a bare ✕ on the word-study tray, and a Saved ✓ note */
 .panel .shape-tray button.tray-done, .cs-ws-ed button.tray-done { min-width: 0; padding: 0 0.75rem; font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
 .ws-ed-saved { font-size: 0.82rem; color: #81c784; min-width: 4.5em; }
+
+/* v7.68.2: the whole verse, opened in the word editor */
+button.ws-ed-cliptap { background: transparent; border: none; padding: 0.15rem 0.2rem; min-height: 30px; text-align: left; color: var(--accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ws-ed-full { margin: 0.25rem 0 0.3rem; padding: 0.45rem 0.65rem; border-left: 3px solid var(--accent); border-radius: 6px; background: rgba(79, 195, 247, 0.08); font-family: Georgia, 'Times New Roman', serif; font-size: 1.02rem; line-height: 1.55; }
+.ws-ed-full p { margin: 0 0 0.3rem; }
+.ws-ed-full mark { background: rgba(244, 196, 48, 0.35); color: inherit; border-radius: 3px; padding: 0 1px; }
+.ws-ed-vn { color: var(--accent); font-weight: 700; font-size: 0.8em; font-family: inherit; }
+button.ws-ed-fold { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; border-radius: 6px; font-family: inherit; }

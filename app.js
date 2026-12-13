@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.68.1';
+const APP_VERSION = '7.68.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5849,8 +5849,39 @@ function wsEditor(box, o) {
   const clipOf = (x) => (x.hits.length
     ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
     : 'not found here');
+  // v7.68.2: tap the verse line to read the whole verses here, the word marked; tap again to fold them.
+  o.fullOpen = o.fullOpen || new Set();
+  const fullHtml = (x) => {
+    if (!o.verse || !o.fullOpen.has(x.label) || !x.hits.length) return '';
+    const ns = [...new Set(x.hits.map((h) => h.n))];
+    return '<div class="ws-ed-full">' + ns.map((n) => {
+      const full = String(o.verse(n) || '');
+      let html = escapeHtml(full);
+      // Each hit is found again in the whole verse, in order (the clip may leave words out).
+      let from = 0;
+      const marks = x.hits.filter((h) => h.n === n).map((h) => {
+        const w = String(h.clip || '').slice(h.at[0], h.at[1]);
+        const at = w ? full.indexOf(w, from) : -1;
+        if (at < 0) return null;
+        from = at + w.length;
+        return [at, at + w.length];
+      }).filter(Boolean).sort((a, b) => b[0] - a[0]);
+      if (marks.length) {
+        let t = full;
+        let outHtml = '';
+        let end = t.length;
+        marks.forEach(([a, z]) => { outHtml = '<mark>' + escapeHtml(t.slice(a, z)) + '</mark>' + escapeHtml(t.slice(z, end)) + outHtml; end = a; });
+        html = escapeHtml(t.slice(0, end)) + outHtml;
+      }
+      return '<p><span class="ws-ed-vn">' + n + '</span> ' + html + '</p>';
+    }).join('') + '<button type="button" class="ws-ed-fold" data-f="' + attrEsc(x.label) + '">Fold the verses ▴</button></div>';
+  };
+  const clipBtn = (x) => (o.verse && x.hits.length
+    ? ' <button type="button" class="ws-ed-clip ws-ed-cliptap" data-f="' + attrEsc(x.label) + '" aria-expanded="' + o.fullOpen.has(x.label) + '" title="Show the whole verse' + (x.hits.length > 1 ? 's' : '') + ' here">' +
+      (o.fullOpen.has(x.label) ? '▾ ' : '▸ ') + escapeHtml(clipOf(x)) + '</button>'
+    : ' <span class="ws-ed-clip">' + escapeHtml(clipOf(x)) + '</span>');
   const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
-    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + ' <span class="ws-ed-clip">' + escapeHtml(clipOf(x)) + '</span></div>' +
+    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + clipBtn(x) + '</div>' + fullHtml(x) +
     '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
   let notes = '';
   if (shown.length) {
@@ -5912,6 +5943,20 @@ function wsEditor(box, o) {
     ta.addEventListener('keydown', (ev) => ev.stopPropagation());
     ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) write(v); }, 700); });
     ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) write(ta.value); });
+  });
+  $$('.ws-ed-cliptap, .ws-ed-fold', box).forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      const f = b.dataset.f;
+      if (o.fullOpen.has(f)) o.fullOpen.delete(f); else o.fullOpen.add(f);
+      const y = b.closest('.ws-ed-sect') ? b.closest('.ws-ed-sect').getBoundingClientRect().top : 0;
+      wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+      const back = box.querySelector('.ws-ed-cliptap[data-f="' + CSS.escape(f) + '"]');
+      // Keep the section where it was on screen, so you are back exactly where you were.
+      const sc = back && back.closest('.ws-ed-sect');
+      if (sc) { const dy = sc.getBoundingClientRect().top - y; const scroller = sc.closest('.ws-offer, .panel, .cs-scroll'); if (scroller && dy) scroller.scrollTop += dy; }
+      if (back && ev.target.classList.contains('ws-ed-fold')) back.focus({ preventScroll: true });
+    };
   });
   $$('.ws-ed-addsect', box).forEach((b) => {
     b.onclick = () => {
@@ -6516,6 +6561,7 @@ function wsMountPanel(cmp, panel, ctx) {
       if (mount) wsEditor(mount, {
         e, justAdded: false, here: here.length === 1 ? here[0] : '',
         where: () => where(e),
+        verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
         choices: () => scopeChoices(e.scope),
         onScope: async (sc) => { const ok = await setScope(e, sc); paint(); return ok; },
         onTag: async (tag) => { e.tag = tag; await save(); paint(); },
@@ -6592,6 +6638,7 @@ function wsMountPanel(cmp, panel, ctx) {
     const drawEdit = (e, justAdded) => wsEditor(box, {
       e, justAdded, here: sectLabel,
       where: () => wsWhere(e, book, chapterNum, structure, subs),
+      verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
       choices: () => scopeChoices(e.scope),
       onScope: async (sc) => { const ok = await setScope(e, sc); repaint(); return ok; },
       onTag: async (tag) => { e.tag = tag; await save(); repaint(); },
@@ -6810,6 +6857,7 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
   wsEditor($('.cs-ws-ed-body', box), {
     e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label,
     where: () => wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs),
+    verse: (n) => { const v = sectionVerses(ctx.book, ctx.chapter, String(n))[0]; return v ? v.text : ''; },
     choices: () => csWsScopeChoices(unit, e.scope),
     onScope: async (sc) => {
       if ((ctx.kept || []).some((x) => x.id !== e.id && wsSameMatch(x, e) && wsScopeKey(x.scope) === wsScopeKey(sc))) {

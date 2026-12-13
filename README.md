@@ -1,3 +1,6 @@
+## New in 7.68.2
+- In the word editor (Shape's tray, the section cards and the word list), **tap the verse line** under *In D* / *In D′* (*▸ v. 14 “Hilkiah the priest…”*) to read **the whole verses right there**, with the word marked. Tap it again, or **Fold the verses ▴**, to close them. You never leave the editor, so your place and what you were writing stay exactly as they were.
+
 ## New in 7.68.1
 - The word-study tray (Shape) and the word editor on Chapter study's cards now close with **Done ✓** instead of a bare ✕. Notes save as you type and when you leave a box, so Done never loses anything; a small **Saved ✓** now appears beside the editor each time a note is saved.
 
