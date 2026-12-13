@@ -3,7 +3,7 @@
 - In **Repeats**, switch **English / Hebrew / Greek**. In Hebrew / Greek, words are counted by the original word under the English (its Strong's number), so one word the KJV gives in several ways is counted once. Each row shows the number, the word (*ʿasah*), a short meaning and the English the KJV uses for it in this chapter (*did 3, workmen 3, wrought 2, do 2, perform 1*), with the same section cells and hints as the English list.
 - **Only what the English hides** lists just the words the KJV gives in more than one way here (*king* and *kings* count as one). These are the repeats you cannot see by reading the English: in 2 Chronicles 34, *did / workmen / wrought* are one Hebrew verb, and *delivered / gave / put* another.
 - Turn one on in the **lens** and every English word for it is marked, in Repeats, Chapter study and Shape. **＋ Keep** puts it in your word study by number; its counts, the tray, the section cards and *Word study · all words* follow the number, not the spelling.
-- The word tags load the first time you switch (about 8 MB, then kept offline). Small words (the, and, of) are mostly untagged and are left out, and a few verses have no tags.
+- The word tags load the first time you switch (about 8 MB). They are then cached for offline use until the next app update, which loads them again. Small words (the, and, of) are mostly untagged and are left out, and a few verses have no tags.
 
 ## New in 7.63.0
 **Repeats: start each chapter with what it says more than once, and see it in color without highlighting**
