@@ -1,3 +1,17 @@
+## New in 7.67.0
+**Guided study: the chapter as a checklist, one box at a time**
+- Open it from **🧭 Guided** on Chapter study's Steps line, or **Guided study** in the tools list. Like a flight checklist, it goes phase by phase and shows **one box at a time**, with a banner saying exactly where you are writing (*You are writing in D′ · vv. 22–28 — Huldah: the book*). It saves into the same answers as Chapter study, so the Commentary is built from it.
+- **The order**, as careful Bible study does it:
+  1. **Before you start:** read (or listen to) the whole chapter through; then **Repeats**.
+  2. **The outline:** check it against the verses (each section has verses, the pairs, the center) and confirm it.
+  3. **The pairs side by side, outside in, the center last** (the default): for each pair, its parts, then each section as a whole, then the two *together*, with both sides' notes shown above the box. Or choose **Story order** under *All steps*: every section in the order of the text, then the pairs.
+  4. **The overview:** the key verse, what comes before and after it, and what is still unresolved.
+  5. **Landing:** a final checklist (key verse, the center's main point, empty boxes, notes that look like shorthand, word-study notes), then **Read it as a story** opens the Commentary in story order.
+- **Flexible:** *Skip for now* moves on and puts the box on the **deferred** list, which stays in view until it is written. *All steps* lists every step with ✓ / ○ and goes straight to any of them. Each pair ends with its own checklist. Your place is kept when you close it.
+- **Matching parts:** when a pair has parts, it asks once which parts match: **same order** (D.1 with D′.1), **reverse order** (D.1 with D′.2), **I'll choose** (including a whole section beside one part), or **none**. Choose what the text shows, not the numbering.
+- **A "together" box for each matched part pair** (*D.1 / D′.1 together*), so what two parts share is never written in the whole pair's box. It shows in Chapter study's pair card (with Move to…), and in the Commentary and Listen just before the pair as a whole.
+- Boxes warn when a note may be shorthand only you would follow (a Strong's number, *cf.*, *w/*, or only a few words).
+
 ## New in 7.66.0
 **Move to… and a larger Shape**
 - In Chapter study's **Literary structure** view, every answer box with writing in it has **Move to…**. Wrote about D′ in D's box? Select the words that belong elsewhere (or select nothing to move the whole note), tap **Move to…** and choose the box: every section, part and pair is listed with its question, and boxes that already have a note say so. The words are added to the end of that box and saved there. **Undo** puts both boxes back; **Go there** takes you to it.
