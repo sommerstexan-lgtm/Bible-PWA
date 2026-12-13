@@ -1,3 +1,12 @@
+## New in 7.61.0
+**Word study without scrolling back up: the word tray**
+- **In Shape, what you tap now shows at the bottom of the screen**, wherever you are reading. Tap a word under *Repeated here*, a shared word or phrase, or a word you kept, and a tray holds to the bottom of Shape with its count in each section (*"book" — D: 5 times*) and **＋ Add to word study**. Before, the button appeared at the top of the pair, so you had to scroll back up to keep a word.
+- **After ＋, the tray stays open for that word:** choose where it is kept, pick a **Tag** and write **Why it matters** right there. It saves as you type, and **Undo** takes it back out. The page no longer jumps to the Word study list when you add a word. Tap a word you already kept and the tray opens it the same way. **✕** clears the marks.
+- **Tap any word in the verses**, or **select a few words** (drag across them) for a phrase. It is marked and counted in both sections, the same as a chip, so you can keep words the app did not list.
+- **One tap to add.** The place is chosen for you: the pair (D / D′) when the word is in both sections, otherwise the section it is in. To change it, use the **for** menu in the tray, or **Kept for** on the word in the list. You can now move a word you already kept, too: to the pair, to one section, or to the whole chapter.
+- **The Word study list folds to one line** (*▸ Word study · D / D′ · 11 words · 3 without a why*), so the two sections stay near the top. Tap it to open the list; it stays open until you fold it again.
+- Minimizing Shape keeps the word you tapped in the verses, as it already kept a tapped chip.
+
 ## New in 7.60.2
 - **Labels saved with a typed apostrophe now show as true primes everywhere.** The book's outline for 2 Chronicles was saved before labels were cleaned, so Shape said *chapter 33 is in D'*. Every saved outline (a chapter's or a book's) is now read through one place that turns ' into ′ and '' or " into ″, so D' shows and matches as D′ in Shape, the book note, the section bar, the Reader, Chapter study, Study index and exports. Answers stay with their sections.
 - The **In the book** note writes both sections the same way: *D′ (2 Chronicles 33)* and *Its partner is D (2 Chronicles 25–28)*.

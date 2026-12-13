@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.60.2';
+const APP_VERSION = '7.61.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5757,6 +5757,7 @@ function wsCandidatesFrom(noteText) {
 }
 
 // ----- The Word study panel in Shape (v7.58.0) -----
+let wsPanelOpen = false; // v7.61.0: the list is folded until you open it (kept while the app is open)
 // Shows the entries for the pair (or section) on screen, the words kept for either section on
 // its own, and the whole-chapter words. Tap a word to mark it in the text again.
 function wsMountPanel(cmp, panel, ctx) {
@@ -5776,28 +5777,48 @@ function wsMountPanel(cmp, panel, ctx) {
     return here.some((l) => sc.label === l || String(sc.label || '').indexOf(l + '.') === 0);
   };
   const where = (e) => wsWhere(e, book, chapterNum, structure, subs);
-  const markInCards = (e) => {
-    const cards = $$('.shape-card', cmp);
-    const summary = $('.shape-echo-count', cmp);
-    $$('.shape-chip', cmp).forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
-    const res = cards.map((card) => {
-      clearEchoMarks(card);
-      const textEl = $('.shape-card-text', card);
-      const n = !textEl ? 0 : e.phrase ? markEchoPhrase(textEl, e.phrase) : markEchoWord(textEl, e.stem);
-      const badge = $('.shape-count', card);
-      if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
-      const first = textEl && $('mark.shape-hit', textEl);
-      if (first) {
-        const box = textEl.getBoundingClientRect();
-        const r = first.getBoundingClientRect();
-        if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
-      }
-      return (card.getAttribute('data-label') || '') + ': ' + n + (n === 1 ? ' time' : ' times');
-    });
-    if (summary) {
-      summary.innerHTML = '<b>“' + escapeHtml(e.text) + '”</b> — ' + escapeHtml(res.join(' · '));
-      summary.hidden = false;
+  // Mark a kept word in the cards; the tray at the bottom shows its counts and lets you edit it.
+  const markInCards = (e) => { if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase }); };
+  // v7.61.0: where a word can be kept from this view: the pair (or section) on screen, either
+  // section of the pair on its own, or the whole chapter. The entry's own place is always listed.
+  const scopeChoices = (cur) => {
+    const list = [myScope];
+    if (pairLabels) pairLabels.forEach((l) => list.push({ type: 'sect', label: l }));
+    list.push({ type: 'chapter' });
+    if (cur && !list.some((x) => wsScopeKey(x) === wsScopeKey(cur))) list.splice(list.length - 1, 0, cur);
+    return list;
+  };
+  const scopeSelectHtml = (cur, cls) => '<select class="' + cls + '">' + scopeChoices(cur).map((x, i) =>
+    '<option value="' + i + '"' + (wsScopeKey(x) === wsScopeKey(cur) ? ' selected' : '') + '>' + escapeHtml(wsScopeName(x)) + '</option>').join('') + '</select>';
+  const scopeFromSelect = (sel, cur) => scopeChoices(cur)[Number(sel.value)] || cur;
+  const setScope = async (e, sc) => {
+    if (wsScopeKey(sc) === wsScopeKey(e.scope)) return true;
+    if (items.some((x) => x !== e && wsSameMatch(x, e) && wsScopeKey(x.scope) === wsScopeKey(sc))) {
+      showAppStatus('“' + e.text + '” is already kept for ' + wsScopeName(sc) + '.', 'fail');
+      return false;
     }
+    e.scope = sc;
+    await save();
+    return true;
+  };
+  // The place a new word is kept, chosen for you: the pair when the word is in both texts on
+  // screen, else the section it is in; a section on its own keeps it for that section.
+  const defaultScope = (match, sectLabel) => {
+    if (!pairLabels) return myScope;
+    const w = wsWhere(Object.assign({ scope: myScope }, match), book, chapterNum, structure, subs);
+    if (w.per.length && w.per.every((x) => x.hits.length)) return myScope;
+    const hit = w.per.find((x) => x.hits.length && (!sectLabel || x.label === sectLabel)) || w.per.find((x) => x.hits.length);
+    return hit ? { type: 'sect', label: hit.label } : myScope;
+  };
+  // Redraw the list without moving the verses you are reading when the list is above them.
+  let trayRefresh = null;
+  const repaint = () => {
+    const scroller = panel.closest('.panel');
+    const anchor = $('.shape-card', cmp);
+    const above = scroller && panel.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
+    const before = anchor ? anchor.getBoundingClientRect().top : 0;
+    paint(true);
+    if (scroller && anchor && above) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
   };
   const entryHtml = (e) => {
     const w = where(e);
@@ -5811,7 +5832,7 @@ function wsMountPanel(cmp, panel, ctx) {
           '</ul></div>').join('') +
         (w.total ? '' : '<p class="ws-none">Not found in ' + escapeHtml(wsScopeName(e.scope)) + '. It may be spelled differently in the KJV.</p>') +
         '<div class="ws-edit"><label>Tag <select class="ws-tag-sel">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-        '<span class="ws-scope">Kept for <b>' + escapeHtml(wsScopeName(e.scope)) + '</b></span></div>' +
+        '<label class="ws-scope">Kept for ' + scopeSelectHtml(e.scope, 'ws-scope-sel') + '</label></div>' +
         wsTagGuideHtml(e.tag || '') +
         '<label class="ws-why-lab">Why it matters</label>' +
         '<textarea class="ws-why cs-answer" rows="3" placeholder="What is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>' +
@@ -5828,16 +5849,26 @@ function wsMountPanel(cmp, panel, ctx) {
       body + '</div>';
   };
   const group = (title, list) => (list.length ? '<div class="ws-group"><div class="ws-group-h">' + escapeHtml(title) + '</div>' + list.map(entryHtml).join('') + '</div>' : '');
-  function paint() {
+  function paint(fromTray) {
     const mine = items.filter(belongs);
     const k = wsScopeKey(myScope);
     const forThis = mine.filter((e) => wsScopeKey(e.scope) === k);
     const own = mine.filter((e) => e.scope && e.scope.type === 'sect' && wsScopeKey(e.scope) !== k);
     const chapter = mine.filter((e) => !e.scope || e.scope.type === 'chapter');
     const ownGroups = here.map((l) => [l, own.filter((e) => e.scope.label === l || e.scope.label.indexOf(l + '.') === 0)]);
-    let html = '<div class="ws-head"><b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
-      ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') : '') + '</span>' +
-      '<button type="button" class="ws-bring" title="Find the words your What stands out notes already track, in this whole chapter">Bring in from my notes</button></div>';
+    // v7.61.0: the list folds to one line, so the verses stay near the top; the tray adds words.
+    const open = wsPanelOpen || !!review;
+    const noWhy = mine.filter((e) => !String(e.why || '').trim()).length;
+    let html = '<div class="ws-head"><button type="button" class="ws-toggle" aria-expanded="' + open + '" title="' + (open ? 'Fold the word study' : 'Open the word study') + '">' +
+      '<span class="ws-arrow">' + (open ? '▾' : '▸') + '</span> <b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
+      ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') + (noWhy ? ' · ' + noWhy + ' without a why' : '') : 'no words yet') + '</span></button>' +
+      (open ? '<button type="button" class="ws-bring" title="Find the words your What stands out notes already track, in this whole chapter">Bring in from my notes</button>' : '') + '</div>';
+    if (!open) {
+      panel.innerHTML = html;
+      wire();
+      if (trayRefresh && !fromTray) trayRefresh();
+      return;
+    }
     if (review) {
       html += '<div class="ws-review"><p class="ws-review-h">' + (review.length ? 'Found <b>' + review.length + '</b> word' + (review.length === 1 ? '' : 's') + ' in this chapter’s notes. Untick any you don’t want, then add them. Your notes are not changed.' : 'No tracked words found in this chapter’s notes that are not already in your word study.') + '</p>' +
         review.map((c, i) => '<label class="ws-cand"><input type="checkbox" data-i="' + i + '"' + (c.on ? ' checked' : '') + '> <b>' + escapeHtml(c.text) + '</b> <span class="ws-cand-sc">' + escapeHtml(wsScopeName(c.scope)) + ' · ' + c.total + (c.total === 1 ? ' time' : ' times') + '</span>' +
@@ -5847,9 +5878,10 @@ function wsMountPanel(cmp, panel, ctx) {
     html += group(pairLabels ? 'This pair' : 'This section', forThis) +
       ownGroups.map(([l, list]) => group('In ' + l + ' only', list)).join('') +
       group('Whole chapter', chapter);
-    if (!mine.length && !review) html += '<p class="ws-empty">Tap a word above (or under Repeated here), then <b>＋ Add to word study</b>. Where it occurs is filled in for you; you write only why it matters.</p>';
+    if (!mine.length && !review) html += '<p class="ws-empty">Tap any word in the verses (or a word above, or under Repeated here), then <b>＋ Add to word study</b> in the tray at the bottom. Where it occurs is filled in for you; you write only why it matters.</p>';
     panel.innerHTML = html;
     wire();
+    if (trayRefresh && !fromTray) trayRefresh();
   }
   function wire() {
     $$('.ws-entry', panel).forEach((row) => {
@@ -5862,17 +5894,21 @@ function wsMountPanel(cmp, panel, ctx) {
         let t = 0;
         why.addEventListener('keydown', (ev) => ev.stopPropagation());
         why.addEventListener('input', () => { e.why = why.value; clearTimeout(t); t = setTimeout(save, 700); });
-        why.addEventListener('blur', () => { e.why = why.value; save(); });
+        why.addEventListener('blur', () => { e.why = why.value; save(); if (trayRefresh) trayRefresh(); });
       }
       const sel = $('.ws-tag-sel', row);
       if (sel) sel.onchange = async () => { e.tag = sel.value; await save(); paint(); };
+      const scSel = $('.ws-scope-sel', row);
+      if (scSel) scSel.onchange = async () => { await setScope(e, scopeFromSelect(scSel, e.scope)); paint(); };
       const del = $('.ws-del', row);
       if (del) del.onclick = async () => {
         if (String(e.why || '').trim() && !confirm('Remove “' + e.text + '” and what you wrote about it?')) return;
         items = items.filter((x) => x !== e); openId = ''; await save(); paint();
       };
     });
-    $('.ws-bring', panel).onclick = () => { review = wsBringIn(structure, subs, items, book, chapterNum); paint(); };
+    $('.ws-toggle', panel).onclick = () => { wsPanelOpen = !(wsPanelOpen || !!review); if (!wsPanelOpen) review = null; paint(); };
+    const bring = $('.ws-bring', panel);
+    if (bring) bring.onclick = () => { review = wsBringIn(structure, subs, items, book, chapterNum); paint(); };
     if (review) {
       $$('.ws-cand input', panel).forEach((cb) => { cb.onchange = () => { review[Number(cb.dataset.i)].on = cb.checked; paint(); }; });
       const add = $('.ws-review-add', panel);
@@ -5888,33 +5924,63 @@ function wsMountPanel(cmp, panel, ctx) {
       $('.ws-review-cancel', panel).onclick = () => { review = null; paint(); };
     }
   }
-  // Offered after tapping a word: keep it for this pair (or the section it was tapped in), or for the chapter.
+  // v7.61.0: the tray at the bottom. Not kept yet: one ＋ keeps it, for the place chosen for you
+  // (change it in the menu beside it). Kept: say where, set the tag and write why it matters, here.
   cmp._wsOffer = (summary, text, sectLabel) => {
     const word = String(text || '').replace(/\s+\d+$/, '').trim();
     if (!word) return;
     const match = wsMatchOf(word);
-    const scope = sectLabel && pairLabels ? { type: 'sect', label: sectLabel } : myScope;
-    const has = (sc) => items.some((e) => wsSameMatch(e, match) && wsScopeKey(e.scope) === wsScopeKey(sc));
-    const btn = (sc, label) => has(sc)
-      ? '<span class="ws-in">✓ In word study (' + escapeHtml(label) + ')</span>'
-      : '<button type="button" class="ws-add" data-sc="' + attrEsc(JSON.stringify(sc)) + '">＋ Add to word study · ' + escapeHtml(label) + '</button>';
+    if (!match.stem && !match.phrase) return;
+    const def = defaultScope(match, sectLabel);
     const box = document.createElement('div');
     box.className = 'ws-offer';
-    box.innerHTML = btn(scope, wsScopeName(scope)) + ' ' + btn({ type: 'chapter' }, 'whole chapter');
     summary.appendChild(box);
-    $$('.ws-add', box).forEach((b) => {
-      b.onclick = async () => {
-        const sc = JSON.parse(b.dataset.sc);
-        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
-        items.push(e);
-        openId = e.id;
-        await save();
-        paint();
-        b.outerHTML = '<span class="ws-in">✓ Added</span>';
-        const row = panel.querySelector('.ws-entry[data-id="' + e.id + '"] .ws-why');
-        if (row) row.scrollIntoView({ block: 'nearest' });
+    const newId = () => 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const findEntry = () => items.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(def)) ||
+      items.find((x) => wsSameMatch(x, match) && belongs(x));
+    const drawAdd = () => {
+      box.innerHTML = '<button type="button" class="ws-add">＋ Add to word study</button>' +
+        '<label class="ws-tray-for">for ' + scopeSelectHtml(def, 'ws-tray-scope') + '</label>';
+      const scSel = $('.ws-tray-scope', box);
+      $('.ws-add', box).onclick = async () => {
+        const sc = scopeFromSelect(scSel, def);
+        let e = items.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(sc));
+        if (!e) {
+          e = Object.assign({ id: newId(), kind: 'ws', text: word, scope: sc, tag: '', why: '', createdAt: new Date().toISOString() }, match);
+          items.push(e);
+          await save();
+          repaint();
+        }
+        drawEdit(e, true);
       };
-    });
+    };
+    const drawEdit = (e, justAdded) => {
+      box.innerHTML = '<div class="ws-tray-row"><span class="ws-in">✓ ' + (justAdded ? 'Added' : 'In word study') + '</span>' +
+        '<label>for ' + scopeSelectHtml(e.scope, 'ws-tray-scope') + '</label>' +
+        '<label>Tag <select class="ws-tray-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+        (justAdded ? '<button type="button" class="ws-tray-undo">Undo</button>' : '') + '</div>' +
+        '<textarea class="ws-tray-why cs-answer" rows="2" placeholder="Why it matters: what is the writer showing by repeating this?">' + escapeHtml(e.why || '') + '</textarea>';
+      const scSel = $('.ws-tray-scope', box);
+      scSel.onchange = async () => { await setScope(e, scopeFromSelect(scSel, e.scope)); repaint(); drawEdit(e, justAdded); };
+      const tag = $('.ws-tray-tag', box);
+      tag.onchange = async () => { e.tag = tag.value; await save(); repaint(); };
+      const undo = $('.ws-tray-undo', box);
+      if (undo) undo.onclick = async () => { items = items.filter((x) => x !== e); await save(); repaint(); drawAdd(); };
+      const why = $('.ws-tray-why', box);
+      let t = 0;
+      why.addEventListener('keydown', (ev) => ev.stopPropagation());
+      why.addEventListener('input', () => { e.why = why.value; clearTimeout(t); t = setTimeout(async () => { await save(); repaint(); }, 700); });
+      why.addEventListener('blur', async () => { clearTimeout(t); e.why = why.value; await save(); repaint(); });
+      if (justAdded) why.focus({ preventScroll: true });
+    };
+    // The list changed (an entry removed, a why written there): show the tray's word as it is now.
+    trayRefresh = () => {
+      if (!box.isConnected || box.contains(document.activeElement)) return;
+      const e = findEntry();
+      if (e) drawEdit(e, false); else drawAdd();
+    };
+    const e = findEntry();
+    if (e) drawEdit(e, false); else drawAdd();
   };
   wsLoad(book.id, chapterNum).then((list) => { items = list; paint(); });
 }
@@ -6122,13 +6188,21 @@ function sharedPhrasesHtml(versesA, versesB) {
     ? list.map((p) => '<button type="button" class="shape-chip shape-pchip" data-phrase="' + escapeHtml(p.key) + '" aria-pressed="false">' + escapeHtml(p.text) + '</button>').join(' ')
     : '<i>none.</i>') + '</div>';
 }
+// v7.61.0: one place shows what you picked, whatever you tapped: a shared phrase or word, a word
+// Repeated here, a word tapped in the verses, or a phrase you selected. It is the word tray: it
+// sits at the bottom of the screen while you read, with the counts and ＋ Add to word study, so
+// you never scroll back up to keep a word.
 function wireEchoChips(cmp) {
   const allChips = $$('.shape-chip[data-stem], .shape-chip[data-phrase]', cmp);
-  if (!allChips.length) return;
   const chips = allChips.filter((c) => !c.classList.contains('shape-rchip'));
   const summary = $('.shape-echo-count', cmp);
   const cards = $$('.shape-pair .shape-card', cmp);
   const allCards = $$('.shape-card', cmp);
+  if (summary) {
+    // The tray: last in the view, so it stays at the bottom of the screen while the view is on it.
+    summary.classList.add('shape-tray');
+    cmp.appendChild(summary);
+  }
   const reset = () => {
     allChips.forEach((c) => { c.classList.remove('shape-chip-on'); c.setAttribute('aria-pressed', 'false'); });
     allCards.forEach((card) => {
@@ -6137,6 +6211,31 @@ function wireEchoChips(cmp) {
       if (b) { b.hidden = true; b.textContent = ''; }
     });
     if (summary) { summary.hidden = true; summary.innerHTML = ''; }
+    cmp._echoCur = null;
+  };
+  // Mark a word (by stem) or a phrase (word keys) in the given cards, count it, and show the tray.
+  const show = (pick, markCards, sectLabel) => {
+    const parts = markCards.map((card) => {
+      const textEl = $('.shape-card-text', card);
+      const n = !textEl ? 0 : pick.phrase ? markEchoPhrase(textEl, pick.phrase) : markEchoWord(textEl, pick.stem);
+      const badge = $('.shape-count', card);
+      if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
+      const first = textEl && $('mark.shape-hit', textEl);
+      if (first) {
+        // Scroll the card only when its first match is out of sight.
+        const box = textEl.getBoundingClientRect();
+        const r = first.getBoundingClientRect();
+        if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
+      }
+      return { label: card.getAttribute('data-label') || '', n };
+    });
+    if (!summary) return;
+    summary.innerHTML = '<div class="tray-top"><span class="tray-what"><b>“' + escapeHtml(pick.text) + '”</b> — ' +
+      escapeHtml(parts.map((p) => p.label + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ')) + '</span>' +
+      '<button type="button" class="tray-x" aria-label="Clear the marks" title="Clear the marks">✕</button></div>';
+    summary.hidden = false;
+    $('.tray-x', summary).onclick = (ev) => { ev.stopPropagation(); reset(); };
+    if (cmp._wsOffer) cmp._wsOffer(summary, pick.text, sectLabel, pick);
   };
   chips.forEach((chip) => {
     chip.onclick = () => {
@@ -6145,28 +6244,8 @@ function wireEchoChips(cmp) {
       if (wasOn) return;
       chip.classList.add('shape-chip-on');
       chip.setAttribute('aria-pressed', 'true');
-      const key = chip.getAttribute('data-stem');
-      const phrase = chip.getAttribute('data-phrase');
-      const parts = cards.map((card) => {
-        const textEl = $('.shape-card-text', card);
-        const n = !textEl ? 0 : phrase ? markEchoPhrase(textEl, phrase) : markEchoWord(textEl, key);
-        const badge = $('.shape-count', card);
-        if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
-        const first = textEl && $('mark.shape-hit', textEl);
-        if (first) {
-          // Scroll the card only when its first match is out of sight.
-          const box = textEl.getBoundingClientRect();
-          const r = first.getBoundingClientRect();
-          if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
-        }
-        return { label: card.getAttribute('data-label') || '', n };
-      });
-      if (summary) {
-        summary.innerHTML = '<b>“' + escapeHtml(chip.textContent) + '”</b> — ' +
-          parts.map((p) => escapeHtml(p.label) + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ');
-        summary.hidden = false;
-        if (cmp._wsOffer) cmp._wsOffer(summary, chip.textContent, null);
-      }
+      const text = chip.textContent.replace(/\s+\d+$/, '').trim();
+      show({ text, stem: chip.getAttribute('data-stem'), phrase: chip.getAttribute('data-phrase') }, cards, null);
     };
   });
   // A word repeated inside one section: mark it in that section only.
@@ -6178,24 +6257,70 @@ function wireEchoChips(cmp) {
       chip.classList.add('shape-chip-on');
       chip.setAttribute('aria-pressed', 'true');
       const card = chip.closest('.shape-card');
-      const textEl = card && $('.shape-card-text', card);
-      const n = textEl ? markEchoWord(textEl, chip.getAttribute('data-stem')) : 0;
-      const badge = card && $('.shape-count', card);
-      if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
-      // v7.58.0: a word repeated in one section can be kept for that section.
-      const lab = card ? card.getAttribute('data-label') || '' : '';
-      if (summary) {
-        summary.innerHTML = '<b>“' + escapeHtml(chip.getAttribute('data-word') || chip.textContent) + '”</b> — ' + escapeHtml(lab) + ': ' + n + (n === 1 ? ' time' : ' times');
-        summary.hidden = false;
-        if (cmp._wsOffer) cmp._wsOffer(summary, chip.getAttribute('data-word') || chip.textContent, lab);
-      }
-      const first = textEl && $('mark.shape-hit', textEl);
-      if (first) {
-        const box = textEl.getBoundingClientRect();
-        const r = first.getBoundingClientRect();
-        if (r.top < box.top || r.bottom > box.bottom) textEl.scrollTop += r.top - box.top - 24;
-      }
+      show({ text: chip.getAttribute('data-word') || chip.textContent, stem: chip.getAttribute('data-stem') }, card ? [card] : [],
+        card ? card.getAttribute('data-label') || '' : '');
     };
+  });
+  // v7.61.0: tap any word in the verses, or select a phrase, to mark it in every card on screen.
+  const pickText = (raw, cardLabel) => {
+    const words = String(raw || '').match(/[A-Za-z]+/g) || [];
+    if (!words.length) return;
+    if (words.length > 10) { showAppStatus('Select a phrase of up to 10 words.', 'fail'); return; }
+    const text = words.join(' ');
+    if (words.length === 1 && words[0].length < 3) return;
+    const pick = words.length === 1
+      ? { text: words[0], stem: wordStem(words[0]) }
+      : { text, phrase: phraseTokens(text).map((x) => x.k).join(' ') };
+    const cur = cmp._echoCur;
+    const same = cur && ((pick.stem && cur.stem === pick.stem) || (pick.phrase && cur.phrase === pick.phrase));
+    reset();
+    if (same) return;
+    show(pick, allCards, cardLabel);
+    cmp._echoCur = Object.assign({ card: cardLabel }, pick);
+  };
+  cmp._echoPick = pickText;
+  cmp._echoShow = (pick) => { reset(); show(pick, allCards, null); };
+  const wordAt = (x, y) => {
+    let node = null;
+    let off = 0;
+    if (document.caretPositionFromPoint) {
+      const p = document.caretPositionFromPoint(x, y);
+      if (p) { node = p.offsetNode; off = p.offset; }
+    } else if (document.caretRangeFromPoint) {
+      const r = document.caretRangeFromPoint(x, y);
+      if (r) { node = r.startContainer; off = r.startOffset; }
+    }
+    if (!node || node.nodeType !== 3) return '';
+    if (node.parentNode && node.parentNode.closest && node.parentNode.closest('.shape-vn')) return '';
+    const t = node.nodeValue;
+    let a = off;
+    let b = off;
+    while (a > 0 && /[A-Za-z]/.test(t[a - 1])) a--;
+    while (b < t.length && /[A-Za-z]/.test(t[b])) b++;
+    return t.slice(a, b);
+  };
+  const selectedIn = (textEl) => {
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return '';
+    if (!textEl.contains(sel.anchorNode) || !textEl.contains(sel.focusNode)) return '';
+    const s = sel.toString();
+    sel.removeAllRanges(); // marking changes the text nodes the selection was in
+    return s;
+  };
+  allCards.forEach((card) => {
+    const textEl = $('.shape-card-text', card);
+    if (!textEl) return;
+    const label = card.getAttribute('data-label') || '';
+    textEl.classList.add('shape-tappable');
+    textEl.addEventListener('click', (ev) => {
+      if (ev.target.closest && ev.target.closest('.shape-vn')) return;
+      const sel = selectedIn(textEl);
+      pickText(sel || wordAt(ev.clientX, ev.clientY), label);
+    });
+    // A phrase selected by touch (press and hold, then drag the handles) ends with no click.
+    textEl.addEventListener('touchend', () => {
+      setTimeout(() => { const sel = selectedIn(textEl); if (sel) pickText(sel, label); }, 450);
+    });
   });
 }
 
@@ -6393,7 +6518,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + escapeHtml(pairNote) + '</p>' : '') +
         sharedPhrasesHtml(sectionVerses(book, chapterNum, a.el.range), sectionVerses(book, chapterNum, b.el.range)) +
         '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
-        '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
+        '<p class="shape-hint shape-echo-hint">Tap a phrase or word, or any word in the verses (or select a few words for a phrase), to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="ws-panel" data-pair="' + attrEsc(a.el.label + '/' + b.el.label) + '"></div>' +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
     } else {
@@ -6481,7 +6606,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       body = sharedPhrasesHtml(versesOf(L), versesOf(R)) +
         '<div class="shape-echo"><b>Words ' + escapeHtml(L.el.label) + ' and ' + escapeHtml(R.el.label) + ' share:</b> ' +
         (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note.</i>') + '</div>' +
-        '<p class="shape-hint shape-echo-hint">Tap a phrase or word to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
+        '<p class="shape-hint shape-echo-hint">Tap a phrase or word, or any word in the verses (or select a few words for a phrase), to mark it in both and count it.</p><div class="shape-echo-count" hidden></div>' +
         // v7.59.1: the word study here is for the two texts on screen (A / A′.1), not the sections' pair.
         '<div class="ws-panel" data-pair="' + attrEsc(L.el.label + '/' + R.el.label) + '"></div>' +
         '<div class="shape-pair">' + sectionCard(L) + sectionCard(R) + '</div>';
@@ -6546,6 +6671,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       const card = chip.closest('.shape-card');
       place.chip = { stem: chip.getAttribute('data-stem') || '', phrase: chip.getAttribute('data-phrase') || '', rep: chip.classList.contains('shape-rchip'), card: card ? card.getAttribute('data-label') || '' : '' };
     }
+    // v7.61.0: a word tapped (or phrase selected) in the verses.
+    else if (cmp._echoCur) place.pick = { text: cmp._echoCur.text, card: cmp._echoCur.card || '' };
     $$('.shape-card[data-label]', cmp).forEach((card) => {
       const t = $('.shape-card-text', card);
       if (t && t.scrollTop) place.cards[card.getAttribute('data-label')] = t.scrollTop;
@@ -6632,6 +6759,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         const cardOf = (c) => { const card = c.closest('.shape-card'); return card ? card.getAttribute('data-label') || '' : ''; };
         const chip = chips.find((c) => c.getAttribute('data-stem') === saved.chip.stem && (!saved.chip.rep || cardOf(c) === saved.chip.card));
         if (chip) chip.click();
+      } else if (saved.pick && saved.pick.text && cmp._echoPick) {
+        cmp._echoPick(saved.pick.text, saved.pick.card || '');
       }
     } catch (_) {}
     requestAnimationFrame(() => { applyScroll(saved); restoring = false; });

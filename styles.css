@@ -5662,3 +5662,24 @@ select.book-select-hidden { display: none !important; }
 .ws-tag-def-on { color: var(--text); background: rgba(244,196,48,0.14); border-radius: 4px; padding: 0.1rem 0.3rem; margin-left: -0.3rem; }
 .ws-tag-def-on b { color: #f4c430; }
 .ws-tagpill[title] { cursor: help; }
+
+/* v7.61.0: the word tray. What you picked stays at the bottom of Shape while you read, with
+   ＋ Add to word study, its place, its tag and why it matters. */
+/* The panel is Shape's one scroll area, so the tray can hold to its bottom edge. */
+.panel.shape-panel > .shape-body { overflow: visible; }
+.panel .shape-echo-count.shape-tray { position: sticky; bottom: 0; z-index: 6; margin: 0.6rem -0.2rem 0; padding: 0.5rem 0.65rem 0.6rem; border: 1px solid #f4c430; border-radius: 10px; background: #2b2718; color: var(--text); box-shadow: 0 -6px 18px rgba(0,0,0,0.5); }
+.shape-tray .tray-top { display: flex; align-items: flex-start; gap: 0.5rem; }
+.shape-tray .tray-what { flex: 1 1 auto; color: #f4c430; line-height: 1.35; }
+.panel .shape-tray button.tray-x { flex: 0 0 auto; min-height: 32px; min-width: 32px; padding: 0; border-radius: 6px; font-size: 0.95rem; }
+.shape-tray .ws-offer { align-items: center; margin-top: 0.35rem; }
+.shape-tray .ws-tray-for, .shape-tray .ws-tray-row label { font-size: 0.88rem; color: var(--text-dim); }
+.shape-tray select { min-height: 34px; margin-left: 0.25rem; }
+.shape-tray .ws-tray-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; width: 100%; }
+.panel .shape-tray button.ws-tray-undo { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; margin-left: auto; }
+.shape-tray .ws-tray-why { width: 100%; min-height: 3.2em; margin-top: 0.35rem; font-family: inherit; font-size: 0.98rem; padding: 0.35rem 0.45rem; }
+.shape-card-text.shape-tappable { cursor: pointer; -webkit-user-select: text; user-select: text; }
+.shape-card-text.shape-tappable mark.shape-hit { cursor: pointer; }
+/* The Word study list folds to one line. */
+.panel .ws-head button.ws-toggle { display: inline-flex; align-items: baseline; gap: 0.3rem; flex: 1 1 auto; min-height: 36px; padding: 0.1rem 0.3rem; text-align: left; background: transparent; border: none; color: var(--text); font: inherit; cursor: pointer; }
+.ws-head .ws-arrow { color: var(--accent); width: 1em; }
+.ws-scope select { min-height: 32px; margin-left: 0.25rem; }
