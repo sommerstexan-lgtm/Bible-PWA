@@ -5795,3 +5795,20 @@ details.ws-ed-by > summary { cursor: pointer; font-size: 0.88rem; color: var(--t
 .ws-offer > .ws-ed-sect, .ws-offer > .ws-ed-together, .ws-offer > details.ws-ed-by, .ws-offer > .ws-ed-legacy, .ws-offer > button.ws-ed-addsect { flex: 1 1 100%; width: 100%; }
 /* The tray stays short enough to read the verses above it. */
 .shape-tray .ws-offer { max-height: 55vh; overflow-y: auto; }
+
+/* v7.66.0: Move to… on Chapter study's answer boxes */
+.cs-move-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin: 0.15rem 0 0.35rem; font-size: 0.85rem; }
+.cs-move-row[hidden] { display: none; }
+button.cs-move-btn { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); }
+.cs-move-pick, .cs-move-done { flex: 1 1 100%; padding: 0.4rem 0.5rem; border-radius: 6px; background: rgba(79, 195, 247, 0.1); color: var(--text); }
+.cs-move-pick p { margin: 0 0 0.3rem; }
+.cs-move-tip { color: var(--text-dim); font-size: 0.82rem; }
+.cs-move-sel { min-height: 36px; max-width: 100%; }
+.cs-move-pick button, .cs-move-done button { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; border-radius: 6px; }
+.cs-move-done { background: rgba(102, 187, 106, 0.12); }
+
+/* v7.66.0: Shape is as large as Chapter study, so the two texts side by side have room. */
+.panel.shape-panel.shape-big { width: min(920px, 96vw); max-width: 96vw; height: 96vh; height: 96dvh; max-height: 96vh; max-height: 96dvh; }
+@media (min-width: 900px) {
+  .panel.shape-panel.shape-big { height: 98vh; height: 98dvh; max-height: 98vh; max-height: 98dvh; }
+}

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.65.0';
+const APP_VERSION = '7.66.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7125,7 +7125,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       x.answers.filter((a) => String(a || '').trim()).map((a) => '<p style="margin:0.25rem 0;white-space:pre-wrap">' + escapeHtml(a) + '</p>').join('') + '</div>').join('') +
     '</details>' : '';
   const ov = showOverlay(
-    '<div class="panel shape-panel" style="max-width:640px">' +
+    '<div class="panel shape-panel shape-big">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
       '<button type="button" class="close search-close" id="shape-min" aria-label="Minimize" title="Minimize — tap Shape to come back right here">–</button>' +
       '<button type="button" class="close search-close" id="shape-close" aria-label="Close">×</button></div></div>' +
@@ -21552,6 +21552,7 @@ async function paintChapterStudyBody(overlay) {
         });
         attachChapterStudyKeyboardFix(box);
       });
+      csWireMoveTo(body, s); // v7.66.0: Move to… on every answer box
       const saveStruct = body.querySelector('#cs-save-struct');
       if (saveStruct) {
         saveStruct.onclick = async () => {
@@ -22017,6 +22018,102 @@ function applyChapterStudySectionFilter(overlay) {
 // The lit letter on the letter bar is the section being studied. Its pair (A/A′), or the center,
 // is a "unit" with its own steps. Progress is kept by the unit's labels on the chapter's saved
 // outline (storage.setStudySteps), so it survives saving the outline again and is exported.
+// v7.66.0: Move to… — a note written in the wrong box goes to the right one without retyping.
+// The selected text moves (or the whole note when nothing is selected); it is added to the end of
+// the box chosen, and Undo puts both boxes back. Each box saves as if you had typed it there.
+function csBoxPlace(ta, s) {
+  const kind = ta.dataset.kind;
+  let where = '';
+  if (kind === 'el') { const el = s.elements[Number(ta.dataset.ei)]; where = el ? el.label : ''; }
+  else if (kind === 'sub') where = ta.dataset.part || '';
+  else if (kind === 'group') { const g = (s.groups || [])[Number(ta.dataset.gi)]; where = g ? g.labels.join(' / ') + ' together' : ''; }
+  const q = ta.previousElementSibling && ta.previousElementSibling.classList.contains('sn-q-label') ? ta.previousElementSibling.textContent.trim() : '';
+  return { where, q };
+}
+function csWireMoveTo(body, s) {
+  const boxes = () => [...body.querySelectorAll('textarea.cs-struct-answer')];
+  const setVal = (ta, v) => {
+    ta.value = v;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const saveAll = (ta) => ta.dispatchEvent(new Event('blur'));
+  boxes().forEach((ta) => {
+    const row = document.createElement('div');
+    row.className = 'cs-move-row';
+    row.innerHTML = '<button type="button" class="cs-move-btn" title="Wrong box? Move the selected words (or the whole note) to another box">Move to…</button>';
+    ta.after(row);
+    const sync = () => { row.hidden = !ta.value.trim() && !row.querySelector('.cs-move-done'); };
+    ta.addEventListener('input', sync);
+    sync();
+    const btn = row.querySelector('.cs-move-btn');
+    btn.addEventListener('pointerdown', (ev) => ev.preventDefault()); // keep the selection
+    btn.onclick = () => {
+      const old = row.querySelector('.cs-move-pick');
+      if (old) { old.remove(); return; }
+      const a = ta.selectionStart;
+      const z = ta.selectionEnd;
+      const part = a !== z && ta.value.slice(a, z).trim() ? [a, z] : null;
+      const me = csBoxPlace(ta, s);
+      const groups = [];
+      boxes().forEach((x) => {
+        if (x === ta) return;
+        const pl = csBoxPlace(x, s);
+        let g = groups.find((y) => y.where === pl.where);
+        if (!g) groups.push(g = { where: pl.where, list: [] });
+        g.list.push({ x, q: pl.q });
+      });
+      const all = boxes();
+      const pick = document.createElement('div');
+      pick.className = 'cs-move-pick';
+      pick.innerHTML = '<p class="cs-move-what">' + (part ? 'Move the <b>selected words</b>' : 'Move <b>this whole note</b>') +
+        ' from <b>' + escapeHtml(me.where) + '</b> · ' + escapeHtml(me.q) + ' to:</p>' +
+        (part ? '' : '<p class="cs-move-tip">To move only part of it, select those words first, then tap Move to….</p>') +
+        '<select class="cs-move-sel"><option value="">Choose a box…</option>' + groups.map((g) => '<optgroup label="' + attrEsc(g.where) + '">' +
+          g.list.map((it) => '<option value="' + all.indexOf(it.x) + '">' + escapeHtml(g.where + ' · ' + it.q) + (it.x.value.trim() ? ' (has a note)' : '') + '</option>').join('') +
+          '</optgroup>').join('') + '</select> <button type="button" class="cs-move-cancel">Cancel</button>';
+      row.appendChild(pick);
+      pick.querySelector('.cs-move-cancel').onclick = () => pick.remove();
+      const sel = pick.querySelector('.cs-move-sel');
+      sel.focus({ preventScroll: true });
+      sel.onchange = () => {
+        const to = all[Number(sel.value)];
+        if (!to) return;
+        const fromBefore = ta.value;
+        const toBefore = to.value;
+        const piece = (part ? ta.value.slice(part[0], part[1]) : ta.value).trim();
+        const rest = part ? (ta.value.slice(0, part[0]) + ta.value.slice(part[1])).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim() : '';
+        setVal(to, toBefore.trim() ? toBefore.replace(/\s+$/, '') + '\n\n' + piece : piece);
+        setVal(ta, rest);
+        saveAll(to);
+        const dest = csBoxPlace(to, s);
+        pick.remove();
+        const done = document.createElement('div');
+        done.className = 'cs-move-done';
+        done.innerHTML = 'Moved to <b>' + escapeHtml(dest.where) + '</b> · ' + escapeHtml(dest.q) + '. ' +
+          '<button type="button" class="cs-move-undo">Undo</button> <button type="button" class="cs-move-go">Go there</button>';
+        const prev = row.querySelector('.cs-move-done');
+        if (prev) prev.remove();
+        row.appendChild(done);
+        row.hidden = false;
+        done.querySelector('.cs-move-undo').onclick = () => {
+          setVal(ta, fromBefore);
+          setVal(to, toBefore);
+          saveAll(ta);
+          done.remove();
+          sync();
+          showAppStatus('Moved back.', 'ok');
+        };
+        done.querySelector('.cs-move-go').onclick = () => {
+          const det = to.closest('details');
+          if (det) det.open = true;
+          to.scrollIntoView({ block: 'center' });
+          to.focus({ preventScroll: true });
+        };
+      };
+    };
+  });
+}
+
 const STUDY_STEPS = [
   { id: 'outline', label: 'Load outline', hint: 'Put each section’s outline line in the verse note of its first verse, with the verse range.' },
   { id: 'readA', label: 'Read', hint: 'Read the section, tapping each verse number for its key words.' },

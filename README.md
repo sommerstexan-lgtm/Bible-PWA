@@ -1,3 +1,8 @@
+## New in 7.66.0
+**Move to… and a larger Shape**
+- In Chapter study's **Literary structure** view, every answer box with writing in it has **Move to…**. Wrote about D′ in D's box? Select the words that belong elsewhere (or select nothing to move the whole note), tap **Move to…** and choose the box: every section, part and pair is listed with its question, and boxes that already have a note say so. The words are added to the end of that box and saved there. **Undo** puts both boxes back; **Go there** takes you to it.
+- **Shape** now opens as large as Chapter study (up to 920 px wide, nearly full height), so the two texts side by side have room. On a phone it fills the screen as before.
+
 ## New in 7.65.0
 **Word-study notes by section**
 - A word kept for a pair (D / D′) now has a note for **each section it is in** (*In D*, *In D′*), plus a **Together** note for what the pair shows. Each section box shows the verse it is in, so you can see which section you are writing about. The box for the section you opened it from comes first to your cursor and is marked *you are here*.
