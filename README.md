@@ -1,3 +1,12 @@
+## New in 7.68.0
+**Review: go back over a chapter and correct it**
+- In Guided study, switch **Study / Review** at the top (or open **Review a chapter** from the tools list). Review works on any chapter, however it was first studied.
+- Choose **what to review**: the whole chapter, **one pair or section**, or **one part**, and, if you like, **what prompted it** (*an article argues the center is v. 27*). The reason stays at the top of every box while you review.
+- It walks **only the boxes with writing** in that part of the chapter, one at a time, with **You are reviewing D · vv. 14–18**. Correct a box in place, or use **Move to…** (select the words, or nothing for the whole note) to send it to the box it belongs in, with Undo. **✓ Mark reviewed and go on** keeps count (*Reviewed 3 of 12*).
+- **Nothing is lost:** a box changed in a review shows **Before this review** with what it said, and **Restore** puts it back.
+- **End of the review** lists the boxes changed and the ones not yet reviewed, and the empty boxes in that part (**Write them** goes to Study). **Finish the review** records it, with the date, what was reviewed, the reason and what changed, under *Earlier reviews of this chapter*.
+- **Move to…** is now also on every box in Study mode.
+
 ## New in 7.67.0
 **Guided study: the chapter as a checklist, one box at a time**
 - Open it from **🧭 Guided** on Chapter study's Steps line, or **Guided study** in the tools list. Like a flight checklist, it goes phase by phase and shows **one box at a time**, with a banner saying exactly where you are writing (*You are writing in D′ · vv. 22–28 — Huldah: the book*). It saves into the same answers as Chapter study, so the Commentary is built from it.

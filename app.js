@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.67.0';
+const APP_VERSION = '7.68.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1469,6 +1469,10 @@ const SHELL_ACTIONS = {
     setAnchorHere();
     showAppStatus('Anchor set to ' + seat.label + '.', 'ok');
   },
+  'review': () => {
+    if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
+    openGuidedStudy({ mode: 'review' });
+  },
   'guided': () => {
     if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
     openGuidedStudy();
@@ -1734,6 +1738,7 @@ const SB_GROUPS = [
     { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
     { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
     { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
+    { a: 'review', l: 'Review a chapter', t: 'Go back over what you wrote: the whole chapter, one pair or one part, and correct it', k: 'review revise correct check again reconsider article changed my mind earlier study' },
     { a: 'guided', l: 'Guided study', t: 'A checklist for this chapter, one box at a time, from reading it through to the finished story', k: 'guided study checklist step by step procedure walk through beginner one box at a time' },
     { a: 'repeats', l: 'Repeats', t: 'Words and phrases this chapter repeats, and where', k: 'repeats repeated words phrases repetition count frequency key words survey leitwort lens' },
     { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
@@ -22314,7 +22319,45 @@ function gdShorthand(text) {
   return '';
 }
 
-async function openGuidedStudy() {
+// v7.68.0: Review. Go back over what is written (all of the chapter, one pair or section, or one
+// part), however it was first studied: after reading something that challenges it, for example.
+// Only the boxes with writing are walked. A box changed in a review keeps what it said before
+// (Restore puts it back); a finished review is recorded with its reason in s.reviews.
+const gdStepId = (st) => st.t.kind + ':' + (st.t.kind === 'el' ? st.t.ei : st.t.kind === 'sub' ? st.t.label : st.t.kind === 'group' ? st.t.gi : st.t.kind === 'ppair' ? st.t.pk : 'ov') + ':' + st.pi;
+function gdStepLabels(s, st) {
+  const parent = (l) => String(l).replace(/\.\d+$/, '');
+  if (st.kind === 'match') return st.unit.els.map((e) => e.label);
+  if (st.kind !== 'q') return [];
+  const t = st.t;
+  if (t.kind === 'el' || t.kind === 'sub') return [(s.elements[t.ei] || {}).label || parent(t.label || '')];
+  if (t.kind === 'group') return ((s.groups || [])[t.gi] || {}).labels || [];
+  if (t.kind === 'ppair') return t.pk.split(' / ').map(parent);
+  return [];
+}
+function gdInScope(s, sc, st) {
+  if (!sc || sc.kind === 'all') return true;
+  if (sc.kind === 'labels') return gdStepLabels(s, st).some((l) => sc.labels.includes(l));
+  if (sc.kind === 'part') return st.kind === 'q' && ((st.t.kind === 'sub' && st.t.label === sc.label) || (st.t.kind === 'ppair' && st.t.pk.split(' / ').includes(sc.label)));
+  return false;
+}
+const gdScopeName = (sc) => (!sc || sc.kind === 'all' ? 'the whole chapter' : sc.kind === 'part' ? 'part ' + sc.label : sc.name);
+function gdReviewSteps(ctx, plan) {
+  const rv = gdState(ctx.key).review;
+  const out = [{ kind: 'rstart', phase: 'Review' }];
+  if (!rv || !rv.on || !ctx.s) return out;
+  const before = rv.before || {};
+  plan.forEach((st) => {
+    if (st.kind === 'structure' && rv.scope.kind === 'all') out.push(Object.assign({}, st, { phase: 'Review: the outline' }));
+    else if (st.kind === 'match' && gdInScope(ctx.s, rv.scope, st) && (ctx.s.partMatch || {})[st.unit.key]) out.push(Object.assign({}, st, { phase: 'Review: ' + st.phase }));
+    else if (st.kind === 'q' && gdInScope(ctx.s, rv.scope, st) && (gdGet(ctx, st.t, st.pi).trim() || before[gdStepId(st)] !== undefined)) {
+      out.push(Object.assign({}, st, { review: true, phase: 'Review: ' + st.phase }));
+    }
+  });
+  out.push({ kind: 'rend', phase: 'Review' });
+  return out;
+}
+
+async function openGuidedStudy(opts = {}) {
   const csOv = await openChapterStudyForShell();
   if (!csOv || !chapterStudy) return;
   const book = chapterStudyBook();
@@ -22342,10 +22385,17 @@ async function openGuidedStudy() {
   const ctx = {
     key, book, chapter, s, notes, rec,
     summary: (chapterStudy.summaryDraft || loaded.answers || []).slice(),
-    order: gdState(key).order === 'story' ? 'story' : 'pairs'
+    order: gdState(key).order === 'story' ? 'story' : 'pairs',
+    mode: opts.mode || (gdState(key).mode === 'review' ? 'review' : 'study'),
+    plan: []
   };
-  let steps = gdPlan(ctx);
-  let i = Math.max(0, Math.min(Number(gdState(key).at) || 0, steps.length - 1));
+  gdSetState(key, { mode: ctx.mode });
+  const atKey = () => (ctx.mode === 'review' ? 'rat' : 'at');
+  const build = () => { ctx.plan = gdPlan(ctx); return ctx.mode === 'review' ? gdReviewSteps(ctx, ctx.plan) : ctx.plan; };
+  const rvGet = () => gdState(key).review || null;
+  const rvSet = (patch) => { const cur = rvGet() || {}; gdSetState(key, { review: Object.assign({}, cur, patch) }); };
+  let steps = build();
+  let i = Math.max(0, Math.min(Number(gdState(key)[atKey()]) || 0, steps.length - 1));
   let listOpen = false;
   const title = book.name + ' ' + chapter;
 
@@ -22383,25 +22433,26 @@ async function openGuidedStudy() {
   const later = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 700); };
   const close = async () => {
     await saveNow();
-    gdSetState(key, { at: i });
+    gdSetState(key, { [atKey()]: i });
     ov.remove();
     const cs = chapterStudyOverlayEl();
     if (cs && chapterStudy && chapterStudyUserKey() === key) { try { await paintChapterStudyBody(cs); } catch (_) {} try { renderStudySteps(cs); } catch (_) {} }
   };
   ov.querySelector('.gd-close').onclick = close;
 
-  const deferred = () => steps.map((st, k) => ({ st, k })).filter(({ st, k }) => k < i && (st.kind === 'q' || st.kind === 'match' || st.kind === 'read' || st.kind === 'repeats' || st.kind === 'structure') && !gdStepDone(ctx, st));
+  const deferred = () => (ctx.mode === 'review' ? [] : steps).map((st, k) => ({ st, k })).filter(({ st, k }) => k < i && (st.kind === 'q' || st.kind === 'match' || st.kind === 'read' || st.kind === 'repeats' || st.kind === 'structure') && !gdStepDone(ctx, st));
   const stepName = (st) => (st.kind === 'q' ? st.label + ' · ' + st.prompt : st.kind === 'read' ? 'Read the chapter through' : st.kind === 'repeats' ? 'What it repeats' :
-    st.kind === 'structure' ? 'Check the outline' : st.kind === 'match' ? 'Which parts match in ' + st.unit.label : st.kind === 'check' ? 'Checklist: ' + st.title : st.kind === 'land' ? 'Landing: read it as a story' : '');
+    st.kind === 'structure' ? 'Check the outline' : st.kind === 'match' ? 'Which parts match in ' + st.unit.label : st.kind === 'check' ? 'Checklist: ' + st.title : st.kind === 'land' ? 'Landing: read it as a story' :
+    st.kind === 'rstart' ? 'What to review, and why' : st.kind === 'rend' ? 'End of the review' : '');
   const go = async (k) => {
     await saveNow();
     i = Math.max(0, Math.min(k, steps.length - 1));
-    gdSetState(key, { at: i });
+    gdSetState(key, { [atKey()]: i });
     paint();
   };
   const replan = () => {
     const cur = steps[i];
-    steps = gdPlan(ctx);
+    steps = build();
     const same = cur && steps.findIndex((x) => x.kind === cur.kind && stepName(x) === stepName(cur));
     i = same >= 0 ? same : Math.min(i, steps.length - 1);
   };
@@ -22426,8 +22477,13 @@ async function openGuidedStudy() {
     const dl = deferred();
     const prog = ov.querySelector('.gd-prog');
     prog.innerHTML = '<div class="gd-bar"><span style="width:' + Math.round(((i + 1) / n) * 100) + '%"></span></div>' +
-      '<div class="gd-prog-row"><span class="gd-phase">' + escapeHtml(st.phase) + '</span>' +
-      '<span class="gd-count">Step ' + (i + 1) + ' of ' + n + '</span>' +
+      '<div class="gd-prog-row"><span class="gd-mode-sw" role="group" aria-label="Mode">' +
+        '<button type="button" class="gd-msw" data-m="study" aria-pressed="' + (ctx.mode === 'study') + '">Study</button>' +
+        '<button type="button" class="gd-msw" data-m="review" aria-pressed="' + (ctx.mode === 'review') + '">Review</button></span>' +
+      '<span class="gd-phase">' + escapeHtml(st.phase) + '</span>' +
+      (ctx.mode === 'review'
+        ? (() => { const rv = rvGet(); const qs = steps.filter((x) => x.kind === 'q'); return rv && rv.on ? '<span class="gd-count">Reviewed ' + qs.filter((x) => (rv.reviewed || {})[gdStepId(x)]).length + ' of ' + qs.length + '</span>' : ''; })()
+        : '<span class="gd-count">Step ' + (i + 1) + ' of ' + n + '</span>') +
       (dl.length ? '<button type="button" class="gd-deferred" title="Steps you skipped: tap to see them">' + dl.length + ' deferred</button>' : '') +
       '<button type="button" class="gd-all" aria-expanded="' + listOpen + '">' + (listOpen ? 'Hide steps' : 'All steps') + '</button></div>' +
       (listOpen ? '<div class="gd-list">' +
@@ -22435,11 +22491,24 @@ async function openGuidedStudy() {
         '<button type="button" class="gd-ord" data-o="story" aria-pressed="' + (ctx.order === 'story') + '">Story order</button></div>' +
         steps.map((x, k) => {
           const head = k === 0 || steps[k - 1].phase !== x.phase ? '<div class="gd-list-h">' + escapeHtml(x.phase) + '</div>' : '';
-          const done = gdStepDone(ctx, x);
+          const done = x.review ? !!((rvGet() || {}).reviewed || {})[gdStepId(x)] : gdStepDone(ctx, x);
           return head + '<button type="button" class="gd-li' + (k === i ? ' gd-here' : '') + (done ? ' gd-done' : '') + '" data-k="' + k + '">' +
             '<span class="gd-li-mark">' + (x.kind === 'check' || x.kind === 'land' ? '☰' : done ? '✓' : k < i ? '!' : '○') + '</span> ' + escapeHtml(stepName(x)) + '</button>';
         }).join('') + '</div>' : '');
     prog.querySelector('.gd-all').onclick = () => { listOpen = !listOpen; paint(); };
+    prog.querySelectorAll('.gd-msw').forEach((b) => {
+      b.onclick = async () => {
+        if (b.dataset.m === ctx.mode) return;
+        await saveNow();
+        gdSetState(key, { [atKey()]: i });
+        ctx.mode = b.dataset.m;
+        gdSetState(key, { mode: ctx.mode });
+        steps = build();
+        i = Math.max(0, Math.min(Number(gdState(key)[atKey()]) || 0, steps.length - 1));
+        listOpen = false;
+        paint();
+      };
+    });
     const dbtn = prog.querySelector('.gd-deferred');
     if (dbtn) dbtn.onclick = () => go(dl[0].k);
     prog.querySelectorAll('.gd-li').forEach((b) => { b.onclick = () => { listOpen = false; go(Number(b.dataset.k)); }; });
@@ -22515,7 +22584,10 @@ async function openGuidedStudy() {
       const v = gdGet(ctx, st.t, st.pi);
       const where = st.t.kind === 'ov' ? 'the overview of ' + title
         : st.label + (st.range ? ' · ' + cmRangeText(st.range) : '') + (st.title ? ' — ' + st.title : '');
-      html = '<div class="gd-where"><span class="gd-where-lab">You are writing in</span> <b>' + escapeHtml(where) + '</b>' +
+      const rvq = st.review ? rvGet() : null;
+      const was = rvq ? (rvq.before || {})[gdStepId(st)] : undefined;
+      html = (rvq && rvq.reason ? '<p class="gd-rv-why"><b>Why you are reviewing:</b> ' + escapeHtml(rvq.reason) + '</p>' : '') +
+        '<div class="gd-where' + (st.review ? ' gd-where-rv' : '') + '"><span class="gd-where-lab">' + (st.review ? 'You are reviewing' : 'You are writing in') + '</span> <b>' + escapeHtml(where) + '</b>' +
         (st.whole ? ' <span class="gd-tag">the whole section, after its parts</span>' : '') + (st.center ? ' <span class="gd-tag">center</span>' : '') + '</div>' +
         '<h3 class="gd-q">' + escapeHtml(st.prompt) + '</h3>';
       if (st.both) {
@@ -22530,8 +22602,14 @@ async function openGuidedStudy() {
         if (st.pi === 1) html += '<p class="gd-tip">First look, then explain: which words or phrases stand out here, and why? <button type="button" class="gd-open-shape-here">Word study in Shape</button></p><div class="gd-kept"></div>';
         html += versesHtml(st.range);
       }
+      if (was !== undefined && was !== v) {
+        html += '<details class="gd-before" open><summary>Before this review</summary><p class="gd-before-text">' + (was.trim() ? escapeHtml(was).replace(/\n/g, '<br>') : '<i>(empty)</i>') + '</p>' +
+          '<button type="button" class="gd-restore">Restore what it said before</button></details>';
+      }
       html += '<textarea class="gd-ta" rows="5" placeholder="Write it so someone else could follow it.">' + escapeHtml(v) + '</textarea>' +
-        '<div class="gd-ta-foot"><span class="gd-short"></span></div>';
+        '<div class="gd-ta-foot"><span class="gd-short"></span></div>' +
+        '<div class="gd-ta-tools">' + (st.review ? '<button type="button" class="gd-reviewed"' + ((rvq.reviewed || {})[gdStepId(st)] ? ' aria-pressed="true">✓ Reviewed' : '>✓ Mark reviewed and go on') + '</button>' : '') +
+        '<button type="button" class="gd-move" title="Wrong box? Move the selected words (or the whole note) to another box">Move to…</button></div><div class="gd-move-pick"></div>';
     } else if (st.kind === 'check') {
       const list = steps.slice(st.from, i).map((x, k) => ({ x, k: st.from + k })).filter(({ x }) => x.kind === 'q' || x.kind === 'match');
       const open = list.filter(({ x }) => !gdStepDone(ctx, x));
@@ -22543,6 +22621,55 @@ async function openGuidedStudy() {
           return '<button type="button" class="gd-ck' + (d ? ' gd-done' : '') + '" data-k="' + k + '"><span class="gd-li-mark">' + (d ? '✓' : '○') + '</span> ' + escapeHtml(stepName(x)) +
             (sh ? ' <span class="gd-warn">· ' + escapeHtml(sh) + '</span>' : '') + '</button>';
         }).join('') + '</div>';
+    } else if (st.kind === 'rstart') {
+      const rv = rvGet();
+      const units = ctx.s ? studyStepUnits(ctx.s) : [];
+      const partLabels = ctx.s && notes ? ctx.s.elements.flatMap((el) => { const sb = subsectionsFor(notes, el); return sb ? sb.items.map((it) => it.label) : []; }) : [];
+      const past = ctx.s && Array.isArray(ctx.s.reviews) ? ctx.s.reviews.slice(-5).reverse() : [];
+      const pastHtml = past.length ? '<div class="gd-past"><p class="gd-note-q">Earlier reviews of this chapter</p><ul>' + past.map((r) => '<li>' + escapeHtml(String(r.at || '').slice(0, 10)) + ' · ' + escapeHtml(r.scope || '') +
+        (r.reason ? ' — ' + escapeHtml(r.reason) : '') + ' <span class="gd-note-q">(' + (r.changed || []).length + ' changed)</span></li>').join('') + '</ul></div>' : '';
+      if (!ctx.s) {
+        html = '<h3 class="gd-h">Review</h3><p class="gd-tip">This chapter has no outline yet, so there is nothing to review here. Study it first (tap <b>Study</b> above).</p>';
+      } else if (rv && rv.on) {
+        const qs = steps.filter((x) => x.kind === 'q');
+        const nDone = qs.filter((x) => (rv.reviewed || {})[gdStepId(x)]).length;
+        html = '<h3 class="gd-h">Review in progress: ' + escapeHtml(gdScopeName(rv.scope)) + '</h3>' +
+          (rv.reason ? '<p class="gd-rv-why"><b>Why:</b> ' + escapeHtml(rv.reason) + '</p>' : '') +
+          '<p class="gd-tip">Started ' + escapeHtml(String(rv.startedAt || '').slice(0, 10)) + '. ' + nDone + ' of ' + qs.length + ' written boxes reviewed.</p>' +
+          '<div class="gd-actions"><button type="button" class="gd-rv-continue">Continue the review</button> <button type="button" class="gd-rv-end">Go to the end of the review</button> <button type="button" class="gd-rv-new">Start a different review</button></div>' + pastHtml;
+      } else {
+        html = '<h3 class="gd-h">Review what you wrote</h3>' +
+          '<p class="gd-tip">Go back over the chapter, or the part of it in question, one written box at a time: after reading something that challenges your reading, or just to check it. Correct anything in place, or move it to the box it belongs in. Every box you change keeps what it said before, so you can put it back.</p>' +
+          '<div class="gd-modes">' +
+          '<label class="gd-mode"><input type="radio" name="gdr" value="all" checked> <b>The whole chapter</b></label>' +
+          (units.length ? '<label class="gd-mode"><input type="radio" name="gdr" value="unit"> <b>One pair or section:</b> <select class="gd-rv-unit">' +
+            units.map((u, k) => '<option value="' + k + '">' + escapeHtml(u.els.map((e) => e.label).join(' / ') + (u.center ? ' (center)' : '')) + '</option>').join('') + '</select></label>' : '') +
+          (partLabels.length ? '<label class="gd-mode"><input type="radio" name="gdr" value="part"> <b>One part:</b> <select class="gd-rv-part">' +
+            partLabels.map((l) => '<option value="' + attrEsc(l) + '">' + escapeHtml(l) + '</option>').join('') + '</select></label>' : '') +
+          '</div>' +
+          '<label class="gd-note-q" for="gd-rv-reason">What prompted this review? (optional: an article, a sermon, a question)</label>' +
+          '<textarea id="gd-rv-reason" class="gd-rv-reason" rows="3" placeholder="e.g. An article argues the center is v. 27, not vv. 19–21."></textarea>' +
+          '<div class="gd-actions"><button type="button" class="gd-rv-start">Start the review</button></div>' + pastHtml;
+      }
+    } else if (st.kind === 'rend') {
+      const rv = rvGet() || {};
+      const byId = new Map(ctx.plan.filter((x) => x.kind === 'q').map((x) => [gdStepId(x), x]));
+      const changed = Object.keys(rv.before || {}).filter((id) => byId.has(id) && rv.before[id] !== gdGet(ctx, byId.get(id).t, byId.get(id).pi));
+      const qs = steps.filter((x) => x.kind === 'q');
+      const notYet = qs.filter((x) => !(rv.reviewed || {})[gdStepId(x)]);
+      const empties = ctx.plan.filter((x) => x.kind === 'q' && gdInScope(ctx.s, rv.scope, x) && x.t.kind !== 'ov' && !gdGet(ctx, x.t, x.pi).trim());
+      const kOf = (x) => steps.findIndex((y) => y.kind === 'q' && gdStepId(y) === gdStepId(x));
+      html = '<h3 class="gd-h">End of the review: ' + escapeHtml(gdScopeName(rv.scope)) + '</h3>' +
+        (rv.reason ? '<p class="gd-rv-why"><b>Why:</b> ' + escapeHtml(rv.reason) + '</p>' : '') +
+        '<ul class="gd-checks">' +
+        '<li class="' + (notYet.length ? 'gd-bad' : 'gd-ok') + '">' + (notYet.length ? '○ ' + notYet.length + ' of ' + qs.length + ' boxes not marked reviewed.' : '✓ Every written box reviewed.') + '</li>' +
+        '<li class="gd-ok">' + changed.length + ' box' + (changed.length === 1 ? '' : 'es') + ' changed in this review.</li>' +
+        (empties.length ? '<li class="gd-bad">○ ' + empties.length + ' empty box' + (empties.length === 1 ? '' : 'es') + ' in this part of the chapter. <button type="button" class="gd-rv-study">Write them (Study)</button></li>' : '') +
+        '</ul>' +
+        (changed.length ? '<div class="gd-cklist">' + changed.map((id) => { const x = byId.get(id); const k = kOf(x); return '<button type="button" class="gd-ck"' + (k >= 0 ? ' data-k="' + k + '"' : ' disabled') + '>✎ ' + escapeHtml(stepName(x)) + '</button>'; }).join('') + '</div>' : '') +
+        (notYet.length ? '<div class="gd-cklist">' + notYet.slice(0, 15).map((x) => '<button type="button" class="gd-ck" data-k="' + kOf(x) + '">○ ' + escapeHtml(stepName(x)) + '</button>').join('') + '</div>' : '') +
+        '<div class="gd-actions"><button type="button" class="gd-rv-finish">Finish the review</button> <button type="button" class="gd-read-story">Read it as a story (Commentary)</button></div>' +
+        '<p class="gd-tip">Finishing records the review, with its reason and what changed, under Earlier reviews. What each changed box said before stays until then.</p>';
     } else if (st.kind === 'land') {
       const qs = steps.map((x, k) => ({ x, k })).filter(({ x }) => x.kind === 'q');
       const empty = qs.filter(({ x }) => !gdStepDone(ctx, x));
@@ -22577,7 +22704,9 @@ async function openGuidedStudy() {
       const showShort = () => { const w = gdShorthand(ta.value); shortEl.textContent = ta.value.trim() && w ? 'This may be shorthand (' + w + '): write it out so a reader can follow.' : ''; };
       showShort();
       ta.addEventListener('keydown', (ev) => ev.stopPropagation());
+      const orig = ta.value;
       ta.addEventListener('input', () => {
+        if (st.review) { const rv = rvGet() || {}; const b = Object.assign({}, rv.before || {}); if (b[gdStepId(st)] === undefined) { b[gdStepId(st)] = orig; rvSet({ before: b }); } }
         gdSet(ctx, st.t, st.pi, ta.value);
         if (st.t.kind === 'ov') sumChanged = true; else structChanged = true;
         later();
@@ -22652,6 +22781,127 @@ async function openGuidedStudy() {
         if (b) b.onclick = () => openStructureShape(book, chapter);
       });
     }
+    const markChanged = (t) => { if (t.kind === 'ov') sumChanged = true; else structChanged = true; };
+    const rst = body.querySelector('.gd-restore');
+    if (rst) rst.onclick = async () => {
+      const was = ((rvGet() || {}).before || {})[gdStepId(st)];
+      gdSet(ctx, st.t, st.pi, was || '');
+      markChanged(st.t);
+      await saveNow();
+      paint();
+      showAppStatus('Restored what it said before this review.', 'ok');
+    };
+    const rvd = body.querySelector('.gd-reviewed');
+    if (rvd) rvd.onclick = async () => {
+      const rv = rvGet() || {};
+      const r = Object.assign({}, rv.reviewed || {});
+      r[gdStepId(st)] = new Date().toISOString();
+      rvSet({ reviewed: r });
+      go(i + 1);
+    };
+    const mv = body.querySelector('.gd-move');
+    if (mv && ta) {
+      const pickBox = body.querySelector('.gd-move-pick');
+      mv.addEventListener('pointerdown', (ev) => ev.preventDefault()); // keep the selection
+      mv.onclick = () => {
+        if (pickBox.innerHTML) { pickBox.innerHTML = ''; return; }
+        const a = ta.selectionStart;
+        const z = ta.selectionEnd;
+        const part = a !== z && ta.value.slice(a, z).trim() ? [a, z] : null;
+        const dests = ctx.plan.filter((x) => x.kind === 'q' && gdStepId(x) !== gdStepId(st));
+        pickBox.innerHTML = '<p>' + (part ? 'Move the <b>selected words</b>' : 'Move <b>this whole note</b>') + ' to:</p>' +
+          (part ? '' : '<p class="gd-note-q">To move only part of it, select those words first, then tap Move to….</p>') +
+          '<select class="gd-move-sel"><option value="">Choose a box…</option>' + dests.map((x, k) => '<option value="' + k + '">' + escapeHtml(x.label + ' · ' + x.prompt) + (gdGet(ctx, x.t, x.pi).trim() ? ' (has a note)' : '') + '</option>').join('') +
+          '</select> <button type="button" class="gd-move-cancel">Cancel</button>';
+        pickBox.querySelector('.gd-move-cancel').onclick = () => { pickBox.innerHTML = ''; };
+        const sel = pickBox.querySelector('.gd-move-sel');
+        sel.onchange = async () => {
+          const d = dests[Number(sel.value)];
+          if (!d) return;
+          const fromBefore = ta.value;
+          const toBefore = gdGet(ctx, d.t, d.pi);
+          const piece = (part ? fromBefore.slice(part[0], part[1]) : fromBefore).trim();
+          const rest = part ? (fromBefore.slice(0, part[0]) + fromBefore.slice(part[1])).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim() : '';
+          if (ctx.mode === 'review') {
+            const b = Object.assign({}, (rvGet() || {}).before || {});
+            if (b[gdStepId(st)] === undefined) b[gdStepId(st)] = fromBefore;
+            if (b[gdStepId(d)] === undefined) b[gdStepId(d)] = toBefore;
+            rvSet({ before: b });
+          }
+          gdSet(ctx, d.t, d.pi, toBefore.trim() ? toBefore.replace(/\s+$/, '') + '\n\n' + piece : piece);
+          gdSet(ctx, st.t, st.pi, rest);
+          markChanged(d.t); markChanged(st.t);
+          await saveNow();
+          ta.value = rest;
+          replan();
+          pickBox.innerHTML = '<p class="gd-moved">Moved to <b>' + escapeHtml(d.label) + '</b> · ' + escapeHtml(d.prompt) + '. <button type="button" class="gd-move-undo">Undo</button> <button type="button" class="gd-move-go">Go there</button></p>';
+          pickBox.querySelector('.gd-move-undo').onclick = async () => {
+            gdSet(ctx, d.t, d.pi, toBefore);
+            gdSet(ctx, st.t, st.pi, fromBefore);
+            markChanged(d.t); markChanged(st.t);
+            await saveNow();
+            replan();
+            paint();
+            showAppStatus('Moved back.', 'ok');
+          };
+          pickBox.querySelector('.gd-move-go').onclick = () => {
+            const k = steps.findIndex((y) => y.kind === 'q' && gdStepId(y) === gdStepId(d));
+            if (k >= 0) go(k); else showAppStatus('That box is outside this review. Tap Study to go there.', 'info');
+          };
+          paintFoot();
+        };
+      };
+    }
+    const rvStart = body.querySelector('.gd-rv-start');
+    if (rvStart) rvStart.onclick = async () => {
+      const pick = (body.querySelector('input[name="gdr"]:checked') || {}).value || 'all';
+      let scope = { kind: 'all' };
+      if (pick === 'unit') {
+        const u = studyStepUnits(ctx.s)[Number(body.querySelector('.gd-rv-unit').value)];
+        if (u) scope = { kind: 'labels', labels: u.els.map((e) => e.label), name: u.els.map((e) => e.label).join(' / ') };
+      } else if (pick === 'part') {
+        scope = { kind: 'part', label: body.querySelector('.gd-rv-part').value };
+      }
+      gdSetState(key, { review: { on: true, scope, reason: body.querySelector('.gd-rv-reason').value.trim(), startedAt: new Date().toISOString(), reviewed: {}, before: {} }, rat: 1 });
+      steps = build();
+      go(steps.length > 2 ? 1 : 0);
+    };
+    body.querySelectorAll('input[name="gdr"]').forEach((r) => { const sel = r.parentElement.querySelector('select'); if (sel) sel.addEventListener('change', () => { r.checked = true; }); });
+    const rvCont = body.querySelector('.gd-rv-continue');
+    if (rvCont) rvCont.onclick = () => { const k = steps.findIndex((x) => x.kind === 'q' && !((rvGet() || {}).reviewed || {})[gdStepId(x)]); go(k >= 0 ? k : 1); };
+    const rvEnd = body.querySelector('.gd-rv-end');
+    if (rvEnd) rvEnd.onclick = () => go(steps.length - 1);
+    const rvNew = body.querySelector('.gd-rv-new');
+    if (rvNew) rvNew.onclick = () => {
+      if (Object.keys((rvGet() || {}).before || {}).length && !confirm('Start a different review? What the changed boxes said before this review will no longer be shown (your current text stays).')) return;
+      gdSetState(key, { review: null });
+      steps = build();
+      go(0);
+    };
+    const rvStudy = body.querySelector('.gd-rv-study');
+    if (rvStudy) rvStudy.onclick = async () => {
+      const rv = rvGet() || {};
+      await saveNow();
+      gdSetState(key, { rat: i, mode: 'study' });
+      ctx.mode = 'study';
+      steps = build();
+      const k = steps.findIndex((x) => x.kind === 'q' && gdInScope(ctx.s, rv.scope, x) && x.t.kind !== 'ov' && !gdGet(ctx, x.t, x.pi).trim());
+      go(k >= 0 ? k : 0);
+    };
+    const rvFin = body.querySelector('.gd-rv-finish');
+    if (rvFin) rvFin.onclick = async () => {
+      const rv = rvGet() || {};
+      const byId = new Map(ctx.plan.filter((x) => x.kind === 'q').map((x) => [gdStepId(x), x]));
+      const changed = Object.keys(rv.before || {}).filter((id) => byId.has(id) && rv.before[id] !== gdGet(ctx, byId.get(id).t, byId.get(id).pi)).map((id) => stepName(byId.get(id)));
+      if (!Array.isArray(ctx.s.reviews)) ctx.s.reviews = [];
+      ctx.s.reviews.push({ at: new Date().toISOString(), startedAt: rv.startedAt || '', scope: gdScopeName(rv.scope), reason: rv.reason || '', reviewed: Object.keys(rv.reviewed || {}).length, changed });
+      structChanged = true;
+      await saveNow();
+      gdSetState(key, { review: null, rat: 0 });
+      steps = build();
+      go(0);
+      showAppStatus('Review recorded' + (changed.length ? ': ' + changed.length + ' box' + (changed.length === 1 ? '' : 'es') + ' changed.' : '.'), 'ok');
+    };
     const story = body.querySelector('.gd-read-story');
     if (story) story.onclick = async () => { await saveNow(); openCommentary(book.id, chapter, { order: 'story' }); };
     paintFoot();
@@ -22661,9 +22911,10 @@ async function openGuidedStudy() {
     const back = ov.querySelector('.gd-back');
     const next = ov.querySelector('.gd-next');
     back.disabled = i === 0;
-    const done = gdStepDone(ctx, st);
-    next.textContent = i === steps.length - 1 ? 'Finish' : (done ? 'Next ▶' : 'Skip for now ▶');
+    const done = ctx.mode === 'review' || gdStepDone(ctx, st);
+    next.textContent = i === steps.length - 1 ? (ctx.mode === 'review' ? 'Close' : 'Finish') : (done ? 'Next ▶' : 'Skip for now ▶');
     next.classList.toggle('gd-skip', !done);
+    next.hidden = ctx.mode === 'review' && st.kind === 'rstart' && !((rvGet() || {}).on);
     ov.querySelector('.gd-pos').textContent = st.kind === 'q' && !done ? 'Skipping leaves it on the deferred list' : '';
   }
   ov.querySelector('.gd-back').onclick = () => go(i - 1);

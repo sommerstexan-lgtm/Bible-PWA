@@ -5882,3 +5882,25 @@ textarea.gd-ta { display: block; width: 100%; box-sizing: border-box; min-height
 .gd-ws-why { font-size: 0.92rem; }
 .cm-ppair { border-left-style: dashed; }
 .struct-ppair { border-left: 3px dashed var(--accent); padding-left: 0.4rem; margin: 0.3rem 0; }
+
+/* v7.68.0: Review */
+.gd-mode-sw { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.gd-prog-row .gd-mode-sw button { border-radius: 0; border: none; background: transparent; color: var(--text-dim); }
+.gd-prog-row .gd-mode-sw button[aria-pressed="true"] { background: var(--accent); color: #000; font-weight: 700; }
+.gd-where-rv { background: rgba(79, 195, 247, 0.12); border-left-color: var(--accent); }
+.gd-rv-why { font-size: 0.92rem; padding: 0.35rem 0.6rem; border-radius: 6px; background: rgba(244, 196, 48, 0.1); margin: 0 0 0.5rem; }
+.gd-before { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border: 1px dashed var(--border); border-radius: 8px; }
+.gd-before summary { cursor: pointer; color: var(--text-dim); font-size: 0.88rem; min-height: 28px; line-height: 28px; }
+.gd-before-text { white-space: pre-wrap; color: var(--text-dim); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.25); }
+.gd-before button { min-height: 34px; padding: 0 0.8rem; border-radius: 6px; }
+.gd-ta-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3rem; }
+.gd-ta-tools button { min-height: 38px; padding: 0 0.9rem; border-radius: 8px; }
+.gd-ta-tools .gd-reviewed { background: #66bb6a; color: #000; font-weight: 700; }
+.gd-ta-tools .gd-reviewed[aria-pressed="true"] { background: transparent; color: #81c784; border: 1px solid #66bb6a; }
+.gd-move-pick:not(:empty) { margin-top: 0.4rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(79, 195, 247, 0.1); }
+.gd-move-pick p { margin: 0 0 0.3rem; }
+.gd-move-pick select { min-height: 36px; max-width: 100%; }
+.gd-move-pick button { min-height: 34px; padding: 0 0.7rem; border-radius: 6px; }
+textarea.gd-rv-reason { display: block; width: 100%; box-sizing: border-box; min-height: 4.5em; margin-top: 0.3rem; padding: 0.5rem 0.6rem; font-family: inherit; font-size: 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.gd-past ul { padding-left: 1.1rem; margin: 0.2rem 0; }
+.gd-foot .gd-next[hidden] { display: none; }
