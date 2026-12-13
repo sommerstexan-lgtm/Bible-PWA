@@ -5770,3 +5770,9 @@ mark.lens-mark mark.shape-hit, mark.shape-hit mark.lens-mark { border-bottom: 3p
 .wso-rep { margin: 0 0 0.5rem; padding: 0.35rem 0.55rem; border-left: 3px solid #f2c94c; font-size: 0.9rem; }
 .panel button.wso-reps { min-height: 32px; padding: 0 0.6rem; margin-left: 0.3rem; font-size: 0.85rem; }
 .study-rep { white-space: nowrap; }
+
+/* v7.64.0: Repeats by Hebrew / Greek word */
+.rep-orig { flex-basis: 100%; font-size: 0.84rem; color: var(--text-dim); padding-left: 0.2rem; }
+.rep-orig b { color: var(--text); }
+.panel button.rep-hidden { min-height: 36px; padding: 0 0.75rem; font-size: 0.88rem; border-radius: 8px; }
+.panel button.rep-hidden[aria-pressed="true"] { background: #f2c94c; color: #111; font-weight: 700; }

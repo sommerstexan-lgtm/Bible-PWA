@@ -17,7 +17,7 @@ import { lookupPackTopics, packTopicCount } from './topics-search.js';
 import * as precision from './precision.js';
 import * as kw from './key-words.js';
 import { getLiteraryStructure } from './literary-structures.js';
-import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, phraseTokens, repeatedWords, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
+import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, phraseTokens, repeatedWords, isCommonWord, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import { kjvSuggestions } from './modern-kjv.js';
@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.63.0';
+const APP_VERSION = '7.64.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5618,7 +5618,9 @@ function wsTagGuideHtml(current) {
 async function wsLoad(bookId, chapter) {
   try {
     const all = await storage.getKeyWords(bookId + '.' + chapter);
-    return all.filter((k) => k && k.kind === 'ws');
+    const list = all.filter((k) => k && k.kind === 'ws');
+    if (list.some((e) => e.strong)) await ensureStrongs(); // v7.64.0: counted by Strong's number
+    return list;
   } catch (_) { return []; }
 }
 async function wsSave(bookId, chapter, items) {
@@ -5639,7 +5641,7 @@ function wsMatchOf(text) {
   return { phrase: toks.join(' ') };
 }
 function wsSameMatch(a, b) {
-  return (a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase);
+  return !!((a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase) || (a.strong && a.strong === b.strong));
 }
 function wsScopeKey(sc) {
   if (!sc || sc.type === 'chapter') return 'chapter';
@@ -5670,6 +5672,8 @@ function wsFind(entry, verses) {
         for (let j = 0; j < want.length; j++) if (keys[i + j] !== want[j]) { ok = false; break; }
         if (ok) { hits.push([toks[i].start, toks[i + want.length - 1].end]); i += want.length - 1; }
       }
+    } else if (entry.strong) {
+      if (entry.ck) strongsHitsIn(text, entry.ck + '.' + v.number, entry.strong).forEach((h) => hits.push(h));
     } else if (entry.stem) {
       toks.forEach((t) => { if (wordStem(t.w.toLowerCase()) === entry.stem) hits.push([t.start, t.end]); });
     }
@@ -5807,6 +5811,152 @@ function wsEditor(box, o) {
   if (o.justAdded && o.focus !== false) why.focus({ preventScroll: true });
 }
 
+// v7.64.0: Strong's numbers for Repeats, the lens and the word study. The tags (strongs-align.json)
+// give, for each verse, the number under each word, counted 0, 1, 2 … with the tap-a-word split.
+// An entry or lens word kept by number carries { strong: 'H1697', ck: 'bookId.chapter' }.
+let strongsVerses = null;
+let strongsGlossMap = null;
+async function ensureStrongs() {
+  if (strongsVerses) return true;
+  try {
+    const p = await loadStrongsPacks();
+    if (p && p.ok) { strongsVerses = p.verses; strongsGlossMap = p.gloss || {}; }
+  } catch (_) {}
+  return !!strongsVerses;
+}
+const strongsTagCache = new Map();
+function strongsTagsOf(vkey) {
+  if (!strongsVerses) return null;
+  if (strongsTagCache.has(vkey)) return strongsTagCache.get(vkey);
+  const m = new Map();
+  const spec = strongsVerses[vkey];
+  if (spec) String(spec).split(',').forEach((part) => {
+    const c = part.indexOf(':');
+    if (c > 0) m.set(Number(part.slice(0, c)), part.slice(c + 1).split('+').filter(Boolean));
+  });
+  strongsTagCache.set(vkey, m);
+  return m;
+}
+const TAP_WORD_SRC = "[A-Za-z][A-Za-z']*";
+// [[start, end]] of the words in this verse's text tagged with the number.
+function strongsHitsIn(text, vkey, id) {
+  const tags = strongsTagsOf(vkey);
+  if (!tags || !tags.size) return [];
+  const out = [];
+  const re = new RegExp(TAP_WORD_SRC, 'g');
+  let m;
+  let i = 0;
+  while ((m = re.exec(text))) {
+    const ids = tags.get(i);
+    if (ids && ids.includes(id)) out.push([m.index, m.index + m[0].length]);
+    i++;
+  }
+  return out;
+}
+function strongsShortGloss(id) {
+  const e = strongsGlossMap && strongsGlossMap[id];
+  if (!e) return '';
+  let g = String(e.gloss || '').split(':--')[0];
+  for (let k = 0; k < 6; k++) {
+    const next = g.replace(/^\s*(?:from|of|or|a primitive|primary|probably|perhaps|apparently|the same as|corresponding to|prolonged|a prolonged|intensive|an orthographical|plural of|rarely|a dual|contracted|feminine of|masculine of|\()[^;]*;\s*/i, '');
+    if (next === g) break;
+    g = next;
+  }
+  g = g.split(';')[0].replace(/[«»]/g, '').trim();
+  return g.length > 70 ? g.slice(0, 68).replace(/\s+\S*$/, '') + '…' : g;
+}
+const strongsXlit = (id) => (strongsGlossMap && strongsGlossMap[id] && strongsGlossMap[id].xlit) || '';
+// Mark the words tagged with a number in a block of verse text. The verse comes from the verse
+// numbers in it (.shape-vn), or from the row it is in (Chapter study), or the verse at the top.
+function markStrongsIn(el, ck, id, cls) {
+  if (!strongsVerses || !el || !ck) return 0;
+  const host = el.closest && el.closest('[data-verse]');
+  let verse = host ? Number(host.dataset.verse) : (el.id === 'cs-strip' && chapterStudy ? Number(chapterStudy.verse) : 0);
+  const segs = [];
+  let cur = { verse, nodes: [] };
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const n = walker.currentNode;
+    const par = n.parentNode;
+    if (par && par.closest && par.closest('.lens-skip')) continue;
+    const vn = par && par.closest && par.closest('.shape-vn');
+    if (vn) {
+      const num = parseInt(vn.textContent, 10);
+      if (num && num !== cur.verse) { if (cur.nodes.length) segs.push(cur); cur = { verse: num, nodes: [] }; }
+      continue;
+    }
+    cur.nodes.push(n);
+  }
+  if (cur.nodes.length) segs.push(cur);
+  let count = 0;
+  segs.forEach((sg) => {
+    if (!sg.verse) return;
+    const starts = [];
+    let joined = '';
+    sg.nodes.forEach((n) => { starts.push(joined.length); joined += n.nodeValue; });
+    const hits = strongsHitsIn(joined, ck + '.' + sg.verse, id);
+    if (!hits.length) return;
+    count += hits.length;
+    const per = new Map();
+    hits.forEach(([a, b]) => {
+      sg.nodes.forEach((n, ni) => {
+        const s0 = starts[ni];
+        const s1 = s0 + n.nodeValue.length;
+        const x = Math.max(a, s0);
+        const y = Math.min(b, s1);
+        if (x < y) { const r = per.get(ni) || []; r.push([x - s0, y - s0]); per.set(ni, r); }
+      });
+    });
+    per.forEach((r, ni) => {
+      const node = sg.nodes[ni];
+      const text = node.nodeValue;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      r.forEach(([a, b]) => {
+        if (a > last) frag.appendChild(document.createTextNode(text.slice(last, a)));
+        const mark = document.createElement('mark');
+        mark.className = cls || 'shape-hit';
+        mark.textContent = text.slice(a, b);
+        frag.appendChild(mark);
+        last = b;
+      });
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  });
+  return count;
+}
+// The chapter's Hebrew and Greek words used more than once: { id, count, rend: [[english, n]] }.
+function chapterStrongs(book, chapterNum, verses) {
+  const ck = book.id + '.' + chapterNum;
+  const agg = new Map();
+  verses.forEach((v) => {
+    const tags = strongsTagsOf(ck + '.' + v.number);
+    if (!tags || !tags.size) return;
+    const words = String(v.text || '').match(new RegExp(TAP_WORD_SRC, 'g')) || [];
+    tags.forEach((ids, idx) => {
+      const w = words[idx];
+      if (!w) return;
+      ids.forEach((id) => {
+        if (id === 'H853') return; // the Hebrew object marker, never a word in English
+        let a = agg.get(id);
+        if (!a) agg.set(id, (a = { id, count: 0, rend: new Map() }));
+        a.count++;
+        const lw = w.toLowerCase();
+        a.rend.set(lw, (a.rend.get(lw) || 0) + 1);
+      });
+    });
+  });
+  return [...agg.values()]
+    .filter((a) => a.count >= 2 && [...a.rend.keys()].some((w) => !isCommonWord(w)))
+    .map((a) => {
+      const rend = [...a.rend.entries()].sort((x, y) => y[1] - x[1]);
+      // king, kings and king's are one English word; did, wrought and workmen are three.
+      const distinct = new Set(rend.map((r) => r[0].replace(/['’]s$/, '').replace(/s$/, ''))).size;
+      return { id: a.id, count: a.count, rend, distinct };
+    });
+}
+
 // ---------- v7.63.0: Repeats — what a chapter says more than once, and the lens ----------
 // Start a chapter here: every word and phrase it repeats, with how often and where it falls (by
 // section once there is an outline, by verse before). Turn on up to 4 of them as the lens: they
@@ -5821,13 +5971,13 @@ function lensGet(key) { const l = lensAll()[key]; return Array.isArray(l) ? l.sl
 function lensSet(key, list) {
   const all = lensAll();
   delete all[key];
-  if (list.length) all[key] = list.slice(0, LENS_MAX).map((x) => ({ text: x.text, stem: x.stem || '', phrase: x.phrase || '' }));
+  if (list.length) all[key] = list.slice(0, LENS_MAX).map((x) => ({ text: x.text, stem: x.stem || '', phrase: x.phrase || '', strong: x.strong || '', ck: x.ck || '' }));
   const keys = Object.keys(all);
   if (keys.length > 80) delete all[keys[0]];
   try { localStorage.setItem(LENS_KEY, JSON.stringify(all)); } catch (_) {}
   try { window.dispatchEvent(new CustomEvent('lens-changed', { detail: { key } })); } catch (_) {}
 }
-const lensSame = (a, b) => !!((a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase));
+const lensSame = (a, b) => !!((a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase) || (a.strong && a.strong === b.strong));
 // Turn a word on (when there is room) or off. Returns false when the lens is full.
 function lensToggle(key, item) {
   const list = lensGet(key);
@@ -5859,11 +6009,14 @@ function clearLensMarks(root) {
 function applyLens(root, key, selector) {
   if (!root) return;
   const list = lensGet(key);
+  // A word kept by Strong's number needs the word tags: load them, then mark again.
+  if (!strongsVerses && list.some((x) => x.strong)) ensureStrongs().then((ok) => { if (ok) applyLens(root, key, selector); });
   $$(selector, root).forEach((el) => {
     clearLensMarks(el);
     list.forEach((it, i) => {
       const cls = 'lens-mark lens-c' + i;
-      if (it.phrase) markEchoPhrase(el, it.phrase, cls);
+      if (it.strong) markStrongsIn(el, it.ck || key, it.strong, cls);
+      else if (it.phrase) markEchoPhrase(el, it.phrase, cls);
       else if (it.stem) markEchoWord(el, it.stem, cls);
     });
   });
@@ -5930,15 +6083,26 @@ function chapterRepeats(book, chapterNum, structure) {
   const words = repeatedWords(verses.map((v) => v.text || '').join(' '), 500)
     .map((r) => build('word', r.word, { stem: r.stem })).filter(Boolean);
   const phrases = chapterPhrases(verses).map((p) => build('phrase', p.text, { phrase: p.key })).filter(Boolean);
-  return { words, phrases, verses };
+  // v7.64.0: by Strong's number, once the word tags are loaded.
+  const ck = book.id + '.' + chapterNum;
+  const strongs = strongsVerses ? chapterStrongs(book, chapterNum, verses).map((a) => {
+    const it = build('strong', a.rend.slice(0, 3).map((r) => r[0]).join('/') + ' (' + a.id + ')', { strong: a.id, ck });
+    if (!it) return null;
+    it.rend = a.rend;
+    it.distinct = a.distinct;
+    if (a.distinct >= 2) it.notes.unshift('KJV: ' + a.distinct + ' English words');
+    return it;
+  }).filter(Boolean) : null;
+  return { words, phrases, strongs, verses };
 }
-const repState = { tab: 'words', sort: 'count' };
+const repState = { tab: 'words', sort: 'count', lang: 'en', hidden: false };
 async function openRepeats(book, chapterNum) {
   if (!book) return;
   const key = book.id + '.' + chapterNum;
   const title = book.name + ' ' + chapterNum;
   const structure = await resolveChapterStructure(book.id, chapterNum).catch(() => null);
-  const data = chapterRepeats(book, chapterNum, structure);
+  let data = chapterRepeats(book, chapterNum, structure);
+  let strongsFailed = false;
   let kept = await wsLoad(book.id, chapterNum);
   const els = structure && Array.isArray(structure.elements) ? structure.elements : [];
   const ov = showOverlay('<div class="panel rep-panel" style="max-width:720px">' +
@@ -5962,6 +6126,9 @@ async function openRepeats(book, chapterNum) {
       '<button type="button" class="rep-word' + (li >= 0 ? ' lens-c' + li : '') + '" data-idx="' + idx + '" aria-pressed="' + (li >= 0) + '" title="' + (li >= 0 ? 'Turn off in the lens' : 'Turn on in the lens: marked in color wherever you read') + '">' +
         '<span class="lens-dot"></span>' + escapeHtml(it.text) + ' <span class="rep-n">×' + it.count + '</span></button>' +
       spreadHtml(it) +
+      (it.strong ? '<span class="rep-orig"><b>' + escapeHtml(it.strong) + '</b>' + (strongsXlit(it.strong) ? ' <i>' + escapeHtml(strongsXlit(it.strong)) + '</i>' : '') +
+        (strongsShortGloss(it.strong) ? ' “' + escapeHtml(strongsShortGloss(it.strong)) + '”' : '') + ' · in the KJV: ' +
+        escapeHtml((it.rend || []).map((r) => r[0] + ' ' + r[1]).join(', ')) + '</span>' : '') +
       (it.notes.length ? '<span class="rep-notes">' + escapeHtml(it.notes.join(' · ')) + '</span>' : '') +
       (isKept(it) ? '<span class="rep-kept">✓ in word study</span>' : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
       '</div>';
@@ -5976,7 +6143,19 @@ async function openRepeats(book, chapterNum) {
   };
   let textOpen = true;
   function paint() {
-    const list = (repState.tab === 'phrases' ? data.phrases : data.words).slice();
+    const orig = repState.lang === 'orig';
+    if (orig && !data.strongs && !strongsFailed) {
+      body.innerHTML = '<p class="rep-hint">Loading the Hebrew and Greek word tags…</p>';
+      ensureStrongs().then((ok) => {
+        if (ok) data = chapterRepeats(book, chapterNum, structure);
+        else strongsFailed = true;
+        if (ov.isConnected) paint();
+      });
+      return;
+    }
+    const src = orig ? (data.strongs || []).filter((it) => !repState.hidden || it.distinct >= 2)
+      : (repState.tab === 'phrases' ? data.phrases : data.words);
+    const list = src.slice();
     if (repState.sort === 'order') list.sort((a, b) => a.first - b.first || b.count - a.count);
     else list.sort((a, b) => b.count - a.count || a.first - b.first);
     const shown = list.slice(0, repState.tab === 'phrases' ? 60 : 80);
@@ -5987,31 +6166,40 @@ async function openRepeats(book, chapterNum) {
       '<p class="rep-intro"><b>Start here, before you outline.</b> These are the words and phrases this chapter uses more than once, and where they fall' +
         (els.length ? ' in each section' : '') + '. A word near the <b>start and end</b> may frame the chapter; one found in <b>two sections</b> may tie them as a pair; one used again and again in <b>one place</b> may mark a section. Tap a word to turn it on in the <b>lens</b> (up to ' + LENS_MAX + ', each in its own color): it is marked wherever you read this chapter: below, in Chapter study and in Shape.</p>') +
       '<div class="lens-bar rep-lens-bar">' + lensBarHtml(key).replace(/<button type="button" class="lens-open"[^]*$/, '') + (lensGet(key).length ? '<button type="button" class="rep-lens-clear">Clear lens</button>' : '') + '</div>' +
-      '<div class="rep-tools"><span class="rep-seg"><button type="button" class="rep-tab" data-tab="words" aria-pressed="' + (repState.tab === 'words') + '">Words ' + data.words.length + '</button>' +
-        '<button type="button" class="rep-tab" data-tab="phrases" aria-pressed="' + (repState.tab === 'phrases') + '">Phrases ' + data.phrases.length + '</button></span>' +
+      '<div class="rep-tools"><span class="rep-seg"><button type="button" class="rep-lang" data-lang="en" aria-pressed="' + !orig + '" title="Count the English words of the KJV">English</button>' +
+        '<button type="button" class="rep-lang" data-lang="orig" aria-pressed="' + orig + '" title="Count by the Hebrew or Greek word under the English (Strong\'s number)">Hebrew / Greek</button></span>' +
+      (orig ? '<button type="button" class="rep-hidden" aria-pressed="' + repState.hidden + '" title="Only the words the KJV translates in more than one way here">Only what the English hides ' +
+          (data.strongs || []).filter((it) => it.distinct >= 2).length + '</button>'
+        : '<span class="rep-seg"><button type="button" class="rep-tab" data-tab="words" aria-pressed="' + (repState.tab === 'words') + '">Words ' + data.words.length + '</button>' +
+        '<button type="button" class="rep-tab" data-tab="phrases" aria-pressed="' + (repState.tab === 'phrases') + '">Phrases ' + data.phrases.length + '</button></span>') +
         '<span class="rep-seg"><button type="button" class="rep-sort" data-sort="count" aria-pressed="' + (repState.sort === 'count') + '">Most used</button>' +
         '<button type="button" class="rep-sort" data-sort="order" aria-pressed="' + (repState.sort === 'order') + '">Chapter order</button></span></div>' +
-      (repState.tab === 'words' ? '<p class="rep-hint">Everyday words (Lord, said, came …) are left out. Words are matched by stem: <i>king</i> also finds <i>kings</i>.</p>' : '<p class="rep-hint">Each phrase is shown in its longest form.</p>') +
+      (orig ? (strongsFailed ? '<p class="rep-hint">The word tags (strongs-align.json) could not be loaded. Try again when you are online.</p>'
+        : '<p class="rep-hint">Grouped by the Hebrew or Greek word under each English word (Strong\'s number), so one word the KJV gives in two ways is counted once. Small words (the, and, of) are mostly untagged and are left out; a few verses have no tags. <b>KJV: 2 English words</b> marks a repeat you cannot see in the English.</p>') :
+      repState.tab === 'words' ? '<p class="rep-hint">Everyday words (Lord, said, came …) are left out. Words are matched by stem: <i>king</i> also finds <i>kings</i>.</p>' : '<p class="rep-hint">Each phrase is shown in its longest form.</p>') +
       (shown.length ? '<div class="rep-list">' + shown.map((it) => rowHtml(it, list.indexOf(it))).join('') + '</div>' : '<p class="rep-hint">Nothing here is used twice.</p>') +
       (list.length > shown.length ? '<p class="rep-hint">Showing ' + shown.length + ' of ' + list.length + '.</p>' : '') +
       '<details class="rep-read"' + (textOpen ? ' open' : '') + '><summary>The chapter with your lens</summary>' + textHtml() + '</details>' +
       '<div class="rep-foot"><button type="button" class="rep-done' + (done ? ' is-done' : '') + '">' + (done ? '✓ Looked at the repeats for this chapter' : 'Done looking at the repeats') + '</button></div>';
     applyLens(body, key, '.rep-text');
     $('.rep-panel', ov).scrollTop = scroll;
-    $$('.rep-word', body).forEach((b) => { b.onclick = () => { const it = list[Number(b.dataset.idx)]; if (it) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase }); }; });
+    $$('.rep-word', body).forEach((b) => { b.onclick = () => { const it = list[Number(b.dataset.idx)]; if (it) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase, strong: it.strong, ck: it.ck }); }; });
+    $$('.rep-lang', body).forEach((b) => { b.onclick = () => { repState.lang = b.dataset.lang; paint(); }; });
+    const hid = $('.rep-hidden', body);
+    if (hid) hid.onclick = () => { repState.hidden = !repState.hidden; paint(); };
     $$('.rep-keep', body).forEach((b) => {
       b.onclick = async () => {
         const it = list[Number(b.dataset.idx)];
         if (!it) return;
         const items = await wsLoad(book.id, chapterNum);
-        const match = it.phrase ? { phrase: it.phrase } : { stem: it.stem };
+        const match = it.strong ? { strong: it.strong, ck: it.ck } : it.phrase ? { phrase: it.phrase } : { stem: it.stem };
         if (!items.some((e) => wsSameMatch(e, match))) {
           items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: it.text, scope: { type: 'chapter' }, tag: '', why: '', createdAt: new Date().toISOString() }, match));
           await wsSave(book.id, chapterNum, items);
         }
         kept = items;
         const lens = lensGet(key);
-        if (!lens.some((x) => lensSame(x, it)) && lens.length < LENS_MAX) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase });
+        if (!lens.some((x) => lensSame(x, it)) && lens.length < LENS_MAX) lensToggle(key, { text: it.text, stem: it.stem, phrase: it.phrase, strong: it.strong, ck: it.ck });
         else paint();
         showAppStatus('“' + it.text + '” kept in your word study (whole chapter). Tag it and say why in Shape or on a section card.', 'ok');
       };
@@ -6074,7 +6262,7 @@ function wsMountPanel(cmp, panel, ctx) {
   };
   const where = (e) => wsWhere(e, book, chapterNum, structure, subs);
   // Mark a kept word in the cards; the tray at the bottom shows its counts and lets you edit it.
-  const markInCards = (e) => { if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase }); };
+  const markInCards = (e) => { if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase, strong: e.strong, ck: e.ck }); };
   // v7.61.0: where a word can be kept from this view: the pair (or section) on screen, either
   // section of the pair on its own, or the whole chapter. The entry's own place is always listed.
   const scopeChoices = (cur) => {
@@ -6237,11 +6425,11 @@ function wsMountPanel(cmp, panel, ctx) {
   }
   // v7.61.0: the tray at the bottom. Not kept yet: one ＋ keeps it, for the place chosen for you
   // (change it in the menu beside it). Kept: say where, set the tag and write why it matters, here.
-  cmp._wsOffer = (summary, text, sectLabel) => {
+  cmp._wsOffer = (summary, text, sectLabel, pick) => {
     const word = String(text || '').replace(/\s+\d+$/, '').trim();
     if (!word) return;
-    const match = wsMatchOf(word);
-    if (!match.stem && !match.phrase) return;
+    const match = pick && pick.strong ? { strong: pick.strong, ck: pick.ck } : wsMatchOf(word);
+    if (!match.stem && !match.phrase && !match.strong) return;
     const def = defaultScope(match, sectLabel);
     const box = document.createElement('div');
     box.className = 'ws-offer';
@@ -6394,7 +6582,7 @@ function csWsBlockHtml(ctx, unit) {
   const keptStems = new Set(kept.filter((e) => {
     const sc = e.scope || {};
     return !sc.type || sc.type === 'chapter' || (sc.labels || []).includes(unit.label) || sc.label === unit.label;
-  }).map((e) => e.stem || e.phrase));
+  }).map((e) => e.stem || e.phrase || e.strong));
   let html = '<div class="cs-ws-block" data-ws-label="' + attrEsc(unit.label) + '">';
   html += '<p class="sn-q-label cs-ws-title">Word study</p>';
   // What the outline says ties the pair (or why the center is the center).
@@ -6604,7 +6792,7 @@ function wireEchoChips(cmp) {
   const show = (pick, markCards, sectLabel) => {
     const parts = markCards.map((card) => {
       const textEl = $('.shape-card-text', card);
-      const n = !textEl ? 0 : pick.phrase ? markEchoPhrase(textEl, pick.phrase) : markEchoWord(textEl, pick.stem);
+      const n = !textEl ? 0 : pick.strong ? markStrongsIn(textEl, pick.ck, pick.strong, 'shape-hit') : pick.phrase ? markEchoPhrase(textEl, pick.phrase) : markEchoWord(textEl, pick.stem);
       const badge = $('.shape-count', card);
       if (badge) { badge.textContent = '×' + n; badge.hidden = false; }
       const first = textEl && $('mark.shape-hit', textEl);
@@ -7030,7 +7218,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
           pick(pos);
         }
         if (cmp._wsReady) await cmp._wsReady;
-        if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase });
+        if (cmp._echoShow) cmp._echoShow({ text: e.text, stem: e.stem, phrase: e.phrase, strong: e.strong, ck: e.ck });
       };
     });
     if (!noScroll) cmp.scrollIntoView({ behavior: 'smooth', block: 'start' });

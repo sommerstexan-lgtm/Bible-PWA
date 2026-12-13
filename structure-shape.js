@@ -581,3 +581,9 @@ export function forText(prompt, src) {
   if (src.promptNote && firstStop > 0) p = p.slice(0, firstStop) + ' ' + src.promptNote + p.slice(firstStop);
   return p;
 }
+
+// v7.64.0: an everyday word (the, and, Lord, said …), left out of counts of what a chapter repeats.
+export function isCommonWord(w) {
+  const x = String(w || '').toLowerCase();
+  return x.length < 3 || STOP.has(x) || JOIN.has(x);
+}
