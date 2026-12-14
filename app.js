@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.79.0';
+const APP_VERSION = '7.80.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9526,18 +9526,27 @@ function scrollToStructSection(overlay, id) {
     }, 60);
   }
 }
+// v7.80.0: one name for each box, used everywhere: where you write it, Guided, the Commentary,
+// the Teaching point. Each prompt is "Name — question". Answers stay in the same slots as before.
+const SECT_NAMES = ['Main point', 'Words', 'Connects', 'Still open', 'What it shows'];
+const PAIR_NAMES = ['How they correspond', 'Clearer together', 'Toward the center', 'In one sentence'];
 const INDIVIDUAL_PROMPTS = [
-  'Main point or event in this section',
-  'Word study',
-  'How this connects to what came before or after',
-  'What is still open or unresolved',
-  'What this shows about God, people, or the larger story'
+  'Main point — what happens or is said in this section',
+  'Words — your word study notes for this section',
+  'Connects — how it ties to what comes before or after',
+  'Still open — what is unresolved or puzzling here',
+  'What it shows — about God, people, or the larger story'
 ];
 const COMBINED_PROMPTS = [
-  'How do these sections correspond or share a commonality?',
-  'What becomes clearer only when they are read together?',
-  'What do they contribute to the center or clarifying element?'
+  'How they correspond — what do these sections share?',
+  'Clearer together — what becomes clear only when they are read together?',
+  'Toward the center — what do they add to the center?',
+  'In one sentence — what is the writer showing through these sections?'
 ];
+// The order the boxes are shown and written in. A section: the words first (you studied them in
+// Shape and Word study), then the main point. A pair: the one sentence before the center.
+const SECT_ORDER = [1, 0, 2, 3, 4];
+const PAIR_ORDER = [0, 1, 3, 2];
 
 function openChapterStructureEditor(book, chapterNum, initialText) {
   const bookName = book.name;
@@ -17906,8 +17915,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
     // v7.57.0: which kind of note each block is, from the lead the Commentary copy puts on it
     // ("Stands out — …"). A paragraph with no lead continues the one before it; the first is the
     // main point (Story). Everything in a pair section is Pairs.
-    const LEAD_RE = /^(Stands out|Connects|Still open|Shows|How they correspond|Read together|Toward the center)\s+—\s+/;
-    const LEAD_KEY = { 'Stands out': 'links', 'Connects': 'connects', 'Still open': 'open', 'Shows': 'shows' };
+    const LEAD_RE = /^(Stands out|Words|Connects|Still open|What it shows|Shows|How they correspond|Read together|Clearer together|Toward the center|In one sentence)\s+—\s+/;
+    const LEAD_KEY = { 'Stands out': 'links', 'Words': 'links', 'Connects': 'connects', 'Still open': 'open', 'Shows': 'shows', 'What it shows': 'shows' };
     out.sects.forEach((x) => {
       let prev = 'story';
       x.blocks.forEach((bi, k) => {
@@ -17978,7 +17987,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
   const withStop = (t) => t.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (/[.!?:;,…"”’)]$/.test(l) ? l : l + '.')).join(' ');
   const gnSpeakBody = (b, t) => {
-    const lm = t.match(/^(Stands out|Connects|Still open|Shows|How they correspond|Read together|Toward the center)\s+—\s+/);
+    const lm = t.match(/^(Stands out|Words|Connects|Still open|What it shows|Shows|How they correspond|Read together|Clearer together|Toward the center|In one sentence)\s+—\s+/);
     const lead = lm ? lm[1] + '. ' : '';
     const body = lm ? t.slice(lm[0].length) : t;
     return lead + (b.field === 'links' ? cmSpeakWordNotes(body) : withStop(body));
@@ -20034,8 +20043,8 @@ async function checkForAppUpdate() {
 // Read-only. v7.37.0: Pairs order (default) reads outside in: A, A′, A / A′ together … the center last.
 // Story order: sections in text order (sub-parts inside them), then the pairs from the outside in,
 // ending back at the center. Empty answers are left out; Chapter study stays the one place to type.
-const CM_LEADS = ['', 'Stands out', 'Connects', 'Still open', 'Shows'];
-const CM_PAIR_LEADS = ['How they correspond', 'Read together', 'Toward the center'];
+const CM_LEADS = ['', 'Words', 'Connects', 'Still open', 'What it shows'];
+const CM_PAIR_LEADS = PAIR_NAMES;
 const CM_OVERVIEW_LEADS = ['Key verse', 'Before the key', 'After the key', 'Still unresolved'];
 const CM_PREFS_KEY = 'kjv-commentary-prefs';
 
@@ -21824,13 +21833,24 @@ async function paintChapterStudyBody(overlay) {
       // v7.59.0: each card opens with its Word study (what is kept, and what the verses show), then
       // your word study notes, then Main point, so the commentary is written with the words in view.
       // Only the order on screen changes: each answer is saved in the same place as before.
-      const CARD_ORDER = [1, 0, 2, 3, 4];
+      const CARD_ORDER = SECT_ORDER;
+      // v7.80.0: an empty box waits for its step (Guided, Pairs order); what is written always shows.
+      // The Guided ticks are kept with the outline: read them now if the section bar has not yet.
+      if (overlay._csStepsFor !== userKey) {
+        overlay._csSteps = (userRec && userRec.studySteps) ? JSON.parse(JSON.stringify(userRec.studySteps)) : { listened: 0, units: {} };
+        overlay._csStepsFor = userKey;
+      }
+      const gateRaw = csGateFor(overlay, s, partNotes);
+      const gate = (...a) => { gateArgs = a; return gateRaw(...a); };
+      let gateArgs = null;
+      const gated = (reason, val, inner) => (!reason || String(val || '').trim() ? inner
+        : '<div class="cs-gated" data-gate="' + attrEsc(JSON.stringify(gateArgs)) + '">' + inner + '<p class="cs-gate-note">⏳ ' + escapeHtml(reason) + ' <button type="button" class="cs-gate-open">Write it now anyway</button></p></div>');
       const wsBook = chapterStudyBook();
       const wsKeptNow = wsBook ? await wsLoad(wsBook.id, chapterStudy.chapter) : [];
       // v7.71.0: once a word you keep has its own note for this section, that is the word study;
       // this box is then only for anything more (Guided counts the section's word study as done).
       const promptLabel = (pi, part, label) => (pi === 1
-        ? (wsKeptNow.some((e) => wsOwnNote(e, label)) ? 'Your word study notes — optional: your notes on the words above already count' : 'Your word study notes')
+        ? (wsKeptNow.some((e) => wsOwnNote(e, label)) ? 'Words — anything more (your notes on the words above already count)' : INDIVIDUAL_PROMPTS[1].replace(/this section$/, part ? 'this part' : 'this section'))
         : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsUnits = {};
       const wsAllSubs = [];
@@ -21859,8 +21879,8 @@ async function paintChapterStudyBody(overlay) {
         if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + sid + '"></div>';
         CARD_ORDER.forEach((pi) => {
           const val = (el.answers && el.answers[pi]) || '';
-          html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, false, el.label)) + '</p>' +
-            '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>';
+          html += gated(gate('el', el.label, pi), val, '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, false, el.label)) + '</p>' +
+            '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>');
         });
         const sub = partNotes ? subsectionsFor(partNotes, el) : null;
         if (sub && sub.items.length) {
@@ -21877,8 +21897,8 @@ async function paintChapterStudyBody(overlay) {
             wsUnits[pid] = { label: it.label, range: it.range, partners: csWsPartPartners(sub, k), isPart: true, pairOrder, tie: '', tieLabel: '' };
             if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + pid + '"></div>';
             CARD_ORDER.forEach((pi) => {
-              html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true, it.label)) + '</p>' +
-                '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="sub" data-ei="' + ei + '" data-k="' + k + '" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>';
+              html += gated(gate('sub', it.label, pi, el.label), ans[pi], '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true, it.label)) + '</p>' +
+                '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="sub" data-ei="' + ei + '" data-k="' + k + '" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>');
             });
             html += '</details>';
           });
@@ -21899,22 +21919,41 @@ async function paintChapterStudyBody(overlay) {
           const pk = gdPP(a.label, b.label);
           const ans = (s.partPairAnswers || {})[pk] || [];
           html += '<details class="struct-sub struct-ppair"' + (ans.some((x) => String(x || '').trim()) ? ' open' : '') + '><summary><b>' + escapeHtml(pk) + ' together</b> <span class="struct-sub-range">(matched parts)</span></summary>';
-          COMBINED_PROMPTS.forEach((p, pi) => {
-            html += '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
-              '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="ppair" data-pp="' + attrEsc(pk) + '" data-gi="' + gi + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>';
+          PAIR_ORDER.forEach((pi) => { const p = COMBINED_PROMPTS[pi];
+            html += gated(gate('ppair', [a.label, b.label], pi), ans[pi], '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
+              '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="ppair" data-pp="' + attrEsc(pk) + '" data-gi="' + gi + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>');
           });
           html += '</details>';
         });
         if (ppList.length) html += '<p class="struct-parts-head">' + escapeHtml(g.labels.join(' / ')) + ' as a whole</p>';
-        COMBINED_PROMPTS.forEach((p, pi) => {
+        PAIR_ORDER.forEach((pi) => { const p = COMBINED_PROMPTS[pi];
           const val = (g.answers && g.answers[pi]) || '';
-          html += '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
-            '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="group" data-gi="' + gi + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>';
+          html += gated(gate('group', g.labels, pi), val, '<p class="sn-q-label">' + escapeHtml(p) + '</p>' +
+            '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="group" data-gi="' + gi + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>');
         });
         html += '</div>';
       });
       html += '<button type="button" id="cs-save-struct" style="width:100%;margin-top:0.7rem;min-height:52px">Save structure analysis</button>';
       body.innerHTML = html;
+      body.querySelectorAll('.cs-gate-open').forEach((b) => {
+        b.onclick = () => { const w = b.closest('.cs-gated'); if (!w) return; w.classList.remove('cs-gated'); b.parentNode.remove(); const t = w.querySelector('textarea'); if (t) t.focus(); };
+      });
+      // A box opens as soon as its step comes (the main points written, the center written …).
+      let regateT = 0;
+      body.addEventListener('input', () => {
+        clearTimeout(regateT);
+        regateT = setTimeout(() => {
+          if (!body.querySelector('.cs-gated')) return;
+          const g2 = csGateFor(overlay, s, partNotes);
+          body.querySelectorAll('.cs-gated').forEach((w) => {
+            let a = null;
+            try { a = JSON.parse(w.dataset.gate || 'null'); } catch (_) {}
+            if (!a) return;
+            const why = g2(...a);
+            if (!why) { w.classList.remove('cs-gated'); const n = w.querySelector('.cs-gate-note'); if (n) n.remove(); }
+          });
+        }, 400);
+      });
       overlay._csWsCtx = wsBook ? { key: userKey, book: wsBook, chapter: chapterStudy.chapter, s, notes: partNotes, subs: wsAllSubs, units: wsUnits, kept: wsKeptNow } : null;
       // v7.60.1: filled now, before the screen goes back to your section, so the boxes do not
       // push that section down after it is shown (it used to land on the card above it).
@@ -23016,6 +23055,12 @@ async function openTeachingPoint(overlay) {
     if (cwNeed) flags.push(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes');
     if (!m.overview.length) flags.push('no key verse yet');
     html += '<section class="tp-sec tp-final"><h3 class="tp-h"><span class="tp-n">5</span> The one teaching point</h3>' +
+      // v7.80.0: the chain, read from the outside in: each pair's one sentence, then the center.
+      (() => {
+        const links = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return '<li><b>' + escapeHtml(p.label) + '</b> — ' + (a ? escapeHtml(a.text) : '<span class="cm-none">no sentence yet</span>') + '</li>'; });
+        m.centers.forEach((x) => links.push('<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + (main(x) ? escapeHtml(main(x)) : '<span class="cm-none">no main point yet</span>') + '</li>'));
+        return links.length ? '<div class="tp-chain"><p class="tp-sub">Read the chain, outside in</p><ol>' + links.join('') + '</ol><p class="tp-note">Does the center say most sharply what the outer pair said first?</p></div>' : '';
+      })() +
       '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
       '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
       (flags.length ? '<p class="tp-flags">Before you settle it: ' + escapeHtml(flags.join(' · ')) + '.</p>' : '') +
@@ -23096,7 +23141,7 @@ function gdPlan(ctx) {
   const steps = [{ kind: 'read', phase: 'Before you start' }, { kind: 'repeats', phase: 'Before you start' }, { kind: 'structure', phase: 'The outline' }];
   if (!s) return steps;
   const units = studyStepUnits(s);
-  const QORDER = [1, 0, 2, 3, 4];
+  const QORDER = SECT_ORDER;
   const sectQs = (phase, el, opts) => QORDER.map((pi) => ({
     kind: 'q', phase, pi, t: { kind: 'el', ei: s.elements.indexOf(el) }, label: el.label, range: el.range, title: el.note || '',
     prompt: INDIVIDUAL_PROMPTS[pi], whole: !!(opts && opts.whole), center: !!(opts && opts.center)
@@ -23105,14 +23150,14 @@ function gdPlan(ctx) {
     kind: 'q', phase, pi, t: { kind: 'sub', label: it.label, ei: it.ei }, label: it.label, range: it.range, title: it.note || '',
     prompt: INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part')
   }));
-  const groupQs = (phase, unit) => COMBINED_PROMPTS.map((q, pi) => ({
+  const groupQs = (phase, unit) => PAIR_ORDER.map((pi) => [COMBINED_PROMPTS[pi], pi]).map(([q, pi]) => ({
     kind: 'q', phase, pi, t: { kind: 'group', gi: unit.groupIdx }, label: unit.els.map((e) => e.label).join(' / ') + ' together',
     both: unit.els.map((e) => ({ label: e.label, range: e.range, t: { kind: 'el', ei: s.elements.indexOf(e) } })), prompt: q, unitKey: unit.key
   }));
-  const ppairQs = (phase, a, b) => COMBINED_PROMPTS.map((q, pi) => ({
+  const ppairQs = (phase, a, b) => PAIR_ORDER.map((pi) => [COMBINED_PROMPTS[pi], pi]).map(([q, pi]) => ({
     kind: 'q', phase, pi, t: { kind: 'ppair', pk: gdPP(a.label, b.label) }, label: gdPP(a.label, b.label) + ' together',
     both: [a, b].map((x) => ({ label: x.label, range: x.range, t: x.part ? { kind: 'sub', label: x.label, ei: x.ei } : { kind: 'el', ei: x.ei } })),
-    prompt: q.replace(/these sections/, 'these two').replace(/the center or clarifying element/, 'their pair and the center')
+    prompt: q.replace(/these sections/, 'these two').replace(/the center\?$/, 'their pair and the center?')
   }));
   const isCenter = (u) => !!u.center;
   const partsOf = (el) => { const sub = notes ? subsectionsFor(notes, el) : null; return sub ? sub.items.map((it) => ({ label: it.label, range: it.range, note: it.note || '', ei: s.elements.indexOf(el), part: true })) : []; };
@@ -23794,8 +23839,8 @@ async function openGuidedStudy(opts = {}) {
   // its word study, with Go to the first empty box. Nothing here changes anything.
   function paintStatus() {
     const plan = ctx.mode === 'study' ? steps : gdPlan(ctx);
-    const SHORT = { el: ['Main point', 'Word study', 'Connects', 'Still open', 'Shows'], sub: ['Main point', 'Word study', 'Connects', 'Still open', 'Shows'],
-      group: ['Correspond', 'Clearer together', 'Toward the center'], ppair: ['Correspond', 'Clearer together', 'Toward the center'], ov: ['Key verse', 'Before the key', 'After the key', 'Unresolved'] };
+    const SHORT = { el: SECT_NAMES, sub: SECT_NAMES,
+      group: PAIR_NAMES, ppair: PAIR_NAMES, ov: CM_OVERVIEW_LEADS };
     const row = (name, range, pred, kind, wsLabel) => {
       const qs = plan.map((x, k) => ({ x, k })).filter(({ x }) => x.kind === 'q' && pred(x));
       if (!qs.length) return '';
@@ -24051,7 +24096,7 @@ function studyCompareOverlay(overlay, unit) {
     '<button type="button" class="study-cmp-tool" data-act="paste" title="Paste where the cursor is">Paste</button></span>';
   // v7.43.0: a box with nothing in it is kept out of the way. It shows as a small "+ question"
   // button under the answers, and opens when tapped, so there is less to scroll past.
-  const SHORT_Q = ['Main point', 'Word study', 'Connections', 'Still open', 'About God', 'How they match', 'Clearer together', 'Adds to the center', 'What I missed'];
+  const SHORT_Q = SECT_NAMES.concat(PAIR_NAMES, ['What I missed']);
   const LONG_Q = INDIVIDUAL_PROMPTS.concat(COMBINED_PROMPTS, ['What I missed or got wrong']);
   const shortQ = (q) => { const i = LONG_Q.indexOf(q.replace(/this part$/, 'this section')); return i >= 0 ? SHORT_Q[i] : q; };
   const field = (attrs, q, val) => {
@@ -24270,8 +24315,51 @@ function studyGoSect(overlay, sectId) {
 // Commentary). Checks tick themselves when every box is written; any line can be ticked by hand
 // ("(marked)"). The Steps line shows only the count and the next task. Kept with the chapter's
 // study steps (studySteps.marks), so it travels with the outline.
-const GDC_ORDER = [1, 0, 2, 3, 4];
-const GDC_SHORT = ['Main point', 'Word study', 'Connects', 'Still open', 'Shows'];
+const GDC_ORDER = SECT_ORDER;
+const GDC_SHORT = SECT_NAMES;
+// v7.80.0: when a box's step has come (Guided, Pairs order). gate(kind, ref, pi, parentLabel)
+// gives '' when the box is open, or a short line saying what it waits for. kind: el (ref: its
+// label), sub (ref: the part's label, parentLabel: its section), group / ppair (ref: [a, b]).
+function csGateFor(overlay, s, notes) {
+  const none = () => '';
+  try {
+    if (!s || !Array.isArray(s.elements) || !chapterStudy) return none;
+    const key = chapterStudyUserKey();
+    if (gdState(key).order === 'story') return none;
+    const data = studyStepsData(overlay);
+    const marks = data.marks || {};
+    const units = studyStepUnits(s);
+    const filled = (v) => !!String(v || '').trim();
+    const elOf = (l) => s.elements.find((e) => e.label === l);
+    const unitOf = (l) => units.find((u) => u.els.some((e) => e.label === l));
+    const centers = units.filter((u) => u.center);
+    const centerName = centers.map((u) => u.label).join(', ');
+    const centerDone = !centers.length || centers.some((u) => u.els.some((e) => filled((e.answers || [])[0])));
+    const pairs = units.filter((u) => u.groupIdx >= 0);
+    const pairWritten = (u) => [0, 1, 3].some((pi) => filled((((s.groups || [])[u.groupIdx] || {}).answers || [])[pi]));
+    const looked = (u) => !!((data.units[u.key] || {}).shape) || u.els.every((e) => marks['rd:' + e.label]);
+    const mainOf = (l, isPart) => filled(isPart ? ((s.partAnswers || {})[l] || [])[0] : ((elOf(l) || {}).answers || [])[0]);
+    const AFTER_X = centers.length ? 'Best written after the center (' + centerName + ') has its main point.' : '';
+    return (kind, ref, pi, parent) => {
+      if (kind === 'el' || kind === 'sub') {
+        const u = unitOf(kind === 'sub' ? parent : ref);
+        if (!u) return '';
+        if (u.center) return pairs.every(pairWritten) ? '' : 'Opens when each pair is written together: the center brings them together.';
+        if (pi === 4) return centerDone ? '' : AFTER_X;
+        if (u.groupIdx >= 0 && !looked(u)) return 'Opens after you read ' + u.els.map((e) => e.label).join(' and ') + ' (Guided: Read, or Shape side by side).';
+        return '';
+      }
+      if (kind === 'group' || kind === 'ppair') {
+        const labs = ref || [];
+        if (pi === 2) return centerDone ? '' : AFTER_X;
+        const isPart = kind === 'ppair';
+        const missing = labs.filter((l) => !mainOf(l, isPart));
+        return missing.length ? 'Opens when ' + labs.join(' and ') + ' each have a main point.' : '';
+      }
+      return '';
+    };
+  } catch (_) { return none; }
+}
 function gdcData(overlay) {
   const d = studyStepsData(overlay);
   if (!d.marks || typeof d.marks !== 'object') d.marks = {};
@@ -24300,8 +24388,10 @@ async function gdcModel(overlay) {
   let hasOutline = false;
   if (!s) { try { const rec = await getStructureRec(key); hasOutline = !!String((rec && rec.outlineText) || '').trim(); } catch (_) {} }
   groups.push({ id: 'start', title: 'Before you start', items: [
-    { id: 'read', label: 'Read the chapter through', auto: false, manual: true, go: 'listen', goLabel: 'Listen' },
-    { id: 'repeats', label: 'Repeats', status: lensGet(key).length ? 'lens ' + lensGet(key).length : '', auto: repSurveyed(key), manual: true, go: 'repeats' },
+    // v7.80.0: ticks itself when you play the whole chapter through in Listen; you can tick it too.
+    { id: 'read', label: order === 'pairs' ? 'Listen to the chapter, more than once is good' : 'Read the chapter through', status: gdState(key).heard ? 'heard ' + gdState(key).heard + '×' : '',
+      auto: !!gdState(key).heard, manual: true, go: 'listen', goLabel: 'Listen' },
+    ...(order === 'pairs' ? [] : [{ id: 'repeats', label: 'Repeats', status: lensGet(key).length ? 'lens ' + lensGet(key).length : '', auto: repSurveyed(key), manual: true, go: 'repeats' }]),
     s ? { id: 'outline', label: 'Outline checked against the verses', auto: false, manual: true, go: 'shape', goLabel: 'Shape', extra: 'edit-outline' }
       : hasOutline ? { id: 'outline', label: 'Save the outline in Chapter study', status: 'Your outline is written but not yet saved as sections', auto: false, manual: false, go: 'structure-view', goLabel: 'Open' }
       : { id: 'outline', label: 'Add the outline', auto: false, manual: false, go: 'edit-outline', goLabel: 'Add' }
@@ -24320,7 +24410,8 @@ async function gdcModel(overlay) {
   {
     // v7.72.0: the whole chapter's word study, in one place (the Word study screen).
     const m = wsgModel({ book, chapter, s, subs: (() => { const a = []; s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => a.push({ label: it.label, range: it.range })); }); return a; })(), kept });
-    groups[0].items.push({ id: 'wsg', label: 'Word study, all words', barLabel: 'Word study',
+    // v7.80.0: in Pairs order the whole chapter's words come after the pairs (Leading words).
+    if (order !== 'pairs') groups[0].items.push({ id: 'wsg', label: 'Word study, all words', barLabel: 'Word study',
       status: m.items.length ? m.done + ' of ' + m.items.length + ' words done' : 'no words yet — Repeats, then Add words',
       auto: m.items.length > 0 && m.done === m.items.length, manual: true, go: { kind: 'wsg' }, goLabel: 'Open' });
   }
@@ -24332,22 +24423,23 @@ async function gdcModel(overlay) {
   const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label));
   const qDone = (label, val, pi) => filled(val) || (pi === 1 && wordNoted(label));
   // "2 of 5 · next: Connects" — which question Go takes you to, not just a count.
-  const qStatus = (done, left) => done.length + ' of 5' + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : '');
-  const elItem = (el) => {
+  const elItem = (el, pisIn) => {
+    const pis = pisIn || GDC_ORDER;
     const ei = s.elements.indexOf(el);
-    const left = GDC_ORDER.filter((pi) => !qDone(el.label, elA(ei, pi), pi));
-    const done = GDC_ORDER.filter((pi) => !left.includes(pi));
-    return { id: 'el:' + el.label, label: el.label + (partsOf(el).length ? ' as a whole' : ''), status: qStatus(done, left), auto: !left.length, manual: true,
-      go: { kind: 'el', ei, pis: left.length ? left : GDC_ORDER }, missing: left.map((pi) => GDC_SHORT[pi]) };
+    const left = pis.filter((pi) => !qDone(el.label, elA(ei, pi), pi));
+    const done = pis.filter((pi) => !left.includes(pi));
+    return { id: 'el:' + el.label, label: el.label + (partsOf(el).length ? ' as a whole' : ''), status: done.length + ' of ' + pis.length + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : ''), auto: !left.length, manual: true,
+      go: { kind: 'el', ei, pis: left.length ? left : pis }, missing: left.map((pi) => GDC_SHORT[pi]) };
   };
-  const partsItem = (el) => {
+  const partsItem = (el, pisIn) => {
+    const pis = pisIn || GDC_ORDER;
     const ps = partsOf(el);
     if (!ps.length) return null;
-    const lefts = ps.map((it) => GDC_ORDER.filter((pi) => !qDone(it.label, subA(it.label, pi), pi)));
+    const lefts = ps.map((it) => pis.filter((pi) => !qDone(it.label, subA(it.label, pi), pi)));
     const k0 = Math.max(0, lefts.findIndex((l) => l.length));
     const firstOpen = ps[k0];
-    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ' ' + (5 - lefts[k].length) + '/5').join(' · '), indent: true,
-      auto: lefts.every((l) => !l.length), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: lefts[k0].length ? lefts[k0] : GDC_ORDER } };
+    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ' ' + (pis.length - lefts[k].length) + '/' + pis.length).join(' · '), indent: true,
+      auto: lefts.every((l) => !l.length), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: lefts[k0].length ? lefts[k0] : pis } };
   };
   const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
   const wordsItem = (u) => {
@@ -24413,14 +24505,109 @@ async function gdcModel(overlay) {
     groups.push({ id: 'story', title: 'The story, in order', items });
     units.filter((u) => u.groupIdx >= 0).forEach((u) => groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / '), items: pairItems(u, false) }));
   } else {
-    units.forEach((u) => {
-      if (u.groupIdx >= 0) groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / '), items: pairItems(u, true) });
-      else {
-        const items = [wordsItem(u)];
-        u.els.forEach((el) => { items.push(elItem(el)); const p = partsItem(el); if (p) items.push(p); });
-        groups.push({ id: 'u:' + u.key, title: u.label + (u.center ? ' (center)' : ''), items });
-      }
+    // v7.80.0: aim small, then widen. Each pair, from the outside in: read each side in the
+    // reader, Shape, its own word study, its parts first, then its sections and the pair together.
+    // The whole chapter's leading words grow out of the pairs; then the center brings it together,
+    // and last each pair is read again in light of the center.
+    const NOW = [1, 0, 2, 3];          // a section's boxes while you study its pair
+    const PAIR_NOW = [0, 1, 3];        // a pair's boxes before the center
+    const firstEi = (u) => Math.min(...u.els.map((e) => s.elements.indexOf(e)));
+    const pairs = units.filter((u) => u.groupIdx >= 0).sort((a, b) => firstEi(a) - firstEi(b));
+    const lone = units.filter((u) => u.groupIdx < 0 && !u.center);
+    const centers = units.filter((u) => u.center);
+    const readItem = (el) => ({ id: 'rd:' + el.label, barLabel: 'Read ' + el.label + ' in the reader', label: 'Read ' + el.label + ' — tap a verse number to mark what to resolve later', status: el.range ? cmRangeText(el.range) : '',
+      manual: true, go: { kind: 'read', label: el.label, range: el.range }, goLabel: 'Read' });
+    const grpItem = (u, pis, idp, lab) => {
+      const n = pis.filter((pi) => filled(grpA(u.groupIdx, pi))).length;
+      const left = pis.filter((pi) => !filled(grpA(u.groupIdx, pi)));
+      return { id: idp + u.key, label: lab, status: n + ' of ' + pis.length + (left.length ? ' · next: ' + PAIR_NAMES[left[0]] : ''), auto: n === pis.length, manual: true, go: { kind: 'group', gi: u.groupIdx, pis: left.length ? left : pis } };
+    };
+    pairs.forEach((u) => {
+      const name = u.els.map((e) => e.label).join(' / ');
+      const su = data.units[u.key] || {};
+      const items = u.els.map(readItem);
+      items.push({ id: 'side:' + u.key, label: 'Shape: ' + u.els.map((e) => e.label).join(' and ') + ' side by side', auto: false, preMarked: !!su.shape, manual: true, go: 'shape-pair', unit: u, markUnit: 'shape' });
+      items.push(Object.assign(wordsItem(u), { label: 'Word study for ' + name }));
+      if (gdNeedsMatch(s, notes, u)) {
+        const mm = (s.partMatch || {})[u.key];
+        items.push({ id: 'match:' + u.key, label: 'Which parts match', status: mm ? (mm.mode === 'number' ? 'same order' : mm.mode === 'reverse' ? 'reverse order' : mm.mode === 'none' ? 'none' : 'chosen') : 'not set', auto: !!mm, manual: false, go: 'match', unit: u });
+        u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
+        gdMatchPairs(s, notes, u).forEach(([a, b]) => {
+          const pk = gdPP(a.label, b.label);
+          const n = PAIR_NOW.filter((pi) => filled(ppA(pk, pi))).length;
+          const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
+          items.push({ id: 'pp:' + pk, label: pk + ' together', status: n + ' of ' + PAIR_NOW.length, indent: true, auto: !left.length, manual: true, go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
+        });
+      } else u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
+      u.els.forEach((el) => items.push(elItem(el, NOW)));
+      items.push(grpItem(u, PAIR_NOW, 'grp:', name + ' together'));
+      items.push({ id: 'cmp:' + u.key, label: 'Compare with the outline', optional: true, auto: false, preMarked: !!su.compare, manual: true, go: 'compare', unit: u, markUnit: 'compare' });
+      groups.push({ id: 'u:' + u.key, title: name, items });
     });
+    lone.forEach((u) => {
+      const items = u.els.map(readItem);
+      items.push(wordsItem(u));
+      u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); items.push(elItem(el, NOW)); });
+      groups.push({ id: 'u:' + u.key, title: u.label, items });
+    });
+    // Leading words: the words you kept in more than one pair are offered for the whole chapter.
+    {
+      const unitOf = (e) => {
+        const sc = e.scope || {};
+        const ks = sc.type === 'sect' ? [sc.label] : sc.type === 'pair' ? sc.labels || [] : [];
+        const u = units.find((x) => ks.some((l) => x.els.some((el) => touches(l, el.label))));
+        return u ? u.key : '';
+      };
+      const isCh = (e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter');
+      const chWords = kept.filter(isCh);
+      const byWord = new Map();
+      kept.filter((e) => !isCh(e)).forEach((e) => {
+        const k = e.strong ? 'S:' + e.strong : e.phrase ? 'P:' + e.phrase : 'W:' + (e.stem || String(e.text || '').trim().toLowerCase());
+        const u = unitOf(e);
+        if (!u) return;
+        const x = byWord.get(k) || { e, units: new Set() };
+        x.units.add(u);
+        byWord.set(k, x);
+      });
+      const multi = [...byWord.values()].filter((x) => x.units.size > 1);
+      const offer = multi.filter((x) => !chWords.some((c) => wsSameMatch(c, x.e)));
+      const wm = wsgModel({ book, chapter, s, subs: subsAll, kept });
+      const chItems = wm.groups[0] ? wm.groups[0].items : [];
+      const chDone = chItems.filter((x) => !x.needs.length).length;
+      groups.push({ id: 'leading', title: 'Leading words — across the chapter', items: [
+        { id: 'lead-find', label: 'Words that run through more than one pair', status: multi.length ? multi.map((x) => x.e.text + ' (' + [...x.units].join(', ') + ')').join(' · ') : 'none yet: they show here as you keep words in each pair',
+          auto: false, manual: true, go: offer.length ? { kind: 'promote', list: offer.map((x) => x.e) } : { kind: 'wsg' }, goLabel: offer.length ? 'Add ' + offer.length : 'Open' },
+        { id: 'repeats', label: 'Repeats: what the whole chapter repeats', status: lensGet(key).length ? 'lens ' + lensGet(key).length : '', auto: repSurveyed(key), manual: true, go: 'repeats' },
+        { id: 'wsg', label: 'Why each leading word matters across the chapter', barLabel: 'Word study',
+          status: chItems.length ? chDone + ' of ' + chItems.length + ' words done' : 'no whole-chapter words yet', auto: chItems.length > 0 && chDone === chItems.length, manual: true, go: { kind: 'wsg' }, goLabel: 'Open' }
+      ] });
+    }
+    centers.forEach((u) => {
+      const items = u.els.map(readItem);
+      items.push(Object.assign(wordsItem(u), { label: 'Word study for ' + u.label }));
+      u.els.forEach((el) => { const p = partsItem(el); if (p) items.push(p); items.push(elItem(el)); });
+      groups.push({ id: 'u:' + u.key, title: u.label + ' — the center: bring it together', items });
+    });
+    // In light of the center: what each pair adds to it, and what each section shows.
+    const light = [];
+    pairs.forEach((u) => {
+      const name = u.els.map((e) => e.label).join(' / ');
+      const targets = [{ kind: 'group', gi: u.groupIdx, pis: [2], val: grpA(u.groupIdx, 2) }];
+      gdMatchPairs(s, notes, u).forEach(([a, b]) => { const pk = gdPP(a.label, b.label); targets.push({ kind: 'ppair', pk, pis: [2], val: ppA(pk, 2) }); });
+      u.els.forEach((el) => {
+        partsOf(el).forEach((it) => targets.push({ kind: 'sub', label: it.label, ei: s.elements.indexOf(el), pis: [4], val: subA(it.label, 4) }));
+        targets.push({ kind: 'el', ei: s.elements.indexOf(el), pis: [4], val: elA(s.elements.indexOf(el), 4) });
+      });
+      const left = targets.filter((t) => !filled(t.val));
+      const go = Object.assign({}, left[0] || targets[0]);
+      delete go.val;
+      light.push({ id: 'lx:' + u.key, label: name + ': toward the center · what each shows', status: (targets.length - left.length) + ' of ' + targets.length, auto: !left.length, manual: true, go });
+    });
+    lone.forEach((u) => u.els.forEach((el) => {
+      const ei = s.elements.indexOf(el);
+      light.push({ id: 'lx:' + u.key, label: el.label + ': what it shows', status: filled(elA(ei, 4)) ? '1 of 1' : '0 of 1', auto: filled(elA(ei, 4)), manual: true, go: { kind: 'el', ei, pis: [4] } });
+    }));
+    if (light.length) groups.push({ id: 'light', title: centers.length ? 'In light of the center' : 'Looking back over the pairs', items: light });
   }
   // Finish
   const loaded = chapterStudy.summaryLoaded || await loadChapterStudySummary().catch(() => ({ answers: [] }));
@@ -24471,6 +24658,35 @@ async function gdcGo(overlay, it) {
   const chapter = chapterStudy.chapter;
   const g = it.go;
   if (g === 'listen') { narrListenChapter(book.id, chapter); return; }
+  // v7.80.0: read one side of a pair in the reader; Chapter study steps aside (the chip brings it back).
+  if (g && typeof g === 'object' && g.kind === 'read') {
+    const d = gdcData(overlay);
+    d.marks[it.id] = true;
+    await saveStudySteps(overlay);
+    const v = parseRangeStart(g.range) || 1;
+    minimizeChapterStudy(overlay);
+    await jumpToRef(book.id + '.' + chapter + '.' + v, { from: 'Guided' });
+    showAppStatus('Read ' + g.label + (g.range ? ' (' + cmRangeText(g.range) + ')' : '') + '. Tap a verse number to mark what you need to resolve later. Chapter study is minimized: open it again to go on.', 'info');
+    return;
+  }
+  // v7.80.0: words kept in more than one pair, kept again for the whole chapter (your pair notes stay
+  // where they are, and show beside the new entry as "Your other notes").
+  if (g && typeof g === 'object' && g.kind === 'promote') {
+    const list = await wsLoad(book.id, chapter);
+    let n = 0;
+    g.list.forEach((src) => {
+      if (list.some((x) => !(x.scope && x.scope.type && x.scope.type !== 'chapter') && wsSameMatch(x, src))) return;
+      const match = {};
+      ['stem', 'phrase', 'strong'].forEach((f) => { if (src[f]) match[f] = src[f]; });
+      list.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + n, kind: 'ws', text: String(src.text || '').replace(/\s*\([^)]*\)\s*$/, '') || src.text,
+        ck: book.id + '.' + chapter, scope: { type: 'chapter' }, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, match));
+      n++;
+    });
+    if (n) await wsSave(book.id, chapter, list);
+    showAppStatus(n ? n + ' leading word' + (n === 1 ? '' : 's') + ' added for the whole chapter. Write why each matters across the chapter.' : 'Already kept for the whole chapter.', 'done');
+    openWordStudyGuide(overlay, {});
+    return;
+  }
   if (g === 'teaching') { openTeachingPoint(overlay); return; }
   if (g === 'brackets') {
     const s = studyEnsureDraft(overlay) || overlay._csStruct;
@@ -24563,6 +24779,8 @@ async function gdcGo(overlay, it) {
 }
 // Open its card, bring it to the middle, outline it and put the cursor in it.
 function gdcLand(overlay, ta) {
+  const w = ta.closest('.cs-gated');
+  if (w) { w.classList.remove('cs-gated'); const n = w.querySelector('.cs-gate-note'); if (n) n.remove(); }
   let d = ta.closest('details');
   while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
   ta.scrollIntoView({ block: 'center' });
@@ -25340,7 +25558,9 @@ function chapterStudyDefaultMessage(overlay) {
     };
   }
   // v7.63.0: until the repeats have been looked at, say so first (reading and structure screens).
-  if ((view === 'verses' || view === 'structure') && !repSurveyed(chapterStudy.bookId + '.' + chapterStudy.chapter)) {
+  // v7.80.0: with an outline, Pairs order starts small (each pair first); Repeats comes with the leading words.
+  const pairsFirst = typeof count === 'number' && count > 0 && gdState(chapterStudy.bookId + '.' + chapterStudy.chapter).order !== 'story';
+  if (!pairsFirst && (view === 'verses' || view === 'structure') && !repSurveyed(chapterStudy.bookId + '.' + chapterStudy.chapter)) {
     return {
       kind: 'todo',
       html: head + '<b>First step for this chapter:</b> see what it repeats, and where. Words at the start and end, or in two sections, often show the frame and the pairs.',
@@ -25885,13 +26105,25 @@ async function narrStart(req, how) {
     startIdx,
     startPaused: !!how.paused,
     onSegment: narrOnSegment,
-    onEnd: () => { narrUnmark(); narrRenderBar(); },
+    onEnd: () => { narrUnmark(); narrRenderBar(); narrHeardChapter(req); },
     onStop: () => {}
   });
   narrRenderBar();
   if (problem && /voice/i.test(problem) && narr.hasSpeech()) openNarratorSettings();
 }
 
+// v7.80.0: a whole chapter played through to its end counts as listened to (Guided, Before you start).
+function narrHeardChapter(req) {
+  try {
+    if (!req || req.kind !== 'pieces' || (req.pieces || []).length !== 1) return;
+    const p = req.pieces[0];
+    const chObj = narrChapterObj(p.bookId, p.c);
+    if (!(p.from <= 1 && p.to >= narrLastVerse(chObj))) return;
+    const key = p.bookId + '.' + p.c;
+    gdSetState(key, { heard: (Number(gdState(key).heard) || 0) + 1 });
+    gdcRefreshSoon(50);
+  } catch (_) {}
+}
 function narrListenPieces(pieces, title, missing) {
   if (!pieces.length) {
     showAppStatus(missing && missing.length ? 'Not loaded on this device: ' + missing.join(', ') + '.' : 'Nothing to read.', 'fail');

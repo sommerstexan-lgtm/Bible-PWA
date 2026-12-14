@@ -1,3 +1,16 @@
+## New in 7.80.0
+**Guided follows the way you study: aim small, then widen, and bring it together at the center**
+- **Pairs order, step by step** (Chapter study › Guided):
+  1. **Before you start:** listen to the chapter (it ticks itself when you play the whole chapter through; you can tick it too), check the outline.
+  2. **Each pair, from the outside in** (A/A′, then B/B′ …): **Read A**, then **Read A′** in the reader (Chapter study steps aside; tap a verse number to mark what to resolve later) · **Shape** side by side · **Word study** for that pair only · the **parts first** when a pair has them · each section's boxes · the pair **together**, ending with **In one sentence: what the writer is showing**.
+  3. **Leading words, across the chapter:** comes *after* the pairs. Words you kept in more than one pair are listed and can be added for the whole chapter in one tap (your pair notes come with them as reference). Then Repeats, and why each leading word matters.
+  4. **The center (X): bring it together.**
+  5. **In light of the center:** each pair's *Toward the center* and each section's *What it shows*.
+  6. **Finish:** overview, the one teaching point, read it as a story.
+- **Boxes appear when it is their step.** An empty box waits, with a line saying what it waits for (*Opens after you read B and B′*, *Opens when A and A′ each have a main point*, *Best written after the center has its main point*) and **Write it now anyway**. A box opens by itself as soon as its step comes, and Guided's Go always opens it. Whatever you have written always shows. (Story order shows every box, as before.)
+- **One name for each box, everywhere** — where you write it, Guided, the Commentary and the Teaching point: *Main point · Words · Connects · Still open · What it shows* for a section; *How they correspond · Clearer together · In one sentence · Toward the center* for a pair. (The Commentary used to label your word study notes "Stands out".) Nothing you wrote moves.
+- **The Teaching point** shows **the chain, outside in**: each pair's one sentence, then the center's main point, and asks: does the center say most sharply what the outer pair said first?
+
 ## New in 7.79.0
 **Tap a Hebrew word for what it means**
 - In a word's editor, the Hebrew (or Greek) word behind it (for example **H4256 machaloqeth ⓘ**) is now a link. Tap it and its meaning opens right under it: the word in Hebrew letters, how to say it, **what it means**, its senses, and **how the KJV translates it** elsewhere. Tap again (or **×**) to close.

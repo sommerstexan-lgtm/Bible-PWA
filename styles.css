@@ -6172,3 +6172,13 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
   border: 1px solid #b48cff; background: rgba(180, 140, 255, 0.1); color: var(--text);
 }
 .ws-ed-lex-none { margin: 0; opacity: 0.8; font-style: italic; }
+
+/* v7.80.0: a box waiting for its step */
+.cs-gated > textarea { display: none; }
+.cs-gated > .sn-q-label { opacity: 0.6; }
+.cs-gate-note { margin: 0.1rem 0 0.6rem; font-size: 0.85rem; color: var(--text-dim, #aab); font-style: italic; }
+.panel button.cs-gate-open, button.cs-gate-open { width: auto; min-height: 28px; padding: 0 0.6rem; margin-left: 0.3rem; border-radius: 999px; font-size: 0.8rem; font-style: normal; border: 1px dashed var(--border); background: none; color: var(--text); }
+.tp-chain { margin: 0.4rem 0 0.7rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-left: 3px solid #f4c430; border-radius: 8px; }
+.tp-chain ol { margin: 0.2rem 0 0.3rem 1.2rem; padding: 0; }
+.tp-chain li { margin: 0.2rem 0; line-height: 1.45; }
+.tp-chain-x { font-weight: 600; }
