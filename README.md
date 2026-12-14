@@ -1,3 +1,7 @@
+## New in 7.70.5
+**Verses stay open in Notes by section**
+- In a word's box (Shape or Chapter study), tapping the blue verse line under **Notes by section** now shows the whole verses right away. Before, the tap folded *Notes by section* shut again when no section note was written yet, so the verses only appeared after opening it a second time. The section now stays open or closed the way you left it.
+
 ## New in 7.70.4
 **Section brackets are back**
 - The **Outline** step from the old Steps line, which put each section's outline line and verse range into the note on its first verse (so the reading view brackets the sections), was left out of 7.70.0. It is back as **Section brackets in the verses** under *Before you start* in the Guided checklist. **Add** does every section at once and skips any section already there or with a shared note. The line ticks when every section is in.

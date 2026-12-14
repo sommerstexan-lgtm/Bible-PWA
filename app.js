@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.4';
+const APP_VERSION = '7.70.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5929,7 +5929,7 @@ function wsEditor(box, o) {
     if (sc.type === 'pair') notes += inner;
     else {
       const written = shown.filter((x) => String(by[x.label] || '').trim()).length;
-      notes += '<details class="ws-ed-by"' + (written || here || o.openBy ? ' open' : '') + '><summary>Notes by section (' + written + ' of ' + shown.length + ' written)</summary>' + inner + '</details>';
+      notes += '<details class="ws-ed-by"' + (o.openBy || (o.byOpen !== undefined ? o.byOpen : (written || here)) ? ' open' : '') + '><summary>Notes by section (' + written + ' of ' + shown.length + ' written)</summary>' + inner + '</details>';
     }
   }
   notes += absent.map((x) => '<button type="button" class="ws-ed-addsect" data-f="' + attrEsc(x.label) + '" title="For a word that matters by being missing there">＋ note for ' + escapeHtml(x.label) + ' (not found there)</button>').join('');
@@ -5985,6 +5985,10 @@ function wsEditor(box, o) {
     ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) write(v); }, 700); });
     ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) write(ta.value); });
   });
+  // v7.70.5: remember whether "Notes by section" is open, so tapping a verse line inside it
+  // (which draws the box again) does not fold it shut before the verses can be read.
+  const byDet = $('.ws-ed-by', box);
+  if (byDet) byDet.addEventListener('toggle', () => { o.byOpen = byDet.open; o.openBy = false; });
   $$('.ws-ed-cliptap, .ws-ed-fold', box).forEach((b) => {
     b.onclick = (ev) => {
       ev.stopPropagation();
