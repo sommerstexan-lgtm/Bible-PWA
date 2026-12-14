@@ -1,3 +1,9 @@
+## New in 7.76.0
+**One mark for your words, everywhere**
+- **✓** (green border) — the word is in your word study **with your notes**. **○** (dashed green) — kept, **no notes yet**. No mark — not kept.
+- Shown on the word buttons in **Shape** (*Phrases both share*, *Words both share*, *Repeated here*), the **lens** chips, the word buttons on **Chapter study**'s section cards, **Repeats** (*✓ in word study, with your notes* / *○ … no notes yet*), and Shape's word list (✓ in place of ✎).
+- Worked out from your saved notes and updated as you write, so the marks are always current.
+
 ## New in 7.75.0
 - When every word in **Word study** has its notes, a green card at the top says so and shows **the next step of your study**, with a button to go there and **All steps** for the whole Guided list. It is the same next step as the Guided bar, worked out each time from your saved notes, so the two always agree.
 

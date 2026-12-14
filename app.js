@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.75.0';
+const APP_VERSION = '7.76.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5651,6 +5651,43 @@ function wsMatchOf(text) {
   if (words.length <= 1) return { stem: wordStem((words[0] || '').toLowerCase()) };
   return { phrase: toks.join(' ') };
 }
+// v7.76.0: one mark wherever a word is shown: 'noted' (✓, it has your notes), 'kept' (○, kept in
+// your word study, no notes yet) or '' (not kept). Worked out from your saved notes each time.
+function wsMarkOf(kept, m) {
+  const list = (kept || []).filter((e) => wsSameMatch(e, m));
+  if (!list.length) return '';
+  return list.some((e) => wsHasWhy(e)) ? 'noted' : 'kept';
+}
+const WS_MARK_TITLE = { noted: '✓ In your word study, with your notes', kept: '○ In your word study — no notes yet' };
+// Mark the word buttons inside root (Shape's shared and repeated words, the lens).
+function wsDecorate(root, kept) {
+  if (!root) return;
+  root.querySelectorAll('.shape-chip[data-stem], .shape-chip[data-phrase], .lens-chip[data-text]').forEach((el) => {
+    const m = el.dataset.stem ? { stem: el.dataset.stem } : el.dataset.phrase ? { phrase: el.dataset.phrase } : wsMatchOf(el.dataset.text);
+    const mark = wsMarkOf(kept, m);
+    el.classList.toggle('wsm-noted', mark === 'noted');
+    el.classList.toggle('wsm-kept', mark === 'kept');
+    if (el.dataset.baseTitle === undefined) el.dataset.baseTitle = el.getAttribute('title') || '';
+    const t = [el.dataset.baseTitle, mark ? WS_MARK_TITLE[mark] : ''].filter(Boolean).join(' — ');
+    if (t) el.setAttribute('title', t); else el.removeAttribute('title');
+  });
+}
+// Keep the marks right in an open screen: when its word buttons are drawn and when notes change.
+function wsWatchMarks(root, bookId, chapter) {
+  let t = null;
+  const run = () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      if (!root.isConnected) { obs.disconnect(); window.removeEventListener('ws-changed', onWs); return; }
+      wsDecorate(root, await wsLoad(bookId, chapter));
+    }, 80);
+  };
+  const obs = new MutationObserver(run);
+  obs.observe(root, { childList: true, subtree: true });
+  const onWs = (ev) => { if (!ev.detail || ev.detail.key === bookId + '.' + chapter) run(); };
+  window.addEventListener('ws-changed', onWs);
+  run();
+}
 function wsSameMatch(a, b) {
   return !!((a.stem && a.stem === b.stem) || (a.phrase && a.phrase === b.phrase) || (a.strong && a.strong === b.strong));
 }
@@ -6252,7 +6289,7 @@ function applyLens(root, key, selector) {
 function lensBarHtml(key) {
   const list = lensGet(key);
   return '<span class="lens-lab">Lens</span>' + (list.length
-    ? list.map((x, i) => '<span class="lens-chip lens-c' + i + '"><span class="lens-dot"></span>' + escapeHtml(x.text) +
+    ? list.map((x, i) => '<span class="lens-chip lens-c' + i + '" data-text="' + attrEsc(x.text) + '"><span class="lens-dot"></span>' + escapeHtml(x.text) +
       '<button type="button" class="lens-off" data-i="' + i + '" aria-label="Turn off ' + attrEsc(x.text) + '" title="Turn off">×</button></span>').join('')
     : '<span class="lens-none">no words on</span>') +
     '<button type="button" class="lens-open" title="What this chapter repeats, and where">' + (repSurveyed(key) ? 'Repeats' : 'Start here: Repeats') + '</button>';
@@ -6357,7 +6394,7 @@ async function openRepeats(book, chapterNum) {
         (strongsShortGloss(it.strong) ? ' “' + escapeHtml(strongsShortGloss(it.strong)) + '”' : '') + ' · in the KJV: ' +
         escapeHtml((it.rend || []).map((r) => r[0] + ' ' + r[1]).join(', ')) + '</span>' : '') +
       (it.notes.length ? '<span class="rep-notes">' + escapeHtml(it.notes.join(' · ')) + '</span>' : '') +
-      (isKept(it) ? '<span class="rep-kept">✓ in word study</span>' : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
+      (isKept(it) ? (wsMarkOf(kept, it) === 'noted' ? '<span class="rep-kept">✓ in word study, with your notes</span>' : '<span class="rep-kept rep-kept-bare">○ in word study, no notes yet</span>') : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
       '</div>';
   };
   const textHtml = () => {
@@ -6552,7 +6589,7 @@ function wsMountPanel(cmp, panel, ctx) {
       '<div class="ws-row"><button type="button" class="ws-word" title="Mark it in the text">' + escapeHtml(e.text) + '</button>' +
       wsTagPill(e.tag) +
       '<span class="ws-counts">' + counts + '</span>' +
-      (wsHasWhy(e) && !open ? '<span class="ws-has-why" title="' + attrEsc(wsNotesPlain(e, w.per.map((x) => x.label))) + '">✎</span>' : '') +
+      (wsHasWhy(e) && !open ? '<span class="ws-has-why" title="' + attrEsc(wsNotesPlain(e, w.per.map((x) => x.label))) + '">✓</span>' : '') +
       '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
       body + '</div>';
   };
@@ -6812,10 +6849,11 @@ function csWsBlockHtml(ctx, unit) {
   const { book, chapter, s, notes, kept, subs } = ctx;
   const vv = sectionVerses(book, chapter, unit.range);
   const keptHere = csWsKeptFor(kept, unit, book, chapter, s, subs);
-  const keptStems = new Set(kept.filter((e) => {
+  const keptRel = kept.filter((e) => {
     const sc = e.scope || {};
     return !sc.type || sc.type === 'chapter' || (sc.labels || []).includes(unit.label) || sc.label === unit.label;
-  }).map((e) => e.stem || e.phrase || e.strong));
+  });
+  const keptStems = new Set(keptRel.map((e) => e.stem || e.phrase || e.strong));
   let html = '<div class="cs-ws-block" data-ws-label="' + attrEsc(unit.label) + '">';
   html += '<p class="sn-q-label cs-ws-title">Word study</p>';
   // What the outline says ties the pair (or why the center is the center).
@@ -6840,8 +6878,9 @@ function csWsBlockHtml(ctx, unit) {
     const m = wsMatchOf(text);
     const k = m.stem || m.phrase;
     const isKept = keptStems.has(k);
-    return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip' : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
-      (isKept ? ' data-kept="1" title="In your word study: tap to tag it and write why it matters"' : ' title="Keep in your word study"') + '>' + (isKept ? '✓ ' : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
+    const noted = isKept && wsMarkOf(keptRel, m) === 'noted';
+    return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip' + (noted ? ' wsm-noted' : ' wsm-kept') : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
+      (isKept ? ' data-kept="1" title="' + (noted ? 'In your word study, with your notes' : 'In your word study, no notes yet') + ': tap to tag it and write why it matters"' : ' title="Keep in your word study"') + '>' + (isKept ? (noted ? '✓ ' : '○ ') : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
   };
   let found = '';
   unit.partners.forEach((p) => {
@@ -6858,7 +6897,7 @@ function csWsBlockHtml(ctx, unit) {
   found += '<p class="cs-ws-line"><span class="cs-ws-lab">Repeated in ' + escapeHtml(unit.label) + ':</span> ' +
     (reps.length ? reps.map((r) => chip(r.word, { type: 'sect', label: unit.label }, r.count)).join(' ') : '<i>no word is used twice</i>') + '</p>';
   html += '<div class="cs-ws-found"><p class="cs-ws-h">Found in the verses' + (unit.partners.length ? '' : (unit.isPart ? ' (this part has no matching part)' : '')) + '</p>' + found +
-    '<p class="cs-ws-hint">Tap ＋ to keep a word in your word study. Tap a ✓ word to tag it and write why it matters.</p></div>';
+    '<p class="cs-ws-hint">✓ has your notes · ○ kept, no notes yet · ＋ tap to keep it. Tap a ✓ or ○ word to tag it and write why it matters.</p></div>';
   html += '<div class="cs-ws-ed-wrap"></div></div>';
   return html;
 }
@@ -7270,6 +7309,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
           '<button type="button" id="shape-bookbtn" class="quiet">Book structure</button>' +
         '</div>' +
       '</div></div>');
+  wsWatchMarks(ov, book.id, chapterNum); // v7.76.0: ✓ / ○ on the word buttons
   $('#shape-close', ov).onclick = () => { setShapePlace(userKey, null); closeOverlay(ov); };
   $('#shape-edit', ov).onclick = () => {
     closeOverlay(ov);
@@ -27009,6 +27049,7 @@ async function openChapterStudy(startKey, initialView) {
   $('#cs-close', overlay).onclick = () => leaveChapterStudy(overlay);
   $('#cs-min', overlay).onclick = () => minimizeChapterStudy(overlay);
   // v7.0.53: Hide tools folds the menus row away so the study body gets the room. Remembered.
+  wsWatchMarks(overlay, book.id, Number(currentChapter)); // v7.76.0: ✓ / ○ on the word buttons
   const csPanelEl = overlay.querySelector('.cs-panel');
   const csToolsBtn = $('#cs-tools-toggle', overlay);
   const setCsTools = (hidden) => {
