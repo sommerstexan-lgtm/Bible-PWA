@@ -1,3 +1,9 @@
+## New in 7.79.0
+**Tap a Hebrew word for what it means**
+- In a word's editor, the Hebrew (or Greek) word behind it (for example **H4256 machaloqeth ⓘ**) is now a link. Tap it and its meaning opens right under it: the word in Hebrew letters, how to say it, **what it means**, its senses, and **how the KJV translates it** elsewhere. Tap again (or **×**) to close.
+- Works in the *Behind "…" here* line and beside each section (*In B*, *In B′*).
+- **Full Brown-Driver-Briggs entry** (Thayer's for Greek) unfolds inside the card, and **Open in Dictionary ›** takes you to the full Dictionary for that word. All offline.
+
 ## New in 7.78.0
 **The same English word is not always the same Hebrew word, or the same sense**
 - **The Hebrew behind it.** A word's editor now shows which Hebrew word(s) stand behind it in the chapter, and how often in each section (for example, in 2 Chronicles 35, "offerings" is *pesach* in vv. 7–9 and *olah* in vv. 12–16). Each section under *Notes by section* shows its own Hebrew. A use that the Strong's data doesn't cover says "not traced to Hebrew" instead of being guessed.
