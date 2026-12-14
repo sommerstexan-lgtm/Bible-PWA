@@ -1,7 +1,9 @@
-## New in 7.73.0
-**Whole-chapter word study covers the pairs**
-- When every whole-chapter word in **Word study** has its notes, Guided ticks each pair's **Word study** line too (*covered by the whole-chapter word study*). A word followed through the whole chapter was already read in every section it is in, so the pairs need no second word study. A pair still waits if it has words of its own (kept for that pair or one of its sections) that need a note. The same goes for the *Word study* question of each section (A, B …): it is answered once the whole-chapter words are all noted.
-- In *Before you start*, the line is now called *Word study, all words*, counting every word as the Word study screen does.
+## New in 7.74.0
+**Two word-study courses, and the one teaching point**
+- **Course 1, the whole chapter (leading words).** In **Word study**, a whole-chapter word is done when it has a note for *each section it is in* and its **why across the chapter** (how the writer develops it). One general note no longer counts for every section.
+- **Course 2, pair by pair (the words that tie them).** Under each pair, Word study lists the words found **only in its two sections** (for the center, used more than once there and nowhere else). These are the strongest signs of why the writer set the two side by side. Tap one to keep it for the pair, then write what it does in each. Guided's *Word study* line for a pair counts the words kept for that pair (or its sections), not the whole-chapter words.
+- **The teaching point.** A new **Teaching point** button (Chapter study's bar, Word study step 3, Guided's Finish) arranges your notes for interpretation: 1 the leading words, 2 the pairs from the outside in (each side's main point, the words that tie them, *together*), 3 the center, 4 the key verse, 5 **the one teaching point** in one sentence. It says what is still missing (center main point, the frame, leading words, key verse) and gives four checks: the center says the same, the frame supports it, the leading words point to it, it is the writer's point and not one brought to the text. **Write … ›** steps aside to the place to write and Teaching point brings you back.
+- The teaching point heads the **Commentary** (page, Print, Copy and Listen).
 
 ## New in 7.72.0
 **Word study: one place, with steps, and it remembers where you were**

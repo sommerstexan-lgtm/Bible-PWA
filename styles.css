@@ -6051,3 +6051,35 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
 .panel button.wsg-add { width: auto; min-height: 34px; margin: 0.2rem 0 0.4rem 0.3rem; padding: 0 0.8rem; border-radius: 999px; font-size: 0.85rem; background: none; border: 1px dashed var(--border); color: var(--text-dim); }
 .wsg-empty { opacity: 0.85; padding: 0.4rem; }
 .wsg-removed { margin: 0.3rem 0; }
+
+/* v7.73.0: words that tie a pair; the Teaching point screen */
+.cs-tp-btn, .panel button.cs-tp-btn { background: #f0a868; margin-left: 0.4rem; }
+.wsg-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin: 0.3rem 0.3rem 0.4rem; }
+.wsg-marks-h { flex: 1 1 100%; font-size: 0.85rem; opacity: 0.8; }
+.panel button.wsg-mark { width: auto; min-height: 32px; padding: 0 0.7rem; border-radius: 999px; font-size: 0.9rem; border: 1px solid var(--accent); background: rgba(79, 195, 247, 0.1); color: var(--text); }
+.tp-intro { opacity: 0.85; margin: 0.4rem 0.2rem 0.6rem; }
+.tp-sec { border-top: 1px solid var(--border); padding: 0.5rem 0.2rem 0.7rem; }
+.tp-h { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.4rem; font-size: 1.05rem; }
+.tp-n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #111; font-size: 0.85rem; font-weight: 700; flex: 0 0 auto; }
+.tp-pair { border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.6rem; margin: 0 0 0.5rem; }
+.tp-center { border-color: #f4c430; }
+.tp-pair-h { font-size: 1.05rem; margin-bottom: 0.2rem; }
+.tp-side { margin: 0.2rem 0 0.4rem; padding-left: 0.6rem; border-left: 3px solid var(--border); }
+.tp-side-h, .tp-range { font-size: 0.9rem; }
+.tp-range { opacity: 0.7; }
+.tp-sub { font-weight: 700; font-size: 0.85rem; opacity: 0.8; margin: 0.4rem 0 0.1rem; }
+.tp-words { margin: 0.1rem 0 0.3rem 1.1rem; padding: 0; }
+.tp-words li { margin: 0.2rem 0; }
+.panel button.tp-write { width: auto; min-height: 32px; padding: 0 0.8rem; border-radius: 999px; font-size: 0.85rem; margin-top: 0.3rem; }
+.tp-final { border-top: 2px solid var(--accent); }
+.tp-q { font-weight: 700; margin: 0 0 0.3rem; }
+.tp-text { width: 100%; min-height: 4.5em; font: inherit; font-size: 1.05rem; padding: 0.4rem; }
+.tp-flags { color: #e0a030; font-size: 0.9rem; margin: 0.3rem 0; }
+.tp-check { display: block; padding: 0.25rem 0; }
+.tp-note { font-size: 0.85rem; opacity: 0.75; margin-top: 0.4rem; }
+.cm-teaching { border-left: 4px solid var(--accent); }
+.wsg-step { flex-wrap: nowrap; align-items: flex-start; }
+.wsg-step-body { flex: 1 1 auto; min-width: 0; }
+.wsg-step-body .gdc-lab { display: block; }
+.wsg-step-btns { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+.wsg-step-btns .wsg-btns { display: contents; }
