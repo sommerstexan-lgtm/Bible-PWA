@@ -1,3 +1,7 @@
+## New in 7.70.4
+**Section brackets are back**
+- The **Outline** step from the old Steps line, which put each section's outline line and verse range into the note on its first verse (so the reading view brackets the sections), was left out of 7.70.0. It is back as **Section brackets in the verses** under *Before you start* in the Guided checklist. **Add** does every section at once and skips any section already there or with a shared note. The line ticks when every section is in.
+
 ## New in 7.70.3
 **The center (and any section without a partner) has its word study in the checklist**
 - In the Guided checklist, a section with no partner, such as the center X, now has its own **Word study** line, as every pair already had. It lists each word still without a note (*"words" — no note for X yet*) with **Write**, which opens that word on X's card with the verses and the cursor in its box. In Story order it is the line just after the section.

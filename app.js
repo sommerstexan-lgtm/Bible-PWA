@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.3';
+const APP_VERSION = '7.70.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23532,6 +23532,14 @@ async function gdcModel(overlay) {
       : { id: 'outline', label: 'Add the outline', auto: false, manual: false, go: 'edit-outline', goLabel: 'Add' }
   ] });
   if (!s || !Array.isArray(s.elements) || !s.elements.length) return gdcFinish({ groups, marks, old, key });
+  {
+    // The section brackets in the reading view: each section's outline line, with its verses,
+    // in the note of its first verse (the Outline step of the old Steps line).
+    const us = studyStepUnits(s);
+    const n = us.filter((u) => (data.units[u.key] || {}).outline).length;
+    groups[0].items.push({ id: 'brackets', label: 'Section brackets in the verses', status: n === us.length ? 'every section' : n ? n + ' of ' + us.length + ' — Add puts in the rest' : 'puts each section\'s outline line in its first verse note',
+      auto: false, preMarked: n === us.length, manual: true, go: 'brackets', goLabel: 'Add' });
+  }
 
   const kept = await wsLoad(book.id, chapter);
   const subsAll = [];
@@ -23659,6 +23667,32 @@ async function gdcGo(overlay, it) {
   const chapter = chapterStudy.chapter;
   const g = it.go;
   if (g === 'listen') { narrListenChapter(book.id, chapter); return; }
+  if (g === 'brackets') {
+    const s = studyEnsureDraft(overlay) || overlay._csStruct;
+    if (!s || overlay._studyBusy) return;
+    overlay._studyBusy = true;
+    const data = studyStepsData(overlay);
+    let added = 0;
+    const skipped = [];
+    try {
+      for (const u of studyStepUnits(s)) {
+        const r = await studyLoadOutline(overlay, u);
+        added += r.added;
+        skipped.push(...r.skipped);
+        if (r.added || r.skipped.length) (data.units[u.key] || (data.units[u.key] = {})).outline = true;
+      }
+      await saveStudySteps(overlay);
+      showAppStatus(added ? 'Outline added to ' + added + ' verse note' + (added === 1 ? '' : 's') + ', with the verse ranges: the sections are bracketed in the verses.' + (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : '')
+        : 'Every section is already in its verse note' + (skipped.length ? ' (' + skipped.join(', ') + ')' : '') + '.', added ? 'done' : 'info');
+    } catch (_) {
+      showAppStatus('Could not add the outline to the notes.', 'fail');
+    } finally {
+      overlay._studyBusy = false;
+    }
+    renderStudySteps(overlay);
+    await studyRedrawAfterOutline({ added });
+    return;
+  }
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
   if (g === 'shape') { openStructureShape(book, chapter, { studyOverlay: overlay }); return; }
