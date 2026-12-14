@@ -1,3 +1,9 @@
+## New in 7.78.0
+**The same English word is not always the same Hebrew word, or the same sense**
+- **The Hebrew behind it.** A word's editor now shows which Hebrew word(s) stand behind it in the chapter, and how often in each section (for example, in 2 Chronicles 35, "offerings" is *pesach* in vv. 7–9 and *olah* in vv. 12–16). Each section under *Notes by section* shows its own Hebrew. A use that the Strong's data doesn't cover says "not traced to Hebrew" instead of being guessed.
+- **When the Hebrew differs**, a note says so and offers **＋ follow each Hebrew word on its own**. This keeps a separate word study entry for that Hebrew word, wherever any English word translates it.
+- **Same sense here?** For a word used in more than one section, each section has a small choice: *same sense*, *different sense here*, or *not sure*. Your other notes on the word show as reference only, because a word can carry a different sense in another place.
+
 ## New in 7.77.0
 **Marks that know which section you are in, and your earlier notes where you write**
 - On a section's word buttons (Shape's cards, Chapter study's section cards), **✓** now means *a note for this section*. A word with notes only for other sections shows **◐** (dashed amber): you wrote about it elsewhere, not here yet. On a pair's shared words, ✓ means a note for **both** sections. The lens and Repeats still mean "has notes anywhere".

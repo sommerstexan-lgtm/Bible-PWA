@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.77.0';
+const APP_VERSION = '7.78.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5734,7 +5734,33 @@ function wsScopeName(sc) {
 }
 // Every place the entry's word or phrase occurs in these verses: [{ n, clip }]. clip is the clause
 // it stands in, the way you copy it into your notes ("Hezekiah had exceeding much riches").
-function wsFind(entry, verses) {
+// v7.78.0: ck ('bookId.chapter') adds the Hebrew (or Greek) behind each single-word hit: h.sid,
+// the Strong's numbers tagged on that word (the object marker H853 left out). Only when the
+// Strong's pack is loaded (ensureStrongs).
+function wsSidAt(text, vkey, at) {
+  const tags = strongsTagsOf(vkey);
+  if (!tags || !tags.size) return [];
+  const re = new RegExp(TAP_WORD_SRC, 'g');
+  let m;
+  let i = 0;
+  while ((m = re.exec(text))) {
+    if (at >= m.index && at < m.index + m[0].length) return (tags.get(i) || []).filter((id) => id !== 'H853');
+    i++;
+  }
+  return [];
+}
+const wsSidName = (id) => id + (strongsXlit(id) ? ' ' + strongsXlit(id) : '');
+// Change one saved word study entry (by id) in place: load, change, save.
+async function wsPatch(ck, id, fn) {
+  const [bid, ch] = String(ck).split('.');
+  const list = await wsLoad(bid, ch);
+  const x = list.find((y) => y.id === id);
+  if (!x) return false;
+  fn(x);
+  await wsSave(bid, ch, list);
+  return true;
+}
+function wsFind(entry, verses, ck) {
   const out = [];
   const want = entry.phrase ? entry.phrase.split(' ') : null;
   (verses || []).forEach((v) => {
@@ -5772,7 +5798,8 @@ function wsFind(entry, verses) {
         if (aw.length > 6) after = (/^\s/.test(after) ? ' ' : '') + aw.slice(0, 6).join(' ') + '…';
       }
       const hit = text.slice(a, b);
-      out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length] });
+      const sid = ck && !want && strongsVerses ? wsSidAt(text, ck + '.' + v.number, a) : [];
+      out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length], sid });
     });
   });
   return out;
@@ -5790,7 +5817,7 @@ function wsScopeSections(structure, scope, subs) {
 // Where an entry occurs, per section: [{ label, hits: [{ n, clip }] }] and the total.
 function wsWhere(entry, book, chapter, structure, subs) {
   const per = wsScopeSections(structure, entry.scope, subs).map((x) => ({
-    label: x.label, hits: wsFind(entry, sectionVerses(book, chapter, x.range))
+    label: x.label, hits: wsFind(entry, sectionVerses(book, chapter, x.range), book && book.id ? book.id + '.' + chapter : '')
   }));
   const shown = entry.scope && entry.scope.type === 'chapter' ? per.filter((x) => x.hits.length) : per;
   return { per: shown, total: per.reduce((a, x) => a + x.hits.length, 0) };
@@ -5942,6 +5969,15 @@ function wsRemovedNote(box, text, onUndo) {
 }
 function wsEditor(box, o) {
   const e = o.e;
+  // v7.78.0: the Hebrew behind the word needs the Strong's pack; load it once, then draw again
+  // (unless you have started typing).
+  if (!strongsVerses && !o._sidAsked) {
+    o._sidAsked = true;
+    ensureStrongs().then((ok) => {
+      const act = document.activeElement;
+      if (ok && box.isConnected && !(act && box.contains(act) && act.tagName === 'TEXTAREA')) wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+    });
+  }
   const choices = o.choices();
   const sc = e.scope || {};
   const multi = wsMultiScope(e);
@@ -5953,6 +5989,19 @@ function wsEditor(box, o) {
   const absent = sc.type === 'pair' ? sects.filter((x) => !shown.includes(x)) : [];
   const here = o.here && shown.some((x) => x.label === o.here) ? o.here
     : (o.here && shown.some((x) => x.label === String(o.here).replace(/\.\d+$/, '')) ? String(o.here).replace(/\.\d+$/, '') : '');
+  const allHits = (w.per || []).flatMap((x) => x.hits.map((h) => Object.assign({ label: x.label }, h)));
+  const senseOn = (w.per || []).filter((x) => x.hits.length).length > 1;
+  // Which Hebrew words stand behind this English word in the chapter: { id: { n, labels } }.
+  const hebCount = {};
+  allHits.forEach((h) => (h.sid || []).forEach((id) => { const c = hebCount[id] || (hebCount[id] = { n: 0, labels: new Set() }); c.n++; c.labels.add(h.label); }));
+  const untagged = allHits.filter((h) => !(h.sid || []).length);
+  const hebIds = Object.keys(hebCount).sort((a, b) => hebCount[b].n - hebCount[a].n);
+  const hebHtml = !hebIds.length || e.strong ? '' : '<div class="ws-ed-hebsum' + (hebIds.length > 1 ? ' ws-ed-hebmany' : '') + '">' +
+    '<b>Behind “' + escapeHtml(e.text) + '” here:</b> ' + hebIds.map((id) => '<span class="ws-ed-hebid">' + escapeHtml(wsSidName(id)) + (strongsShortGloss(id) ? ' “' + escapeHtml(strongsShortGloss(id)) + '”' : '') +
+      ' ×' + hebCount[id].n + ' (' + escapeHtml([...hebCount[id].labels].join(', ')) + ')</span>').join(' · ') +
+    (untagged.length ? ' · <span class="ws-ed-hebnone">' + untagged.length + ' not traced to Hebrew (' + escapeHtml([...new Set(untagged.map((h) => (h.n ? 'v. ' + h.n : h.label)))].join(', ')) + ')</span>' : '') +
+    (hebIds.length > 1 ? '<p class="ws-ed-hebwarn">Different Hebrew words stand behind this one English word, so they may not mean the same thing. You can follow each Hebrew word on its own: ' +
+      hebIds.map((id) => '<button type="button" class="ws-ed-hebkeep" data-sid="' + attrEsc(id) + '">＋ ' + escapeHtml(wsSidName(id)) + '</button>').join(' ') + '</p>' : '') + '</div>';
   const clipOf = (x) => (x.hits.length
     ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
     : 'not found here');
@@ -5987,9 +6036,15 @@ function wsEditor(box, o) {
     ? ' <button type="button" class="ws-ed-clip ws-ed-cliptap" data-f="' + attrEsc(x.label) + '" aria-expanded="' + o.fullOpen.has(x.label) + '" title="Show the whole verse' + (x.hits.length > 1 ? 's' : '') + ' here">' +
       (o.fullOpen.has(x.label) ? '▾ ' : '▸ ') + escapeHtml(clipOf(x)) + '</button>'
     : ' <span class="ws-ed-clip">' + escapeHtml(clipOf(x)) + '</span>');
-  const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
-    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + clipBtn(x) + '</div>' + fullHtml(x) +
-    '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
+  // v7.78.0: the Hebrew behind the word in each section, and whether it carries the same sense there.
+  const sidsOf = (x) => [...new Set(x.hits.flatMap((h) => h.sid || []))];
+  const hebLine = (x) => { const ids = sidsOf(x); return ids.length ? ' <span class="ws-ed-heb" title="The Hebrew (or Greek) word behind it here">' + ids.map(wsSidName).map(escapeHtml).join(' · ') + '</span>' : ''; };
+  const senseBy = e.senseBy || {};
+  const senseSel = (l) => (senseOn ? '<select class="ws-ed-sense" data-f="' + attrEsc(l) + '" title="Does the word carry the same sense here as elsewhere in the chapter?">' +
+    [['', 'Sense here?'], ['same', 'Same sense as elsewhere'], ['diff', 'A different sense here'], ['unsure', 'Not sure yet']].map(([v, t]) => '<option value="' + v + '"' + ((senseBy[l] || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '');
+  const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + (senseBy[x.label] === 'diff' ? ' ws-ed-diff' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
+    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + hebLine(x) + clipBtn(x) + senseSel(x.label) + '</div>' + fullHtml(x) +
+    '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + (senseOn ? ' — the same sense as elsewhere, or a different one?' : '') + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
   const single = !multi && w.per.length === 1 ? w.per[0] : null;
   let notes = '';
   if (shown.length) {
@@ -6009,11 +6064,11 @@ function wsEditor(box, o) {
   // v7.77.0: the same word kept another time (for the chapter, another pair or section): what
   // you wrote there, read-only, so you never have to go and look for it.
   const others = (o.keptAll ? o.keptAll() : []).filter((x) => x && x.id !== e.id && wsSameMatch(x, e) && wsHasWhy(x));
-  const othersHtml = others.length ? '<details class="ws-ed-others" open><summary>Your other notes on “' + escapeHtml(e.text) + '”</summary>' +
+  const othersHtml = others.length ? '<details class="ws-ed-others" open><summary>Your other notes on “' + escapeHtml(e.text) + '”</summary><p class="ws-ed-others-note">For reference: the word may carry a different sense here.</p>' +
     others.map((x) => '<div class="ws-ed-other"><span class="ws-ed-other-sc">Kept for ' + escapeHtml(wsScopeName(x.scope)) + '</span>' +
       wsNoteLines(x, []).map((n) => '<p><span class="ws-note-lab">' + escapeHtml(wsNoteLab(x, n) + ':') + '</span> ' + escapeHtml(n.text).replace(/\n/g, '<br>') + '</p>').join('') + '</div>').join('') +
     '</details>' : '';
-  box.innerHTML = othersHtml + '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
+  box.innerHTML = othersHtml + hebHtml + '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
     '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
     '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
@@ -6026,6 +6081,30 @@ function wsEditor(box, o) {
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
       '<button type="button" class="ws-ed-sorted" title="The rest is about both: stop asking">Sorted ✓</button></div>' : '');
+  $$('.ws-ed-sense', box).forEach((sel) => {
+    sel.onchange = async () => {
+      const f = sel.dataset.f;
+      if (!e.senseBy) e.senseBy = {};
+      if (sel.value) e.senseBy[f] = sel.value; else delete e.senseBy[f];
+      const sect = sel.closest('.ws-ed-sect');
+      if (sect) sect.classList.toggle('ws-ed-diff', sel.value === 'diff');
+      if (o.onSense) await o.onSense(f, sel.value);
+      else if (o.ck) await wsPatch(o.ck, e.id, (x) => { x.senseBy = Object.assign({}, e.senseBy); });
+    };
+  });
+  $$('.ws-ed-hebkeep', box).forEach((b) => {
+    b.onclick = async () => {
+      if (!o.ck) return;
+      const id = b.dataset.sid;
+      const [bid, ch] = o.ck.split('.');
+      const list = await wsLoad(bid, ch);
+      if (list.some((x) => x.strong === id && wsScopeKey(x.scope) === wsScopeKey(e.scope))) { showAppStatus(wsSidName(id) + ' is already in your word study.', 'info'); return; }
+      list.push({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: e.text + ' (' + (strongsXlit(id) || id) + ')', strong: id, ck: o.ck,
+        scope: e.scope, tag: '', why: '', split: true, createdAt: new Date().toISOString() });
+      await wsSave(bid, ch, list);
+      showAppStatus('Now following ' + wsSidName(id) + ' on its own, wherever it stands in the chapter (whatever the English word).', 'done');
+    };
+  });
   const scSel = $('.ws-ed-scope', box);
   scSel.onchange = async () => {
     const ok = await o.onScope(choices[Number(scSel.value)] || e.scope);
@@ -6554,7 +6633,19 @@ function wsMountPanel(cmp, panel, ctx) {
   let openId = '';
   let review = null; // candidates from your notes, while reviewing them
   let removed = null; // v7.62.0: the word just removed from the list, until Undo or the next removal
-  const save = async () => { await wsSave(book.id, chapterNum, items); };
+  // v7.78.0: a change made elsewhere (Word study, a card) is taken in here, keeping each word the
+  // same object, so this list never saves an old copy over it.
+  let selfSave = false;
+  const save = async () => { selfSave = true; try { await wsSave(book.id, chapterNum, items); } finally { selfSave = false; } };
+  const onOutside = async (ev) => {
+    if (!panel.isConnected) { window.removeEventListener('ws-changed', onOutside); return; }
+    if (selfSave || (ev.detail && ev.detail.key !== book.id + '.' + chapterNum)) return;
+    const fresh = await wsLoad(book.id, chapterNum);
+    const byId = new Map(items.map((x) => [x.id, x]));
+    items = fresh.map((x) => { const old = byId.get(x.id); if (!old) return x; Object.keys(old).forEach((k) => { if (!(k in x)) delete old[k]; }); return Object.assign(old, x); });
+    paint();
+  };
+  window.addEventListener('ws-changed', onOutside);
   const belongs = (e) => {
     const sc = e.scope || {};
     if (sc.type === 'chapter') return true;
@@ -6679,7 +6770,7 @@ function wsMountPanel(cmp, panel, ctx) {
       $('.ws-more', row).onclick = () => { openId = openId === e.id ? '' : e.id; paint(); if (openId) markInCards(e); };
       const mount = $('.ws-ed-mount', row);
       if (mount) wsEditor(mount, {
-        e, justAdded: false, here: here.length === 1 ? here[0] : '', keptAll: () => items,
+        e, justAdded: false, here: here.length === 1 ? here[0] : '', keptAll: () => items, ck: book.id + '.' + chapterNum,
         where: () => where(e),
         verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
         choices: () => scopeChoices(e.scope),
@@ -6756,7 +6847,7 @@ function wsMountPanel(cmp, panel, ctx) {
       };
     };
     const drawEdit = (e, justAdded) => wsEditor(box, {
-      e, justAdded, here: sectLabel, keptAll: () => items,
+      e, justAdded, here: sectLabel, keptAll: () => items, ck: book.id + '.' + chapterNum,
       where: () => wsWhere(e, book, chapterNum, structure, subs),
       verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
       choices: () => scopeChoices(e.scope),
@@ -6990,7 +7081,7 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
     return true;
   };
   wsEditor($('.cs-ws-ed-body', box), {
-    e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label, keptAll: () => ctx.kept || [],
+    e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label, keptAll: () => ctx.kept || [], ck: ctx.book.id + '.' + ctx.chapter,
     where: () => wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs),
     verse: (n) => { const v = sectionVerses(ctx.book, ctx.chapter, String(n))[0]; return v ? v.text : ''; },
     choices: () => csWsScopeChoices(unit, e.scope),
@@ -22548,7 +22639,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     $('.wsg-next-btn', box).onclick = () => goNext();
     const sc = e.scope || {};
     wsEditor($('.wsg-ed-body', box), {
-      e, justAdded: false, focus: false, here: sc.type === 'sect' ? sc.label : '', keptAll: () => st.ctx.kept,
+      e, justAdded: false, focus: false, here: sc.type === 'sect' ? sc.label : '', keptAll: () => st.ctx.kept, ck: key,
       where: () => wsWhere(e, st.ctx.book, st.ctx.chapter, st.ctx.s, st.ctx.subs),
       verse: (n) => { const v = sectionVerses(st.ctx.book, st.ctx.chapter, String(n))[0]; return v ? v.text : ''; },
       choices: () => scopeChoices(e.scope),

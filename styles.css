@@ -6123,3 +6123,14 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
 .ws-ed-other-sc { font-size: 0.8rem; opacity: 0.75; }
 .cs-ws-else { margin-top: 0.25rem; font-style: normal; opacity: 0.95; }
 .cs-ws-else > div { margin: 0.1rem 0 0 0.6rem; }
+
+/* v7.78.0: the Hebrew behind a word; its sense in each section */
+.ws-ed-heb { font-size: 0.82rem; color: #c9a7ff; margin: 0 0.3rem; white-space: nowrap; }
+.ws-ed-hebsum { margin: 0 0 0.5rem; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-left: 3px solid #b48cff; border-radius: 8px; font-size: 0.9rem; }
+.ws-ed-hebid { display: inline-block; margin-right: 0.3rem; }
+.ws-ed-hebwarn { margin: 0.35rem 0 0; color: #e0a030; }
+.panel button.ws-ed-hebkeep, button.ws-ed-hebkeep { width: auto; min-height: 30px; padding: 0 0.6rem; margin: 0.15rem 0.2rem 0 0; border-radius: 999px; font-size: 0.85rem; border: 1px solid #b48cff; background: rgba(180, 140, 255, 0.1); color: var(--text); }
+select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; }
+.ws-ed-sect.ws-ed-diff { border-left: 3px solid #e0a030; padding-left: 0.4rem; }
+.ws-ed-others-note { margin: 0.15rem 0 0.2rem; font-size: 0.8rem; opacity: 0.75; font-style: italic; }
+.ws-ed-hebnone { opacity: .75; font-style: italic; }
