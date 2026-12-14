@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.0';
+const APP_VERSION = '7.70.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6026,7 +6026,7 @@ function wsEditor(box, o) {
   });
   const sorted = $('.ws-ed-sorted', box);
   if (sorted) sorted.onclick = async () => { if (o.onSplit) await o.onSplit(); wsEditor(box, Object.assign(o, { justAdded: false, focus: false })); };
-  if (o.justAdded && o.focus !== false) {
+  if ((o.justAdded && o.focus !== false) || o.focus === true) {
     const ta = (here && box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(here) + '"]')) || box.querySelector('textarea.ws-ed-why[data-f=""]');
     if (ta) ta.focus({ preventScroll: true });
   }
@@ -23557,15 +23557,21 @@ async function gdcModel(overlay) {
       const ks = Object.keys(e.whyBy || {}).concat(sc.type === 'sect' ? [sc.label] : sc.type === 'pair' ? sc.labels || [] : []);
       return ks.some((l) => labs.some((X) => touches(l, X)));
     });
-    let missing = 0;
+    // Every word still without its own note for a section it is found in: [{ e, label }].
+    const holes = [];
     mine.forEach((e) => {
       const w = wsWhere(e, book, chapter, s, subsAll);
       const scLabs = (e.scope || {}).type === 'sect' ? [e.scope.label] : ((e.scope || {}).labels || []);
       const need = (e.scope || {}).type === 'chapter' ? [] : w.per.filter((x) => x.hits.length && scLabs.includes(x.label)).map((x) => x.label);
-      if (need.some((l) => !wsOwnNote(e, l))) missing++;
+      need.filter((l) => !wsOwnNote(e, l)).forEach((l) => holes.push({ e, label: l }));
     });
-    return { id: 'words:' + u.key, label: 'Word study', status: mine.length ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + (missing ? ' · ' + missing + ' missing a section note' : ' · all noted') : 'no words yet',
-      auto: mine.length > 0 && !missing, manual: true, go: 'shape-pair', unit: u };
+    const missing = new Set(holes.map((h) => h.e.id)).size;
+    const name = u.els.map((e) => e.label).join(' / ');
+    const it = { id: 'words:' + u.key, label: 'Word study', barLabel: 'Word study, ' + name,
+      status: mine.length ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + (missing ? ' · ' + missing + ' need' + (missing === 1 ? 's' : '') + ' a note for a section' : ' · all noted') : 'no words yet — find them in Shape',
+      auto: mine.length > 0 && !missing, manual: true, go: 'shape-pair', unit: u, goLabel: holes.length ? 'Go' : 'Shape' };
+    if (holes.length) { it.go = { kind: 'ws', id: holes[0].e.id, label: holes[0].label }; it.holes = holes; }
+    return it;
   };
   const pairItems = (u, withSections) => {
     const items = [];
@@ -23666,6 +23672,29 @@ async function gdcGo(overlay, it) {
     }, 150);
     return;
   }
+  if (g && typeof g === 'object' && g.kind === 'ws') {
+    // The word's editor on the card of the section that needs the note, its box for that section ready.
+    if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');
+    let tries = 0;
+    const open = () => {
+      const ctx = overlay._csWsCtx;
+      const sid = ctx && Object.keys(ctx.units).find((k) => ctx.units[k].label === g.label);
+      const slot = sid && overlay.querySelector('.cs-ws-slot[data-unit="' + sid + '"]');
+      if (!slot || !(ctx.kept || []).some((x) => x.id === g.id)) { if (tries++ < 20) setTimeout(open, 100); return; }
+      let d = slot.closest('details');
+      while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
+      ctx.edit = { slot: sid, id: g.id, focus: true };
+      csWsFill(overlay, ctx);
+      setTimeout(() => {
+        const ed = slot.querySelector('.cs-ws-ed') || slot;
+        const ta = document.activeElement && slot.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement : null;
+        (ta || ed).scrollIntoView({ block: 'center' });
+        if (ta) { ta.classList.add('gdc-flash'); setTimeout(() => ta.classList.remove('gdc-flash'), 2200); }
+      }, 120);
+    };
+    open();
+    return;
+  }
   if (g && typeof g === 'object') {
     if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');
     const find = () => {
@@ -23737,7 +23766,12 @@ async function openGuidedChecklist(overlay) {
               (it.status ? '<span class="gdc-st">' + escapeHtml(it.status) + '</span>' : '') + '</span>' +
             (it.extra ? '<button type="button" class="gdc-go gdc-extra" data-k="' + k + '">Edit</button>' : '') +
             '<button type="button" class="gdc-go" data-k="' + k + '">' + escapeHtml(it.goLabel || 'Go') + '</button></div>' +
-            (it.go === 'match' && openSet['match:' + it.unit.key] ? '<div class="gdc-match" data-k="' + k + '"></div>' : '');
+            (it.go === 'match' && openSet['match:' + it.unit.key] ? '<div class="gdc-match" data-k="' + k + '"></div>' : '') +
+            (it.holes ? it.holes.map((h) => {
+              const hk = items.push({ id: 'hole', label: h.e.text, go: { kind: 'ws', id: h.e.id, label: h.label } }) - 1;
+              return '<div class="gdc-row gdc-indent gdc-hole"><span class="gdc-chk-warn">○</span><span class="gdc-lab">“' + escapeHtml(h.e.text) + '” <span class="gdc-st">no note for ' + escapeHtml(h.label) + ' yet</span></span>' +
+                '<button type="button" class="gdc-go" data-k="' + hk + '">Write</button></div>';
+            }).join('') : '');
         }).join('') : '') + '</div>';
     }).join('');
     body.querySelectorAll('.gdc-gh').forEach((b) => {
@@ -23838,7 +23872,7 @@ function renderStudySteps(overlay) {
     if (!m || overlay._gdcTok !== tok) return;
     const nx = m.next;
     box.innerHTML = '<div class="study-line gdc-bar"><button type="button" class="gdc-open study-pill-btn" title="The checklist for this chapter">🧭 Guided ' + m.done + '/' + m.total + '</button>' +
-      (nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
+      (nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.barLabel || nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
         '<button type="button" class="gdc-bar-go study-pill-btn">' + escapeHtml(nx.goLabel || 'Go') + '</button>'
         : '<span class="gdc-bar-next">✓ Every step done</span>') +
       '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button></div>';

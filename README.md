@@ -1,3 +1,10 @@
+## New in 7.70.1
+**Word study in the checklist goes to the notes that are missing**
+- **Go on a pair's Word study line** now opens the first word that still needs a note. It opens on the card of the section that needs it, with the cursor in that section's box (*In D′*). Before, Go opened Shape, which could not show which notes were missing.
+- **Under that line, each word still missing a note** is listed with the section it needs (*“book” — no note for D′ yet*) and its own **Write** button.
+- When a pair has no words yet, the button says **Shape**, where you find them.
+- The Steps line names the pair: *Next: Word study, D / D′*.
+
 ## New in 7.70.0
 **Guided study is now one checklist**
 - **The Steps line in Chapter study** is one line: **🧭 Guided 12/31 · Next: D′ as a whole (2/5) · Go · ☰**. Go takes you to the next thing to do. ☰ (or 🧭) opens the whole checklist.
