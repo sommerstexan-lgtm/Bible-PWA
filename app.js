@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.72.0';
+const APP_VERSION = '7.73.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23831,10 +23831,16 @@ async function gdcModel(overlay) {
   }
 
   const kept = await wsLoad(book.id, chapter);
+  let wsChapterDone = false;
   {
     // v7.72.0: the whole chapter's word study, in one place (the Word study screen).
     const m = wsgModel({ book, chapter, s, subs: (() => { const a = []; s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => a.push({ label: it.label, range: it.range })); }); return a; })(), kept });
-    groups[0].items.push({ id: 'wsg', label: 'Word study, the whole chapter', barLabel: 'Word study',
+    // v7.73.0: the whole-chapter words, every one noted: then each pair's word study is covered too
+    // (a word used across the chapter was read in every section it is in), unless the pair has
+    // words of its own still waiting for a note.
+    const cw = m.groups[0].items;
+    wsChapterDone = cw.length > 0 && cw.every((x) => !x.needs.length);
+    groups[0].items.push({ id: 'wsg', label: 'Word study, all words', barLabel: 'Word study',
       status: m.items.length ? m.done + ' of ' + m.items.length + ' words done' : 'no words yet — Repeats, then Add words',
       auto: m.items.length > 0 && m.done === m.items.length, manual: true, go: { kind: 'wsg' }, goLabel: 'Open' });
   }
@@ -23844,7 +23850,7 @@ async function gdcModel(overlay) {
   // v7.71.0: a section's Word study question is answered by its own box, or by a note you wrote
   // for that section on any word you keep (the word's "In A:" note), so it is never asked twice.
   const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label));
-  const qDone = (label, val, pi) => filled(val) || (pi === 1 && wordNoted(label));
+  const qDone = (label, val, pi) => filled(val) || (pi === 1 && (wordNoted(label) || wsChapterDone));
   // "2 of 5 · next: Connects" — which question Go takes you to, not just a count.
   const qStatus = (done, left) => done.length + ' of 5' + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : '');
   const elItem = (el) => {
@@ -23882,8 +23888,10 @@ async function gdcModel(overlay) {
     const missing = new Set(holes.map((h) => h.e.id)).size;
     const name = u.els.map((e) => e.label).join(' / ');
     const it = { id: 'words:' + u.key, label: 'Word study', barLabel: 'Word study, ' + name,
-      status: mine.length ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + (missing ? ' · ' + missing + ' need' + (missing === 1 ? 's' : '') + ' a note for a section' : ' · all noted') : 'no words yet — find them in Shape',
-      auto: mine.length > 0 && !missing, manual: true, go: mine.length ? { kind: 'wsg', unit: u.key } : 'shape-pair', unit: u, goLabel: mine.length ? 'Go' : 'Shape' };
+      status: missing ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + ' · ' + missing + ' need' + (missing === 1 ? 's' : '') + ' a note for a section'
+        : wsChapterDone ? 'covered by the whole-chapter word study' + (mine.length ? ' · ' + mine.length + ' word' + (mine.length === 1 ? '' : 's') + ' here, all noted' : '')
+        : mine.length ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + ' · all noted' : 'no words yet — find them in Shape',
+      auto: (mine.length > 0 || wsChapterDone) && !missing, manual: true, go: mine.length ? { kind: 'wsg', unit: u.key } : 'shape-pair', unit: u, goLabel: mine.length ? 'Go' : 'Shape' };
     // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
     if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
     return it;

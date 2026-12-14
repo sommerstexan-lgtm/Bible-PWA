@@ -1,3 +1,8 @@
+## New in 7.73.0
+**Whole-chapter word study covers the pairs**
+- When every whole-chapter word in **Word study** has its notes, Guided ticks each pair's **Word study** line too (*covered by the whole-chapter word study*). A word followed through the whole chapter was already read in every section it is in, so the pairs need no second word study. A pair still waits if it has words of its own (kept for that pair or one of its sections) that need a note. The same goes for the *Word study* question of each section (A, B …): it is answered once the whole-chapter words are all noted.
+- In *Before you start*, the line is now called *Word study, all words*, counting every word as the Word study screen does.
+
 ## New in 7.72.0
 **Word study: one place, with steps, and it remembers where you were**
 - A green **Word study** button sits in the bar of Chapter study, always in the same place. It opens one screen for the chapter's whole word study:
