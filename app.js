@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.5';
+const APP_VERSION = '7.71.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21564,9 +21564,13 @@ async function paintChapterStudyBody(overlay) {
       // your word study notes, then Main point, so the commentary is written with the words in view.
       // Only the order on screen changes: each answer is saved in the same place as before.
       const CARD_ORDER = [1, 0, 2, 3, 4];
-      const promptLabel = (pi, part) => (pi === 1 ? 'Your word study notes' : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsBook = chapterStudyBook();
       const wsKeptNow = wsBook ? await wsLoad(wsBook.id, chapterStudy.chapter) : [];
+      // v7.71.0: once a word you keep has its own note for this section, that is the word study;
+      // this box is then only for anything more (Guided counts the section's word study as done).
+      const promptLabel = (pi, part, label) => (pi === 1
+        ? (wsKeptNow.some((e) => wsOwnNote(e, label)) ? 'Your word study notes — optional: your notes on the words above already count' : 'Your word study notes')
+        : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsUnits = {};
       const wsAllSubs = [];
       if (partNotes) s.elements.forEach((el) => { const sb = subsectionsFor(partNotes, el); if (sb) sb.items.forEach((it) => wsAllSubs.push(it)); });
@@ -21594,7 +21598,7 @@ async function paintChapterStudyBody(overlay) {
         if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + sid + '"></div>';
         CARD_ORDER.forEach((pi) => {
           const val = (el.answers && el.answers[pi]) || '';
-          html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, false)) + '</p>' +
+          html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, false, el.label)) + '</p>' +
             '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="el" data-ei="' + ei + '" data-pi="' + pi + '" rows="4">' + escapeHtml(val) + '</textarea>';
         });
         const sub = partNotes ? subsectionsFor(partNotes, el) : null;
@@ -21612,7 +21616,7 @@ async function paintChapterStudyBody(overlay) {
             wsUnits[pid] = { label: it.label, range: it.range, partners: csWsPartPartners(sub, k), isPart: true, pairOrder, tie: '', tieLabel: '' };
             if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + pid + '"></div>';
             CARD_ORDER.forEach((pi) => {
-              html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true)) + '</p>' +
+              html += '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true, it.label)) + '</p>' +
                 '<textarea class="cs-answer sn-answer cs-struct-answer" data-kind="sub" data-ei="' + ei + '" data-k="' + k + '" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '" rows="3">' + escapeHtml(String(ans[pi] || '')) + '</textarea>';
             });
             html += '</details>';
@@ -23549,19 +23553,27 @@ async function gdcModel(overlay) {
   const subsAll = [];
   s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => subsAll.push({ label: it.label, range: it.range })); });
   const partsOf = (el) => { const sb = notes ? subsectionsFor(notes, el) : null; return sb ? sb.items : []; };
+  // v7.71.0: a section's Word study question is answered by its own box, or by a note you wrote
+  // for that section on any word you keep (the word's "In A:" note), so it is never asked twice.
+  const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label));
+  const qDone = (label, val, pi) => filled(val) || (pi === 1 && wordNoted(label));
+  // "2 of 5 · next: Connects" — which question Go takes you to, not just a count.
+  const qStatus = (done, left) => done.length + ' of 5' + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : '');
   const elItem = (el) => {
     const ei = s.elements.indexOf(el);
-    const n = GDC_ORDER.filter((pi) => filled(elA(ei, pi))).length;
-    return { id: 'el:' + el.label, label: el.label + (partsOf(el).length ? ' as a whole' : ''), status: n + '/5', auto: n === 5, manual: true,
-      go: { kind: 'el', ei, pis: GDC_ORDER }, missing: GDC_ORDER.filter((pi) => !filled(elA(ei, pi))).map((pi) => GDC_SHORT[pi]) };
+    const left = GDC_ORDER.filter((pi) => !qDone(el.label, elA(ei, pi), pi));
+    const done = GDC_ORDER.filter((pi) => !left.includes(pi));
+    return { id: 'el:' + el.label, label: el.label + (partsOf(el).length ? ' as a whole' : ''), status: qStatus(done, left), auto: !left.length, manual: true,
+      go: { kind: 'el', ei, pis: left.length ? left : GDC_ORDER }, missing: left.map((pi) => GDC_SHORT[pi]) };
   };
   const partsItem = (el) => {
     const ps = partsOf(el);
     if (!ps.length) return null;
-    const counts = ps.map((it) => GDC_ORDER.filter((pi) => filled(subA(it.label, pi))).length);
-    const firstOpen = ps.find((it, k) => counts[k] < 5) || ps[0];
-    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ' ' + counts[k] + '/5').join(' · '), indent: true,
-      auto: counts.every((c) => c === 5), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: GDC_ORDER } };
+    const lefts = ps.map((it) => GDC_ORDER.filter((pi) => !qDone(it.label, subA(it.label, pi), pi)));
+    const k0 = Math.max(0, lefts.findIndex((l) => l.length));
+    const firstOpen = ps[k0];
+    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ' ' + (5 - lefts[k].length) + '/5').join(' · '), indent: true,
+      auto: lefts.every((l) => !l.length), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: lefts[k0].length ? lefts[k0] : GDC_ORDER } };
   };
   const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
   const wordsItem = (u) => {

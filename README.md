@@ -1,3 +1,9 @@
+## New in 7.71.0
+**Guided: your word notes count, and each line says what is next**
+- A section's **Word study** question (one of its 5) is now answered by the notes you write on each word for that section (the *In A:* lines in your word study), not only by the *Your word study notes* box. A section with word notes but an empty box no longer shows as missing its word study, and **Go** no longer takes you to that box.
+- Each section line in the checklist says which question Go opens: *A · 2 of 5 · next: Connects* instead of *1/5*.
+- In Chapter study, the *Your word study notes* box says it is optional once your word notes cover that section.
+
 ## New in 7.70.5
 **Verses stay open in Notes by section**
 - In a word's box (Shape or Chapter study), tapping the blue verse line under **Notes by section** now shows the whole verses right away. Before, the tap folded *Notes by section* shut again when no section note was written yet, so the verses only appeared after opening it a second time. The section now stays open or closed the way you left it.
