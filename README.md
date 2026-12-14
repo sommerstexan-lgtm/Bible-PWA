@@ -1,3 +1,12 @@
+## New in 7.70.0
+**Guided study is now one checklist**
+- **The Steps line in Chapter study** is one line: **🧭 Guided 12/31 · Next: D′ as a whole (2/5) · Go · ☰**. Go takes you to the next thing to do. ☰ (or 🧭) opens the whole checklist.
+- **The checklist** fits on one screen, grouped as *Before you start*, each pair from the outside in (or the story in order: **Pairs / Story**), and *Finish*. Each line has a check, a short status (*3/5*, *2 words · all noted*, *D.1 3/5 · D.2 0/5*) and a **Go** button. Go goes straight to the place: the first empty box on that card (opened, centred, outlined and ready to type), Shape on that pair, Repeats, Listen, the Key verse page, or the Commentary in story order. A group whose lines are all done folds itself away.
+- **Checks tick themselves** when every box on a line is written, or when every word in a pair's word study has its own note for each section it is found in. Any other line can be ticked by hand, even with boxes still empty; it then shows *(marked)*, and tapping the check again unticks it. Ticks you made in the old Guided study and the old Steps line carry over.
+- **Which parts match** opens its choice right in the list (same order, reverse, I'll choose, none). Each matched part pair then gets its own line.
+- **Warnings**, which are not counted: word-study notes not yet sorted by section, and notes that look like shorthand.
+- **Review** is unchanged and still has its own tool. It opens from **Review…** in the checklist or from the tools list. The one-box-at-a-time Guided screens and the separate *Where this chapter stands* page are gone; the checklist does both jobs.
+
 ## New in 7.69.0
 **Word-study notes kept apart, and where a chapter stands**
 - **A section's card shows only its own notes.** On Chapter study's section and part cards, each kept word shows just *In D′.3: …*: no partner's note and no Together note. A word with no note for that section says so.
