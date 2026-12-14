@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.1';
+const APP_VERSION = '7.70.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5922,6 +5922,7 @@ function wsEditor(box, o) {
   const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
     (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + clipBtn(x) + '</div>' + fullHtml(x) +
     '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
+  const single = !multi && w.per.length === 1 ? w.per[0] : null;
   let notes = '';
   if (shown.length) {
     const inner = shown.map(boxHtml).join('');
@@ -5944,7 +5945,8 @@ function wsEditor(box, o) {
       : (o.onRemove ? '<button type="button" class="ws-ed-remove" title="Remove from word study (you can undo)">Remove</button>' : '')) +
     '<span class="ws-ed-saved" aria-live="polite"></span></div>' +
     notes +
-    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b></div>' +
+    // v7.70.2: a word kept for one section shows its verses here too (tap to read them whole).
+    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? clipBtn(single) : '') + '</div>' + (single ? fullHtml(single) : '') +
     '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
@@ -5988,11 +5990,11 @@ function wsEditor(box, o) {
       ev.stopPropagation();
       const f = b.dataset.f;
       if (o.fullOpen.has(f)) o.fullOpen.delete(f); else o.fullOpen.add(f);
-      const y = b.closest('.ws-ed-sect') ? b.closest('.ws-ed-sect').getBoundingClientRect().top : 0;
+      const y = b.closest('.ws-ed-sect, .ws-ed-together') ? b.closest('.ws-ed-sect, .ws-ed-together').getBoundingClientRect().top : 0;
       wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
       const back = box.querySelector('.ws-ed-cliptap[data-f="' + CSS.escape(f) + '"]');
       // Keep the section where it was on screen, so you are back exactly where you were.
-      const sc = back && back.closest('.ws-ed-sect');
+      const sc = back && back.closest('.ws-ed-sect, .ws-ed-together');
       if (sc) { const dy = sc.getBoundingClientRect().top - y; const scroller = sc.closest('.ws-offer, .panel, .cs-scroll'); if (scroller && dy) scroller.scrollTop += dy; }
       if (back && ev.target.classList.contains('ws-ed-fold')) back.focus({ preventScroll: true });
     };

@@ -1,3 +1,7 @@
+## New in 7.70.2
+**A word kept for one section shows its verses**
+- A word kept for one section only (such as *words* for X) now shows its verse line above *Why it matters*, the same as a word kept for a pair: *▸ v. 19 "…heard the words of the law" · v. 21 …*. Tap it to read the whole verses right there, with the word marked. Tap again to fold them. This works in Shape, Chapter study and Repeats.
+
 ## New in 7.70.1
 **Word study in the checklist goes to the notes that are missing**
 - **Go on a pair's Word study line** now opens the first word that still needs a note. It opens on the card of the section that needs it, with the cursor in that section's box (*In D′*). Before, Go opened Shape, which could not show which notes were missing.
