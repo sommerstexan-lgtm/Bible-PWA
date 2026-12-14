@@ -1,3 +1,6 @@
+## New in 7.75.0
+- When every word in **Word study** has its notes, a green card at the top says so and shows **the next step of your study**, with a button to go there and **All steps** for the whole Guided list. It is the same next step as the Guided bar, worked out each time from your saved notes, so the two always agree.
+
 ## New in 7.74.1
 - Chapter study's letter bar stays on one line: when a chapter has many letters (X.1, B′.2 …), they scroll sideways, and **Shape**, **Word study** and **Teaching point** stay at the right. The bar no longer wraps to a second line and takes height from the writing box.
 

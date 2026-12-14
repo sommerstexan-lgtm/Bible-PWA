@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.74.1';
+const APP_VERSION = '7.75.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22501,6 +22501,10 @@ async function openWordStudyGuide(overlay, opts = {}) {
     $('.wsg-count', ov).textContent = m.items.length ? m.done + ' of ' + m.items.length + (m.done === m.items.length ? ' ✓' : '') : '';
     let html = '';
     if (st.removed) html += '<div class="ws-ed-row ws-removed wsg-removed"><span>Removed “' + escapeHtml(st.removed.e.text) + '” from your word study.</span><button type="button" class="ws-ed-restore">Undo</button></div>';
+    // v7.75.0: every word has its notes: say so at the top, where you land, and point to the next
+    // step of the study — the same next step as the Guided bar, worked out from your saved notes.
+    const allDone = m.items.length > 0 && m.done === m.items.length;
+    if (allDone) html += '<div class="wsg-finished"><div class="wsg-fin-h">✓ Word study done — all ' + m.items.length + ' words have their notes</div><div class="wsg-fin-next">Working out the next step…</div></div>';
     html += stepsHtml(m);
     m.groups.forEach((g, gi) => {
       if (g.id === 'chapter' && !g.items.length && m.groups.length > 1) return;
@@ -22566,6 +22570,23 @@ async function openWordStudyGuide(overlay, opts = {}) {
       if (st.open === it.e.id) mountEditor(row, it);
     });
     body.scrollTop = top;
+    const fin = $('.wsg-fin-next', body);
+    if (fin) {
+      gdcModel(overlay).then((gm) => {
+        if (!fin.isConnected) return;
+        const nx = gm && gm.next;
+        if (!nx) { fin.innerHTML = 'Every step of Guided is done. <button type="button" class="gdc-go wsg-fin-tp">Teaching point</button>'; }
+        else {
+          const what = nx.barLabel || nx.label;
+          fin.innerHTML = '<span>Next in your study: <b>' + escapeHtml(/^[A-Z][′'.\d]*$/.test(what) ? 'Section ' + what : what) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
+            '<span class="wsg-fin-btns"><button type="button" class="gdc-go wsg-fin-go">' + escapeHtml(nx.goLabel || 'Go') + ' ›</button><button type="button" class="gdc-go wsg-fin-all" title="The whole checklist">All steps</button></span>';
+          $('.wsg-fin-go', fin).onclick = () => { close(); if (nx.go === 'match') openGuidedChecklist(overlay); else gdcGo(overlay, nx); };
+          $('.wsg-fin-all', fin).onclick = () => { close(); openGuidedChecklist(overlay); };
+        }
+        const t = $('.wsg-fin-tp', fin);
+        if (t) t.onclick = () => { close(); openTeachingPoint(overlay); };
+      }).catch(() => { if (fin.isConnected) fin.textContent = ''; });
+    }
     if (scrollTo) {
       const row = body.querySelector('.wsg-word[data-id="' + CSS.escape(scrollTo) + '"]') || body.querySelector('.wsg-group[data-g="' + scrollTo + '"]');
       if (row) body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;

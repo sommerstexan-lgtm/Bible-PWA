@@ -6094,3 +6094,11 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
   .cs-sect-actions { gap: 0.25rem; }
   .cs-sect-actions .cs-shape-btn, .panel .cs-sect-actions button.cs-shape-btn { padding: 0.1rem 0.5rem; font-size: 0.85rem; }
 }
+
+/* v7.75.0: Word study done — the next step, at the top */
+.wsg-finished { border: 1px solid #2e8b57; background: rgba(46, 139, 87, 0.12); border-radius: 10px; padding: 0.6rem 0.7rem; margin: 0.3rem 0 0.6rem; }
+.wsg-fin-h { font-weight: 700; color: var(--success); margin-bottom: 0.3rem; }
+.wsg-fin-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.wsg-fin-next > span:first-child { flex: 1 1 14rem; }
+.wsg-fin-btns { display: inline-flex; gap: 0.3rem; }
+.panel .wsg-fin-go { background: var(--accent); color: #111; border-color: var(--accent); }
