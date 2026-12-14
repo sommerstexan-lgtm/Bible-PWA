@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.71.0';
+const APP_VERSION = '7.72.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22275,6 +22275,287 @@ function csWireMoveTo(body, s) {
   });
 }
 
+// ----- Word study (v7.72.0) -----
+// One home for a chapter's word study, always behind the same Word study button in Chapter
+// study: 1 find the words, 2 write why each one matters, 3 finished. Every word shows ✓ or what
+// it still needs, Next word goes to the next one not done, and the screen comes back to the word
+// you had open (minimized, closed, or after you leave to look something up).
+const WSG_KEY = 'kjv-wsguide';
+function wsgPlace(key, patch) {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(WSG_KEY) || '{}') || {}; } catch (_) {}
+  if (patch) {
+    all[key] = Object.assign({}, all[key] || {}, patch);
+    try { localStorage.setItem(WSG_KEY, JSON.stringify(all)); } catch (_) {}
+  }
+  return all[key] || {};
+}
+// What a word still needs: [] when done; else the sections it needs a note for ('' = its why).
+// The same rule as Guided's Word study line: a section the word is found in needs its own note.
+function wsgNeeds(e, w) {
+  const sc = e.scope || {};
+  if (sc.type === 'sect') return wsOwnNote(e, sc.label) ? [] : [sc.label];
+  if (sc.type === 'pair') {
+    const found = w.per.filter((x) => x.hits.length).map((x) => x.label);
+    if (!found.length) return wsHasWhy(e) ? [] : [''];
+    return found.filter((l) => !wsOwnNote(e, l));
+  }
+  return wsHasWhy(e) ? [] : [''];
+}
+const wsgNeedText = (needs) => (!needs.length ? 'done'
+  : needs.length === 1 && needs[0] === '' ? 'needs: why it matters'
+  : 'needs a note for ' + needs.filter(Boolean).join(', '));
+async function wsgContext(overlay) {
+  if (!chapterStudy) return null;
+  const book = chapterStudyBook();
+  if (!book) return null;
+  const chapter = chapterStudy.chapter;
+  // Your saved outline; else the one Shape draws (a built-in outline), so words are still found.
+  let s = liveStructDraft() || (overlay && overlay._csStruct) || null;
+  if (!s) s = await resolveChapterStructure(book.id, chapter).catch(() => null);
+  const notes = (overlay && overlay._csOutlineNotes) || null;
+  const subs = [];
+  if (s && notes && Array.isArray(s.elements)) s.elements.forEach((el) => { const sb = subsectionsFor(notes, el); if (sb) sb.items.forEach((it) => subs.push({ label: it.label, range: it.range })); });
+  const kept = await wsLoad(book.id, chapter);
+  return { book, chapter, s, notes, subs, kept, key: book.id + '.' + chapter };
+}
+// The words in order: the whole-chapter words first, then pair by pair (the center last).
+function wsgModel(ctx) {
+  const units = ctx.s ? studyStepUnits(ctx.s) : [];
+  const base = (l) => String(l || '').replace(/\.\d+$/, '');
+  const unitOf = (e) => {
+    const sc = e.scope || {};
+    if (!sc.type || sc.type === 'chapter') return -1;
+    const labs = sc.type === 'pair' ? (sc.labels || []) : [sc.label];
+    return units.findIndex((u) => labs.some((l) => u.els.some((el) => el.label === base(l))));
+  };
+  const groups = [{ id: 'chapter', title: 'Whole chapter', hint: 'Words you follow through the whole chapter', unit: null, items: [] }]
+    .concat(units.map((u) => ({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / ') + (u.center ? ' (center)' : ''),
+      hint: u.els.map((e) => e.note).filter(Boolean).join(' · '), unit: u, items: [] })));
+  ctx.kept.forEach((e) => {
+    const w = wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs);
+    const it = { e, w, needs: wsgNeeds(e, w) };
+    const i = unitOf(e);
+    groups[i >= 0 ? i + 1 : 0].items.push(it);
+  });
+  const items = groups.reduce((a, g) => a.concat(g.items), []);
+  return { units, groups, items, done: items.filter((x) => !x.needs.length).length };
+}
+let wsgOv = null;
+async function openWordStudyGuide(overlay, opts = {}) {
+  overlay = overlay || chapterStudyOverlayEl();
+  if (!overlay || !chapterStudy) return;
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const first = await wsgContext(overlay);
+  if (!first) return;
+  if (wsgOv && wsgOv.isConnected && wsgOv._key === first.key) {
+    wsgOv.classList.remove('is-minimized');
+    document.body.appendChild(wsgOv); // on top again
+    wsgOv._go(opts);
+    return;
+  }
+  if (wsgOv && wsgOv.isConnected) wsgOv.remove();
+  const key = first.key;
+  const ov = document.createElement('div');
+  wsgOv = ov;
+  ov._key = key;
+  ov.className = 'overlay center wsg-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel wsg-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Word study · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
+    '<span class="gdc-count wsg-count"></span>' +
+    '<button type="button" class="wsg-min" aria-label="Minimize" title="Hide it — tap Word study to come back right here">–</button>' +
+    '<button type="button" class="close gdc-close wsg-close" aria-label="Close" title="Close — Word study opens again at this word">×</button></div>' +
+    '<div class="gdc-body wsg-body"></div></div>';
+  document.body.appendChild(ov);
+  const body = $('.wsg-body', ov);
+  const place = wsgPlace(key);
+  const st = { open: place.open || '', removed: null, ctx: first, model: null };
+  const close = () => { wsgPlace(key, { top: body.scrollTop }); ov.remove(); if (wsgOv === ov) wsgOv = null; window.removeEventListener('ws-changed', onChanged); };
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  $('.wsg-close', ov).onclick = close;
+  $('.wsg-min', ov).onclick = () => { wsgPlace(key, { top: body.scrollTop }); ov.classList.add('is-minimized'); showAppStatus('Word study is minimized. Tap Word study to come back right here.', 'info'); };
+  let scrollT = null;
+  body.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => wsgPlace(key, { top: body.scrollTop }), 250); });
+
+  const headHtml = (it) => '<span class="gdc-chk wsg-chk" aria-hidden="true">' + (it.needs.length ? '' : '✓') + '</span>' +
+    '<span class="gdc-lab"><b class="wsg-text">' + escapeHtml(it.e.text) + '</b> ' + wsTagPill(it.e.tag) +
+    '<span class="gdc-st">' + (st.ctx.s ? escapeHtml(wsSummaryText(it.e, it.w) || 'not found') + ' · ' : '') + '<span class="' + (it.needs.length ? 'wsg-need' : 'wsg-ok') + '">' + escapeHtml(wsgNeedText(it.needs)) + '</span></span></span>' +
+    '<span class="wsg-arrow">' + (st.open === it.e.id ? '▾' : '▸') + '</span>';
+  const groupCount = (g) => (g.items.length ? g.items.filter((x) => !x.needs.length).length + ' of ' + g.items.length + ' done' : 'no words yet');
+  const stepsHtml = (m) => {
+    const reps = repSurveyed(key);
+    const total = m.items.length;
+    const all = total && m.done === total;
+    const step = (n, on, title, text, btns) => '<li class="wsg-step' + (on ? ' gdc-done' : '') + '"><span class="gdc-chk wsg-chk">' + (on ? '✓' : n) + '</span>' +
+      '<span class="gdc-lab"><b>' + title + '</b><span class="gdc-st">' + text + '</span></span>' + (btns || '') + '</li>';
+    return '<ol class="wsg-steps">' +
+      step(1, reps && total > 0, 'Find the words', (reps ? 'Repeats looked at ✓' : 'See what the chapter repeats') + ' · ' + (total ? total + ' word' + (total === 1 ? '' : 's') + ' kept' : 'no words kept yet'),
+        '<span class="wsg-btns"><button type="button" class="gdc-go wsg-reps">Repeats</button><button type="button" class="gdc-go wsg-shape">Add words</button></span>') +
+      step(2, all, 'Write why each one matters', total ? m.done + ' of ' + total + ' done' : 'after you add words',
+        total && !all ? '<button type="button" class="gdc-go wsg-next-btn wsg-next-top">Next word ›</button>' : '') +
+      step(3, all, 'Finished', all ? 'every word has its notes' : 'when every word below has a ✓') +
+      '</ol>';
+  };
+  const scopeChoices = (cur) => {
+    const list = [{ type: 'chapter' }];
+    (st.model ? st.model.units : []).forEach((u) => {
+      if (u.els.length === 2) list.push({ type: 'pair', labels: u.els.map((e) => e.label) });
+      u.els.forEach((el) => list.push({ type: 'sect', label: el.label }));
+    });
+    if (cur && !list.some((x) => wsScopeKey(x) === wsScopeKey(cur))) list.push(cur);
+    return list;
+  };
+  const upd = async (id, fn) => {
+    const list = await wsLoad(st.ctx.book.id, st.ctx.chapter);
+    const x = list.find((y) => y.id === id);
+    if (!x) return false;
+    const out = fn(x, list);
+    await wsSave(st.ctx.book.id, st.ctx.chapter, Array.isArray(out) ? out : list);
+    return true;
+  };
+  const mountEditor = (row, it) => {
+    const e = it.e;
+    const box = $('.wsg-ed', row);
+    box.innerHTML = '<div class="wsg-ed-bar"><button type="button" class="wsg-done">Done ✓</button><button type="button" class="wsg-next-btn">Next word ›</button></div><div class="wsg-ed-body"></div>';
+    $('.wsg-done', box).onclick = () => { st.open = ''; wsgPlace(key, { open: '' }); paint(); };
+    $('.wsg-next-btn', box).onclick = () => goNext();
+    const sc = e.scope || {};
+    wsEditor($('.wsg-ed-body', box), {
+      e, justAdded: false, focus: false, here: sc.type === 'sect' ? sc.label : '',
+      where: () => wsWhere(e, st.ctx.book, st.ctx.chapter, st.ctx.s, st.ctx.subs),
+      verse: (n) => { const v = sectionVerses(st.ctx.book, st.ctx.chapter, String(n))[0]; return v ? v.text : ''; },
+      choices: () => scopeChoices(e.scope),
+      onScope: async (nsc) => {
+        if (st.ctx.kept.some((x) => x.id !== e.id && wsSameMatch(x, e) && wsScopeKey(x.scope) === wsScopeKey(nsc))) {
+          showAppStatus('“' + e.text + '” is already kept for ' + wsScopeName(nsc) + '.', 'fail');
+          return false;
+        }
+        e.scope = nsc;
+        await upd(e.id, (x) => { x.scope = nsc; });
+        return true;
+      },
+      onTag: async (tag) => { e.tag = tag; await upd(e.id, (x) => { x.tag = tag; }); },
+      onWhy: async (f, text) => { wsSetNote(e, f, text); await upd(e.id, (x) => { wsSetNote(x, f, text); }); },
+      onSplit: async () => { e.split = true; await upd(e.id, (x) => { x.split = true; }); },
+      onRemove: async () => {
+        st.removed = { e: Object.assign({}, e), at: st.ctx.kept.findIndex((x) => x.id === e.id) };
+        st.open = '';
+        wsgPlace(key, { open: '' });
+        await upd(e.id, (x, list) => list.filter((y) => y.id !== x.id));
+        return null;
+      }
+    });
+  };
+  // Draw everything again. The open word keeps its editor; the list stays where it was.
+  let painting = null;
+  const paint = async (scrollTo) => {
+    const ctx = await wsgContext(overlay);
+    if (!ctx || ctx.key !== key || !ov.isConnected) return;
+    st.ctx = ctx;
+    const m = wsgModel(ctx);
+    st.model = m;
+    if (st.open && !m.items.some((x) => x.e.id === st.open)) st.open = '';
+    const top = body.scrollTop;
+    $('.wsg-count', ov).textContent = m.items.length ? m.done + ' of ' + m.items.length + (m.done === m.items.length ? ' ✓' : '') : '';
+    let html = '';
+    if (st.removed) html += '<div class="ws-ed-row ws-removed wsg-removed"><span>Removed “' + escapeHtml(st.removed.e.text) + '” from your word study.</span><button type="button" class="ws-ed-restore">Undo</button></div>';
+    html += stepsHtml(m);
+    m.groups.forEach((g, gi) => {
+      if (g.id === 'chapter' && !g.items.length && m.groups.length > 1) return;
+      html += '<section class="gdc-group wsg-group" data-g="' + gi + '"><div class="gdc-gh wsg-gh">' + escapeHtml(g.title) +
+        '<span class="gdc-gn">' + groupCount(g) + '</span></div>' +
+        (g.hint ? '<div class="wsg-hint">' + escapeHtml(g.hint) + '</div>' : '') +
+        g.items.map((it) => '<div class="wsg-word' + (it.needs.length ? '' : ' gdc-done') + (st.open === it.e.id ? ' wsg-open' : '') + '" data-id="' + attrEsc(it.e.id) + '">' +
+          '<button type="button" class="gdc-row wsg-head" aria-expanded="' + (st.open === it.e.id) + '">' + headHtml(it) + '</button>' +
+          '<div class="wsg-ed"></div></div>').join('') +
+        (g.unit ? '<button type="button" class="wsg-add" data-g="' + gi + '">＋ Find words in ' + escapeHtml(g.unit.els.map((e) => e.label).join(' / ')) + ' (Shape)</button>' : '') +
+        '</section>';
+    });
+    if (!m.items.length) html += '<p class="wsg-empty">No words yet. Start with <b>Repeats</b> to see what the chapter repeats, then <b>Add words</b>: in Shape, tap a word in the verses and <b>＋ Add to word study</b>. Come back here to write why each one matters.</p>';
+    body.innerHTML = html;
+    const undo = $('.ws-ed-restore', body);
+    if (undo) undo.onclick = async () => {
+      const r = st.removed;
+      st.removed = null;
+      const list = await wsLoad(ctx.book.id, ctx.chapter);
+      if (!list.some((x) => x.id === r.e.id)) list.splice(Math.max(0, Math.min(r.at, list.length)), 0, r.e);
+      st.open = r.e.id;
+      await wsSave(ctx.book.id, ctx.chapter, list);
+    };
+    $('.wsg-reps', body).onclick = () => openRepeats(ctx.book, ctx.chapter);
+    $('.wsg-shape', body).onclick = () => openShapeFromChapterStudy(overlay);
+    const nt = $('.wsg-next-top', body);
+    if (nt) nt.onclick = () => goNext();
+    $$('.wsg-add', body).forEach((b) => {
+      const g = m.groups[Number(b.dataset.g)];
+      b.onclick = () => openStructureShape(ctx.book, ctx.chapter, { focusLabel: g.unit.els[0].label, studyOverlay: overlay });
+    });
+    $$('.wsg-word', body).forEach((row) => {
+      const it = m.items.find((x) => x.e.id === row.dataset.id);
+      $('.wsg-head', row).onclick = () => {
+        st.open = st.open === it.e.id ? '' : it.e.id;
+        st.removed = null;
+        wsgPlace(key, { open: st.open });
+        paint(st.open);
+      };
+      if (st.open === it.e.id) mountEditor(row, it);
+    });
+    body.scrollTop = top;
+    if (scrollTo) {
+      const row = body.querySelector('.wsg-word[data-id="' + CSS.escape(scrollTo) + '"]') || body.querySelector('.wsg-group[data-g="' + scrollTo + '"]');
+      if (row) body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    }
+  };
+  // Only the ✓ and the counts change while you type, so the box you are writing in stays put.
+  const refreshHeads = async () => {
+    const ctx = await wsgContext(overlay);
+    if (!ctx || ctx.key !== key) return;
+    st.ctx = ctx;
+    const m = wsgModel(ctx);
+    const same = st.model && m.items.length === st.model.items.length && m.items.every((x, i) => x.e.id === st.model.items[i].e.id);
+    if (!same) return;
+    st.model = m;
+    $('.wsg-count', ov).textContent = m.items.length ? m.done + ' of ' + m.items.length + (m.done === m.items.length ? ' ✓' : '') : '';
+    m.items.forEach((it) => {
+      const row = body.querySelector('.wsg-word[data-id="' + CSS.escape(it.e.id) + '"]');
+      if (!row) return;
+      row.classList.toggle('gdc-done', !it.needs.length);
+      $('.wsg-head', row).innerHTML = headHtml(it);
+    });
+    $$('.wsg-group', body).forEach((sec) => { const g = m.groups[Number(sec.dataset.g)]; const n = $('.gdc-gn', sec); if (g && n) n.textContent = groupCount(g); });
+  };
+  const goNext = () => {
+    const m = st.model;
+    if (!m) return;
+    const order = m.items;
+    const at = order.findIndex((x) => x.e.id === st.open);
+    const rest = order.slice(at + 1).concat(order.slice(0, Math.max(0, at + 1)));
+    const nx = rest.find((x) => x.needs.length && x.e.id !== st.open);
+    if (!nx) { showAppStatus('Every word has its notes ✓', 'done'); st.open = ''; wsgPlace(key, { open: '' }); paint(); return; }
+    st.open = nx.e.id;
+    st.removed = null;
+    wsgPlace(key, { open: st.open });
+    paint(st.open);
+  };
+  ov._go = (o) => {
+    if (o && o.id) { st.open = o.id; wsgPlace(key, { open: o.id }); paint(o.id); return; }
+    if (o && o.unit && st.model) { const gi = st.model.groups.findIndex((g) => g.unit && g.unit.key === o.unit); if (gi >= 0) { paint(String(gi)); return; } }
+    paint();
+  };
+  const onChanged = (ev) => {
+    if (!ov.isConnected) { window.removeEventListener('ws-changed', onChanged); return; }
+    if (ev.detail && ev.detail.key !== key) return;
+    const act = document.activeElement;
+    if (act && act.tagName === 'TEXTAREA' && ov.contains(act)) { refreshHeads(); return; }
+    clearTimeout(painting);
+    painting = setTimeout(() => paint(), 60);
+  };
+  window.addEventListener('ws-changed', onChanged);
+  await paint();
+  if (opts.id || opts.unit) ov._go(opts);
+  else if (st.open) paint(st.open);
+  else if (place.top) body.scrollTop = place.top;
+}
+
 // ----- Guided study (v7.67.0) -----
 // A checklist for a chapter, one box at a time, like the checklists of a flight: read it through,
 // see what it repeats, check the outline, then each pair side by side (outside in, the center last)
@@ -23550,6 +23831,13 @@ async function gdcModel(overlay) {
   }
 
   const kept = await wsLoad(book.id, chapter);
+  {
+    // v7.72.0: the whole chapter's word study, in one place (the Word study screen).
+    const m = wsgModel({ book, chapter, s, subs: (() => { const a = []; s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => a.push({ label: it.label, range: it.range })); }); return a; })(), kept });
+    groups[0].items.push({ id: 'wsg', label: 'Word study, the whole chapter', barLabel: 'Word study',
+      status: m.items.length ? m.done + ' of ' + m.items.length + ' words done' : 'no words yet — Repeats, then Add words',
+      auto: m.items.length > 0 && m.done === m.items.length, manual: true, go: { kind: 'wsg' }, goLabel: 'Open' });
+  }
   const subsAll = [];
   s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => subsAll.push({ label: it.label, range: it.range })); });
   const partsOf = (el) => { const sb = notes ? subsectionsFor(notes, el) : null; return sb ? sb.items : []; };
@@ -23595,8 +23883,9 @@ async function gdcModel(overlay) {
     const name = u.els.map((e) => e.label).join(' / ');
     const it = { id: 'words:' + u.key, label: 'Word study', barLabel: 'Word study, ' + name,
       status: mine.length ? mine.length + ' word' + (mine.length === 1 ? '' : 's') + (missing ? ' · ' + missing + ' need' + (missing === 1 ? 's' : '') + ' a note for a section' : ' · all noted') : 'no words yet — find them in Shape',
-      auto: mine.length > 0 && !missing, manual: true, go: 'shape-pair', unit: u, goLabel: holes.length ? 'Go' : 'Shape' };
-    if (holes.length) { it.go = { kind: 'ws', id: holes[0].e.id, label: holes[0].label }; it.holes = holes; }
+      auto: mine.length > 0 && !missing, manual: true, go: mine.length ? { kind: 'wsg', unit: u.key } : 'shape-pair', unit: u, goLabel: mine.length ? 'Go' : 'Shape' };
+    // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
+    if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
     return it;
   };
   const pairItems = (u, withSections) => {
@@ -23729,6 +24018,7 @@ async function gdcGo(overlay, it) {
     }, 150);
     return;
   }
+  if (g && typeof g === 'object' && g.kind === 'wsg') { openWordStudyGuide(overlay, { id: g.id, unit: g.unit }); return; }
   if (g && typeof g === 'object' && g.kind === 'ws') {
     // The word's editor on the card of the section that needs the note, its box for that section ready.
     if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');
@@ -23825,7 +24115,7 @@ async function openGuidedChecklist(overlay) {
             '<button type="button" class="gdc-go" data-k="' + k + '">' + escapeHtml(it.goLabel || 'Go') + '</button></div>' +
             (it.go === 'match' && openSet['match:' + it.unit.key] ? '<div class="gdc-match" data-k="' + k + '"></div>' : '') +
             (it.holes ? it.holes.map((h) => {
-              const hk = items.push({ id: 'hole', label: h.e.text, go: { kind: 'ws', id: h.e.id, label: h.label } }) - 1;
+              const hk = items.push({ id: 'hole', label: h.e.text, go: { kind: 'wsg', id: h.e.id } }) - 1;
               return '<div class="gdc-row gdc-indent gdc-hole"><span class="gdc-chk-warn">○</span><span class="gdc-lab">“' + escapeHtml(h.e.text) + '” <span class="gdc-st">no note for ' + escapeHtml(h.label) + ' yet</span></span>' +
                 '<button type="button" class="gdc-go" data-k="' + hk + '">Write</button></div>';
             }).join('') : '');
@@ -24251,6 +24541,8 @@ function updateSectionBar(overlay) {
     html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-compare-btn" id="cs-compare-btn" hidden>Compare</button>';
+    // v7.72.0: one home for the word study, always here.
+    html += '<button type="button" class="cs-shape-btn cs-ws-btn" id="cs-ws-btn" title="Your word study for this chapter: what is done, what is next">Word study</button>';
     // v7.11.1: rebuild the bar only when its buttons change. Saving an answer used to rebuild it
     // while a letter was being tapped, so the tap was lost and a second tap was needed.
     const rebuild = bar._csSig !== html;
@@ -24272,6 +24564,8 @@ function updateSectionBar(overlay) {
     if (!rebuild) return;
     const csShape = bar.querySelector('#cs-shape-btn');
     if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
+    const csWs = bar.querySelector('#cs-ws-btn');
+    if (csWs) csWs.onclick = () => openWordStudyGuide(overlay);
     bar.querySelectorAll('.cs-sect').forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.sect;

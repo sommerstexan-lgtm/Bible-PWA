@@ -1,3 +1,13 @@
+## New in 7.72.0
+**Word study: one place, with steps, and it remembers where you were**
+- A green **Word study** button sits in the bar of Chapter study, always in the same place. It opens one screen for the chapter's whole word study:
+  1. **Find the words**: **Repeats** (what the chapter repeats) and **Add words** (Shape, where you tap a word and keep it).
+  2. **Write why each one matters**: *3 of 9 done*, with **Next word ›** to go to the next word still missing a note.
+  3. **Finished**: ticks when every word has its notes.
+- Below the steps, every word you keep: the whole-chapter words first, then pair by pair. Each shows ✓, or what it still needs (*needs a note for A′*, *needs: why it matters*). Tap a word to write its notes right there; **Done ✓** folds it, **Next word ›** moves on.
+- It comes back to the word you had open: after **–** (minimize), after **×**, and after you leave to look something up. Tap **Word study** and you are where you left off.
+- Guided: *Word study, the whole chapter* is in *Before you start*, and each pair's **Word study** Go (and **Write** under a word) now opens this screen at that word.
+
 ## New in 7.71.0
 **Guided: your word notes count, and each line says what is next**
 - A section's **Word study** question (one of its 5) is now answered by the notes you write on each word for that section (the *In A:* lines in your word study), not only by the *Your word study notes* box. A section with word notes but an empty box no longer shows as missing its word study, and **Go** no longer takes you to that box.

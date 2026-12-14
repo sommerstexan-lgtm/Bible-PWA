@@ -6019,3 +6019,35 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
   .gdc-panel .gdc-close { order: 1; margin-left: auto; }
   .gdc-panel .gdc-count, .gdc-panel .gdc-order, .gdc-panel .gdc-review { order: 2; }
 }
+
+/* v7.72.0: Word study — one home for a chapter's word study */
+.cs-ws-btn, .panel button.cs-ws-btn { background: #8fd694; margin-left: 0.4rem; }
+.cs-sect-clear + .cs-ws-btn, .panel .cs-sect-clear + button.cs-ws-btn { margin-left: auto; }
+.wsg-panel .gdc-head { gap: 0.5rem; }
+.wsg-panel button.wsg-min { background: none; border: none; color: var(--text); font-size: 1.5rem; line-height: 1; min-height: 36px; min-width: 0; width: auto; padding: 0 0.4rem; }
+.wsg-steps { list-style: none; margin: 0.3rem 0 0.6rem; padding: 0.4rem; border: 1px solid var(--border); border-radius: 10px; }
+.wsg-step { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.2rem; flex-wrap: wrap; }
+.wsg-panel .wsg-step .gdc-chk { display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+.wsg-btns { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+.wsg-gh { cursor: default; }
+.wsg-hint { font-size: 0.85rem; opacity: 0.7; margin: -0.3rem 0 0.2rem 0.3rem; }
+.wsg-panel .gdc-head { flex-wrap: nowrap; }
+.wsg-panel .gdc-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.wsg-panel .gdc-count { flex: 0 0 auto; }
+.wsg-word { border-radius: 8px; margin: 0.1rem 0; }
+.wsg-word.wsg-open { outline: 1px solid var(--accent); background: rgba(79, 195, 247, 0.06); }
+.panel button.wsg-head { width: 100%; min-height: 44px; background: none; border: none; color: var(--text); text-align: left; cursor: pointer; font-weight: 400; }
+.wsg-panel .wsg-chk { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--text-dim); flex: 0 0 auto; font-weight: 700; font-size: 0.9rem; }
+.wsg-panel .gdc-done > .wsg-head .wsg-chk, .wsg-panel .wsg-step.gdc-done .wsg-chk { background: #2e8b57; border-color: #2e8b57; color: #fff; }
+.wsg-text { font-size: 1.05rem; }
+.wsg-need { color: #e0a030; }
+.wsg-ok { color: var(--success); }
+.wsg-arrow { flex: 0 0 auto; opacity: 0.7; }
+.wsg-ed:empty { display: none; }
+.wsg-ed { padding: 0 0.4rem 0.5rem; }
+.wsg-ed-bar { display: flex; justify-content: flex-end; gap: 0.4rem; margin: 0 0 0.3rem; }
+.panel .wsg-ed-bar button { min-height: 36px; width: auto; padding: 0 0.9rem; border-radius: 999px; font-weight: 700; }
+.panel .wsg-ed-bar .wsg-next-btn, .panel button.wsg-next-top { background: var(--accent); color: #111; border-color: var(--accent); }
+.panel button.wsg-add { width: auto; min-height: 34px; margin: 0.2rem 0 0.4rem 0.3rem; padding: 0 0.8rem; border-radius: 999px; font-size: 0.85rem; background: none; border: 1px dashed var(--border); color: var(--text-dim); }
+.wsg-empty { opacity: 0.85; padding: 0.4rem; }
+.wsg-removed { margin: 0.3rem 0; }
