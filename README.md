@@ -1,3 +1,7 @@
+## New in 7.70.3
+**The center (and any section without a partner) has its word study in the checklist**
+- In the Guided checklist, a section with no partner, such as the center X, now has its own **Word study** line, as every pair already had. It lists each word still without a note (*"words" — no note for X yet*) with **Write**, which opens that word on X's card with the verses and the cursor in its box. In Story order it is the line just after the section.
+
 ## New in 7.70.2
 **A word kept for one section shows its verses**
 - A word kept for one section only (such as *words* for X) now shows its verse line above *Why it matters*, the same as a word kept for a pair: *▸ v. 19 "…heard the words of the law" · v. 21 …*. Tap it to read the whole verses right there, with the word marked. Tap again to fold them. This works in Shape, Chapter study and Repeats.

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.70.2';
+const APP_VERSION = '7.70.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23598,14 +23598,19 @@ async function gdcModel(overlay) {
   const units = studyStepUnits(s);
   if (order === 'story') {
     const items = [];
-    s.elements.forEach((el) => { items.push(elItem(el)); const p = partsItem(el); if (p) items.push(p); });
+    s.elements.forEach((el) => {
+      items.push(elItem(el)); const p = partsItem(el); if (p) items.push(p);
+      // A section with no partner (the center) has its word study here, as a pair has in its group.
+      const lone = units.find((u) => u.groupIdx < 0 && u.els[0] === el);
+      if (lone) items.push(Object.assign(wordsItem(lone), { label: 'Word study, ' + el.label }));
+    });
     groups.push({ id: 'story', title: 'The story, in order', items });
     units.filter((u) => u.groupIdx >= 0).forEach((u) => groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / '), items: pairItems(u, false) }));
   } else {
     units.forEach((u) => {
       if (u.groupIdx >= 0) groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / '), items: pairItems(u, true) });
       else {
-        const items = [];
+        const items = [wordsItem(u)];
         u.els.forEach((el) => { items.push(elItem(el)); const p = partsItem(el); if (p) items.push(p); });
         groups.push({ id: 'u:' + u.key, title: u.label + (u.center ? ' (center)' : ''), items });
       }
