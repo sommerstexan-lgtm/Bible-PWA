@@ -1,3 +1,6 @@
+## New in 7.74.1
+- Chapter study's letter bar stays on one line: when a chapter has many letters (X.1, B′.2 …), they scroll sideways, and **Shape**, **Word study** and **Teaching point** stay at the right. The bar no longer wraps to a second line and takes height from the writing box.
+
 ## New in 7.74.0
 **Two word-study courses, and the one teaching point**
 - **Course 1, the whole chapter (leading words).** In **Word study**, a whole-chapter word is done when it has a note for *each section it is in* and its **why across the chapter** (how the writer develops it). One general note no longer counts for every section.

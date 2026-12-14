@@ -6083,3 +6083,14 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
 .wsg-step-body .gdc-lab { display: block; }
 .wsg-step-btns { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
 .wsg-step-btns .wsg-btns { display: contents; }
+
+/* v7.74.1: Chapter study's section bar on one line: letters scroll sideways, actions stay right */
+.cs-section-bar, .cs-panel .cs-section-bar { flex-wrap: nowrap; align-items: center; }
+.cs-sect-letters { display: flex; gap: 0.25rem; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.cs-sect-letters > button { flex: 0 0 auto; }
+.cs-sect-actions { display: flex; gap: 0.4rem; flex: 0 0 auto; align-items: center; }
+.cs-sect-actions .cs-shape-btn, .panel .cs-sect-actions button.cs-shape-btn { margin-left: 0; white-space: nowrap; }
+@media (max-width: 700px) {
+  .cs-sect-actions { gap: 0.25rem; }
+  .cs-sect-actions .cs-shape-btn, .panel .cs-sect-actions button.cs-shape-btn { padding: 0.1rem 0.5rem; font-size: 0.85rem; }
+}

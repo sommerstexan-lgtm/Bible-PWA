@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.74.0';
+const APP_VERSION = '7.74.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24741,7 +24741,9 @@ function updateSectionBar(overlay) {
     let csNotes = null;
     try { csNotes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes); } catch (_) {}
     overlay._csOutlineNotes = csNotes;
-    let html = '';
+    // v7.74.1: the letters scroll sideways in their own row part; the action buttons stay at the right,
+    // so the bar is always one line and the writing box keeps its height.
+    let html = '<div class="cs-sect-letters">';
     if (hasStructure) {
       s.elements.forEach((el, ei) => {
         const id = 'el-' + ei;
@@ -24764,12 +24766,13 @@ function updateSectionBar(overlay) {
         html += '<button type="button" class="cs-sect cs-sect-ghost" data-sect="empty" data-label="' + escapeHtml(lab) + '">' + escapeHtml(lab) + '</button>';
       });
     }
-    html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button>';
+    html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button></div><div class="cs-sect-actions">';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-compare-btn" id="cs-compare-btn" hidden>Compare</button>';
     // v7.72.0: one home for the word study, always here.
     html += '<button type="button" class="cs-shape-btn cs-ws-btn" id="cs-ws-btn" title="Your word study for this chapter: what is done, what is next">Word study</button>';
     if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-tp-btn" id="cs-tp-btn" title="Your notes arranged toward the one point the writer teaches">Teaching point</button>';
+    html += '</div>';
     // v7.11.1: rebuild the bar only when its buttons change. Saving an answer used to rebuild it
     // while a letter was being tapped, so the tap was lost and a second tap was needed.
     const rebuild = bar._csSig !== html;
