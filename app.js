@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.76.0';
+const APP_VERSION = '7.77.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5653,22 +5653,53 @@ function wsMatchOf(text) {
 }
 // v7.76.0: one mark wherever a word is shown: 'noted' (✓, it has your notes), 'kept' (○, kept in
 // your word study, no notes yet) or '' (not kept). Worked out from your saved notes each time.
-function wsMarkOf(kept, m) {
+// v7.77.0: with labels (the section or pair on screen), ✓ means a note for each of them; a word
+// with notes only for other sections is 'partial' (◐). Every entry for the word counts (a word
+// can be kept more than once: for the chapter, a pair, a section).
+const wsNoteFor = (list, l) => list.some((e) => !!wsOwnNote(e, l) ||
+  Object.keys(e.whyBy || {}).some((k) => k.indexOf(l + '.') === 0 && String(e.whyBy[k] || '').trim()));
+// Where a note belongs, in words: "In A′", "Together", "Across the chapter".
+const wsNoteLab = (x, n) => (n.label ? 'In ' + n.label : (x.scope || {}).type === 'sect' ? 'In ' + x.scope.label : (wsTogetherName(x) || 'Note'));
+function wsMarkOf(kept, m, labels) {
   const list = (kept || []).filter((e) => wsSameMatch(e, m));
   if (!list.length) return '';
-  return list.some((e) => wsHasWhy(e)) ? 'noted' : 'kept';
+  const any = list.some((e) => wsHasWhy(e));
+  const labs = (labels || []).filter(Boolean);
+  if (!labs.length) return any ? 'noted' : 'kept';
+  if (labs.every((l) => wsNoteFor(list, l))) return 'noted';
+  return any ? 'partial' : 'kept';
 }
-const WS_MARK_TITLE = { noted: '✓ In your word study, with your notes', kept: '○ In your word study — no notes yet' };
+function wsMarkTitle(kept, m, labels, mark) {
+  if (mark === 'noted') return '✓ In your word study, with your notes' + ((labels || []).length ? ' for ' + labels.join(' and ') : '');
+  if (mark === 'kept') return '○ In your word study — no notes yet';
+  if (mark === 'partial') {
+    const list = (kept || []).filter((e) => wsSameMatch(e, m));
+    const missing = labels.filter((l) => !wsNoteFor(list, l));
+    return '◐ You have notes on this word, but none yet for ' + missing.join(' or ') + ' — tap it to see what you wrote';
+  }
+  return '';
+}
+// The section(s) a word button belongs to: its card, or the pair (or section) on screen.
+function wsChipLabels(el) {
+  const card = el.closest('.shape-card[data-label]');
+  if (card) return [card.dataset.label];
+  const box = el.closest('#shape-compare') || el.closest('.shape-body');
+  const ws = box && box.querySelector('.ws-panel');
+  if (!ws) return [];
+  return ws.dataset.pair ? ws.dataset.pair.split('/') : ws.dataset.sect ? [ws.dataset.sect] : [];
+}
 // Mark the word buttons inside root (Shape's shared and repeated words, the lens).
 function wsDecorate(root, kept) {
   if (!root) return;
   root.querySelectorAll('.shape-chip[data-stem], .shape-chip[data-phrase], .lens-chip[data-text]').forEach((el) => {
     const m = el.dataset.stem ? { stem: el.dataset.stem } : el.dataset.phrase ? { phrase: el.dataset.phrase } : wsMatchOf(el.dataset.text);
-    const mark = wsMarkOf(kept, m);
+    const labels = el.classList.contains('lens-chip') ? [] : wsChipLabels(el);
+    const mark = wsMarkOf(kept, m, labels);
     el.classList.toggle('wsm-noted', mark === 'noted');
     el.classList.toggle('wsm-kept', mark === 'kept');
+    el.classList.toggle('wsm-partial', mark === 'partial');
     if (el.dataset.baseTitle === undefined) el.dataset.baseTitle = el.getAttribute('title') || '';
-    const t = [el.dataset.baseTitle, mark ? WS_MARK_TITLE[mark] : ''].filter(Boolean).join(' — ');
+    const t = [el.dataset.baseTitle, mark ? wsMarkTitle(kept, m, labels, mark) : ''].filter(Boolean).join(' — ');
     if (t) el.setAttribute('title', t); else el.removeAttribute('title');
   });
 }
@@ -5975,7 +6006,14 @@ function wsEditor(box, o) {
   const targets = sc.type === 'pair' ? sects : shown;
   // A box drawn again drops its old boxes; their blur must not write old text back.
   const gen = (box._wsGen = (box._wsGen || 0) + 1);
-  box.innerHTML = '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
+  // v7.77.0: the same word kept another time (for the chapter, another pair or section): what
+  // you wrote there, read-only, so you never have to go and look for it.
+  const others = (o.keptAll ? o.keptAll() : []).filter((x) => x && x.id !== e.id && wsSameMatch(x, e) && wsHasWhy(x));
+  const othersHtml = others.length ? '<details class="ws-ed-others" open><summary>Your other notes on “' + escapeHtml(e.text) + '”</summary>' +
+    others.map((x) => '<div class="ws-ed-other"><span class="ws-ed-other-sc">Kept for ' + escapeHtml(wsScopeName(x.scope)) + '</span>' +
+      wsNoteLines(x, []).map((n) => '<p><span class="ws-note-lab">' + escapeHtml(wsNoteLab(x, n) + ':') + '</span> ' + escapeHtml(n.text).replace(/\n/g, '<br>') + '</p>').join('') + '</div>').join('') +
+    '</details>' : '';
+  box.innerHTML = othersHtml + '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
     '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
     '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
@@ -6641,7 +6679,7 @@ function wsMountPanel(cmp, panel, ctx) {
       $('.ws-more', row).onclick = () => { openId = openId === e.id ? '' : e.id; paint(); if (openId) markInCards(e); };
       const mount = $('.ws-ed-mount', row);
       if (mount) wsEditor(mount, {
-        e, justAdded: false, here: here.length === 1 ? here[0] : '',
+        e, justAdded: false, here: here.length === 1 ? here[0] : '', keptAll: () => items,
         where: () => where(e),
         verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
         choices: () => scopeChoices(e.scope),
@@ -6718,7 +6756,7 @@ function wsMountPanel(cmp, panel, ctx) {
       };
     };
     const drawEdit = (e, justAdded) => wsEditor(box, {
-      e, justAdded, here: sectLabel,
+      e, justAdded, here: sectLabel, keptAll: () => items,
       where: () => wsWhere(e, book, chapterNum, structure, subs),
       verse: (n) => { const v = sectionVerses(book, chapterNum, String(n))[0]; return v ? v.text : ''; },
       choices: () => scopeChoices(e.scope),
@@ -6869,7 +6907,13 @@ function csWsBlockHtml(ctx, unit) {
       (() => {
         const own = wsOwnNote(e, unit.label);
         return (own ? '<div class="cs-ws-why"><span class="ws-note-lab">In ' + escapeHtml(unit.label) + ':</span> ' + escapeHtml(own).replace(/\n/g, '<br>') + '</div>'
-          : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.</div>') +
+          : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.' +
+            // v7.77.0: what you already wrote about this word elsewhere, so you need not go and find it.
+            (() => {
+              const lines = kept.filter((x) => wsSameMatch(x, e)).flatMap((x) => wsNoteLines(x, []).map((n) => ({ n, x })));
+              return lines.length ? '<div class="cs-ws-else"><span class="ws-note-lab">Your notes elsewhere:</span>' + lines.map(({ n, x }) =>
+                '<div>' + escapeHtml(wsNoteLab(x, n) + ': ') + escapeHtml(n.text) + '</div>').join('') + '</div>' : '';
+            })() + '</div>') +
           (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
       })() + '</li>').join('') + '</ul></div>';
   }
@@ -6878,9 +6922,11 @@ function csWsBlockHtml(ctx, unit) {
     const m = wsMatchOf(text);
     const k = m.stem || m.phrase;
     const isKept = keptStems.has(k);
-    const noted = isKept && wsMarkOf(keptRel, m) === 'noted';
-    return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip' + (noted ? ' wsm-noted' : ' wsm-kept') : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
-      (isKept ? ' data-kept="1" title="' + (noted ? 'In your word study, with your notes' : 'In your word study, no notes yet') + ': tap to tag it and write why it matters"' : ' title="Keep in your word study"') + '>' + (isKept ? (noted ? '✓ ' : '○ ') : '＋ ') + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
+    // v7.77.0: ✓ only with a note for this card's section; ◐ notes elsewhere, none here yet.
+    const mk = isKept ? (wsMarkOf(kept, m, [unit.label]) || 'kept') : '';
+    const sym = { noted: '✓ ', partial: '◐ ', kept: '○ ' }[mk] || '＋ ';
+    return '<button type="button" class="cs-ws-chip' + (isKept ? ' cs-ws-kept-chip wsm-' + mk : '') + '" data-text="' + attrEsc(text) + '" data-sc="' + attrEsc(JSON.stringify(sc)) + '"' +
+      (isKept ? ' data-kept="1" title="' + attrEsc(wsMarkTitle(kept, m, [unit.label], mk)) + '"' : ' title="Keep in your word study"') + '>' + sym + escapeHtml(text) + (count ? ' <span class="shape-rn">' + count + '</span>' : '') + '</button>';
   };
   let found = '';
   unit.partners.forEach((p) => {
@@ -6897,7 +6943,7 @@ function csWsBlockHtml(ctx, unit) {
   found += '<p class="cs-ws-line"><span class="cs-ws-lab">Repeated in ' + escapeHtml(unit.label) + ':</span> ' +
     (reps.length ? reps.map((r) => chip(r.word, { type: 'sect', label: unit.label }, r.count)).join(' ') : '<i>no word is used twice</i>') + '</p>';
   html += '<div class="cs-ws-found"><p class="cs-ws-h">Found in the verses' + (unit.partners.length ? '' : (unit.isPart ? ' (this part has no matching part)' : '')) + '</p>' + found +
-    '<p class="cs-ws-hint">✓ has your notes · ○ kept, no notes yet · ＋ tap to keep it. Tap a ✓ or ○ word to tag it and write why it matters.</p></div>';
+    '<p class="cs-ws-hint">✓ your note for ' + escapeHtml(unit.label) + ' · ◐ notes elsewhere, none for ' + escapeHtml(unit.label) + ' yet · ○ kept, no notes · ＋ tap to keep it. Tap a marked word to see and write its notes.</p></div>';
   html += '<div class="cs-ws-ed-wrap"></div></div>';
   return html;
 }
@@ -6944,7 +6990,7 @@ function csWsDrawEditor(overlay, ctx, unit, box, ed) {
     return true;
   };
   wsEditor($('.cs-ws-ed-body', box), {
-    e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label,
+    e, justAdded: !!ed.justAdded, focus: !!ed.focus, here: unit.label, keptAll: () => ctx.kept || [],
     where: () => wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs),
     verse: (n) => { const v = sectionVerses(ctx.book, ctx.chapter, String(n))[0]; return v ? v.text : ''; },
     choices: () => csWsScopeChoices(unit, e.scope),
@@ -22502,7 +22548,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     $('.wsg-next-btn', box).onclick = () => goNext();
     const sc = e.scope || {};
     wsEditor($('.wsg-ed-body', box), {
-      e, justAdded: false, focus: false, here: sc.type === 'sect' ? sc.label : '',
+      e, justAdded: false, focus: false, here: sc.type === 'sect' ? sc.label : '', keptAll: () => st.ctx.kept,
       where: () => wsWhere(e, st.ctx.book, st.ctx.chapter, st.ctx.s, st.ctx.subs),
       verse: (n) => { const v = sectionVerses(st.ctx.book, st.ctx.chapter, String(n))[0]; return v ? v.text : ''; },
       choices: () => scopeChoices(e.scope),

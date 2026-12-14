@@ -1,3 +1,8 @@
+## New in 7.77.0
+**Marks that know which section you are in, and your earlier notes where you write**
+- On a section's word buttons (Shape's cards, Chapter study's section cards), **✓** now means *a note for this section*. A word with notes only for other sections shows **◐** (dashed amber): you wrote about it elsewhere, not here yet. On a pair's shared words, ✓ means a note for **both** sections. The lens and Repeats still mean "has notes anywhere".
+- **Your other notes on a word.** A word can be kept more than once (for the chapter, a pair, a section). Its editor now shows, above the boxes, what you wrote for it in its other entries, so you never have to go and find it. On a section card, a word with no note for that section shows **Your notes elsewhere**.
+
 ## New in 7.76.0
 **One mark for your words, everywhere**
 - **✓** (green border) — the word is in your word study **with your notes**. **○** (dashed green) — kept, **no notes yet**. No mark — not kept.
