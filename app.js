@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.81.1';
+const APP_VERSION = '7.81.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24934,7 +24934,8 @@ function gdcFocus(overlay, real, opts) {
     '<textarea class="gfx-text" rows="6"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
-    '<button type="button" class="gfx-all">Show the whole card instead</button></div>';
+    '<button type="button" class="gfx-all">Show the whole card instead</button>' +
+    '<button type="button" class="gfx-top" hidden aria-label="Back to the top">↑ Top</button></div>';
   document.body.appendChild(ov);
   const ta = $('.gfx-text', ov);
   let cur = real;
@@ -24992,9 +24993,23 @@ function gdcFocus(overlay, real, opts) {
     const wasOpen = wb.querySelector('details') ? wb.querySelector('details').open : true;
     wb.innerHTML = gdcFocusWordsHtml(overlay, r);
     const det = wb.querySelector('details');
-    if (det) det.open = wasOpen;
+    if (det) {
+      det.open = wasOpen;
+      // v7.81.2: a long word study ends with the way back to your box.
+      det.insertAdjacentHTML('beforeend', '<button type="button" class="gfx-up">↑ Back to your box</button>');
+      $('.gfx-up', det).onclick = toTop;
+    }
   };
-  const go = async (b) => { if (!b) return; await save(); cur = b; paint(); try { ta.focus(); } catch (_) {} };
+  const go = async (b) => { if (!b) return; await save(); cur = b; paint(); toTop(); };
+  // Back to the top of the writer, the cursor in your box.
+  const panel = $('.gfx-panel', ov);
+  const topBtn = $('.gfx-top', ov);
+  function toTop() {
+    panel.scrollTop = 0;
+    try { ta.focus({ preventScroll: true }); } catch (_) {}
+  }
+  panel.addEventListener('scroll', () => { topBtn.hidden = panel.scrollTop < 250; });
+  topBtn.onclick = toTop;
   ta.addEventListener('input', () => {
     const r = realNow();
     r.value = ta.value;
