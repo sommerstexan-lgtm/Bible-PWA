@@ -1,3 +1,9 @@
+## New in 7.97.1
+**Setting an alarm always works, and you can see it is set**
+- The alarm time is now picked from three plain choices, **hour · minute · AM/PM**, already filled in with a time 5 minutes from now. The browser's own time box could look filled in while holding no time (and could show 24-hour time, where 02:30 means 2:30 AM), so tapping Set did nothing.
+- Quick buttons: **In 15m**, **In 30m**, **In 1h**.
+- Once set, the bell turns blue, **🔔 2:30 PM** shows under the clock, and the panel says **● Set for 2:30 PM · in 18 min** (or *tomorrow* when the time has already passed today). The message after Set says how long until it rings.
+
 ## New in 7.97.0
 **Clock, timer, alarm and study time: clearer at a glance**
 - **Three matching icons** after the time: ⏱ timer, 🔔 alarm, 📖 study time. Each opens its own panel with a heading, so the timer and the study time are no longer mixed in one panel.

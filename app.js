@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.97.0';
+const APP_VERSION = '7.97.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1920,8 +1920,17 @@ function sbClockHtml() {
     '</div>' +
     '<div class="sb-clock-panel" id="sb-alarm-panel" hidden>' +
       '<div class="sb-panel-h">' + SB_ICON.alarm + ' Alarm</div>' +
-      '<div class="sb-clock-row"><input type="time" id="sb-alarm-time" aria-label="Alarm time">' +
-      '<button type="button" class="sb-clock-go" id="sb-alarm-set">Set</button>' +
+      '<div class="sb-alarm-state" id="sb-alarm-state" hidden></div>' +
+      '<div class="sb-clock-presets">' + [[15, 'In 15m'], [30, 'In 30m'], [60, 'In 1h']].map(([m, l]) => '<button type="button" class="sb-clock-chip" data-in="' + m + '">' + l + '</button>').join('') + '</div>' +
+      // Plain choices, not the browser's time box: it can look filled in while holding no time,
+      // and it may show 24-hour time (02:30 = 2:30 AM).
+      '<div class="sb-clock-row sb-alarm-pick">' +
+        '<select id="sb-alarm-h" aria-label="Hour">' + Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('') + '</select>' +
+        '<span class="sb-alarm-colon">:</span>' +
+        '<select id="sb-alarm-m" aria-label="Minute">' + Array.from({ length: 60 }, (_, i) => '<option value="' + i + '">' + String(i).padStart(2, '0') + '</option>').join('') + '</select>' +
+        '<select id="sb-alarm-ap" aria-label="AM or PM"><option value="AM">AM</option><option value="PM">PM</option></select>' +
+      '</div>' +
+      '<div class="sb-clock-row"><button type="button" class="sb-clock-go sb-go-main" id="sb-alarm-set">Set alarm</button>' +
       '<button type="button" class="sb-clock-go" id="sb-alarm-clear" hidden>Clear</button></div>' +
     '</div>' +
     '<div class="sb-clock-panel sb-st" id="sb-study-panel" hidden>' +
@@ -2009,6 +2018,7 @@ function sbClockTick() {
   const tBtn = document.getElementById('sb-timer-btn');
   sbStudyPaint();
   sbTimerStatePaint();
+  sbAlarmStatePaint();
   sbClockStatusPaint();
   if (paused) {
     if (left) left.textContent = ' ⏸' + sbLeftFmt(paused);
@@ -2084,8 +2094,39 @@ function sbClockSyncPanels() {
   const alarm = localStorage.getItem('kjv-alarm') || '';
   const ac = document.getElementById('sb-alarm-clear');
   if (ac) ac.hidden = !alarm;
-  const at = document.getElementById('sb-alarm-time');
-  if (at && alarm && !at.value) at.value = alarm;
+  sbAlarmStatePaint();
+}
+// When the alarm will ring next (a Date), from its "HH:MM".
+function sbAlarmDue(at) {
+  const [h, m] = at.split(':').map(Number);
+  const setOn = Number(localStorage.getItem('kjv-alarm-set') || 0) || Date.now();
+  const due = new Date(setOn); due.setHours(h, m, 0, 0);
+  if (due.getTime() <= setOn) due.setDate(due.getDate() + 1);
+  return due;
+}
+function sbInFmt(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 1 ? 'in under a minute' : m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+}
+function sbAlarmStatePaint() {
+  const el = document.getElementById('sb-alarm-state');
+  if (!el) return;
+  const at = localStorage.getItem('kjv-alarm') || '';
+  if (!at) { el.hidden = true; return; }
+  const due = sbAlarmDue(at);
+  const tomorrow = due.getDate() !== new Date().getDate();
+  el.hidden = false;
+  el.textContent = '● Set for ' + sbAlarmLabel(at) + (tomorrow ? ' tomorrow' : '') + ' · ' + sbInFmt(due.getTime() - Date.now());
+}
+// Fill the hour/minute/AM-PM choices: the alarm if one is set, else 5 minutes from now (to the next 5).
+function sbAlarmFill() {
+  const at = localStorage.getItem('kjv-alarm') || '';
+  let h, m;
+  if (at) [h, m] = at.split(':').map(Number);
+  else { const d = new Date(Date.now() + 5 * 60000); h = d.getHours(); m = Math.ceil(d.getMinutes() / 5) * 5; if (m === 60) { m = 0; h = (h + 1) % 24; } }
+  const H = document.getElementById('sb-alarm-h'), M = document.getElementById('sb-alarm-m'), A = document.getElementById('sb-alarm-ap');
+  if (!H || !M || !A) return;
+  H.value = String(h % 12 || 12); M.value = String(m); A.value = h < 12 ? 'AM' : 'PM';
 }
 
 function wireSidebarClock() {
@@ -2094,7 +2135,7 @@ function wireSidebarClock() {
   const tPanel = document.getElementById('sb-timer-panel');
   const aPanel = document.getElementById('sb-alarm-panel');
   const sPanel = document.getElementById('sb-study-panel');
-  const toggle = (open) => { [tPanel, aPanel, sPanel].forEach((x) => { if (x !== open) x.hidden = true; }); open.hidden = !open.hidden; sbClockSyncPanels(); sbStudyPaint(); };
+  const toggle = (open) => { [tPanel, aPanel, sPanel].forEach((x) => { if (x !== open) x.hidden = true; }); open.hidden = !open.hidden; if (open === aPanel && !open.hidden) sbAlarmFill(); sbClockSyncPanels(); sbStudyPaint(); };
   document.getElementById('sb-timer-btn').addEventListener('click', () => toggle(tPanel));
   document.getElementById('sb-alarm-btn').addEventListener('click', () => toggle(aPanel));
   document.getElementById('sb-study-btn').addEventListener('click', () => toggle(sPanel));
@@ -2138,21 +2179,27 @@ function wireSidebarClock() {
     localStorage.removeItem('kjv-timer-end'); localStorage.removeItem('kjv-timer-paused'); tPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
     showAppStatus('Timer cancelled.', 'done');
   });
-  const setAlarm = () => {
-    const v = document.getElementById('sb-alarm-time').value;
-    if (!v) { showAppStatus('Pick a time for the alarm.', 'error'); return; }
+  const setAlarmAt = (v) => {
     localStorage.setItem('kjv-alarm', v);
     localStorage.setItem('kjv-alarm-set', String(Date.now()));
     sbClockBeepPrime();
     aPanel.hidden = true;
     sbClockTick(); sbClockSyncPanels();
-    showAppStatus('Alarm set for ' + sbAlarmLabel(v) + '.', 'done');
+    showAppStatus('Alarm set for ' + sbAlarmLabel(v) + ' (' + sbInFmt(sbAlarmDue(v).getTime() - Date.now()) + ').', 'done');
+  };
+  const setAlarm = () => {
+    let h = Number(document.getElementById('sb-alarm-h').value) % 12;
+    if (document.getElementById('sb-alarm-ap').value === 'PM') h += 12;
+    const m = Number(document.getElementById('sb-alarm-m').value);
+    setAlarmAt(String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'));
   };
   document.getElementById('sb-alarm-set').addEventListener('click', setAlarm);
-  document.getElementById('sb-alarm-time').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setAlarm(); } });
+  aPanel.querySelectorAll('.sb-clock-chip[data-in]').forEach((b) => b.addEventListener('click', () => {
+    const d = new Date(Date.now() + Number(b.dataset.in) * 60000);
+    setAlarmAt(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  }));
   document.getElementById('sb-alarm-clear').addEventListener('click', () => {
     localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
-    document.getElementById('sb-alarm-time').value = '';
     aPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
     showAppStatus('Alarm cleared.', 'done');
   });
@@ -2240,7 +2287,7 @@ function sbClockStatusPaint() {
   if (tPaused) items.push(['timer', sbLeftFmt(tPaused) + ' paused', 'is-paused', 'Timer paused']);
   else if (tEnd && tEnd > Date.now()) items.push(['timer', sbLeftFmt(tEnd - Date.now()), 'is-on', 'Timer running']);
   const at = localStorage.getItem('kjv-alarm') || '';
-  if (at) items.push(['alarm', sbAlarmLabel(at), 'is-on', 'Alarm set']);
+  if (at) items.push(['alarm', sbAlarmLabel(at), 'is-on', 'Alarm set for ' + sbAlarmLabel(at) + ', ' + sbInFmt(sbAlarmDue(at).getTime() - Date.now())]);
   const key = sbStudyKey();
   const run = sbStudyRun();
   const ms = key ? sbStudyMs(key) : 0;
