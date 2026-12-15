@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.3';
+const APP_VERSION = '8.2.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21557,7 +21557,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
   if (!m) { showAppStatus('Open a chapter first.', 'fail'); return; }
   const title = m.book.name + ' ' + chapter;
   if (!m.s || !structureHasCommentary(m.s)) {
-    showAppStatus('No commentary for ' + title + ' yet. Write it in Chapter study, Literary structure.', 'info');
+    showAppStatus('Nothing written for ' + title + ' yet. As you write in the Guided boxes, it builds into a story you can read here.', 'info');
     return;
   }
   document.querySelectorAll('.cm-panel').forEach((p) => { const ov = p.closest('.overlay'); if (ov) closeOverlay(ov); });
@@ -23963,7 +23963,11 @@ async function openWordStudyGuide(overlay, opts = {}) {
     // v7.75.0: every word has its notes: say so at the top, where you land, and point to the next
     // step of the study — the same next step as the Guided bar, worked out from your saved notes.
     const allDone = m.items.length > 0 && m.done === m.items.length;
-    if (allDone) html += '<div class="wsg-finished"><div class="wsg-fin-h">✓ Word study done — all ' + m.items.length + ' words have their notes</div><div class="wsg-fin-next">Working out the next step…</div></div>';
+    // v8.2.4: only "done" when every pair and the center has words; otherwise say which still have none.
+    const bare = m.groups.filter((g) => g.unit && !g.items.length).map((g) => g.unit.els.map((e) => e.label).join(' / '));
+    if (allDone) html += '<div class="wsg-finished"><div class="wsg-fin-h">' + (bare.length
+      ? '✓ All ' + m.items.length + ' words you kept have their notes. No words kept yet for ' + escapeHtml(bare.join(', ')) + ' — see below.'
+      : '✓ Word study done — all ' + m.items.length + ' words have their notes') + '</div><div class="wsg-fin-next">Working out the next step…</div></div>';
     html += stepsHtml(m);
     m.groups.forEach((g, gi) => {
       if (g.id === 'chapter' && !g.items.length && m.groups.length > 1) return;
@@ -26623,7 +26627,20 @@ function gdcFocus(overlay, real, opts) {
     if (opts.sameCard) { const r = realNow(); const c = gdcFocusCard(r); return c ? [...c.querySelectorAll('textarea.cs-struct-answer')].filter((b) => gdcFocusCard(b) === c) : [r]; }
     return [realNow()];
   };
-  const label = (b) => gdcFocusQuestion(b).replace(/\s+—.*$/, '') || 'Box';
+  const label = (b) => {
+    const q = gdcFocusQuestion(b) || '';
+    const m = q.match(/^(.*?)\s+—\s+(.*)$/);
+    if (!m) return q || 'Box';
+    // Summary boxes read "2 Chronicles 36 — What is the key verse…": name the box by its question.
+    if (opts.summary || /\d\s*$/.test(m[1])) {
+      const SHORT = { 'What is the key verse in this chapter?': 'Key verse', 'What happened before the key?': 'Before the key', 'What happened after the key?': 'After the key', 'What is still unresolved?': 'Unresolved' };
+      if (SHORT[m[2].trim()]) return SHORT[m[2].trim()];
+      const t = m[2].replace(/^(What|Which|How|Why) (is|are|does|do) (the )?/i, '').replace(/\?$/, '').replace(/ in this chapter$/i, '');
+      const w = t.charAt(0).toUpperCase() + t.slice(1);
+      return w.length > 28 ? w.slice(0, 26).replace(/\s+\S*$/, '') + '…' : w;
+    }
+    return m[1] || 'Box';
+  };
   const paint = () => { try { paintNow(); } catch (err) { console.error('One-box writer:', err); } };
   const paintNow = () => {
     const r = realNow();
@@ -27277,7 +27294,7 @@ function renderStudySteps(overlay) {
     const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
     const laterN = sides.filter((it) => !it.done && it !== curSide).length;
     const shSub = !sides.length ? 'Pairs side by side'
-      : curSide ? (curSide.done ? '✓ ' + pairName(curSide) + ' read' + (laterN ? ' · ' + laterN + ' later' : '') : 'Read ' + pairName(curSide) + ' side by side')
+      : curSide ? (curSide.done ? '✓ ' + pairName(curSide) + ' read' + (laterN ? ' · ' + laterN + (laterN === 1 ? ' more pair' : ' more pairs') + ' later' : '') : 'Read ' + pairName(curSide) + ' side by side')
       : sides.every((it) => it.done) ? '✓ every pair read' : sides.filter((it) => it.done).length + ' of ' + sides.length + ' pairs read';
     const shTitle = sides.map((it) => (it.done ? '✓ ' : '○ ') + pairName(it) + (it === curSide ? ' (the pair you are on)' : '')).join('\n');
     const gSub = wrapped ? '✅ Wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · the rest is optional'

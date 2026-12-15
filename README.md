@@ -1,3 +1,10 @@
+## New in 8.2.4
+
+- Key verse view writer: the box tabs now read Key verse, Before the key, After the key, Unresolved (they all said the chapter name before).
+- Word study only says "done" when every pair and the center has words. Otherwise it says which still have none.
+- Read it as a story, with nothing written yet, says the story builds as you write in the Guided boxes.
+- The Shape tile says "1 more pair later" in place of "1 later".
+
 ## New in 8.2.3
 
 - A word you keep by tapping it in Word study ("Tap one to keep it") starts as a **key word**, since you chose it as one that matters. Guided goes straight to writing its notes, not to Key or just counted first.
