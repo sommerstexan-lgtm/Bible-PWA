@@ -1,3 +1,13 @@
+## New in 7.96.0
+**Sort your words: see at a glance what you have done**
+- **One card per word.** A word you kept in more than one place (for example *people* for A / A′ and for A.1 / A′) is now one card, *kept in 2 places*, with a line for each place. Each line is still sorted on its own.
+- **Every line says where it stands**, in words and colour:
+  - **To sort** (yellow), **✓ Key** (green), **✓ Just counted** (grey).
+  - **✎ Notes** (blue), with the start of what you wrote shown under it and the section it is for, or **No notes yet** (dashed outline).
+- **Two sections.** **To sort** at the top, with yellow-edged cards. **Sorted** below, folded to one line per word (word · ✓ Key / Just counted · ✎ Notes); tap one to change it. Cards stay in place while you sort and move between sections the next time you open the screen.
+- **The count at the top** says how many are to sort, how many have notes and how many have none.
+- Nothing you saved changes: only how the screen shows it.
+
 ## New in 7.95.0
 **The study timer stays with the chapter you started it on**
 - Once you tap Start, the timer belongs to that chapter. Research, references, maps, the dictionary, another chapter, closing Chapter study: none of it pauses or changes the timer. Only you do.

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.95.0';
+const APP_VERSION = '7.96.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26400,38 +26400,80 @@ async function openWordSort(overlay, opts = {}) {
   $('.gdc-close', ov).onclick = () => close(false);
   $('.wsr-done', ov).onclick = () => close(true);
   ov.addEventListener('click', (ev) => { if (ev.target === ov) close(false); });
-  let order = null; // rows keep their place while you sort; the order is set when the screen opens
+  // v7.96.0: one card per word (every place you kept it is a line inside), each line with its
+  // status spelled out: notes written (with the start of them) or not, and To sort / Key / Just
+  // counted. Cards are split into To sort and Sorted when the screen opens and keep their place
+  // while you sort, so nothing jumps away under your finger.
+  let order = null; // word groups in the order set when the screen opens
+  let sortedAtOpen = null; // groups that were fully sorted when the screen opened
+  const openCards = new Set();
   let saving = Promise.resolve();
+  const wKey = (e) => String(e.text || '').trim().toLowerCase();
+  const noteLines = (e) => wsNoteLines(e, s.elements.map((el) => el.label)).concat(wsVsLines(e, s.elements.map((el) => el.label)));
+  const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
+  const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key</span>'
+    : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted</span>'
+    : '<span class="wsr-st wsr-st-todo">To sort</span>';
+  const noteBadge = (e) => noteLines(e).length ? '<span class="wsr-st wsr-st-notes">✎ Notes</span>' : '<span class="wsr-st wsr-st-nonotes">No notes yet</span>';
+  const tallyHtml = (kept, list) => {
+    const withN = list.filter((e) => noteLines(e).length).length;
+    const k = kept.filter((x) => x.rank === 'key').length;
+    return 'Showing words ' + escapeHtml(where) + ': <span class="wsr-t wsr-t-todo"><b>' + list.filter((x) => !wsRanked(x)).length + '</b> to sort</span> ' +
+      '<span class="wsr-t wsr-t-notes"><b>' + withN + '</b> with notes</span> <span class="wsr-t wsr-t-nonotes"><b>' + (list.length - withN) + '</b> without notes</span>' +
+      '<br><span class="wsr-whole">Whole study: ' + k + ' key · ' + kept.filter(wsCounted).length + ' just counted</span>' +
+      (k > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '');
+  };
   const paint = async () => {
     const top = body.scrollTop;
     const kept = await wsLoad(book.id, chapter);
     const list = kept.filter((e) => showAll || inScope(e));
-    if (!order) order = list.slice().sort((a, b) => (wsRanked(a) - wsRanked(b)) || 0).map((e) => e.id);
-    list.sort((a, b) => { const ia = order.indexOf(a.id); const ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
-    const all = kept.filter((e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter'));
-    const nKey = kept.filter((e) => e.rank === 'key').length;
-    const nCnt = kept.filter(wsCounted).length;
-    const nLeft = list.filter((e) => !wsRanked(e)).length;
-    const row = (e) => {
+    const groups = new Map();
+    list.forEach((e) => { const k = wKey(e); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+    if (!order) {
+      sortedAtOpen = new Set([...groups].filter(([, es]) => es.every(wsRanked)).map(([k]) => k));
+      order = [...groups.keys()]; // the order you kept them in
+    }
+    const ordered = [...groups.keys()].sort((a, b) => { const ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
+    const line = (e) => {
       const ev = wsRankEvidence(e, book, chapter, s, units);
-      return '<div class="wsr-row' + (wsRanked(e) ? '' : ' wsr-todo') + '" data-id="' + attrEsc(e.id) + '">' +
-        '<div class="wsr-w"><b>' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
-        ' <span class="ws-kept-for">kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' + (wsHasWhy(e) ? ' <span class="ws-kept-for">· has notes</span>' : '') + '</div>' +
+      const notes = noteLines(e);
+      return '<div class="wsr-row' + (wsRanked(e) ? '' : ' wsr-todo') + (notes.length ? ' wsr-has-notes' : ' wsr-no-notes') + '" data-id="' + attrEsc(e.id) + '">' +
+        '<div class="wsr-w"><span class="wsr-scope">Kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
+        ' <span class="wsr-rank-slot">' + rankBadge(e) + '</span> ' + noteBadge(e) + '</div>' +
+        (notes.length ? '<div class="wsr-notes">' + notes.slice(0, 3).map((n) => '<div class="wsr-note"><span class="wsr-note-l">' + escapeHtml(n.label ? n.label : 'Together') + '</span> ' + escapeHtml(clip(n.text, 140)) + '</div>').join('') +
+          (notes.length > 3 ? '<div class="wsr-note wsr-note-more">+ ' + (notes.length - 3) + ' more</div>' : '') + '</div>' : '') +
         '<div class="wsr-cnt">' + (ev.per.length ? ev.per.map((x) => escapeHtml(x.label) + ' ×' + x.n).join(' · ') : '') + '</div>' +
         '<div class="wsr-ev">' + ev.pills.map((p) => '<span class="wsr-pill">' + escapeHtml(p) + '</span>').join('') + '</div>' +
         '<div class="wsr-btns"><button type="button" class="wsr-b" data-r="key" aria-pressed="' + (e.rank === 'key') + '">🔑 Key</button>' +
         '<button type="button" class="wsr-b" data-r="count" aria-pressed="' + wsCounted(e) + '">Just counted</button></div></div>';
     };
+    const card = (k, folded) => {
+      const es = groups.get(k);
+      const todo = es.filter((e) => !wsRanked(e)).length;
+      const withN = es.filter((e) => noteLines(e).length).length;
+      const sum = '<span class="wsr-word">' + escapeHtml(es[0].text) + '</span>' +
+        (es.length > 1 ? '<span class="wsr-places">kept in ' + es.length + ' places</span>' : '') +
+        (todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to sort' : 'To sort') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Sorted</span>') +
+        (withN ? '<span class="wsr-st wsr-st-notes">✎ Notes' + (es.length > 1 ? ' ' + withN + '/' + es.length : '') + '</span>' : '<span class="wsr-st wsr-st-nonotes">No notes yet</span>');
+      const inner = es.map(line).join('');
+      const cls = 'wsr-card' + (todo ? ' wsr-card-todo' : ' wsr-card-done') + (withN ? '' : ' wsr-card-nonotes');
+      if (folded) return '<details class="' + cls + '" data-k="' + attrEsc(k) + '"' + (openCards.has(k) ? ' open' : '') + '><summary class="wsr-card-h">' + sum + '<span class="wsr-open-hint">change ›</span></summary>' + inner + '</details>';
+      return '<div class="' + cls + '" data-k="' + attrEsc(k) + '"><div class="wsr-card-h">' + sum + '</div>' + inner + '</div>';
+    };
+    const toSort = ordered.filter((k) => !sortedAtOpen.has(k));
+    const done = ordered.filter((k) => sortedAtOpen.has(k));
     body.innerHTML = '<p class="wsr-intro"><b>Key words</b> get your notes. <b>Just counted</b> words stay in your study — counted and marked in the verses — but ask for no notes. ' +
       'A key word usually repeats and stands where the structure turns: in both halves of a pair, at the frame, or at the center. You decide; nothing is deleted, and you can change it any time.</p>' +
-      '<p class="wsr-tally">Showing words ' + escapeHtml(where) + ' · <b>' + nLeft + '</b> to sort · ' + nKey + ' key · ' + nCnt + ' just counted (whole study)' +
-      (nKey > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '') + '</p>' +
+      '<p class="wsr-tally">' + tallyHtml(kept, list) + '</p>' +
       (unit || opts.scope === 'chapter' ? '<label class="wsr-all"><input type="checkbox"' + (showAll ? ' checked' : '') + '> Show every word in the chapter</label>' : '') +
-      (list.length ? list.map(row).join('') : '<p class="wsc-none">No words here yet.</p>');
+      (!list.length ? '<p class="wsc-none">No words here yet.</p>' :
+        (toSort.length ? '<h3 class="wsr-sec wsr-sec-todo">To sort (' + toSort.length + ')</h3>' + toSort.map((k) => card(k, false)).join('') : '<h3 class="wsr-sec wsr-sec-done">✓ Every word here is sorted</h3>') +
+        (done.length ? '<h3 class="wsr-sec wsr-sec-done">Sorted (' + done.length + ') <span class="wsr-sec-hint">tap a word to change it</span></h3>' + done.map((k) => card(k, true)).join('') : ''));
     body.scrollTop = top;
+    $$('details.wsr-card', body).forEach((d) => d.addEventListener('toggle', () => { if (d.open) openCards.add(d.dataset.k); else openCards.delete(d.dataset.k); }));
     const cb = $('.wsr-all input', body);
     if (cb) cb.onchange = () => { showAll = cb.checked; order = null; paint(); };
-    // The row changes in place, so taps in quick succession are never lost; saves go one by one.
+    // The line changes in place, so taps in quick succession are never lost; saves go one by one.
     $$('.wsr-b', body).forEach((b) => {
       b.onclick = () => {
         const rowEl = b.closest('.wsr-row');
@@ -26442,16 +26484,24 @@ async function openWordSort(overlay, opts = {}) {
         rowEl.classList.toggle('wsr-todo', !on);
         const e = kept.find((x) => x.id === id);
         if (e) { if (on) e.rank = r; else delete e.rank; }
-        const tally = $('.wsr-tally', body);
-        if (tally) {
-          const k = kept.filter((x) => x.rank === 'key').length;
-          tally.innerHTML = 'Showing words ' + escapeHtml(where) + ' · <b>' + list.filter((x) => !wsRanked(x)).length + '</b> to sort · ' + k + ' key · ' + kept.filter(wsCounted).length + ' just counted (whole study)' +
-            (k > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '');
+        const slot = rowEl.querySelector('.wsr-rank-slot');
+        if (slot && e) slot.innerHTML = rankBadge(e);
+        // The card's own line of badges follows.
+        const cardEl = rowEl.closest('.wsr-card');
+        if (cardEl) {
+          const k = cardEl.dataset.k;
+          const es = groups.get(k) || [];
+          const todo = es.filter((x) => !wsRanked(x)).length;
+          cardEl.classList.toggle('wsr-card-todo', !!todo);
+          cardEl.classList.toggle('wsr-card-done', !todo);
+          const h = cardEl.querySelector('.wsr-card-h .wsr-st:not(.wsr-st-notes):not(.wsr-st-nonotes)');
+          if (h) h.outerHTML = todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to sort' : 'To sort') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Sorted</span>';
         }
+        const tally = $('.wsr-tally', body);
+        if (tally) tally.innerHTML = tallyHtml(kept, list);
         saving = saving.then(() => wsPatch(book.id + '.' + chapter, id, (x) => { if (on) x.rank = r; else delete x.rank; })).catch(() => showAppStatus('Could not save that choice.', 'fail'));
       };
     });
-    void all;
   };
   await paint();
 }
