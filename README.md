@@ -1,3 +1,7 @@
+## New in 8.2.3
+
+- A word you keep by tapping it in Word study ("Tap one to keep it") starts as a **key word**, since you chose it as one that matters. Guided goes straight to writing its notes, not to Key or just counted first.
+
 ## New in 8.2.2
 
 - **Word study screen:** a word kept in two places is listed together and each row names its place ("people — kept for A / A′", then "people — also kept for A.1 / A′"), so it reads as one word in two places.

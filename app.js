@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.2';
+const APP_VERSION = '8.2.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24022,14 +24022,14 @@ async function openWordStudyGuide(overlay, opts = {}) {
         const word = b.dataset.w;
         const sc = g.unit.els.length === 2 ? { type: 'pair', labels: g.unit.els.map((e) => e.label) } : { type: 'sect', label: g.unit.els[0].label };
         const list = await wsLoad(ctx.book.id, ctx.chapter);
-        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, wsMatchOf(word));
+        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', split: true, rank: 'key', createdAt: new Date().toISOString() }, wsMatchOf(word));
         list.push(e);
         st.open = e.id;
         st.removed = null;
         st.scrollTo = e.id;
         wsgPlace(key, { open: e.id });
         await wsSave(ctx.book.id, ctx.chapter, list);
-        showAppStatus('Kept “' + word + '” for ' + wsScopeName(sc) + '. Write what it does in each.', 'done');
+        showAppStatus('Kept “' + word + '” as a key word for ' + wsScopeName(sc) + '. Write what it does in each.', 'done');
       };
     });
     $$('.wsg-add', body).forEach((b) => {
