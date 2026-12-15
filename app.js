@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.0.1';
+const APP_VERSION = '8.1.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2272,9 +2272,12 @@ function sbStudyPaint() {
   sbClockStatusPaint();
   // The same study time on Chapter study's Guided bar, which covers the sidebar.
   document.querySelectorAll('.cs-st-pill').forEach((b) => {
-    b.textContent = state === 'run' ? '⏸ Pause · ' + sbStudyFmt(ms) : state === 'paused' ? '▶ Resume · ' + sbStudyFmt(ms) : '▶ Time this chapter';
+    // v8.1.0: a two-line tile in the study dock: the time, then what a tap does.
+    const away = key && key !== sbStudyHere() ? ' · ' + sbStudyName(key) : '';
+    b.innerHTML = '<span class="sd-lab">' + (state === 'none' ? '⏱ Study time' : '⏱ ' + escapeHtml(sbStudyFmt(ms))) + '</span>' +
+      '<span class="sd-sub">' + escapeHtml(state === 'run' ? '● running' + away : state === 'paused' ? 'paused' + away : 'tap to start') + '</span>';
     b.classList.toggle('is-on', state === 'run');
-    b.title = 'Study time for ' + (key ? sbStudyName(key) : 'this chapter') + (state === 'run' ? ' (running)' : state === 'paused' ? ' (paused)' : '');
+    b.title = 'Study time for ' + (key ? sbStudyName(key) : 'this chapter') + (state === 'run' ? ' (running) — tap to pause' : state === 'paused' ? ' (paused) — tap to resume' : ' — tap to start');
   });
 }
 // What is running or set, on one short line under the icons (tap one to open its panel).
@@ -27047,6 +27050,13 @@ function gdcMatchChooser(overlay, box, u, done) {
     sel.onchange = () => { const rc = box.querySelector('input[value="custom"]'); if (rc) rc.checked = true; save('custom'); };
   });
 }
+// v8.1.0: icons for the study dock tiles (stroke in the tile's colour).
+const SD_ICON = {
+  guided: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
+  shape: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M7 9.5h10M10 14h4M7 18.5h10"/></svg>',
+  ws: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5-14 5 14M5 14h6"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M21 12v7"/></svg>',
+  tp: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+};
 // Keep the Steps line and an open checklist current: typing in a box, word notes, Repeats.
 let gdcRefreshT = 0;
 function gdcRefreshSoon(delay) {
@@ -27066,40 +27076,69 @@ document.addEventListener('input', (e) => {
 function renderStudySteps(overlay) {
   const box = overlay && overlay.querySelector('#cs-steps');
   if (!box || !chapterStudy) return;
-  const narrOnMode = overlay._narr && overlay._narr.isOn && overlay._narr.isOn();
-  if (narrOnMode) { box.hidden = true; paintStudyCompareBtn(overlay); return; }
   const tok = (overlay._gdcTok = (overlay._gdcTok || 0) + 1);
   gdcModel(overlay).then((m) => {
     if (!m || overlay._gdcTok !== tok) return;
     const nx = m.next;
     const wrapped = studyStepsData(overlay).wrapped;
-    box.innerHTML = '<div class="study-line gdc-bar"><button type="button" class="gdc-open study-pill-btn" title="The checklist for this chapter">🧭 Guided ' + m.done + '/' + m.total + '</button>' +
-      (wrapped ? '<span class="gdc-bar-next">✅ <b>Wrapped up</b> ' + escapeHtml(new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + ' <span class="gdc-st">the steps left are optional</span></span>' +
-        '<button type="button" class="gdc-bar-wrap study-pill-btn" title="Save again to General Notes">Update note</button>'
-      : nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.barLabel || nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
-        '<button type="button" class="gdc-bar-go study-pill-btn">' + escapeHtml(nx.goLabel || 'Go') + '</button>'
-        : '<span class="gdc-bar-next">✓ Every step done</span>') +
-      (wrapped ? '' : '<button type="button" class="gdc-bar-wrap study-pill-btn" title="Save what you have written to General Notes and move on">✅ Wrap up</button>') +
-      '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button>' +
-      '<button type="button" class="cs-st-pill study-pill-btn">⏱</button>' +
-      (() => { const sx = liveStructDraft() || overlay._csStruct; const pt = sx ? tpData(sx).point.trim() : ''; return pt ? '<button type="button" class="cp-pill study-pill-btn" title="' + attrEsc(pt) + '">📌 Point</button>' : ''; })() + '</div>';
+    // v8.1.0: the study dock. Four tools side by side, each a tile with what is left in it:
+    // Guided (with its next step and Go), Shape, Word study, Teaching point. The chapter's own
+    // things (study time, Wrap up) sit apart at the right. The tile the next step belongs to glows.
+    const hasStructure = (overlay._csStructCount || 0) > 0;
+    const all = [];
+    (m.groups || []).forEach((g) => (g.items || []).forEach((it) => all.push(it)));
+    const tally = (test) => { const xs = all.filter((it) => !it.optional && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
+    const isShape = (id) => /^side:/.test(id) || id === 'outline';
+    const isWords = (id) => /^words:/.test(id) || id === 'wsg' || id === 'sort';
+    const isTp = (id) => id === 'teach';
+    const nid = nx && !wrapped ? String(nx.id || '') : '';
+    const nextTile = !nid ? '' : isWords(nid) ? 'ws' : isShape(nid) || nx.go === 'shape-pair' || nx.go === 'shape' ? 'shape' : isTp(nid) || nx.go === 'teaching' ? 'tp' : '';
+    const sub = (t, word) => (t.total ? (t.done === t.total ? '✓ ' + t.total + ' of ' + t.total + ' done' : t.done + ' of ' + t.total + ' ' + word) : '');
+    const sx = liveStructDraft() || overlay._csStruct;
+    const pt = sx ? String(tpData(sx).point || '').trim() : '';
+    const ic = (k) => '<span class="sd-ico" aria-hidden="true">' + SD_ICON[k] + '</span>';
+    const tile = (k, id, lab, subTxt, title) => '<button type="button" class="sd-tile sd-' + k + (nextTile === k ? ' sd-is-next' : '') + '" id="' + id + '" title="' + attrEsc(title) + '">' + ic(k) +
+      '<span class="sd-txt"><span class="sd-lab">' + escapeHtml(lab) + (nextTile === k ? '<span class="sd-next-chip">next</span>' : '') + '</span><span class="sd-sub">' + escapeHtml(subTxt) + '</span></span></button>';
+    const wsT = tally(isWords), shT = tally(isShape);
+    const gSub = wrapped ? '✅ Wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · the rest is optional'
+      : nx ? 'Next: ' + (nx.barLabel || nx.label) : '✓ Every step done';
+    let html = '<div class="sd">' +
+      '<div class="sd-tile sd-guided" title="' + attrEsc(nx && !wrapped ? 'Next: ' + (nx.barLabel || nx.label) + (nx.status ? ' — ' + nx.status : '') : 'The checklist for this chapter') + '">' +
+        '<button type="button" class="gdc-open sd-main">' + ic('guided') +
+          '<span class="sd-txt"><span class="sd-lab">Guided <span class="sd-count">' + m.done + ' / ' + m.total + '</span></span><span class="sd-sub">' + escapeHtml(gSub) + '</span></span>' +
+          '<span class="sd-bar" aria-hidden="true"><i style="width:' + (m.total ? Math.round(100 * m.done / m.total) : 0) + '%"></i></span></button>' +
+        (nx && !wrapped ? '<button type="button" class="gdc-bar-go sd-go" title="' + attrEsc((nx.goLabel || 'Go') + ': ' + (nx.barLabel || nx.label)) + '">' + 'Go ›' + '</button>' : '') +
+      '</div>' +
+      (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', (shT.total ? shT.done + ' of ' + shT.total + ' read' : 'Pairs side by side'), 'See a section beside its partner, with shared and repeated words') : '') +
+      tile('ws', 'cs-ws-btn', 'Word study', nextTile === 'ws' && nx.status ? nx.status : sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: what is done, what is next') +
+      (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
+      (hasStructure ? '<button type="button" class="sd-tile sd-cmp" id="cs-compare-btn" hidden>Compare</button>' : '') +
+      '<span class="sd-break" aria-hidden="true"></span>' +
+      '<button type="button" class="sd-tile sd-sess cs-st-pill"></button>' +
+      '<button type="button" class="sd-tile sd-sess gdc-bar-wrap" title="' + (wrapped ? 'Save again to General Notes' : 'Save what you have written to General Notes and move on') + '">' +
+        '<span class="sd-lab">' + (wrapped ? '✅ Update note' : '✅ Wrap up') + '</span><span class="sd-sub">' + (wrapped ? 'save again' : 'save to notes') + '</span></button>' +
+      '</div>';
+    box.innerHTML = html;
     box.hidden = false;
+    if (!box._sdKeepFocus) {
+      // As in the letter row: a tap here does not take focus from the box being typed in.
+      box.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
+      box._sdKeepFocus = true;
+    }
     const wb = box.querySelector('.gdc-bar-wrap');
     if (wb) wb.onclick = () => openWrapUp(overlay);
     const stp = box.querySelector('.cs-st-pill');
     if (stp) { stp.onclick = sbStudyToggle; sbStudyPaint(); }
-    const cpP = box.querySelector('.cp-pill');
-    if (cpP) cpP.onclick = () => {
-      const sx = liveStructDraft() || overlay._csStruct;
-      const old = box.querySelector('.cp-pop');
-      if (old) { old.remove(); return; }
-      box.insertAdjacentHTML('beforeend', '<div class="cp-pop"><p>' + escapeHtml(tpData(sx).point.trim()) + '</p><button type="button" class="cp-pop-edit">Edit</button> <button type="button" class="cp-pop-all">📌 All chapter points</button></div>');
-      box.querySelector('.cp-pop-edit').onclick = () => { box.querySelector('.cp-pop').remove(); openTeachingPoint(overlay, { focus: 'point' }); };
-      box.querySelector('.cp-pop-all').onclick = () => { box.querySelector('.cp-pop').remove(); openChapterPoints(); };
-    };
+    const csShape = box.querySelector('#cs-shape-btn');
+    if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
+    const csWs = box.querySelector('#cs-ws-btn');
+    if (csWs) csWs.onclick = () => openWordStudyGuide(overlay);
+    const csTp = box.querySelector('#cs-tp-btn');
+    if (csTp) csTp.onclick = () => openTeachingPoint(overlay);
     box.querySelectorAll('.gdc-open').forEach((b) => { b.onclick = () => openGuidedChecklist(overlay); });
     const go = box.querySelector('.gdc-bar-go');
     if (go) go.onclick = () => (nx.go === 'match' ? openGuidedChecklist(overlay) : gdcGo(overlay, nx));
+    paintStudyCompareBtn(overlay);
     document.querySelectorAll('.gdc-overlay').forEach((o) => { if (o._repaint) o._repaint(); });
   }).catch(() => {});
   paintStudyCompareBtn(overlay);
@@ -27413,13 +27452,10 @@ function updateSectionBar(overlay) {
         html += '<button type="button" class="cs-sect cs-sect-ghost" data-sect="empty" data-label="' + escapeHtml(lab) + '">' + escapeHtml(lab) + '</button>';
       });
     }
-    html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button></div><div class="cs-sect-actions">';
-    if (hasStructure) html += '<button type="button" class="cs-shape-btn" id="cs-shape-btn" title="See this section beside its partner, with shared and repeated words">Shape</button>';
-    if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-compare-btn" id="cs-compare-btn" hidden>Compare</button>';
-    // v7.72.0: one home for the word study, always here.
-    html += '<button type="button" class="cs-shape-btn cs-ws-btn" id="cs-ws-btn" title="Your word study for this chapter: what is done, what is next">Word study</button>';
-    if (hasStructure) html += '<button type="button" class="cs-shape-btn cs-tp-btn" id="cs-tp-btn" title="Your notes arranged toward the one point the writer teaches">Teaching point</button>';
-    html += '</div>';
+    html += '<button type="button" class="cs-sect cs-sect-clear" data-sect="clear">Clear place</button></div>';
+    // v8.1.0: Shape, Word study and Teaching point live in the study dock below (renderStudySteps),
+    // side by side with Guided; this row is only for moving between sections.
+    overlay._csHasStructure = hasStructure;
     // v7.11.1: rebuild the bar only when its buttons change. Saving an answer used to rebuild it
     // while a letter was being tapped, so the tap was lost and a second tap was needed.
     const rebuild = bar._csSig !== html;
@@ -27439,12 +27475,6 @@ function updateSectionBar(overlay) {
     }
     paintStudyCompareBtn(overlay);
     if (!rebuild) return;
-    const csShape = bar.querySelector('#cs-shape-btn');
-    if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
-    const csWs = bar.querySelector('#cs-ws-btn');
-    if (csWs) csWs.onclick = () => openWordStudyGuide(overlay);
-    const csTp = bar.querySelector('#cs-tp-btn');
-    if (csTp) csTp.onclick = () => openTeachingPoint(overlay);
     bar.querySelectorAll('.cs-sect').forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.sect;

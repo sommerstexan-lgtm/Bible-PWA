@@ -1,3 +1,16 @@
+## New in 8.1.0
+
+- Chapter study has a new, tidier bar.
+  - The section letters (A, A.1 … Clear place) now have a row to themselves.
+  - Below them, **Guided, Shape, Word study and Teaching point** sit side by side as four matching tiles. Each tile shows what is left to do in it:
+    - Guided: your count, the next step, and Go.
+    - Shape: the pairs you have read.
+    - Word study: what is left to sort or note.
+    - Teaching point: your point, or "not written yet".
+  - The tile your next step belongs to glows and carries a **NEXT** tag, so Guided's "Next: …" and the place it sends you match.
+  - Your **study time** and **Wrap up** are set apart at the right, because they belong to the chapter rather than to any one tool. The ☰ button is gone, since tapping Guided opens the whole checklist.
+  - On a phone, Guided and study time take the first line; Shape, Word study, Teaching point and Wrap up take the second.
+
 ## New in 8.0.1
 
 - A note you already wrote now counts everywhere, not just in Word study. If a word kept for A / A′ has your notes for A and A′, the same word kept for a part of that section (A / A′.3, for example) counts as done on every screen:

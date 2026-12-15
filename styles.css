@@ -6491,3 +6491,76 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 /* v8.0.1: a section covered by a note already written on the same word */
 .ws-cover-line { font-size: 0.9em; color: #8bd48f; opacity: 0.95; margin: 0.15rem 0; }
 .cs-ws-why.ws-cover-in .ws-note-lab { color: #8bd48f; }
+
+/* v8.1.0: Chapter study's study dock. Section letters have their own row above; here the four
+   study tools sit side by side as matching tiles, and the chapter's own things (study time,
+   Wrap up) sit apart at the right. The tile the next step belongs to glows. */
+.cs-section-bar .cs-sect-letters { flex: 1 1 auto; }
+.study-steps { padding: 0.45rem 0.7rem 0.5rem; }
+.sd { display: flex; align-items: stretch; gap: 0.45rem; font-size: 16px; }
+.sd-break { display: none; }
+.study-steps .sd button, .study-steps .sd .sd-tile { min-height: 0; min-width: 0; margin: 0; box-shadow: none; font-family: inherit; font-size: 1rem; }
+.sd-tile { --sd-c: var(--accent, #4fc3f7); }
+.sd-shape { --sd-c: #f4c430; }
+.sd-ws { --sd-c: #8fd694; }
+.sd-tp { --sd-c: #f0a868; }
+.sd-cmp { --sd-c: #f4c430; }
+.sd-sess { --sd-c: var(--border); }
+.study-steps .sd .sd-tile {
+  position: relative; display: flex; align-items: center; gap: 0.5rem;
+  flex: 1 1 0; min-width: max-content; height: 52px; padding: 0.3rem 0.65rem 0.3rem 0.5rem;
+  background: var(--bg); color: var(--text); text-align: left;
+  border: 1px solid var(--border); border-top: 3px solid var(--sd-c); border-radius: 10px;
+  cursor: pointer; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.study-steps .sd button.sd-tile:hover, .study-steps .sd .sd-main:hover { background: color-mix(in srgb, var(--sd-c) 10%, var(--bg)); }
+.sd-tile:focus-visible, .sd-main:focus-visible, .sd-go:focus-visible { outline: 2px solid var(--sd-c); outline-offset: 2px; }
+.study-steps .sd .sd-cmp { flex: 0 0 auto; font-weight: 700; justify-content: center; }
+.sd-cmp[hidden] { display: none !important; }
+.sd-ico { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--sd-c); background: color-mix(in srgb, var(--sd-c) 14%, transparent); }
+.sd-ico svg { width: 19px; height: 19px; }
+.sd-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sd-lab { font-weight: 700; font-size: 0.98rem; white-space: nowrap; }
+/* The second line never widens a tile: the tile is as wide as its name, the line is cut to fit. */
+.sd-sub { width: 0; min-width: 100%; font-size: 0.78rem; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-next-chip { position: absolute; top: -9px; right: 8px; padding: 0 0.4rem; border-radius: 999px; font-size: 0.62rem; line-height: 1.45; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; background: var(--sd-c); color: #111; }
+.study-steps .sd .sd-tile.sd-is-next { border-color: var(--sd-c); background: color-mix(in srgb, var(--sd-c) 12%, var(--bg)); box-shadow: 0 0 0 1px var(--sd-c), 0 0 14px color-mix(in srgb, var(--sd-c) 35%, transparent); }
+.sd-tile.sd-is-next .sd-sub { color: var(--text); }
+/* Guided: the widest, its next step on the second line, Go at its right, a thin progress line. */
+.study-steps .sd .sd-guided { flex: 2.6 1 0; min-width: 0; padding: 0; gap: 0; cursor: default; overflow: hidden; }
+.study-steps .sd .sd-guided .sd-main { flex: 1 1 auto; min-width: 0; height: auto; display: flex; align-items: center; gap: 0.5rem; align-self: stretch; padding: 0.3rem 0.5rem; background: none; border: none; border-radius: 0; color: var(--text); text-align: left; cursor: pointer; }
+.sd-count { font-weight: 700; color: var(--sd-c); margin-left: 0.15rem; font-variant-numeric: tabular-nums; }
+.sd-guided .sd-sub { color: var(--text); opacity: 0.85; }
+.sd-guided .sd-lab { overflow: hidden; text-overflow: ellipsis; }
+.sd-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--sd-c) 15%, transparent); }
+.sd-bar i { display: block; height: 100%; background: var(--sd-c); }
+.study-steps .sd .sd-go { flex: 0 0 auto; align-self: center; margin-right: 0.5rem; height: 34px; padding: 0 0.95rem; font-size: 0.95rem; border-radius: 999px; border: none; background: var(--sd-c); color: #111; font-weight: 800; cursor: pointer; white-space: nowrap; }
+/* The chapter's own things, set apart. */
+.study-steps .sd .sd-sess { flex: 0 0 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; border-top-width: 1px; padding: 0.25rem 0.7rem; }
+.study-steps .sd .cs-st-pill { margin-left: 0.45rem; font-variant-numeric: tabular-nums; }
+.study-steps .sd .cs-st-pill.is-on { --sd-c: var(--accent, #4fc3f7); border-color: var(--accent, #4fc3f7); }
+.sd .cs-st-pill.is-on .sd-lab { color: var(--accent, #4fc3f7); }
+.study-steps .sd .gdc-bar-wrap { border-color: color-mix(in srgb, #2e8b57 65%, var(--border)); }
+@media (max-width: 1400px) {
+  .sd-tool .sd-ico, .sd-shape .sd-ico, .sd-ws .sd-ico, .sd-tp .sd-ico { display: none; }
+}
+/* Narrow: Guided and the study time on the first line; the three tools and Wrap up on the second. */
+@media (max-width: 760px) {
+  .sd { flex-wrap: wrap; gap: 0.35rem; }
+  .study-steps .sd .sd-guided { order: 0; flex: 1 1 0; }
+  .study-steps .sd .cs-st-pill { order: 1; margin-left: 0; }
+  .sd-break { display: block; order: 2; flex-basis: 100%; height: 0; }
+  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-cmp, .study-steps .sd .gdc-bar-wrap { order: 3; flex: 1 1 0; min-width: 0; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
+  .study-steps .sd .gdc-bar-wrap { align-items: center; }
+  .sd-shape .sd-sub, .sd-ws .sd-sub, .sd-tp .sd-sub, .gdc-bar-wrap .sd-sub { display: none; }
+  .sd-shape .sd-lab, .sd-ws .sd-lab, .sd-tp .sd-lab, .gdc-bar-wrap .sd-lab { white-space: normal; font-size: 0.85rem; line-height: 1.1; }
+  .study-steps .sd .sd-guided .sd-ico { display: none; }
+  .study-steps .sd .sd-go { padding: 0 0.7rem; margin-right: 0.4rem; }
+}
+/* The three tools take the room their names need (at least a common width); Guided takes the rest. */
+.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 0 0 auto; width: 196px; min-width: max-content; }
+@media (max-width: 1400px) { .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { width: 150px; } }
+.sd-txt { flex: 1 1 auto; }
+@media (max-width: 760px) {
+  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 1 1 0; width: auto; min-width: 0; }
+}
