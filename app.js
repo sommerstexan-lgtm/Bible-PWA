@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.96.0';
+const APP_VERSION = '7.97.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1894,30 +1894,44 @@ function sbFindTools(query) {
 
 // ----- v7.93.0: Clock, timer and alarm under "Study vX" in the sidebar -----
 // The timer's end time and the alarm time are kept in localStorage, so they survive a reload.
+// v7.97.0: three matching outline icons (timer, alarm, study time), each with its own panel and
+// a heading, and each showing its value beside the icon when it has one.
+const SB_ICON = {
+  timer: '<svg class="sb-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></svg>',
+  alarm: '<svg class="sb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  study: '<svg class="sb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5h6a3.5 3.5 0 0 1 3.5 3.5V20a2.5 2.5 0 0 0-2.5-2.5h-7z"/><path d="M21.5 5h-6A3.5 3.5 0 0 0 12 8.5V20a2.5 2.5 0 0 1 2.5-2.5h7z"/></svg>'
+};
 function sbClockHtml() {
   return '<div class="sb-clock" id="sb-clock">' +
     '<span class="sb-clock-time" id="sb-clock-time" aria-live="off"></span>' +
-    '<button type="button" class="sb-clock-btn" id="sb-timer-btn" title="Timer">⏱<span id="sb-timer-left"></span></button>' +
-    '<button type="button" class="sb-clock-btn" id="sb-alarm-btn" title="Alarm">⏰<span id="sb-alarm-at"></span></button>' +
+    '<button type="button" class="sb-clock-btn" id="sb-timer-btn" title="Timer" aria-label="Timer">' + SB_ICON.timer + '<span id="sb-timer-left"></span></button>' +
+    '<button type="button" class="sb-clock-btn" id="sb-alarm-btn" title="Alarm" aria-label="Alarm">' + SB_ICON.alarm + '<span id="sb-alarm-at"></span></button>' +
+    '<button type="button" class="sb-clock-btn" id="sb-study-btn" title="Study time for a chapter" aria-label="Study time">' + SB_ICON.study + '<span id="sb-study-val"></span></button>' +
     '</div>' +
+    '<div class="sb-clock-status" id="sb-clock-status" hidden></div>' +
     '<div class="sb-clock-panel" id="sb-timer-panel" hidden>' +
-      '<div class="sb-clock-presets">' + [5, 10, 15, 25, 30, 60].map((m) => '<button type="button" class="sb-clock-chip" data-min="' + m + '">' + m + 'm</button>').join('') + '</div>' +
-      '<div class="sb-clock-row"><input type="number" id="sb-timer-min" min="1" max="600" step="1" placeholder="min" aria-label="Timer minutes">' +
-      '<button type="button" class="sb-clock-go" id="sb-timer-start">Start</button>' +
-      '<button type="button" class="sb-clock-go" id="sb-timer-pause" hidden>Pause</button>' +
+      '<div class="sb-panel-h">' + SB_ICON.timer + ' Timer</div>' +
+      '<div class="sb-timer-state" id="sb-timer-state" hidden></div>' +
+      '<div class="sb-clock-presets" id="sb-timer-presets">' + [5, 10, 15, 25, 30, 60].map((m) => '<button type="button" class="sb-clock-chip" data-min="' + m + '">' + m + 'm</button>').join('') + '</div>' +
+      '<div class="sb-clock-row"><input type="number" id="sb-timer-min" min="1" max="600" step="1" placeholder="minutes" aria-label="Timer minutes">' +
+      '<button type="button" class="sb-clock-go" id="sb-timer-start">Start</button></div>' +
+      '<div class="sb-clock-row"><button type="button" class="sb-clock-go sb-go-main" id="sb-timer-pause" hidden>Pause</button>' +
       '<button type="button" class="sb-clock-go" id="sb-timer-cancel" hidden>Cancel</button></div>' +
-      '<div class="sb-st">' +
-        '<div class="sb-st-label">Study time · <span id="sb-st-place"></span></div>' +
-        '<div class="sb-clock-row"><span class="sb-st-total" id="sb-st-total">0 min</span>' +
-        '<button type="button" class="sb-clock-go" id="sb-st-go">▶ Start</button>' +
-        '<button type="button" class="sb-clock-go" id="sb-st-save" title="Write the study time into this chapter’s General Note">Save to note</button></div>' +
-        '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button></div>' +
-      '</div>' +
     '</div>' +
     '<div class="sb-clock-panel" id="sb-alarm-panel" hidden>' +
+      '<div class="sb-panel-h">' + SB_ICON.alarm + ' Alarm</div>' +
       '<div class="sb-clock-row"><input type="time" id="sb-alarm-time" aria-label="Alarm time">' +
       '<button type="button" class="sb-clock-go" id="sb-alarm-set">Set</button>' +
       '<button type="button" class="sb-clock-go" id="sb-alarm-clear" hidden>Clear</button></div>' +
+    '</div>' +
+    '<div class="sb-clock-panel sb-st" id="sb-study-panel" hidden>' +
+      '<div class="sb-panel-h">' + SB_ICON.study + ' Study time</div>' +
+      '<div class="sb-st-place" id="sb-st-place"></div>' +
+      '<div class="sb-st-total" id="sb-st-total">0 min</div>' +
+      '<div class="sb-st-state" id="sb-st-state"></div>' +
+      '<div class="sb-clock-row"><button type="button" class="sb-clock-go sb-go-main" id="sb-st-go">▶ Start</button>' +
+      '<button type="button" class="sb-clock-go" id="sb-st-save" title="Write the study time into this chapter’s General Note">Save to note</button></div>' +
+      '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button></div>' +
     '</div>';
 }
 
@@ -1994,6 +2008,8 @@ function sbClockTick() {
   const left = document.getElementById('sb-timer-left');
   const tBtn = document.getElementById('sb-timer-btn');
   sbStudyPaint();
+  sbTimerStatePaint();
+  sbClockStatusPaint();
   if (paused) {
     if (left) left.textContent = ' ⏸' + sbLeftFmt(paused);
     tBtn && tBtn.classList.add('is-on');
@@ -2042,6 +2058,15 @@ function sbClockTick() {
   }
 }
 
+function sbTimerStatePaint() {
+  const el = document.getElementById('sb-timer-state');
+  if (!el) return;
+  const paused = Number(localStorage.getItem('kjv-timer-paused') || 0);
+  const end = Number(localStorage.getItem('kjv-timer-end') || 0);
+  if (paused) { el.hidden = false; el.className = 'sb-timer-state is-paused'; el.textContent = 'Paused · ' + sbLeftFmt(paused) + ' left'; }
+  else if (end) { el.hidden = false; el.className = 'sb-timer-state is-on'; el.textContent = '● Running · ' + sbLeftFmt(end - Date.now()) + ' left'; }
+  else { el.hidden = true; }
+}
 function sbClockSyncPanels() {
   const paused = !!Number(localStorage.getItem('kjv-timer-paused') || 0);
   const running = paused || !!Number(localStorage.getItem('kjv-timer-end') || 0);
@@ -2051,6 +2076,11 @@ function sbClockSyncPanels() {
   if (tp) { tp.hidden = !running; tp.textContent = paused ? 'Resume' : 'Pause'; }
   const ts = document.getElementById('sb-timer-start');
   if (ts) ts.hidden = running;
+  const pr = document.getElementById('sb-timer-presets');
+  if (pr) pr.hidden = running;
+  const tm = document.getElementById('sb-timer-min');
+  if (tm) tm.hidden = running;
+  sbTimerStatePaint();
   const alarm = localStorage.getItem('kjv-alarm') || '';
   const ac = document.getElementById('sb-alarm-clear');
   if (ac) ac.hidden = !alarm;
@@ -2063,9 +2093,15 @@ function wireSidebarClock() {
   if (!box) return;
   const tPanel = document.getElementById('sb-timer-panel');
   const aPanel = document.getElementById('sb-alarm-panel');
-  const toggle = (open, other) => { other.hidden = true; open.hidden = !open.hidden; sbClockSyncPanels(); };
-  document.getElementById('sb-timer-btn').addEventListener('click', () => toggle(tPanel, aPanel));
-  document.getElementById('sb-alarm-btn').addEventListener('click', () => toggle(aPanel, tPanel));
+  const sPanel = document.getElementById('sb-study-panel');
+  const toggle = (open) => { [tPanel, aPanel, sPanel].forEach((x) => { if (x !== open) x.hidden = true; }); open.hidden = !open.hidden; sbClockSyncPanels(); sbStudyPaint(); };
+  document.getElementById('sb-timer-btn').addEventListener('click', () => toggle(tPanel));
+  document.getElementById('sb-alarm-btn').addEventListener('click', () => toggle(aPanel));
+  document.getElementById('sb-study-btn').addEventListener('click', () => toggle(sPanel));
+  document.getElementById('sb-clock-status').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]');
+    if (b) toggle({ timer: tPanel, alarm: aPanel, study: sPanel }[b.dataset.open]);
+  });
   const startTimer = (min) => {
     min = Number(min);
     if (!(min > 0)) { showAppStatus('Type the number of minutes.', 'error'); return; }
@@ -2162,26 +2198,59 @@ function sbStudyKey() {
   return last && sbStudyMs(last) > 0 ? last : sbStudyHere();
 }
 function sbStudyPaint() {
-  const tot = document.getElementById('sb-st-total');
-  if (!tot) return;
   const key = sbStudyKey();
   const run = sbStudyRun();
-  const place = document.getElementById('sb-st-place');
-  if (place) place.textContent = key ? sbStudyName(key) : '—';
   const ms = key ? sbStudyMs(key) : 0;
-  tot.textContent = sbStudyFmt(ms) + (run ? ' ' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + 's' : '');
-  tot.classList.toggle('is-on', !!run);
+  const state = run ? 'run' : ms >= 1000 ? 'paused' : 'none';
+  const mainLabel = state === 'run' ? '⏸ Pause' : state === 'paused' ? '▶ Resume' : '▶ Start';
+  const place = document.getElementById('sb-st-place');
+  if (place) place.textContent = key ? sbStudyName(key) : 'Open a chapter';
+  const tot = document.getElementById('sb-st-total');
+  if (tot) {
+    tot.textContent = sbStudyFmt(ms) + (run ? ' ' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + 's' : '');
+    tot.classList.toggle('is-on', !!run);
+  }
+  const st = document.getElementById('sb-st-state');
+  if (st) {
+    st.className = 'sb-st-state is-' + state;
+    st.textContent = state === 'run' ? '● Running' : state === 'paused' ? 'Paused' : 'Not started';
+  }
   const go = document.getElementById('sb-st-go');
-  if (go) go.textContent = run ? '⏸ Pause' : '▶ Start';
-  const btn = document.getElementById('sb-timer-btn');
-  if (btn) btn.classList.toggle('is-studying', !!run);
+  if (go) go.textContent = mainLabel;
+  // The book icon in the clock line: blue with the time while running, dim with ⏸ while paused.
+  const btn = document.getElementById('sb-study-btn');
+  const val = document.getElementById('sb-study-val');
+  if (btn) { btn.classList.toggle('is-on', state === 'run'); btn.classList.toggle('is-paused', state === 'paused'); }
+  if (val) val.textContent = state === 'run' ? ' ' + sbStudyShort(ms) : state === 'paused' ? ' ⏸' + sbStudyShort(ms) : '';
+  sbClockStatusPaint();
   // The same study time on Chapter study's Guided bar, which covers the sidebar.
   document.querySelectorAll('.cs-st-pill').forEach((b) => {
-    b.textContent = (run ? '⏸ ' : '⏱ ') + sbStudyFmt(ms);
-    b.classList.toggle('is-on', !!run);
-    b.title = (run ? 'Study time running for ' : 'Study time for ') + (key ? sbStudyName(key) : 'this chapter') + ' — tap to ' + (run ? 'pause' : 'start');
+    b.textContent = state === 'run' ? '⏸ Pause · ' + sbStudyFmt(ms) : state === 'paused' ? '▶ Resume · ' + sbStudyFmt(ms) : '▶ Time this chapter';
+    b.classList.toggle('is-on', state === 'run');
+    b.title = 'Study time for ' + (key ? sbStudyName(key) : 'this chapter') + (state === 'run' ? ' (running)' : state === 'paused' ? ' (paused)' : '');
   });
 }
+// What is running or set, on one short line under the icons (tap one to open its panel).
+function sbClockStatusPaint() {
+  const box = document.getElementById('sb-clock-status');
+  if (!box) return;
+  const items = [];
+  const tPaused = Number(localStorage.getItem('kjv-timer-paused') || 0);
+  const tEnd = Number(localStorage.getItem('kjv-timer-end') || 0);
+  if (tPaused) items.push(['timer', sbLeftFmt(tPaused) + ' paused', 'is-paused', 'Timer paused']);
+  else if (tEnd && tEnd > Date.now()) items.push(['timer', sbLeftFmt(tEnd - Date.now()), 'is-on', 'Timer running']);
+  const at = localStorage.getItem('kjv-alarm') || '';
+  if (at) items.push(['alarm', sbAlarmLabel(at), 'is-on', 'Alarm set']);
+  const key = sbStudyKey();
+  const run = sbStudyRun();
+  const ms = key ? sbStudyMs(key) : 0;
+  if (run) items.push(['study', sbStudyShort(ms), 'is-on', 'Study time running: ' + sbStudyName(key)]);
+  else if (ms >= 1000) items.push(['study', sbStudyShort(ms) + ' paused', 'is-paused', 'Study time paused: ' + sbStudyName(key)]);
+  const html = items.map(([k, v, c, t]) => '<button type="button" class="sb-cs-item ' + c + '" data-open="' + k + '" title="' + attrEsc(t) + '">' + SB_ICON[k] + escapeHtml(v) + '</button>').join('');
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  box.hidden = !items.length;
+}
+function sbStudyShort(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + 'm'; }
 function sbStudyStop() {
   const run = sbStudyRun();
   if (!run) return;

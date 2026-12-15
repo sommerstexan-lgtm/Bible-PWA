@@ -1,3 +1,11 @@
+## New in 7.97.0
+**Clock, timer, alarm and study time: clearer at a glance**
+- **Three matching icons** after the time: ⏱ timer, 🔔 alarm, 📖 study time. Each opens its own panel with a heading, so the timer and the study time are no longer mixed in one panel.
+- **A short status line under the icons** shows what is going, in colour: blue while running (*25:00*, *6:30 PM*, *37m*), yellow when paused (*25:00 paused*, *37m paused*). Tap one to open its panel. Nothing shows when nothing is going.
+- **Study time panel:** the chapter's full name (no longer cut off), the time in large type, and its state in words: **Running**, **Paused** or **Not started**. The button says **Start**, **Pause** or **Resume** to match.
+- **Timer panel:** while a timer runs or is paused, it says so (*Running · 24:10 left* / *Paused · 25:00 left*) with **Pause/Resume** and **Cancel**; the presets come back when it is done.
+- **Chapter study's Guided bar** says **▶ Time this chapter**, **⏸ Pause · 37 min** or **▶ Resume · 37 min**.
+
 ## New in 7.96.0
 **Sort your words: see at a glance what you have done**
 - **One card per word.** A word you kept in more than one place (for example *people* for A / A′ and for A.1 / A′) is now one card, *kept in 2 places*, with a line for each place. Each line is still sorted on its own.

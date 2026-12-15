@@ -6365,7 +6365,6 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .study-sidebar .sb-st-total.is-on { color: var(--accent, #4fc3f7); }
 .study-sidebar .sb-st-more { text-align: right; margin-top: 0.2rem; }
 .study-sidebar .sb-st-link { background: none; border: none; padding: 0; min-height: 0; font-size: 0.72rem; color: var(--text-dim, #9aa); text-decoration: underline; cursor: pointer; }
-.study-sidebar .sb-clock-btn.is-studying { opacity: 1; color: var(--accent, #4fc3f7); }
 .study-sidebar .sb-clock, .study-sidebar .sb-clock-btn, .study-sidebar .sb-clock-go, .study-sidebar .sb-clock-time { white-space: nowrap; }
 .study-sidebar .sb-clock-row { flex-wrap: wrap; }
 .study-sidebar .sb-clock-row input { flex: 1 1 3.5rem; }
@@ -6422,3 +6421,39 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .wsr-t-notes { background: rgba(47, 128, 237, 0.22); color: #8cb8ff; }
 .wsr-t-nonotes { border: 1px dashed rgba(255, 255, 255, 0.4); }
 .wsr-whole { font-size: 0.85em; opacity: 0.75; }
+/* v7.97.0: clock line icons and labelled panels */
+.study-sidebar .sb-clock { gap: 0.15rem; }
+.study-sidebar .sb-clock-btn { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.15rem 0.3rem; font-size: 0.78rem; }
+.study-sidebar .sb-ico { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.study-sidebar .sb-clock-btn.is-paused { opacity: 1; color: #f4c430; }
+.study-sidebar .sb-panel-h { display: flex; align-items: center; gap: 0.35rem; font-weight: 700; font-size: 0.85rem; color: var(--text, #eee); margin-bottom: 0.4rem; }
+.study-sidebar .sb-panel-h .sb-ico { width: 1rem; height: 1rem; }
+.study-sidebar .sb-clock-row + .sb-clock-row { margin-top: 0.3rem; }
+.study-sidebar .sb-clock-presets[hidden], .study-sidebar .sb-clock-row input[hidden] { display: none; }
+.study-sidebar .sb-go-main { font-weight: 700; }
+.study-sidebar .sb-timer-state { font-size: 0.85rem; font-weight: 700; margin-bottom: 0.35rem; font-variant-numeric: tabular-nums; }
+.study-sidebar .sb-timer-state.is-on { color: var(--accent, #4fc3f7); }
+.study-sidebar .sb-timer-state.is-paused { color: #f4c430; }
+.study-sidebar .sb-st { margin-top: 0; padding-top: 0.35rem; border-top: 1px solid var(--border, #333); }
+.study-sidebar .sb-st-place { font-size: 0.85rem; color: var(--text, #eee); line-height: 1.3; overflow-wrap: anywhere; }
+.study-sidebar .sb-st .sb-st-total { font-size: 1.3rem; font-weight: 700; margin: 0.2rem 0 0.05rem; flex: none; }
+.study-sidebar .sb-st-state { font-size: 0.8rem; font-weight: 700; margin-bottom: 0.4rem; }
+.study-sidebar .sb-st-state.is-run { color: var(--accent, #4fc3f7); }
+.study-sidebar .sb-st-state.is-paused { color: #f4c430; }
+.study-sidebar .sb-st-state.is-none { color: var(--text-dim, #9aa); font-weight: 400; }
+.study-sidebar .sb-clock-btn { min-width: 0 !important; width: auto !important; flex: none; padding: 0.15rem 0.22rem !important; gap: 0.1rem; }
+.study-sidebar .sb-clock-btn span:empty { display: none; }
+.study-sidebar .sb-clock-time { margin-right: auto; padding-right: 0.2rem; }
+/* Values live on the status line under the icons, not inside the icon buttons */
+.study-sidebar .sb-clock-btn span { display: none !important; }
+.study-sidebar .sb-clock-btn.is-on { color: var(--accent, #4fc3f7); opacity: 1; }
+.study-sidebar .sb-clock-status { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0 0.5rem 0.45rem; }
+.study-sidebar .sb-clock-status[hidden] { display: none; }
+.study-sidebar .sb-cs-item { display: inline-flex; align-items: center; gap: 0.2rem; min-height: 0 !important; min-width: 0 !important; padding: 0.1rem 0.4rem 0.1rem 0.3rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; background: transparent; border: 1px solid currentColor; }
+.study-sidebar .sb-cs-item .sb-ico { width: 0.95rem; height: 0.95rem; }
+.study-sidebar .sb-cs-item.is-on { color: var(--accent, #4fc3f7); }
+.study-sidebar .sb-cs-item.is-paused { color: #f4c430; }
+.study-sidebar .sb-clock { flex-wrap: nowrap; gap: 0.05rem; }
+.study-sidebar .sb-clock-time { font-size: 0.78rem; white-space: nowrap; }
+.study-sidebar .sb-clock-btn { padding: 0.1rem 0.15rem !important; }
+.study-sidebar .sb-clock-btn .sb-ico { width: 1.05rem; height: 1.05rem; }
