@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.90.0';
+const APP_VERSION = '7.91.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1534,6 +1534,7 @@ const SHELL_ACTIONS = {
     } else openChapterStudySearch();
   },
   'general-notes': () => openGeneralNotesList(),
+  'chapter-points': () => openChapterPoints(),
   'back': () => goNavBack(),
   'books': () => openBookNav(),
   'switch-chapter': () => openSwitchChapterFromShell(),
@@ -1767,6 +1768,7 @@ const SB_GROUPS = [
   ] },
   { id: 'mine', label: 'My notes & marks', tools: [
     { a: 'general-notes', l: 'General notes', t: 'Your notes by category, with the Coverage grid', k: 'general notes my notes overview categories coverage grid write' },
+    { a: 'chapter-points', l: 'Chapter points', t: 'Each chapter’s point in two sentences, Old and New Testament', k: 'chapter points point teaching summary two sentences main idea' },
     { a: 'book-summary', l: 'Book summary', t: 'Your summary of the whole book', k: 'book summary overview whole book' },
     { a: 'colors', l: 'Colors', t: 'Your color marks and what each color means', k: 'colors colours highlight marks legend' },
     { a: 'review', l: 'Review by color', t: 'Every verse marked with a color', k: 'review colors highlights marked verses list' },
@@ -6918,7 +6920,8 @@ function wsMountPanel(cmp, panel, ctx) {
     const hh = hereHits(e);
     const inHere = hh.some((x) => x.hits.length);
     const counts = (inHere ? hh : w.per).map((x) => '<span class="ws-cnt' + (x.hits.length ? '' : ' ws-zero') + '">' + escapeHtml(x.label) + ' ×' + x.hits.length + '</span>').join(' ') +
-      (wsScopeKey(e.scope) !== wsScopeKey(myScope) ? ' <span class="ws-kept-for">kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' : '');
+      (wsScopeKey(e.scope) !== wsScopeKey(myScope) ? ' <span class="ws-kept-for">kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' : '') +
+      (wsCounted(e) ? ' <span class="ws-kept-for ws-counted">just counted</span>' : e.rank === 'key' ? ' <span class="ws-kept-for ws-key">🔑 key</span>' : '');
     let body = '';
     if (open) {
       body = '<div class="ws-body">' +
@@ -7497,6 +7500,7 @@ function csWsBlockHtml(ctx, unit) {
       (() => {
         const own = wsOwnNote(e, unit.label);
         return (own ? '<div class="cs-ws-why"><span class="ws-note-lab">In ' + escapeHtml(unit.label) + ':</span> ' + escapeHtml(own).replace(/\n/g, '<br>') + '</div>'
+          : wsCounted(e) ? '<div class="cs-ws-why ws-note-dim">Just counted — no note needed. <button type="button" class="ws-rank-key" data-id="' + attrEsc(e.id) + '">Make it a key word</button></div>'
           : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.' +
             // v7.77.0: what you already wrote about this word elsewhere, so you need not go and find it.
             (() => {
@@ -19317,6 +19321,7 @@ async function openGeneralNotesList() {
       <div class="gn-actions">
         <button type="button" id="gn-new" class="gn-act-main">New note</button>
         <button type="button" id="gn-grid">Coverage grid</button>
+        <button type="button" id="gn-points" title="Each chapter's point in two sentences">📌 Chapter points</button>
         <button type="button" id="gn-print-list" title="Print or copy every note in the list, in this order">Print / copy list</button>
         <button type="button" id="gn-defs" title="What do these categories mean?">Definitions</button>
         <button type="button" id="gn-manage">Categories…</button>
@@ -19872,6 +19877,7 @@ async function openGeneralNotesList() {
     $('#gn-pl-print', pOverlay).onclick = async () => { closeOverlay(pOverlay); printStudyPage(await build()); };
     $('#gn-pl-copy', pOverlay).onclick = async () => { closeOverlay(pOverlay); await copyStudyPage(await build()); };
   };
+  $('#gn-points', overlay).onclick = () => openChapterPoints();
   $('#gn-grid', overlay).onclick = () => {
     persist();
     openGnCoverageGrid(list, passageOf, overlay, (apply) => {
@@ -23073,7 +23079,12 @@ function wsgPlace(key, patch) {
 // A section the word is found in needs its own note (what the word does there). v7.74.0: a
 // whole-chapter word (a leading word) also needs its why across the chapter: how the writer
 // develops it from section to section. One general note no longer counts for every section.
+// v7.91.0: a word you keep is sorted Key (it gets your notes) or Just counted (it stays in your
+// study, counted and marked, but asks for no notes). Unsorted words are treated as Key.
+const wsCounted = (e) => !!e && e.rank === 'count';
+const wsRanked = (e) => !!e && (e.rank === 'count' || e.rank === 'key');
 function wsgNeeds(e, w, hasOutline) {
+  if (wsCounted(e)) return [];
   const sc = e.scope || {};
   if (sc.type === 'sect') return wsOwnNote(e, sc.label) ? [] : [sc.label];
   const found = w.per.filter((x) => x.hits.length).map((x) => x.label);
@@ -23452,7 +23463,82 @@ const TP_CHECKS = [
 ];
 function tpData(s) {
   const t = (s && s.teaching && typeof s.teaching === 'object') ? s.teaching : {};
-  return { text: String(t.text || ''), checks: Object.assign({}, t.checks || {}) };
+  return { text: String(t.text || ''), point: String(t.point || ''), checks: Object.assign({}, t.checks || {}) };
+}
+// v7.91.0: the chapter's point in two sentences, kept with the outline (s.teaching.point) and
+// copied to the top of the chapter's General Note ("📌 Point: …") and the Chapter points list.
+const CP_LINE = /^📌 Point: [^\n]*\n*/;
+const cpSentences = (t) => (String(t || '').trim().replace(/\b(vv?|ch|chs|cf|ff|e\.g|i\.e|etc|viz|ver|Mr|Mrs|Dr|St)\./gi, '$1\u2024').replace(/(\d)\.(\d)/g, '$1\u2024$2').replace(/\.(\s+\d)/g, '\u2024$1').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).filter((x) => x.trim()).length;
+async function cpSyncGeneralNote(bookId, chapter, point) {
+  try {
+    const all = await storage.getAllGeneralNotes() || [];
+    const mine = all.filter((n) => { const g = gnPassage(n.title); return g && g.bookId === bookId && Number(g.chapter) === Number(chapter) && !g.verse; });
+    mine.sort((a, b) => (CP_LINE.test(b.text || '') - CP_LINE.test(a.text || '')) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    const t = String(point || '').trim();
+    const line = t ? '📌 Point: ' + t.replace(/\s*\n+\s*/g, ' ') + '\n\n' : '';
+    if (mine.length) {
+      const n = mine[0];
+      const text = line + String(n.text || '').replace(CP_LINE, '');
+      if (text !== n.text) await storage.saveGeneralNote(Object.assign({}, n, { text }));
+      return n;
+    }
+    if (!t) return null;
+    return await storage.saveGeneralNote({ title: gnBookName(bookId) + ' ' + chapter, category: 'Chapter overviews', text: line });
+  } catch (err) { console.warn(err); return null; }
+}
+// Every chapter you have outlined, with its point (or none yet), in Bible order.
+async function cpAll() {
+  const recs = await storage.getAllLiteraryStructures().catch(() => []) || [];
+  return recs.map((r) => {
+    const m = /^([0-9a-z]+)\.(\d+)$/i.exec(String(r.key || ''));
+    if (!m || !r.structure || !Array.isArray(r.structure.elements) || !r.structure.elements.length) return null;
+    const bk = books.find((b) => b.id === m[1]);
+    return { bookId: m[1], chapter: Number(m[2]), name: (bk ? bk.name : gnBookName(m[1])) + ' ' + m[2], nt: bk ? bk.testament === 'NT' : false,
+      point: tpData(r.structure).point.trim(), teaching: tpData(r.structure).text.trim() };
+  }).filter(Boolean).sort((a, b) => (gnCanonIndex(a.bookId) - gnCanonIndex(b.bookId)) || (a.chapter - b.chapter));
+}
+async function openChapterPoints() {
+  document.querySelectorAll('.cp-overlay').forEach((o) => o.remove());
+  const ov = document.createElement('div');
+  ov.className = 'overlay center cp-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel cp-panel"><div class="gdc-head"><h2 class="gdc-title">📌 Chapter points</h2>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div>' +
+    '<div class="cp-tools"><span class="wsc-show cp-t" role="group" aria-label="Testament"><button type="button" data-t="all" aria-pressed="true">All</button><button type="button" data-t="ot" aria-pressed="false">Old Testament</button><button type="button" data-t="nt" aria-pressed="false">New Testament</button></span>' +
+    '<input type="search" class="cp-q" placeholder="Search the points…"><label class="cp-only"><input type="checkbox"> Only chapters with a point</label></div>' +
+    '<div class="gdc-body cp-body"></div></div>';
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  $('.gdc-close', ov).onclick = close;
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
+  const list = await cpAll();
+  let t = 'all';
+  const body = $('.cp-body', ov);
+  const q = $('.cp-q', ov);
+  const only = $('.cp-only input', ov);
+  const paint = () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = list.filter((x) => (t === 'all' || (t === 'nt') === x.nt) && (!only.checked || x.point) &&
+      words.every((w) => (x.name + ' ' + x.point).toLowerCase().includes(w)));
+    let lastBook = '';
+    body.innerHTML = (rows.length ? rows.map((x) => {
+      const h = x.bookId !== lastBook ? '<h3 class="cp-book">' + escapeHtml(x.name.replace(/\s+\d+$/, '')) + '</h3>' : '';
+      lastBook = x.bookId;
+      return h + '<div class="cp-row"><div class="cp-name"><b>' + escapeHtml(x.name) + '</b> <button type="button" class="cp-open" data-b="' + attrEsc(x.bookId) + '" data-c="' + x.chapter + '">' + (x.point ? 'Open' : 'Write it') + ' ›</button></div>' +
+        (x.point ? '<p class="cp-point">' + escapeHtml(x.point) + '</p>' : '<p class="cp-none">No point yet.' + (x.teaching ? ' Teaching point: ' + escapeHtml(x.teaching) : '') + '</p>') + '</div>';
+    }).join('') : '<p class="wsc-none">No chapters match.</p>') +
+      '<p class="cp-foot">' + list.filter((x) => x.point).length + ' of ' + list.length + ' outlined chapters have a point.</p>';
+    $$('.cp-open', body).forEach((b) => {
+      b.onclick = async () => {
+        close();
+        await openChapterStudyFromVerse(b.dataset.b + '.' + b.dataset.c + '.1', 'structure');
+        setTimeout(() => openTeachingPoint(chapterStudyOverlayEl(), { focus: 'point' }), 400);
+      };
+    });
+  };
+  $$('.cp-t button', ov).forEach((b) => { b.onclick = () => { t = b.dataset.t; $$('.cp-t button', ov).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint(); }; });
+  q.oninput = paint;
+  only.onchange = paint;
+  paint();
 }
 let tpOv = null;
 // v7.81.0: the way back. Shown while the Teaching point steps aside so you can write something.
@@ -23477,7 +23563,7 @@ function tpHideReturn() {
   const b = document.getElementById('tp-return');
   if (b) b.remove();
 }
-async function openTeachingPoint(overlay) {
+async function openTeachingPoint(overlay, tpOpts = {}) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
   try { await flushStructureAnalysis(overlay); } catch (_) {}
@@ -23489,7 +23575,8 @@ async function openTeachingPoint(overlay) {
   if (tpOv && tpOv.isConnected && tpOv._key === key) {
     tpOv.classList.remove('is-minimized');
     document.body.appendChild(tpOv);
-    tpOv._paint();
+    await tpOv._paint();
+    if (tpOpts.focus === 'point') tpOv._focusPoint();
     return;
   }
   if (tpOv && tpOv.isConnected) tpOv.remove();
@@ -23560,7 +23647,7 @@ async function openTeachingPoint(overlay) {
     const gap = (text, attrs) => '<button type="button" class="tp-write tp-gap" ' + attrs + '>' + escapeHtml(text) + ' — write it ›</button>';
     let html = '<p class="tp-intro">Read down the page: the leading words, each pair from the outside in, then the center. Then say in one sentence what the writer teaches. Every other lesson in the chapter should support that point.</p>';
     // 1 the leading words
-    const cw = withW(kept.filter((e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter')));
+    const cw = withW(kept.filter((e) => !wsCounted(e) && !(e.scope && e.scope.type && e.scope.type !== 'chapter')));
     html += '<section class="tp-sec"><h3 class="tp-h"><span class="tp-n">1</span> The leading words — across the chapter</h3>' +
       (cw.length ? '<ul class="tp-words">' + cw.map(wordLine).join('') + '</ul>' : '<p class="cm-none">No whole-chapter words yet. Word study, step 1.</p>') + '</section>';
     // 2 the pairs, outside in
@@ -23569,7 +23656,7 @@ async function openTeachingPoint(overlay) {
     m.pairs.forEach((p) => {
       const gi = Number(p.id.slice(4));
       const labs = p.label.split(/\s*\/\s*/);
-      const own = withW(kept.filter((e) => { const sc = e.scope || {}; return (sc.type === 'pair' && (sc.labels || []).some((l) => labs.includes(l))) || (sc.type === 'sect' && labs.some((l) => sc.label === l || String(sc.label).indexOf(l + '.') === 0)); }));
+      const own = withW(kept.filter((e) => { const sc = e.scope || {}; return !wsCounted(e) && (sc.type === 'pair' && (sc.labels || []).some((l) => labs.includes(l))) || (sc.type === 'sect' && labs.some((l) => sc.label === l || String(sc.label).indexOf(l + '.') === 0)); }));
       html += '<div class="tp-pair"><div class="tp-pair-h"><b>' + escapeHtml(p.label) + '</b></div>' +
         p.sects.map((x) => '<div class="tp-side"><div class="tp-side-h"><b>' + escapeHtml(x.label) + '</b> <span class="tp-range">' + escapeHtml(cmRangeText(x.range)) + '</span>' + (x.title ? ' — ' + escapeHtml(x.title) : '') + '</div>' +
           quote(main(x), 'No main point written yet.') + '</div>').join('') +
@@ -23616,6 +23703,11 @@ async function openTeachingPoint(overlay) {
       })() +
       '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
       '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
+      // v7.91.0: the chapter's point, in two sentences, for quick access later.
+      '<div class="tp-point-box"><p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
+      '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it (the key verse, or the center). Saved to the top of your General Note for ' + escapeHtml(chapterStudyTitle().trim()) + ' and to Chapter points.</p>' +
+      '<textarea class="tp-point" rows="3" placeholder="The writer shows that … It is seen in …">' + escapeHtml(tp.point) + '</textarea>' +
+      '<div class="tp-point-row"><span class="tp-point-n"></span><button type="button" class="tp-point-draft">Start from what I wrote</button><button type="button" class="tp-point-all">📌 All chapter points</button></div></div>' +
       (flags.length ? '<div class="tp-flags"><p>Before you settle it:</p>' + flags.join('') + '</div>' : '') +
       '<div class="tp-checks"><p class="tp-sub">Check it against the text</p>' +
       TP_CHECKS.map(([k, l]) => '<label class="tp-check"><input type="checkbox" data-k="' + k + '"' + (tp.checks[k] ? ' checked' : '') + '> ' + escapeHtml(l) + '</label>').join('') +
@@ -23625,6 +23717,34 @@ async function openTeachingPoint(overlay) {
     const ta = $('.tp-text', body);
     ta.addEventListener('input', () => save({ text: ta.value }));
     ta.addEventListener('blur', () => save({ text: ta.value }, true));
+    const pt = $('.tp-point', body);
+    const pn = $('.tp-point-n', body);
+    const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : ''; pn.classList.toggle('tp-point-over', n > 2); };
+    let syncT = null;
+    const savePoint = (now) => {
+      save({ point: pt.value, text: ta.value }, now);
+      clearTimeout(syncT);
+      syncT = setTimeout(() => cpSyncGeneralNote(book.id, chapter, pt.value).then(() => renderStudySteps(overlay)), now ? 0 : 1500);
+    };
+    pt.addEventListener('input', () => { count(); savePoint(false); });
+    pt.addEventListener('blur', () => savePoint(true));
+    count();
+    // A draft made only from what you wrote: your teaching point, then your key verse.
+    $('.tp-point-draft', body).onclick = () => {
+      const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
+      const kv = (m.overview.find((y) => y.i === 0) || {}).text || '';
+      const cx = m.centers.map((x) => main(x)).find(Boolean) || '';
+      const s1 = first(ta.value) || first(cx);
+      const s2 = kv ? first(kv.replace(/^Key verse:\s*/i, '')) : first(cx);
+      const draft = [s1, s2 && s2 !== s1 ? s2 : ''].filter(Boolean).join(' ');
+      if (!draft) { showAppStatus('Write the teaching point (above) or the key verse first: the draft is made from your own words.', 'todo'); return; }
+      if (pt.value.trim() && !confirm('Replace what is in the box with a draft from your teaching point and key verse?')) return;
+      pt.value = draft;
+      count();
+      savePoint(true);
+      pt.focus();
+    };
+    $('.tp-point-all', body).onclick = () => openChapterPoints();
     $$('.tp-check input', body).forEach((c) => {
       c.onchange = () => { const s2 = studyEnsureDraft(overlay); const cur = tpData(s2).checks; cur[c.dataset.k] = c.checked; save({ checks: cur, text: ta.value }, true); };
     });
@@ -23641,7 +23761,9 @@ async function openTeachingPoint(overlay) {
     });
   };
   ov._paint = paint;
+  ov._focusPoint = () => { const pt = $('.tp-point', ov); if (pt) { pt.scrollIntoView({ block: 'center' }); pt.focus({ preventScroll: true }); } };
   await paint();
+  if (tpOpts.focus === 'point') ov._focusPoint();
 }
 
 // ----- Guided study (v7.67.0) -----
@@ -25020,6 +25142,17 @@ async function gdcModel(overlay) {
       status: m.items.length ? m.done + ' of ' + m.items.length + ' words done' : 'no words yet — Repeats, then Add words',
       auto: m.items.length > 0 && m.done === m.items.length, manual: true, go: { kind: 'wsg' }, goLabel: 'Open' });
   }
+  {
+    // v7.91.0: the words you follow through the whole chapter, sorted before any note is asked.
+    const cw = kept.filter((e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter'));
+    const left = cw.filter((e) => !wsRanked(e)).length;
+    const nk = cw.filter((e) => e.rank === 'key').length;
+    const nc = cw.filter((e) => wsCounted(e)).length;
+    groups[0].items.push({ id: 'sort', label: 'Sort your words: Key or Just counted', barLabel: 'Sort your words',
+      status: !cw.length ? 'no whole-chapter words yet — words you keep in each pair are sorted there'
+        : (left ? left + ' to sort · ' : '') + nk + ' key · ' + nc + ' just counted' + (nk > 12 ? ' — most chapters have 8–12 key words' : ''),
+      auto: cw.length > 0 && !left, preMarked: !cw.length, manual: false, go: { kind: 'sort', scope: 'chapter' }, goLabel: left ? 'Sort' : 'Open' });
+  }
   const subsAll = [];
   s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => subsAll.push({ label: it.label, range: it.range })); });
   const partsOf = (el) => { const sb = notes ? subsectionsFor(notes, el) : null; return sb ? sb.items : []; };
@@ -25070,11 +25203,14 @@ async function gdcModel(overlay) {
     const labs = u.els.map((e) => e.label);
     // v7.74.0: a pair's own word study is the words kept for that pair or its sections; the
     // whole-chapter words are their own course (Before you start), so they are not counted here.
-    const mine = kept.filter((e) => {
+    const all = kept.filter((e) => {
       const sc = e.scope || {};
       const ks = sc.type === 'sect' ? [sc.label] : sc.type === 'pair' ? sc.labels || [] : [];
       return ks.some((l) => labs.some((X) => touches(l, X)));
     });
+    // v7.91.0: Just counted words ask for no notes; words not yet sorted are sorted first.
+    const mine = all.filter((e) => !wsCounted(e));
+    const unsorted = all.filter((e) => !wsRanked(e));
     // Every word still without its own note for a section it is found in: [{ e, label }].
     const holes = [];
     mine.forEach((e) => {
@@ -25095,6 +25231,13 @@ async function gdcModel(overlay) {
       auto: mine.length > 0 && !missing, manual: true, go: { kind: 'wsg', unit: u.key }, unit: u, goLabel: 'Go' };
     // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
     if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
+    // v7.91.0: sort first (Key or Just counted), so notes are asked only for the key words.
+    if (unsorted.length) {
+      it.status = n(unsorted.length, 'word') + ' to sort: Key or Just counted · ' + it.status;
+      it.auto = false;
+      it.go = { kind: 'sort', unit: u.key };
+      delete it.holes;
+    }
     return it;
   };
   // v7.84.0: after a pair is studied side by side, each of its words against the whole chapter.
@@ -25201,7 +25344,7 @@ async function gdcModel(overlay) {
       const isCh = (e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter');
       const chWords = kept.filter(isCh);
       const byWord = new Map();
-      kept.filter((e) => !isCh(e)).forEach((e) => {
+      kept.filter((e) => !isCh(e) && !wsCounted(e)).forEach((e) => {
         const k = e.strong ? 'S:' + e.strong : e.phrase ? 'P:' + e.phrase : 'W:' + (e.stem || String(e.text || '').trim().toLowerCase());
         const u = unitOf(e);
         if (!u) return;
@@ -25270,6 +25413,9 @@ async function gdcModel(overlay) {
       return { id: 'teach', label: 'The one teaching point', status: filled(tp.text) ? 'written · checked ' + nc + ' of ' + TP_CHECKS.length : 'not written yet',
         auto: filled(tp.text) && nc === TP_CHECKS.length, manual: true, go: 'teaching', goLabel: 'Open' };
     })(),
+    { id: 'point', label: 'The chapter’s point, in 2 sentences', barLabel: 'The chapter’s point',
+      status: (() => { const pt = tpData(s).point.trim(); const n = cpSentences(pt); return pt ? n + ' sentence' + (n === 1 ? '' : 's') + ' · in your General Note and Chapter points' : 'for quick access: General Notes and Chapter points'; })(),
+      auto: !!tpData(s).point.trim(), manual: false, go: 'point', goLabel: 'Write' },
     { id: 'story', label: 'Read it as a story', auto: false, manual: true, go: 'commentary' }
   ].concat(warn) });
   return gdcFinish({ groups, marks, old, key });
@@ -25359,6 +25505,7 @@ async function gdcGo(overlay, it) {
     return;
   }
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
+  if (g === 'point') { openTeachingPoint(overlay, { focus: 'point' }); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
   if (g === 'shape') { openStructureShape(book, chapter, { studyOverlay: overlay }); return; }
   if (g === 'structure-view') { await switchChapterStudyView(overlay, 'structure'); const sv = overlay.querySelector('#cs-save-struct'); if (sv) { sv.scrollIntoView({ block: 'center' }); sv.classList.add('gdc-flash'); setTimeout(() => sv.classList.remove('gdc-flash'), 2200); } return; }
@@ -25379,6 +25526,7 @@ async function gdcGo(overlay, it) {
     }, 150);
     return;
   }
+  if (g && typeof g === 'object' && g.kind === 'sort') { openWordSort(overlay, { unit: g.unit, scope: g.scope, back: it.back || (() => openGuidedChecklist(overlay)) }); return; }
   if (g && typeof g === 'object' && g.kind === 'aim') {
     try { await flushStructureAnalysis(overlay); } catch (_) {}
     if (g.with === '*chapter') { aimMark(overlay, g.part, '*chapter'); openVsChapter(overlay, { labels: [g.part], back: () => openGuidedChecklist(overlay) }); }
@@ -25642,6 +25790,131 @@ function gdcFocus(overlay, real, opts) {
 function vsMatchKey(e) { return e.stem ? 's:' + e.stem : e.phrase ? 'p:' + e.phrase : e.strong ? 'h:' + e.strong : 'id:' + e.id; }
 // Every (word, section) to compare: [{ key, word, label, e, here, others: [{ label, hits, note, partner }], note, done }].
 // labels: only these sections (a pair's), or every section when empty.
+// ----- v7.91.0: Sort your words: Key or Just counted -----
+// One screen: each word you keep, where it stands in the chapter, and what the text shows about it
+// (in both halves of a pair, at the frame, at the center, how often). You choose Key or Just
+// counted; the app never chooses. Key words get your notes; Just counted words stay in your study.
+function wsRankEvidence(e, book, chapter, s, units) {
+  const ck = book.id + '.' + chapter;
+  const per = s.elements.map((el) => ({ label: el.label, n: wsFind(e, sectionVerses(book, chapter, el.range), ck).length }));
+  const has = (l) => (per.find((x) => x.label === l) || {}).n > 0;
+  const total = per.reduce((a, x) => a + x.n, 0);
+  const firstEl = s.elements[0] && s.elements[0].label;
+  const pills = [];
+  units.forEach((u) => {
+    if (u.els.length === 2 && u.els.every((el) => has(el.label))) {
+      const name = u.els.map((el) => el.label).join(' / ');
+      pills.push(u.els.some((el) => el.label === firstEl) ? 'At the frame (' + name + ')' : 'In both halves of ' + name);
+    }
+    if (u.center && u.els.some((el) => has(el.label))) pills.push('At the center (' + u.els.map((el) => el.label).join(', ') + ')');
+  });
+  if (total >= 3) pills.push('Repeated ×' + total);
+  const inN = per.filter((x) => x.n).length;
+  if (inN === 1 && total) pills.push('Only in ' + per.find((x) => x.n).label);
+  if (!total) pills.push('Not found in the verses (spelling?)');
+  return { per: per.filter((x) => x.n), total, pills };
+}
+async function openWordSort(overlay, opts = {}) {
+  overlay = overlay || chapterStudyOverlayEl();
+  if (!overlay || !chapterStudy) return;
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const book = chapterStudyBook();
+  if (!book) return;
+  const chapter = chapterStudy.chapter;
+  const s = liveStructDraft() || overlay._csStruct;
+  if (!s || !Array.isArray(s.elements) || !s.elements.length) { showAppStatus('Save the outline first: the sort shows where each word stands in it.', 'todo'); return; }
+  document.querySelectorAll('.wsr-overlay').forEach((o) => o.remove());
+  const units = studyStepUnits(s);
+  const unit = opts.unit ? units.find((u) => u.key === opts.unit) : null;
+  const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
+  const inScope = (e) => {
+    const sc = e.scope || {};
+    const isCh = !sc.type || sc.type === 'chapter';
+    if (opts.scope === 'chapter') return isCh;
+    if (unit) {
+      const ks = sc.type === 'sect' ? [sc.label] : sc.type === 'pair' ? sc.labels || [] : [];
+      return ks.some((l) => unit.els.some((el) => touches(l, el.label)));
+    }
+    return true;
+  };
+  let showAll = !unit && opts.scope !== 'chapter';
+  const ov = document.createElement('div');
+  ov.className = 'overlay center wsr-overlay';
+  const where = unit ? 'kept for ' + unit.els.map((el) => el.label).join(' / ') : opts.scope === 'chapter' ? 'followed through the whole chapter' : 'in this chapter';
+  ov.innerHTML = '<div class="panel gdc-panel wsr-panel"><div class="gdc-head"><h2 class="gdc-title">🔑 Sort your words · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body wsr-body"></div>' +
+    '<div class="wsr-foot"><button type="button" class="wsr-done">Done</button></div></div>';
+  document.body.appendChild(ov);
+  const body = $('.wsr-body', ov);
+  const close = async (back) => { ov.remove(); await saving; renderStudySteps(overlay); if (back && opts.back) opts.back(); };
+  $('.gdc-close', ov).onclick = () => close(false);
+  $('.wsr-done', ov).onclick = () => close(true);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(false); });
+  let order = null; // rows keep their place while you sort; the order is set when the screen opens
+  let saving = Promise.resolve();
+  const paint = async () => {
+    const top = body.scrollTop;
+    const kept = await wsLoad(book.id, chapter);
+    const list = kept.filter((e) => showAll || inScope(e));
+    if (!order) order = list.slice().sort((a, b) => (wsRanked(a) - wsRanked(b)) || 0).map((e) => e.id);
+    list.sort((a, b) => { const ia = order.indexOf(a.id); const ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
+    const all = kept.filter((e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter'));
+    const nKey = kept.filter((e) => e.rank === 'key').length;
+    const nCnt = kept.filter(wsCounted).length;
+    const nLeft = list.filter((e) => !wsRanked(e)).length;
+    const row = (e) => {
+      const ev = wsRankEvidence(e, book, chapter, s, units);
+      return '<div class="wsr-row' + (wsRanked(e) ? '' : ' wsr-todo') + '" data-id="' + attrEsc(e.id) + '">' +
+        '<div class="wsr-w"><b>' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
+        ' <span class="ws-kept-for">kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' + (wsHasWhy(e) ? ' <span class="ws-kept-for">· has notes</span>' : '') + '</div>' +
+        '<div class="wsr-cnt">' + (ev.per.length ? ev.per.map((x) => escapeHtml(x.label) + ' ×' + x.n).join(' · ') : '') + '</div>' +
+        '<div class="wsr-ev">' + ev.pills.map((p) => '<span class="wsr-pill">' + escapeHtml(p) + '</span>').join('') + '</div>' +
+        '<div class="wsr-btns"><button type="button" class="wsr-b" data-r="key" aria-pressed="' + (e.rank === 'key') + '">🔑 Key</button>' +
+        '<button type="button" class="wsr-b" data-r="count" aria-pressed="' + wsCounted(e) + '">Just counted</button></div></div>';
+    };
+    body.innerHTML = '<p class="wsr-intro"><b>Key words</b> get your notes. <b>Just counted</b> words stay in your study — counted and marked in the verses — but ask for no notes. ' +
+      'A key word usually repeats and stands where the structure turns: in both halves of a pair, at the frame, or at the center. You decide; nothing is deleted, and you can change it any time.</p>' +
+      '<p class="wsr-tally">Showing words ' + escapeHtml(where) + ' · <b>' + nLeft + '</b> to sort · ' + nKey + ' key · ' + nCnt + ' just counted (whole study)' +
+      (nKey > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '') + '</p>' +
+      (unit || opts.scope === 'chapter' ? '<label class="wsr-all"><input type="checkbox"' + (showAll ? ' checked' : '') + '> Show every word in the chapter</label>' : '') +
+      (list.length ? list.map(row).join('') : '<p class="wsc-none">No words here yet.</p>');
+    body.scrollTop = top;
+    const cb = $('.wsr-all input', body);
+    if (cb) cb.onchange = () => { showAll = cb.checked; order = null; paint(); };
+    // The row changes in place, so taps in quick succession are never lost; saves go one by one.
+    $$('.wsr-b', body).forEach((b) => {
+      b.onclick = () => {
+        const rowEl = b.closest('.wsr-row');
+        const id = rowEl.dataset.id;
+        const r = b.dataset.r;
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        rowEl.querySelectorAll('.wsr-b').forEach((x) => x.setAttribute('aria-pressed', String(on && x === b)));
+        rowEl.classList.toggle('wsr-todo', !on);
+        const e = kept.find((x) => x.id === id);
+        if (e) { if (on) e.rank = r; else delete e.rank; }
+        const tally = $('.wsr-tally', body);
+        if (tally) {
+          const k = kept.filter((x) => x.rank === 'key').length;
+          tally.innerHTML = 'Showing words ' + escapeHtml(where) + ' · <b>' + list.filter((x) => !wsRanked(x)).length + '</b> to sort · ' + k + ' key · ' + kept.filter(wsCounted).length + ' just counted (whole study)' +
+            (k > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '');
+        }
+        saving = saving.then(() => wsPatch(book.id + '.' + chapter, id, (x) => { if (on) x.rank = r; else delete x.rank; })).catch(() => showAppStatus('Could not save that choice.', 'fail'));
+      };
+    });
+    void all;
+  };
+  await paint();
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest && ev.target.closest('.ws-rank-key');
+  if (!b || !chapterStudy) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const book = chapterStudyBook();
+  if (!book) return;
+  await wsPatch(book.id + '.' + chapterStudy.chapter, b.dataset.id, (x) => { x.rank = 'key'; });
+  showAppStatus('Now a key word: it asks for your notes again.', 'done');
+}, true);
 function vsTasks(book, chapter, s, kept, labels, subs, notes) {
   if (!book || !s || !Array.isArray(s.elements) || !s.elements.length) return [];
   const units = studyStepUnits(s);
@@ -25658,7 +25931,7 @@ function vsTasks(book, chapter, s, kept, labels, subs, notes) {
   const vv = s.elements.filter((el) => !wantParts.some((l) => baseOf(l) === el.label)).map((el) => ({ label: el.label, verses: sectionVerses(book, chapter, el.range) }))
     .concat(wantParts.length ? (subs || []).filter((x) => wantParts.some((l) => baseOf(l) === baseOf(x.label))).map((x) => ({ label: x.label, verses: sectionVerses(book, chapter, x.range) })) : []);
   const groups = new Map();
-  (kept || []).forEach((e) => { const k = vsMatchKey(e); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+  (kept || []).filter((e) => !wsCounted(e)).forEach((e) => { const k = vsMatchKey(e); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
   const noteIn = (list, l) => {
     for (const x of list) { const t = wsOwnNote(x, l); if (t) return t; }
     for (const x of list) { const k = Object.keys(x.whyBy || {}).find((y) => y.indexOf(l + '.') === 0 && String(x.whyBy[y] || '').trim()); if (k) return k + ': ' + String(x.whyBy[k]).trim(); }
@@ -25955,8 +26228,18 @@ function renderStudySteps(overlay) {
       (nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.barLabel || nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
         '<button type="button" class="gdc-bar-go study-pill-btn">' + escapeHtml(nx.goLabel || 'Go') + '</button>'
         : '<span class="gdc-bar-next">✓ Every step done</span>') +
-      '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button></div>';
+      '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button>' +
+      (() => { const sx = liveStructDraft() || overlay._csStruct; const pt = sx ? tpData(sx).point.trim() : ''; return pt ? '<button type="button" class="cp-pill study-pill-btn" title="' + attrEsc(pt) + '">📌 Point</button>' : ''; })() + '</div>';
     box.hidden = false;
+    const cpP = box.querySelector('.cp-pill');
+    if (cpP) cpP.onclick = () => {
+      const sx = liveStructDraft() || overlay._csStruct;
+      const old = box.querySelector('.cp-pop');
+      if (old) { old.remove(); return; }
+      box.insertAdjacentHTML('beforeend', '<div class="cp-pop"><p>' + escapeHtml(tpData(sx).point.trim()) + '</p><button type="button" class="cp-pop-edit">Edit</button> <button type="button" class="cp-pop-all">📌 All chapter points</button></div>');
+      box.querySelector('.cp-pop-edit').onclick = () => { box.querySelector('.cp-pop').remove(); openTeachingPoint(overlay, { focus: 'point' }); };
+      box.querySelector('.cp-pop-all').onclick = () => { box.querySelector('.cp-pop').remove(); openChapterPoints(); };
+    };
     box.querySelectorAll('.gdc-open').forEach((b) => { b.onclick = () => openGuidedChecklist(overlay); });
     const go = box.querySelector('.gdc-bar-go');
     if (go) go.onclick = () => (nx.go === 'match' ? openGuidedChecklist(overlay) : gdcGo(overlay, nx));
