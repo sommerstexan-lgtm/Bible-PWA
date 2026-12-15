@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.81.0';
+const APP_VERSION = '7.81.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24848,11 +24848,11 @@ async function gdcGo(overlay, it) {
   }
   if (g && typeof g === 'object') {
     if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');
-    const find = () => {
-      const sel = (pi) => g.kind === 'el' ? 'textarea.cs-struct-answer[data-kind="el"][data-ei="' + g.ei + '"][data-pi="' + pi + '"]'
+    const sel = (pi) => g.kind === 'el' ? 'textarea.cs-struct-answer[data-kind="el"][data-ei="' + g.ei + '"][data-pi="' + pi + '"]'
         : g.kind === 'sub' ? 'textarea.cs-struct-answer[data-kind="sub"][data-part="' + CSS.escape(g.label) + '"][data-pi="' + pi + '"]'
         : g.kind === 'group' ? 'textarea.cs-struct-answer[data-kind="group"][data-gi="' + g.gi + '"][data-pi="' + pi + '"]'
         : 'textarea.cs-struct-answer[data-kind="ppair"][data-pp="' + CSS.escape(g.pk) + '"][data-pi="' + pi + '"]';
+    const find = () => {
       const boxes = g.pis.map((pi) => overlay.querySelector(sel(pi))).filter(Boolean);
       return g.any ? boxes[0] : (boxes.find((b) => !b.value.trim()) || boxes[0]);
     };
@@ -24889,6 +24889,40 @@ function gdcFocusQuestion(real) {
 }
 // The card a box belongs to: its part, or its section / pair (not the parts inside it).
 function gdcFocusCard(real) { return real.closest('.struct-sub') || real.closest('.struct-el, .struct-group') || real.closest('#cs-body'); }
+// The word study that goes with a box: for a pair, the two sides side by side (the same view as
+// "Word study, side by side" on the pair's card); for a section or part, its own word notes.
+function gdcFocusWordsHtml(overlay, r) {
+  const ctx = overlay._csWsCtx;
+  const kept = (ctx && ctx.kept) || [];
+  if (!kept.length) return '';
+  const d = r.dataset;
+  const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+  let A = '', B = '', one = '';
+  if (d.kind === 'group' && sx && sx.groups && sx.groups[Number(d.gi)]) { const l = sx.groups[Number(d.gi)].labels || []; if (l.length === 2) { A = l[0]; B = l[1]; } else one = l.join(' / '); }
+  else if (d.kind === 'ppair' && d.pp) { const l = d.pp.split(/\s*\/\s*/); A = l[0]; B = l[1] || ''; }
+  else if (d.kind === 'el' && sx && sx.elements && sx.elements[Number(d.ei)]) one = sx.elements[Number(d.ei)].label;
+  else if (d.kind === 'sub') one = d.part;
+  let inner = '';
+  try {
+    if (A && B) inner = wsCompareHtml(kept, A, B);
+    else if (one) {
+      const touches = (l) => l === one || String(l).indexOf(one + '.') === 0;
+      const rows = kept.map((e) => {
+        const sc = e.scope || {};
+        const keys = new Set(Object.keys(e.whyBy || {}));
+        if (sc.type === 'sect') keys.add(sc.label);
+        if (sc.type === 'pair') (sc.labels || []).forEach((l) => keys.add(l));
+        const lines = [...keys].filter(touches).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
+        if (!lines.length && !(sc.type === 'sect' && touches(sc.label))) return '';
+        return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
+          (lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== one ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('') : '<div class="wsc-empty">— no note yet</div>') + '</div>';
+      }).filter(Boolean);
+      inner = rows.length ? rows.join('') : '<p class="wsc-none">No words kept for ' + escapeHtml(one) + ' yet.</p>';
+    }
+  } catch (_) { inner = ''; }
+  if (!inner) return '';
+  return '<details class="gfx-words" open><summary>📖 Word study' + (A && B ? ', side by side — ' + escapeHtml(A) + ' and ' + escapeHtml(B) : ' — ' + escapeHtml(one)) + '</summary>' + inner + '</details>';
+}
 function gdcFocus(overlay, real, opts) {
   opts = opts || {};
   document.querySelectorAll('.gfx-overlay').forEach((o) => o.remove());
@@ -24899,7 +24933,7 @@ function gdcFocus(overlay, real, opts) {
     '<div class="gfx-step"></div><p class="gfx-q"></p>' +
     '<textarea class="gfx-text" rows="6"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
-    '<div class="gfx-ctx"></div>' +
+    '<div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button></div>';
   document.body.appendChild(ov);
   const ta = $('.gfx-text', ov);
@@ -24929,7 +24963,8 @@ function gdcFocus(overlay, real, opts) {
     return [realNow()];
   };
   const label = (b) => gdcFocusQuestion(b).replace(/\s+—.*$/, '') || 'Box';
-  const paint = () => {
+  const paint = () => { try { paintNow(); } catch (err) { console.error('One-box writer:', err); } };
+  const paintNow = () => {
     const r = realNow();
     $('.gfx-where', ov).textContent = '✍️ ' + gdcFocusWhere(r, opts.summary);
     $('.gfx-q', ov).textContent = gdcFocusQuestion(r) || 'Write here';
@@ -24953,6 +24988,11 @@ function gdcFocus(overlay, real, opts) {
       .concat(others.map((b, i) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(label(b)) + ' <button type="button" class="gfx-edit" data-i="' + i + '">Edit this one</button></div><p>' + escapeHtml(b.value.trim()).replace(/\n/g, '<br>') + '</p></div>'));
     $('.gfx-ctx', ov).innerHTML = items.length ? '<p class="gfx-ctx-h">Already written here (to read)</p>' + items.join('') : '';
     $$('.gfx-edit', ov).forEach((e) => { e.onclick = () => go(others[Number(e.dataset.i)]); });
+    const wb = $('.gfx-wordbox', ov);
+    const wasOpen = wb.querySelector('details') ? wb.querySelector('details').open : true;
+    wb.innerHTML = gdcFocusWordsHtml(overlay, r);
+    const det = wb.querySelector('details');
+    if (det) det.open = wasOpen;
   };
   const go = async (b) => { if (!b) return; await save(); cur = b; paint(); try { ta.focus(); } catch (_) {} };
   ta.addEventListener('input', () => {
