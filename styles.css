@@ -6270,3 +6270,20 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .wsl li { margin: 0.3rem 0; line-height: 1.45; }
 .panel button.wsl-act, button.wsl-act { width: auto; min-height: 32px; padding: 0 0.8rem; margin: 0.2rem 0 0; border-radius: 999px; font-size: 0.85rem; }
 .cs-ws-sib { border-left-color: #7fd18b; }
+
+/* v7.88.0: the Hebrew under the English */
+.wsh { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border: 1px solid rgba(244, 196, 48, 0.35); border-radius: 8px; }
+.wsh > summary { cursor: pointer; }
+.wsh-row { padding: 0.35rem 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.wsh-row.wsh-hidden .wsh-w b { color: #f4c430; }
+.wsh-w { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.wsh-lex { font-size: 0.95em; }
+.wsh-id, .wsh-v { opacity: 0.65; font-size: 0.85em; }
+.wsh-gl { font-style: italic; opacity: 0.85; }
+.wsh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.2rem; font-size: 0.92em; }
+.wsh-l { font-weight: 700; }
+.wsh-keep { font-size: 0.85em; padding: 0.1rem 0.45rem; border-radius: 6px; border: 1px solid #f4c430; background: transparent; color: #f4c430; cursor: pointer; }
+.wsh-kept { font-size: 0.85em; color: #7fd18b; }
+.wsh-note { margin: 0.2rem 0; font-size: 0.88em; opacity: 0.8; }
+.wsh-vis > summary { cursor: pointer; margin-top: 0.4rem; font-size: 0.9em; opacity: 0.85; }
+@media (max-width: 520px) { .wsh-cols { grid-template-columns: 1fr; } }

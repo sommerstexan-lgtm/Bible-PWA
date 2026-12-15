@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.87.0';
+const APP_VERSION = '7.88.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7203,7 +7203,7 @@ function csWsKeptFor(kept, unit, book, chapter, structure, subs) {
 // v7.86.0: one card beside its partner (B′.3 beside B): every word you keep that is found in either,
 // in both first, with where it is in each and what you wrote for each. Aim small: no whole chapter.
 // v7.87.0: when two matched units share no word, where the student goes next, in order (aim small,
-// miss small): the same idea in other words (a synonym, an opposite, the same act or theme), then
+// miss small): (v7.88.0) the same Hebrew under other English, the same idea in other words (a synonym, an opposite, the same act or theme), then
 // its own section's other parts, then the whole chapter, and last, whether the match holds at all.
 // (Chiasm is matched by wording and by idea; Hebrew parallels often pair related words, not the
 // same word; a key word is one not common everywhere; a match with neither is to be questioned.)
@@ -7211,6 +7211,7 @@ function wsLadderHtml(a, b, sibs) {
   const pk = gdPP(b.label, a.label);
   const isPart = /\.\d+$/.test(a.label);
   return '<div class="wsl"><p class="wsl-h">No word is in both ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + '. Aim small, then widen:</p><ol>' +
+    '<li><b>Same Hebrew, other English?</b> The KJV may render one Hebrew word (or two from one root) with different English words. See “The Hebrew under the English”, above.</li>' +
     '<li><b>Same idea, other words?</b> Look in ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + ' for a synonym, an opposite, or the same act, person or theme. Matched sections are tied by idea as well as by word.' +
       (isPart ? ' <button type="button" class="wsl-act" data-act="pp" data-pk="' + attrEsc(pk) + '">Write how they correspond ›</button>' : '') + '</li>' +
     (sibs.length ? '<li><b>Its own section first:</b> ' + escapeHtml(a.label) + ' beside ' + escapeHtml(sibs.map((x) => x.label).join(' and ')) + ', below.</li>' : '') +
@@ -7264,8 +7265,181 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
     sibs.map((x) => wsMateCompareHtml(book, chapter, kept, a, x, null).replace('<details class="cs-ws-mate" open>', '<details class="cs-ws-mate cs-ws-sib">')).join('');
   return '<details class="cs-ws-mate" open><summary class="sn-q-label">' + escapeHtml(a.label) + ' side by side with ' + escapeHtml(b.label) + ' — ' + both.length + ' word' + (both.length === 1 ? '' : 's') + ' in both</summary>' +
     (rows.length ? '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(a.label) + '</b><b>' + escapeHtml(b.label) + '</b></div>' +
-    grp('In both', both) + grp('Only in ' + a.label, onlyA) + grp('Only in ' + b.label, onlyB) + '</div>' : '<p class="wsc-none">None of your kept words is in either yet.</p>') + ladder + '</details>';
+    grp('In both', both) + grp('Only in ' + a.label, onlyA) + grp('Only in ' + b.label, onlyB) + '</div>' : '<p class="wsc-none">None of your kept words is in either yet.</p>') +
+    wshPanelHtml(a, b, !both.length && !nested) + ladder + '</details>';
 }
+// v7.88.0: the Hebrew under the English. Two matched units may share a Hebrew word that the KJV
+// renders with different English words (or share a root: a verb and the noun made from it). The
+// Strong's tags under each KJV word give this; small words (the object marker, "and", "to", "which"
+// …) are left out. Filled when opened, so it costs nothing until the student looks.
+const WSH_STOP = new Set(['H853', 'H834', 'H3588', 'H413', 'H5921', 'H854', 'H3605', 'H1961', 'H559', 'H3808', 'H1931', 'H2088', 'H3651',
+  'H5973', 'H4480', 'H1571', 'H518', 'H389', 'H408', 'H369', 'H3426', 'H310', 'H6440', 'H8432', 'H996', 'H5704', 'H3644', 'H3602', 'H6258',
+  'H8033', 'H2005', 'H2009', 'H4100', 'H4310', 'H587', 'H589', 'H595', 'H859', 'H1992', 'H1958', 'H1931', 'H1886', 'H1887', 'H3808', 'H408',
+  'H5750', 'H227', 'H637', 'H3541', 'H3478', 'H3966', 'H1157', 'H4616', 'H3282', 'H8478', 'H4136', 'H5048', 'H7535', 'H403', 'H2063', 'H428', 'H411']);
+function wshSmall(id) {
+  if (WSH_STOP.has(id)) return true;
+  const g = strongsGlossMap && strongsGlossMap[id];
+  if (!g) return false;
+  if (/^(Preposition|Conjunction|Interjection|Adverb ?Preposition|PrepositionConjunction)/.test(g.pos || '')) return true;
+  if (!g.pos && /\b(particle|pronoun|preposition|conjunction|demonstrative)\b/i.test(String(g.gloss || '').split(':--')[0].slice(0, 160))) return true;
+  return false;
+}
+// The word a Hebrew word is made from ("from «05647»"), followed up to three steps: its family.
+function wshRoot(id) {
+  let cur = id;
+  for (let k = 0; k < 3; k++) {
+    const g = strongsGlossMap && strongsGlossMap[cur];
+    if (!g) break;
+    const m = String(g.gloss || '').split(':--')[0].match(/\b(?:from|of|same as)\s+«0*(\d+)»/);
+    if (!m) break;
+    const next = cur[0] + m[1];
+    if (next === cur || !strongsGlossMap[next]) break;
+    cur = next;
+  }
+  return cur;
+}
+// { id: { en: Map(english -> [verse numbers]), vs: Set } } for one unit's verses.
+// A short meaning: Strong's own words, or the lexicon outline's first line where those are only
+// about the word's form ("dual of an unused singular …").
+function wshMean(id) {
+  const g = strongsShortGloss(id);
+  if (g && !/\b(unused|dual|plural|singular)\b|\{/.test(g)) return g;
+  const e = strongsGlossMap && strongsGlossMap[id];
+  const line = String((e && e.outline) || '').split('\n').map((l) => l.replace(/^\s*-\s*/, '').trim()).find((l) => /[a-z]/i.test(l) && !/^\(|^adj$/i.test(l));
+  return line ? (line.length > 60 ? line.slice(0, 58).replace(/\s+\S*$/, '') + '…' : line) : g;
+}
+function wshIdsIn(ck, verses) {
+  const out = new Map();
+  (verses || []).forEach((v) => {
+    const tags = strongsTagsOf(ck + '.' + v.number);
+    if (!tags || !tags.size) return;
+    const re = new RegExp(TAP_WORD_SRC, 'g');
+    let m;
+    let i = 0;
+    while ((m = re.exec(String(v.text || '')))) {
+      (tags.get(i) || []).forEach((id) => {
+        if (wshSmall(id)) return;
+        if (!out.has(id)) out.set(id, { en: new Map(), vs: new Set() });
+        const r = out.get(id);
+        const w = m[0].toLowerCase();
+        if (!r.en.has(w)) r.en.set(w, new Set());
+        r.en.get(w).add(v.number);
+        r.vs.add(v.number);
+      });
+      i++;
+    }
+  });
+  return out;
+}
+function wshEnHtml(r) {
+  return [...r.en].map(([w, vs]) => '“' + escapeHtml(w) + '” <span class="wsh-v">v' + [...vs].join(', ') + '</span>').join(' · ');
+}
+// opts: { a, b, book, chapter, kept }. Returns the inner html.
+function wshCompareHtml(book, chapter, a, b, kept) {
+  const ck = book.id + '.' + chapter;
+  const A = wshIdsIn(ck, sectionVerses(book, chapter, a.range));
+  const B = wshIdsIn(ck, sectionVerses(book, chapter, b.range));
+  if (!A.size && !B.size) return '<p class="wsc-none">No Hebrew tags are available for these verses.</p>';
+  const keptIds = new Set((kept || []).filter((e) => e.strong).map((e) => e.strong));
+  // Compared by stem: "divide" and "divided" are the same English; "heaven" and "air" are not.
+  const enOf = (r) => new Set([...r.en.keys()].map((w) => wordStem(w)));
+  const same = [];
+  A.forEach((ra, id) => {
+    const rb = B.get(id);
+    if (!rb) return;
+    const ea = enOf(ra);
+    const eb = enOf(rb);
+    const differs = [...ea].some((w) => !eb.has(w)) || [...eb].some((w) => !ea.has(w));
+    same.push({ id, ra, rb, differs });
+  });
+  same.sort((x, y) => (y.differs - x.differs) || (strongsXlit(x.id) || x.id).localeCompare(strongsXlit(y.id) || y.id));
+  // Same family, different word: a verb in one, the noun from it in the other.
+  const fam = [];
+  const famB = new Map();
+  B.forEach((rb, id) => { if (A.has(id)) return; const r = wshRoot(id); if (!famB.has(r)) famB.set(r, []); famB.get(r).push(id); });
+  A.forEach((ra, id) => {
+    if (B.has(id)) return;
+    const r = wshRoot(id);
+    if (wshSmall(r)) return;
+    (famB.get(r) || []).forEach((idb) => fam.push({ ida: id, idb, root: r, ra, rb: B.get(idb) }));
+  });
+  const pk = gdPP(b.label, a.label);
+  const keepBtn = (id) => keptIds.has(id) ? '<span class="wsh-kept">✓ kept</span>' :
+    '<button type="button" class="wsh-keep" data-sid="' + attrEsc(id) + '" data-pk="' + attrEsc(pk) + '" data-en="' + attrEsc([...new Set([...((A.get(id) || {}).en || new Map()).keys(), ...((B.get(id) || {}).en || new Map()).keys()])].slice(0, 3).join('/')) + '" title="Keep it in your word study, followed by its Hebrew word">＋ Keep</button>';
+  const name = (id) => '<button type="button" class="ws-ed-lex wsh-lex" data-sid="' + attrEsc(id) + '" title="What does it mean?">' +
+    (strongsGlossMap[id] && strongsGlossMap[id].lemma ? '<span lang="he" dir="rtl">' + escapeHtml(strongsGlossMap[id].lemma) + '</span> ' : '') +
+    '<b>' + escapeHtml(strongsXlit(id) || id) + '</b> <span class="wsh-id">' + escapeHtml(id) + '</span></button>' +
+    (wshMean(id) ? ' <span class="wsh-gl">“' + escapeHtml(wshMean(id)) + '”</span>' : '');
+  const row = (x) => '<div class="wsh-row' + (x.differs ? ' wsh-hidden' : '') + '"><div class="wsh-w">' + name(x.id) + ' ' + keepBtn(x.id) + '</div>' +
+    '<div class="wsh-cols"><div><span class="wsh-l">' + escapeHtml(a.label) + ':</span> ' + wshEnHtml(x.ra) + '</div><div><span class="wsh-l">' + escapeHtml(b.label) + ':</span> ' + wshEnHtml(x.rb) + '</div></div></div>';
+  const frow = (x) => '<div class="wsh-row wsh-fam"><div class="wsh-w">Family of ' + name(x.root) + '</div>' +
+    '<div class="wsh-cols"><div><span class="wsh-l">' + escapeHtml(a.label) + ':</span> ' + name(x.ida) + ' — ' + wshEnHtml(x.ra) + ' ' + keepBtn(x.ida) + '</div>' +
+    '<div><span class="wsh-l">' + escapeHtml(b.label) + ':</span> ' + name(x.idb) + ' — ' + wshEnHtml(x.rb) + ' ' + keepBtn(x.idb) + '</div></div></div>';
+  const hid = same.filter((x) => x.differs);
+  const vis = same.filter((x) => !x.differs);
+  let html = '';
+  html += '<div class="wsc-grp-h">Same Hebrew word, different English (' + hid.length + ')</div>' +
+    (hid.length ? hid.map(row).join('') : '<p class="wsc-none">None: the KJV hides no shared word here.</p>');
+  html += '<div class="wsc-grp-h">Related Hebrew words — same root (' + fam.length + ')</div>' +
+    (fam.length ? '<p class="wsh-note">Made from the same word (a verb and its noun, and the like). Weigh these: a shared root is a lead, not proof.</p>' + fam.map(frow).join('') : '<p class="wsc-none">None found.</p>');
+  if (vis.length) html += '<details class="wsh-vis"><summary>Same Hebrew, same English — you can already see these (' + vis.length + ')</summary>' + vis.map(row).join('') + '</details>';
+  return html;
+}
+function wshPanelHtml(a, b, open) {
+  return '<details class="wsh"' + (open ? ' open' : '') + ' data-a="' + attrEsc(a.label) + '" data-ar="' + attrEsc(a.range) + '" data-b="' + attrEsc(b.label) + '" data-br="' + attrEsc(b.range) + '">' +
+    '<summary class="sn-q-label">🔤 The Hebrew under the English — ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + '</summary><div class="wsh-body">Looking…</div></details>';
+}
+function wshCtx() {
+  const ov = chapterStudyOverlayEl();
+  const c = ov && ov._csWsCtx;
+  if (c && c.book) return { book: c.book, chapter: c.chapter, kept: c.kept || [] };
+  return null;
+}
+async function wshFill(d) {
+  if (!d.open || d._wshDone) return;
+  d._wshDone = true;
+  const body = d.querySelector('.wsh-body');
+  const ok = await ensureStrongs();
+  const c = wshCtx();
+  if (!ok || !c) { body.innerHTML = '<p class="wsc-none">The Hebrew tags could not be loaded.</p>'; d._wshDone = false; return; }
+  try {
+    body.innerHTML = wshCompareHtml(c.book, c.chapter, { label: d.dataset.a, range: d.dataset.ar }, { label: d.dataset.b, range: d.dataset.br }, c.kept);
+  } catch (err) { body.innerHTML = '<p class="wsc-none">Could not compare the Hebrew here.</p>'; console.warn(err); }
+}
+document.addEventListener('toggle', (ev) => { const d = ev.target; if (d && d.classList && d.classList.contains('wsh')) wshFill(d); }, true);
+document.addEventListener('click', async (ev) => {
+  const lex = ev.target.closest && ev.target.closest('.wsh-lex');
+  if (lex) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const row = lex.closest('.wsh-row');
+    const open = row.querySelector('.ws-ed-lexcard[data-sid="' + CSS.escape(lex.dataset.sid) + '"]');
+    row.querySelectorAll('.ws-ed-lexcard').forEach((x) => x.remove());
+    if (open) return;
+    row.insertAdjacentHTML('beforeend', wsLexCardHtml(lex.dataset.sid));
+    wsLexBind(row);
+    return;
+  }
+  const k = ev.target.closest && ev.target.closest('.wsh-keep');
+  if (!k) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const c = wshCtx();
+  if (!c) return;
+  const id = k.dataset.sid;
+  const ck = c.book.id + '.' + c.chapter;
+  const list = await wsLoad(c.book.id, c.chapter);
+  const scope = { type: 'pair', labels: k.dataset.pk.split(' / ') };
+  if (!list.some((x) => x.strong === id && wsScopeKey(x.scope) === wsScopeKey(scope))) {
+    const g = strongsGlossMap[id] || {};
+    list.push({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws',
+      text: (k.dataset.en || (strongsShortGloss(id) || id).split(/[,;]/)[0].trim()) + ' (' + (g.xlit || id) + ')', strong: id, ck,
+      scope, tag: '', why: '', split: true, createdAt: new Date().toISOString() });
+    await wsSave(c.book.id, c.chapter, list);
+  }
+  k.outerHTML = '<span class="wsh-kept">✓ kept for ' + escapeHtml(k.dataset.pk) + '</span>';
+  showAppStatus('Kept ' + wsSidName(id) + ' — followed by its Hebrew word, whatever the English.', 'done');
+}, true);
 function csWsBlockHtml(ctx, unit) {
   const { book, chapter, s, notes, kept, subs } = ctx;
   const vv = sectionVerses(book, chapter, unit.range);
