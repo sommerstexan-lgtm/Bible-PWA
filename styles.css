@@ -6216,3 +6216,9 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .gfx-panel { position: relative; }
 .panel button.gfx-top { position: sticky; bottom: 0.4rem; float: right; width: auto; min-height: 44px; padding: 0 1.1rem; border-radius: 999px; border: 0; background: #f4c430; color: #111; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,0.5); z-index: 2; }
 .panel button.gfx-up { width: 100%; min-height: 40px; margin: 0.5rem 0 0.2rem; font-weight: 700; }
+
+/* v7.82.0: word study side by side, grouped and filtered */
+.wsc-show { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.3rem 0 0.5rem; }
+.wsc-show button { width: auto; min-height: 32px; padding: 0 0.75rem; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--border); background: transparent; color: var(--text-dim); }
+.wsc-show button[aria-pressed="true"] { background: #f4c430; color: #111; border-color: #f4c430; font-weight: 700; }
+.wsc-grp-h { margin: 0.5rem 0 0.1rem; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #f4c430; }

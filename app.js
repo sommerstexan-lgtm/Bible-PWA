@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.81.2';
+const APP_VERSION = '7.82.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6009,12 +6009,31 @@ function wsCompareHtml(kept, A, B) {
   };
   const list = (kept || []).filter((e) => keysOf(e).some((l) => touches(l, A) || touches(l, B)));
   if (!list.length) return '<p class="wsc-none">No words kept for ' + escapeHtml(A) + ' or ' + escapeHtml(B) + ' yet.</p>';
+  wscKept = kept;
   const col = (e, X) => {
     const lines = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
     return lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== X ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('')
       : '<div class="wsc-empty">—</div>';
   };
-  return '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>' + list.map((e) => {
+  // v7.82.0: grouped by where each word is kept (this pair, its parts, the whole chapter, other
+  // pairs), in that order, each group shown or hidden with its chip. The choice is remembered.
+  const cat = (e) => {
+    const sc = e.scope || {};
+    if (!sc.type || sc.type === 'chapter') return 'chapter';
+    const labs = sc.type === 'pair' ? (sc.labels || []) : [sc.label];
+    if (labs.length && labs.every((l) => l === A || l === B)) return 'this';
+    if (labs.length && labs.every((l) => touches(l, A) || touches(l, B))) return 'parts';
+    return 'other';
+  };
+  const show = wscShow();
+  const by = { this: [], parts: [], chapter: [], other: [] };
+  list.forEach((e) => by[cat(e)].push(e));
+  const present = WSC_GROUPS.filter(([k]) => by[k].length);
+  const allOn = present.every(([k]) => show[k]);
+  const chips = '<div class="wsc-show" role="group" aria-label="Show">' +
+    '<button type="button" data-c="all" aria-pressed="' + allOn + '">All (' + list.length + ')</button>' +
+    present.map(([k, name]) => '<button type="button" data-c="' + k + '" aria-pressed="' + !!show[k] + '">' + escapeHtml(k === 'this' ? A + ' / ' + B : name) + ' (' + by[k].length + ')</button>').join('') + '</div>';
+  const rowHtml = (e) => {
     const sc = e.scope || {};
     const both = sc.type === 'pair' && (sc.labels || []).some((l) => touches(l, A)) && (sc.labels || []).some((l) => touches(l, B));
     const tog = both && String(e.why || '').trim() ? String(e.why).trim() : '';
@@ -6025,8 +6044,42 @@ function wsCompareHtml(kept, A, B) {
       (uns ? '<div class="wsc-tog wsc-uns"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(uns) + '</div>'
         : tog ? '<div class="wsc-tog"><span class="ws-note-lab">Together:</span> ' + escapeHtml(tog).replace(/\n/g, '<br>') + '</div>' : '') +
       '</div>';
-  }).join('') + '</div>';
+  };
+  const shown = present.filter(([k]) => show[k]);
+  const hidden = present.filter(([k]) => !show[k]).reduce((n, [k]) => n + by[k].length, 0);
+  const body = shown.map(([k, name]) => (present.length > 1 ? '<div class="wsc-grp-h">' + escapeHtml(k === 'this' ? 'This pair — ' + A + ' / ' + B : name) + '</div>' : '') + by[k].map(rowHtml).join('')).join('');
+  return '<div class="wsc-wrap" data-a="' + attrEsc(A) + '" data-b="' + attrEsc(B) + '">' + (present.length > 1 ? chips : '') +
+    '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>' + body +
+    (hidden ? '<p class="wsc-none">' + hidden + ' more hidden — tap a chip above to show them.</p>' : '') + (!shown.length ? '<p class="wsc-none">Nothing shown. Tap All.</p>' : '') + '</div></div>';
 }
+const WSC_GROUPS = [['this', 'This pair'], ['parts', 'Its parts'], ['chapter', 'Whole chapter'], ['other', 'Other pairs and sections']];
+const WSC_PREF = 'kjv-wsc-show';
+let wscKept = [];
+function wscShow() {
+  const d = { this: true, parts: true, chapter: true, other: true };
+  try { const v = JSON.parse(localStorage.getItem(WSC_PREF) || 'null'); if (v && typeof v === 'object') return Object.assign(d, v); } catch (_) {}
+  return d;
+}
+// A chip: one group on or off; All turns every group on.
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest && ev.target.closest('.wsc-show button');
+  if (!b) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const cur = wscShow();
+  if (b.dataset.c === 'all') {
+    WSC_GROUPS.forEach(([k]) => { cur[k] = true; });
+  } else cur[b.dataset.c] = !cur[b.dataset.c];
+  try { localStorage.setItem(WSC_PREF, JSON.stringify(cur)); } catch (_) {}
+  document.querySelectorAll('.wsc-wrap').forEach((w) => {
+    const panel = w.closest('.gfx-panel, .cs-scroll, .panel');
+    const top = panel ? panel.scrollTop : 0;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = wsCompareHtml(wscKept, w.dataset.a, w.dataset.b);
+    if (tmp.firstElementChild) w.replaceWith(tmp.firstElementChild);
+    if (panel) panel.scrollTop = top;
+  });
+}, true);
 
 // The word editor (Shape's tray, Shape's list, Chapter study's section cards): where it is kept,
 // its tag, and its notes. o: { e, justAdded, choices() → scopes, where() → wsWhere, here (section
