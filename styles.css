@@ -6464,3 +6464,12 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .study-sidebar .sb-alarm-pick select { min-width: 0; min-height: 32px; padding: 0.15rem 0.2rem; font-size: 0.9rem; border-radius: 6px; border: 1px solid var(--border, #333); background: var(--bg, #111); color: var(--text, #eee); }
 .study-sidebar .sb-alarm-colon { font-weight: 700; }
 .study-sidebar .sb-alarm-pick select { flex: 1 1 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; padding: 0.15rem 0.1rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+.wsr-write { margin-left: auto; padding: 0.25rem 0.8rem; border-radius: 8px; border: 0; background: #2f80ed; color: #fff; font-weight: 700; cursor: pointer; }
+.wsr-write[hidden] { display: none; }
+/* v7.98.0: a pair word's two sides next to each other when there is room */
+.ws-ed-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.6rem; align-items: start; }
+.ws-ed-pair > .ws-ed-sect { margin: 0; padding: 0.5rem; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; background: rgba(255, 255, 255, 0.03); min-width: 0; }
+.ws-ed-pair .ws-ed-sect-h { flex-wrap: wrap; }
+.ws-ed-pair .ws-ed-sense { margin-left: 0; max-width: 100%; }
+.ws-ed-pair .ws-ed-why { width: 100%; box-sizing: border-box; min-height: 5.5em; }
+.ws-ed-pair .ws-ed-full p { margin: 0.25rem 0; line-height: 1.5; }

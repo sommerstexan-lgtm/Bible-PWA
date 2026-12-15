@@ -1,3 +1,9 @@
+## New in 7.98.0
+**From Key straight to writing, with the two sides side by side**
+- In **Sort your words**, a line marked **🔑 Key** now has a blue **✎ Write notes ›** button (**✎ Read & edit notes ›** once you have notes). It takes you straight to that word in Word study.
+- A word kept for a pair (for example *years* for A / A′) opens with **both sides next to each other**: In A on the left, In A′ on the right, each with **its verses in full**, the word marked, and its own note box below. On a narrow screen the two stack. Tap a verse line to fold its verses.
+- The **Together: why it matters** box follows below, as before.
+
 ## New in 7.97.1
 **Setting an alarm always works, and you can see it is set**
 - The alarm time is now picked from three plain choices, **hour · minute · AM/PM**, already filled in with a time 5 minutes from now. The browser's own time box could look filled in while holding no time (and could show 24-hour time, where 02:30 means 2:30 AM), so tapping Set did nothing.

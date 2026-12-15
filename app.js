@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.97.1';
+const APP_VERSION = '7.98.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6734,7 +6734,9 @@ function wsEditor(box, o) {
     ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
     : 'not found here');
   // v7.68.2: tap the verse line to read the whole verses here, the word marked; tap again to fold them.
-  o.fullOpen = o.fullOpen || new Set();
+  // v7.98.0: a word kept for a pair opens with both sides' verses in full, to read and compare
+  // while you write; tap a verse line to fold it.
+  o.fullOpen = o.fullOpen || new Set(sc.type === 'pair' ? shown.filter((x) => x.hits.length).map((x) => x.label) : []);
   const fullHtml = (x) => {
     if (!o.verse || !o.fullOpen.has(x.label) || !x.hits.length) return '';
     const ns = [...new Set(x.hits.map((h) => h.n))];
@@ -6778,7 +6780,7 @@ function wsEditor(box, o) {
   let notes = '';
   if (shown.length) {
     const inner = shown.map(boxHtml).join('');
-    if (sc.type === 'pair') notes += inner;
+    if (sc.type === 'pair') notes += '<div class="ws-ed-pair">' + inner + '</div>';
     else {
       const written = shown.filter((x) => String(by[x.label] || '').trim()).length;
       notes += '<details class="ws-ed-by"' + (o.openBy || (o.byOpen !== undefined ? o.byOpen : (written || here)) ? ' open' : '') + '><summary>Notes by section (' + written + ' of ' + shown.length + ' written)</summary>' + inner + '</details>';
@@ -26561,7 +26563,8 @@ async function openWordSort(overlay, opts = {}) {
         '<div class="wsr-cnt">' + (ev.per.length ? ev.per.map((x) => escapeHtml(x.label) + ' ×' + x.n).join(' · ') : '') + '</div>' +
         '<div class="wsr-ev">' + ev.pills.map((p) => '<span class="wsr-pill">' + escapeHtml(p) + '</span>').join('') + '</div>' +
         '<div class="wsr-btns"><button type="button" class="wsr-b" data-r="key" aria-pressed="' + (e.rank === 'key') + '">🔑 Key</button>' +
-        '<button type="button" class="wsr-b" data-r="count" aria-pressed="' + wsCounted(e) + '">Just counted</button></div></div>';
+        '<button type="button" class="wsr-b" data-r="count" aria-pressed="' + wsCounted(e) + '">Just counted</button>' +
+        '<button type="button" class="wsr-write" data-id="' + attrEsc(e.id) + '"' + (e.rank === 'key' ? '' : ' hidden') + '>' + (notes.length ? '✎ Read & edit notes ›' : '✎ Write notes ›') + '</button></div></div>';
     };
     const card = (k, folded) => {
       const es = groups.get(k);
@@ -26587,6 +26590,15 @@ async function openWordSort(overlay, opts = {}) {
         (done.length ? '<h3 class="wsr-sec wsr-sec-done">Sorted (' + done.length + ') <span class="wsr-sec-hint">tap a word to change it</span></h3>' + done.map((k) => card(k, true)).join('') : ''));
     body.scrollTop = top;
     $$('details.wsr-card', body).forEach((d) => d.addEventListener('toggle', () => { if (d.open) openCards.add(d.dataset.k); else openCards.delete(d.dataset.k); }));
+    // A key word's notes: straight to its Word study, where its places are read and written side by side.
+    $$('.wsr-write', body).forEach((b) => {
+      b.onclick = async () => {
+        ov.remove();
+        await saving;
+        renderStudySteps(overlay);
+        openWordStudyGuide(overlay, { id: b.dataset.id });
+      };
+    });
     const cb = $('.wsr-all input', body);
     if (cb) cb.onchange = () => { showAll = cb.checked; order = null; paint(); };
     // The line changes in place, so taps in quick succession are never lost; saves go one by one.
@@ -26600,6 +26612,8 @@ async function openWordSort(overlay, opts = {}) {
         rowEl.classList.toggle('wsr-todo', !on);
         const e = kept.find((x) => x.id === id);
         if (e) { if (on) e.rank = r; else delete e.rank; }
+        const wr = rowEl.querySelector('.wsr-write');
+        if (wr) wr.hidden = !(on && r === 'key');
         const slot = rowEl.querySelector('.wsr-rank-slot');
         if (slot && e) slot.innerHTML = rankBadge(e);
         // The card's own line of badges follows.
