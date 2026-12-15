@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.82.0';
+const APP_VERSION = '7.83.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6015,24 +6015,8 @@ function wsCompareHtml(kept, A, B) {
     return lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== X ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('')
       : '<div class="wsc-empty">—</div>';
   };
-  // v7.82.0: grouped by where each word is kept (this pair, its parts, the whole chapter, other
-  // pairs), in that order, each group shown or hidden with its chip. The choice is remembered.
-  const cat = (e) => {
-    const sc = e.scope || {};
-    if (!sc.type || sc.type === 'chapter') return 'chapter';
-    const labs = sc.type === 'pair' ? (sc.labels || []) : [sc.label];
-    if (labs.length && labs.every((l) => l === A || l === B)) return 'this';
-    if (labs.length && labs.every((l) => touches(l, A) || touches(l, B))) return 'parts';
-    return 'other';
-  };
-  const show = wscShow();
-  const by = { this: [], parts: [], chapter: [], other: [] };
-  list.forEach((e) => by[cat(e)].push(e));
-  const present = WSC_GROUPS.filter(([k]) => by[k].length);
-  const allOn = present.every(([k]) => show[k]);
-  const chips = '<div class="wsc-show" role="group" aria-label="Show">' +
-    '<button type="button" data-c="all" aria-pressed="' + allOn + '">All (' + list.length + ')</button>' +
-    present.map(([k, name]) => '<button type="button" data-c="' + k + '" aria-pressed="' + !!show[k] + '">' + escapeHtml(k === 'this' ? A + ' / ' + B : name) + ' (' + by[k].length + ')</button>').join('') + '</div>';
+  // v7.82.0 / v7.83.0: grouped by where each word is kept, the same groups and chips as every
+  // word list in the app (wsxGroupsHtml).
   const rowHtml = (e) => {
     const sc = e.scope || {};
     const both = sc.type === 'pair' && (sc.labels || []).some((l) => touches(l, A)) && (sc.labels || []).some((l) => touches(l, B));
@@ -6045,40 +6029,87 @@ function wsCompareHtml(kept, A, B) {
         : tog ? '<div class="wsc-tog"><span class="ws-note-lab">Together:</span> ' + escapeHtml(tog).replace(/\n/g, '<br>') + '</div>' : '') +
       '</div>';
   };
-  const shown = present.filter(([k]) => show[k]);
-  const hidden = present.filter(([k]) => !show[k]).reduce((n, [k]) => n + by[k].length, 0);
-  const body = shown.map(([k, name]) => (present.length > 1 ? '<div class="wsc-grp-h">' + escapeHtml(k === 'this' ? 'This pair — ' + A + ' / ' + B : name) + '</div>' : '') + by[k].map(rowHtml).join('')).join('');
-  return '<div class="wsc-wrap" data-a="' + attrEsc(A) + '" data-b="' + attrEsc(B) + '">' + (present.length > 1 ? chips : '') +
-    '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>' + body +
-    (hidden ? '<p class="wsc-none">' + hidden + ' more hidden — tap a chip above to show them.</p>' : '') + (!shown.length ? '<p class="wsc-none">Nothing shown. Tap All.</p>' : '') + '</div></div>';
+  const by = wsxSplit(list, [A, B]);
+  return '<div class="wsc-wrap">' + wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length,
+    title: k === 'pair' ? 'This pair — ' + A + ' / ' + B : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
+    chip: k === 'pair' ? A + ' / ' + B : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
+    html: by[k].map(rowHtml).join('') })), {
+    before: '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>', after: '</div>' }) + '</div>';
 }
-const WSC_GROUPS = [['this', 'This pair'], ['parts', 'Its parts'], ['chapter', 'Whole chapter'], ['other', 'Other pairs and sections']];
-const WSC_PREF = 'kjv-wsc-show';
+// ----- Word lists, grouped (v7.83.0) -----
+// Every word-study list the app shows is grouped the same way, in the same order, relative to the
+// card or pair you are on (focus: its labels): kept for the pair, for one section only, for its
+// parts, for the whole chapter, then the rest. A chip shows or hides each group, so you see one,
+// a mix, or all; the choice is remembered and holds in every list.
+const WSX_ORDER = ['pair', 'sect', 'parts', 'chapter', 'other'];
+const WSX_NAMES = { pair: 'Kept for the pair', sect: 'One section only', parts: 'Its parts', chapter: 'Whole chapter', other: 'Other pairs and sections' };
+const WSX_PREF = 'kjv-ws-show';
 let wscKept = [];
-function wscShow() {
-  const d = { this: true, parts: true, chapter: true, other: true };
-  try { const v = JSON.parse(localStorage.getItem(WSC_PREF) || 'null'); if (v && typeof v === 'object') return Object.assign(d, v); } catch (_) {}
+function wsxShow() {
+  const d = { pair: true, sect: true, parts: true, chapter: true, other: true };
+  try { const v = JSON.parse(localStorage.getItem(WSX_PREF) || 'null'); if (v && typeof v === 'object') return Object.assign(d, v); } catch (_) {}
   return d;
 }
-// A chip: one group on or off; All turns every group on.
+function wsxCat(e, focus) {
+  const sc = e.scope || {};
+  if (!sc.type || sc.type === 'chapter') return 'chapter';
+  const labs = (sc.type === 'pair' ? (sc.labels || []) : [sc.label]).map(String);
+  if (sc.type === 'pair' && labs.some((l) => focus.includes(l))) return 'pair';
+  if (sc.type === 'sect' && focus.includes(labs[0])) return 'sect';
+  if (labs.some((l) => focus.some((X) => l.indexOf(X + '.') === 0))) return 'parts';
+  return 'other';
+}
+// { pair: [...], sect: [...], ... } in the order the list was given. get: the entry of an item.
+function wsxSplit(list, focus, get) {
+  const by = { pair: [], sect: [], parts: [], chapter: [], other: [] };
+  (list || []).forEach((x) => by[wsxCat(get ? get(x) : x, focus)].push(x));
+  return by;
+}
+// groups: [{ c, title, chip, n, html }]; empty groups are left out. opts.before/after wrap the rows.
+function wsxGroupsHtml(groups, opts) {
+  opts = opts || {};
+  const show = wsxShow();
+  const present = groups.filter((g) => g.n);
+  const multi = new Set(present.map((g) => g.c)).size > 1;
+  const allOn = present.every((g) => show[g.c]);
+  const chipList = [];
+  present.forEach((g) => { const x = chipList.find((y) => y.c === g.c); if (x) x.n += g.n; else chipList.push({ c: g.c, n: g.n, name: g.chip || g.title }); });
+  const chips = multi ? '<div class="wsc-show wsx-chips" role="group" aria-label="Show">' +
+    '<button type="button" data-c="all" aria-pressed="' + allOn + '">All (' + present.reduce((n, g) => n + g.n, 0) + ')</button>' +
+    chipList.map((g) => '<button type="button" data-c="' + g.c + '" aria-pressed="' + !!show[g.c] + '">' + escapeHtml(g.name) + ' (' + g.n + ')</button>').join('') + '</div>' : '';
+  const hiddenN = multi ? present.filter((g) => !show[g.c]).reduce((n, g) => n + g.n, 0) : 0;
+  return '<div class="wsx">' + chips + (opts.before || '') +
+    present.map((g) => '<div class="wsx-g" data-c="' + g.c + '" data-n="' + g.n + '"' + (multi && !show[g.c] ? ' hidden' : '') + '>' +
+      (present.length > 1 ? '<div class="wsc-grp-h">' + escapeHtml(g.title) + '</div>' : '') + g.html + '</div>').join('') +
+    '<p class="wsc-none wsx-note"' + (hiddenN ? '' : ' hidden') + '>' + (hiddenN ? hiddenN + ' more hidden — tap a chip above to show them.' : '') + '</p>' +
+    (opts.after || '') + '</div>';
+}
+// Show the chosen groups in every list on screen, without redrawing them.
+function wsxApply(root) {
+  const show = wsxShow();
+  (root || document).querySelectorAll('.wsx').forEach((w) => {
+    let hidden = 0;
+    const gs = [...w.querySelectorAll(':scope > .wsx-g, :scope > * > .wsx-g')].filter((g) => g.closest('.wsx') === w);
+    const multi = new Set(gs.map((g) => g.dataset.c)).size > 1;
+    gs.forEach((g) => { const off = multi && !show[g.dataset.c]; g.hidden = off; if (off) hidden += Number(g.dataset.n) || 0; });
+    w.querySelectorAll('.wsx-chips button').forEach((b) => {
+      if (b.closest('.wsx') !== w) return;
+      b.setAttribute('aria-pressed', String(b.dataset.c === 'all' ? gs.every((g) => show[g.dataset.c]) : !!show[b.dataset.c]));
+    });
+    const note = [...w.querySelectorAll('.wsx-note')].find((n) => n.closest('.wsx') === w);
+    if (note) { note.hidden = !hidden; note.textContent = hidden ? hidden + ' more hidden — tap a chip above to show them.' : ''; }
+  });
+}
 document.addEventListener('click', (ev) => {
-  const b = ev.target.closest && ev.target.closest('.wsc-show button');
+  const b = ev.target.closest && ev.target.closest('.wsx-chips button');
   if (!b) return;
   ev.preventDefault();
   ev.stopPropagation();
-  const cur = wscShow();
-  if (b.dataset.c === 'all') {
-    WSC_GROUPS.forEach(([k]) => { cur[k] = true; });
-  } else cur[b.dataset.c] = !cur[b.dataset.c];
-  try { localStorage.setItem(WSC_PREF, JSON.stringify(cur)); } catch (_) {}
-  document.querySelectorAll('.wsc-wrap').forEach((w) => {
-    const panel = w.closest('.gfx-panel, .cs-scroll, .panel');
-    const top = panel ? panel.scrollTop : 0;
-    const tmp = document.createElement('div');
-    tmp.innerHTML = wsCompareHtml(wscKept, w.dataset.a, w.dataset.b);
-    if (tmp.firstElementChild) w.replaceWith(tmp.firstElementChild);
-    if (panel) panel.scrollTop = top;
-  });
+  const cur = wsxShow();
+  if (b.dataset.c === 'all') WSX_ORDER.forEach((k) => { cur[k] = true; });
+  else cur[b.dataset.c] = !cur[b.dataset.c];
+  try { localStorage.setItem(WSX_PREF, JSON.stringify(cur)); } catch (_) {}
+  wsxApply(document);
 }, true);
 
 // The word editor (Shape's tray, Shape's list, Chapter study's section cards): where it is kept,
@@ -6879,7 +6910,6 @@ function wsMountPanel(cmp, panel, ctx) {
       '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
       body + '</div>';
   };
-  const group = (title, list) => (list.length ? '<div class="ws-group"><div class="ws-group-h">' + escapeHtml(title) + '</div>' + list.map(entryHtml).join('') + '</div>' : '');
   function paint(fromTray) {
     // A note being written in the list is left as it is (the tray still updates).
     const act = document.activeElement;
@@ -6911,9 +6941,11 @@ function wsMountPanel(cmp, panel, ctx) {
           (c.why ? '<span class="ws-cand-why">' + escapeHtml(c.why) + '</span>' : '') + '</label>').join('') +
         '<div class="ws-review-btns">' + (review.length ? '<button type="button" class="ws-review-add">Add ' + review.filter((c) => c.on).length + '</button>' : '') + '<button type="button" class="ws-review-cancel">' + (review.length ? 'Cancel' : 'Close') + '</button></div></div>';
     }
-    html += group(pairLabels ? 'This pair' : 'This section', forThis) +
-      ownGroups.map(([l, list]) => group('In ' + l + ' only', list)).join('') +
-      group('Whole chapter', chapter);
+    // v7.83.0: the same groups and chips as every word list.
+    const thisC = !myScope || myScope.type === 'chapter' ? 'chapter' : myScope.type === 'pair' ? 'pair' : 'sect';
+    html += wsxGroupsHtml([{ c: thisC, n: forThis.length, title: pairLabels ? 'This pair' : 'This section', chip: pairLabels ? 'This pair' : 'This section', html: forThis.map(entryHtml).join('') }]
+      .concat(ownGroups.map(([l, list]) => ({ c: 'sect', n: list.length, title: 'In ' + l + ' only', chip: WSX_NAMES.sect, html: list.map(entryHtml).join('') })))
+      .concat(thisC === 'chapter' ? [] : [{ c: 'chapter', n: chapter.length, title: 'Whole chapter', html: chapter.map(entryHtml).join('') }]));
     if (!mine.length && !review) html += '<p class="ws-empty">Tap any word in the verses (or a word above, or under Repeated here), then <b>＋ Add to word study</b> in the tray at the bottom. Where it occurs is filled in for you; you write only why it matters.</p>';
     panel.innerHTML = html;
     wire();
@@ -7146,7 +7178,8 @@ function csWsBlockHtml(ctx, unit) {
   if (unit.tie) html += '<p class="cs-ws-tie"><b>' + escapeHtml(unit.tieLabel) + '</b> ' + escapeHtml(unit.tie) + '</p>';
   // 1. Your word study.
   if (keptHere.length) {
-    html += '<div class="cs-ws-kept"><p class="cs-ws-h">In your word study</p><ul>' + keptHere.map(({ e, per, chapterTotal }) =>
+    // v7.83.0: grouped like every word list (kept for the pair, this section only, whole chapter).
+    const rowOf = ({ e, per, chapterTotal }) =>
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
       (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
@@ -7163,7 +7196,13 @@ function csWsBlockHtml(ctx, unit) {
                 '<div>' + escapeHtml(wsNoteLab(x, n) + ': ') + escapeHtml(n.text) + '</div>').join('') + '</div>' : '';
             })() + '</div>') +
           (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
-      })() + '</li>').join('') + '</ul></div>';
+      })() + '</li>';
+    const by = wsxSplit(keptHere, [unit.label], (x) => x.e);
+    const partnerName = unit.partners.length ? unit.partners.map((p) => unit.label + ' / ' + p.label).join(', ') : 'the pair';
+    html += '<div class="cs-ws-kept"><p class="cs-ws-h">In your word study</p>' + wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length,
+      title: k === 'pair' ? 'Kept for ' + partnerName : k === 'sect' ? unit.label + ' only' : WSX_NAMES[k],
+      chip: k === 'pair' ? partnerName : k === 'sect' ? unit.label + ' only' : WSX_NAMES[k],
+      html: '<ul>' + by[k].map(rowOf).join('') + '</ul>' }))) + '</div>';
   }
   // 2. Found in the verses.
   const chip = (text, sc, count) => {
@@ -22760,6 +22799,14 @@ function wsgModel(ctx) {
     const i = unitOf(e);
     groups[i >= 0 ? i + 1 : 0].items.push(it);
   });
+  // v7.83.0: in each pair, the pair's own words first, then each side's, then parts, then the rest
+  // (the same order as every word list), so Next goes in the order you see.
+  groups.forEach((g) => {
+    if (!g.unit) return;
+    const focus = g.unit.els.map((e) => e.label);
+    const rank = (it) => WSX_ORDER.indexOf(wsxCat(it.e, focus));
+    g.items = g.items.map((it, k) => ({ it, k })).sort((a, b) => rank(a.it) - rank(b.it) || a.k - b.k).map((x) => x.it);
+  });
   const items = groups.reduce((a, g) => a.concat(g.items), []);
   return { units, groups, items, done: items.filter((x) => !x.needs.length).length };
 }
@@ -22903,9 +22950,18 @@ async function openWordStudyGuide(overlay, opts = {}) {
       html += '<section class="gdc-group wsg-group" data-g="' + gi + '"><div class="gdc-gh wsg-gh">' + escapeHtml(g.title) +
         '<span class="gdc-gn">' + groupCount(g) + '</span></div>' +
         (g.hint ? '<div class="wsg-hint">' + escapeHtml(g.hint) + '</div>' : '') +
-        g.items.map((it) => '<div class="wsg-word' + (it.needs.length ? '' : ' gdc-done') + (st.open === it.e.id ? ' wsg-open' : '') + '" data-id="' + attrEsc(it.e.id) + '">' +
-          '<button type="button" class="gdc-row wsg-head" aria-expanded="' + (st.open === it.e.id) + '">' + headHtml(it) + '</button>' +
-          '<div class="wsg-ed"></div></div>').join('') +
+        (() => {
+          const row = (it) => '<div class="wsg-word' + (it.needs.length ? '' : ' gdc-done') + (st.open === it.e.id ? ' wsg-open' : '') + '" data-id="' + attrEsc(it.e.id) + '">' +
+            '<button type="button" class="gdc-row wsg-head" aria-expanded="' + (st.open === it.e.id) + '">' + headHtml(it) + '</button>' +
+            '<div class="wsg-ed"></div></div>';
+          if (!g.unit) return g.items.map(row).join('');
+          // v7.83.0: grouped like every word list.
+          const labs = g.unit.els.map((e) => e.label);
+          const by = wsxSplit(g.items, labs, (x) => x.e);
+          const pl = labs.join(' / ');
+          return wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length, title: k === 'pair' ? 'Kept for ' + pl : k === 'sect' ? labs.join(' or ') + ' only' : WSX_NAMES[k],
+            chip: k === 'pair' ? pl : k === 'sect' ? labs.join(' or ') + ' only' : WSX_NAMES[k], html: by[k].map(row).join('') })));
+        })() +
         (marks.length ? '<div class="wsg-marks"><span class="wsg-marks-h">' + (g.unit.els.length === 2 ? 'Only in ' + escapeHtml(pname) + ' — the words that tie these two. Tap one to keep it:' : 'Only in ' + escapeHtml(pname) + ', used more than once. Tap one to keep it:') + '</span>' +
           marks.map((x) => '<button type="button" class="wsg-mark" data-g="' + gi + '" data-w="' + attrEsc(x.word) + '">' + escapeHtml(x.word) + ' ＋</button>').join('') + '</div>' : '') +
         (g.unit ? '<button type="button" class="wsg-add" data-g="' + gi + '">＋ Find words in ' + escapeHtml(g.unit.els.map((e) => e.label).join(' / ')) + ' (Shape)</button>' : '') +
@@ -23165,7 +23221,12 @@ async function openTeachingPoint(overlay) {
       html += '<div class="tp-pair"><div class="tp-pair-h"><b>' + escapeHtml(p.label) + '</b></div>' +
         p.sects.map((x) => '<div class="tp-side"><div class="tp-side-h"><b>' + escapeHtml(x.label) + '</b> <span class="tp-range">' + escapeHtml(cmRangeText(x.range)) + '</span>' + (x.title ? ' — ' + escapeHtml(x.title) : '') + '</div>' +
           quote(main(x), 'No main point written yet.') + '</div>').join('') +
-        (own.length ? '<div class="tp-sub">The words that tie them</div><ul class="tp-words">' + own.map(wordLine).join('') + '</ul>' : '') +
+        (own.length ? '<div class="tp-sub">The words that tie them</div>' + (() => {
+          // v7.83.0: grouped like every word list.
+          const by = wsxSplit(own, labs, (x) => x.e);
+          return wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length, title: k === 'pair' ? 'This pair — ' + p.label : k === 'sect' ? labs.join(' or ') + ' only' : WSX_NAMES[k],
+            chip: k === 'pair' ? p.label : k === 'sect' ? labs.join(' or ') + ' only' : WSX_NAMES[k], html: '<ul class="tp-words">' + by[k].map(wordLine).join('') + '</ul>' })));
+        })() : '') +
         '<div class="tp-sub">Together</div>' + (p.answers.length ? cmAnswersHtml(p.answers, CM_PAIR_LEADS) : '<p class="cm-none">Not written yet.</p>') +
         '<button type="button" class="tp-write" data-gi="' + gi + '">Write ' + escapeHtml(p.label) + ' together ›</button></div>';
     });
@@ -24960,7 +25021,7 @@ function gdcFocusWordsHtml(overlay, r) {
     if (A && B) inner = wsCompareHtml(kept, A, B);
     else if (one) {
       const touches = (l) => l === one || String(l).indexOf(one + '.') === 0;
-      const rows = kept.map((e) => {
+      const rowOf = (e) => {
         const sc = e.scope || {};
         const keys = new Set(Object.keys(e.whyBy || {}));
         if (sc.type === 'sect') keys.add(sc.label);
@@ -24969,8 +25030,13 @@ function gdcFocusWordsHtml(overlay, r) {
         if (!lines.length && !(sc.type === 'sect' && touches(sc.label))) return '';
         return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
           (lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== one ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('') : '<div class="wsc-empty">— no note yet</div>') + '</div>';
-      }).filter(Boolean);
-      inner = rows.length ? rows.join('') : '<p class="wsc-none">No words kept for ' + escapeHtml(one) + ' yet.</p>';
+      };
+      // v7.83.0: grouped like every word list.
+      const mine = kept.filter((e) => rowOf(e));
+      const by = wsxSplit(mine, [one]);
+      inner = mine.length ? wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length, title: k === 'pair' ? 'Kept with its partner' : k === 'sect' ? one + ' only' : WSX_NAMES[k],
+        chip: k === 'pair' ? 'With its partner' : k === 'sect' ? one + ' only' : WSX_NAMES[k], html: by[k].map(rowOf).join('') })))
+        : '<p class="wsc-none">No words kept for ' + escapeHtml(one) + ' yet.</p>';
     }
   } catch (_) { inner = ''; }
   if (!inner) return '';

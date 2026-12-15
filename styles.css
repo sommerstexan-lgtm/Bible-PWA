@@ -6222,3 +6222,8 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .wsc-show button { width: auto; min-height: 32px; padding: 0 0.75rem; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--border); background: transparent; color: var(--text-dim); }
 .wsc-show button[aria-pressed="true"] { background: #f4c430; color: #111; border-color: #f4c430; font-weight: 700; }
 .wsc-grp-h { margin: 0.5rem 0 0.1rem; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #f4c430; }
+
+/* v7.83.0: every word list grouped the same way */
+.wsx-g[hidden] { display: none !important; }
+.wsc .wsx-g { display: flex; flex-direction: column; gap: 0.4rem; }
+.wsx-note[hidden] { display: none; }
