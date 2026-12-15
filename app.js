@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.84.0';
+const APP_VERSION = '7.85.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23348,6 +23348,12 @@ function gdMatchPairs(s, notes, unit) {
   const m = (s.partMatch || {})[unit.key];
   if (!m) return [];
   const find = (side, l) => side.find((x) => x.label === l);
+  // v7.85.0: one side kept whole (B, no parts) and the other in parts (B′.1, B′.2, B′.3): the whole
+  // side is read beside each part in turn (B / B′.1, B / B′.2, B / B′.3), not only beside the first.
+  if (m.mode === 'number' || m.mode === 'reverse') {
+    if (L.length === 1 && !L[0].part && R.length > 1) return (m.mode === 'reverse' ? R.slice().reverse() : R).map((x) => [L[0], x]);
+    if (R.length === 1 && !R[0].part && L.length > 1) return (m.mode === 'reverse' ? L.slice().reverse() : L).map((x) => [x, R[0]]);
+  }
   if (m.mode === 'number') return L.slice(0, R.length).map((x, i) => [x, R[i]]).filter((p) => p[1]);
   if (m.mode === 'reverse') { const rr = R.slice().reverse(); return L.slice(0, rr.length).map((x, i) => [x, rr[i]]).filter((p) => p[1]); }
   if (m.mode === 'custom') return (m.pairs || []).map(([a, b]) => [find(L, a), find(R, b)]).filter((p) => p[0] && p[1]);
@@ -25135,14 +25141,30 @@ function gdcFocus(overlay, real, opts) {
     const card = gdcFocusCard(r);
     const others = card ? [...card.querySelectorAll('textarea.cs-struct-answer, textarea.cs-answer')].filter((b) => b !== r && gdcFocusCard(b) === card && b.value.trim()) : [];
     const extra = [];
-    if (!opts.summary && r.dataset.kind === 'group' && chapterStudy && chapterStudy.structDraft) {
-      const sx = chapterStudy.structDraft;
+    const fromParts = [];
+    const sx = !opts.summary && ((chapterStudy && chapterStudy.structDraft) || overlay._csStruct);
+    // v7.85.0: aim small, then bring it together. Writing a section as a whole, or a pair as a
+    // whole, you see what you wrote in its parts and in its matched parts, to gather it up.
+    const qName = (list, pi) => String(list[pi] || '').split(' — ')[0];
+    const byNum = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    const partsOf = (labs) => Object.keys((sx && sx.partAnswers) || {}).filter((k) => labs.some((l) => k.indexOf(l + '.') === 0)).sort(byNum);
+    const pushPart = (k) => (sx.partAnswers[k] || []).forEach((t, pi) => { if (String(t || '').trim()) fromParts.push({ h: k + ' — ' + qName(INDIVIDUAL_PROMPTS, pi), t: String(t).trim() }); });
+    const ppairsOf = (labs) => Object.keys((sx && sx.partPairAnswers) || {}).filter((pk) => pk.split(/\s*\/\s*/).some((x) => labs.some((l) => x === l || x.indexOf(l + '.') === 0))).sort(byNum);
+    const pushPP = (pk) => (sx.partPairAnswers[pk] || []).forEach((t, pi) => { if (String(t || '').trim()) fromParts.push({ h: pk + ' together — ' + qName(COMBINED_PROMPTS, pi), t: String(t).trim() }); });
+    if (sx && r.dataset.kind === 'group') {
       const g = (sx.groups || [])[Number(r.dataset.gi)];
-      (g && g.labels || []).forEach((l) => { const el = findElByLabel(sx, l); const t = el && el.answers && String(el.answers[0] || '').trim(); if (t) extra.push({ h: l + ' (' + el.range + ') — main point', t }); });
+      const labs = (g && g.labels) || [];
+      labs.forEach((l) => { const el = findElByLabel(sx, l); const t = el && el.answers && String(el.answers[0] || '').trim(); if (t) extra.push({ h: l + ' (' + el.range + ') — main point', t }); });
+      ppairsOf(labs).forEach(pushPP);
+    } else if (sx && r.dataset.kind === 'el') {
+      const el = sx.elements && sx.elements[Number(r.dataset.ei)];
+      if (el) { partsOf([el.label]).forEach(pushPart); ppairsOf([el.label]).forEach(pushPP); }
     }
     const items = extra.map((x) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(x.h) + '</div><p>' + escapeHtml(x.t).replace(/\n/g, '<br>') + '</p></div>')
       .concat(others.map((b, i) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(label(b)) + ' <button type="button" class="gfx-edit" data-i="' + i + '">Edit this one</button></div><p>' + escapeHtml(b.value.trim()).replace(/\n/g, '<br>') + '</p></div>'));
-    $('.gfx-ctx', ov).innerHTML = items.length ? '<p class="gfx-ctx-h">Already written here (to read)</p>' + items.join('') : '';
+    $('.gfx-ctx', ov).innerHTML = (fromParts.length ? '<details class="gfx-parts" open><summary>🧩 From its parts — bring them together (' + fromParts.length + ')</summary>' +
+        fromParts.map((x) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(x.h) + '</div><p>' + escapeHtml(x.t).replace(/\n/g, '<br>') + '</p></div>').join('') + '</details>' : '') +
+      (items.length ? '<p class="gfx-ctx-h">Already written here (to read)</p>' + items.join('') : '');
     $$('.gfx-edit', ov).forEach((e) => { e.onclick = () => go(others[Number(e.dataset.i)]); });
     const wb = $('.gfx-wordbox', ov);
     const wasOpen = wb.querySelector('details') ? wb.querySelector('details').open : true;
