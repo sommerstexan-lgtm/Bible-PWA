@@ -1,3 +1,6 @@
+## New in 7.80.1
+- **A word with no Hebrew of its own now says so.** Small KJV words such as *according* (to), *unto*, *as* usually translate a one-letter Hebrew prefix (such as *k-*, "as, like") joined to the next word, so they carry no Strong's number. The word's editor used to show nothing for them; it now explains this and lists the Hebrew words they are joined to, each one tappable for its meaning. In 2 Chronicles 35, "according to" leads to *mitsvah* (commandment), *kathab* and *miktab* (writing), *dabar* (word), *mishpat* (ordinance) and others.
+
 ## New in 7.80.0
 **Guided follows the way you study: aim small, then widen, and bring it together at the center**
 - **Pairs order, step by step** (Chapter study › Guided):

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.80.0';
+const APP_VERSION = '7.80.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -5749,6 +5749,25 @@ function wsSidAt(text, vkey, at) {
   }
   return [];
 }
+// v7.80.1: a small English word with no number of its own ("according", "unto") usually renders
+// a Hebrew prefix joined to a word just after it. The first tagged word within 3 words after it.
+function wsNearAt(text, vkey, at) {
+  const tags = strongsTagsOf(vkey);
+  if (!tags || !tags.size) return [];
+  const re = new RegExp(TAP_WORD_SRC, 'g');
+  let m;
+  let i = 0;
+  let found = -1;
+  while ((m = re.exec(text))) {
+    if (found < 0 && at >= m.index && at < m.index + m[0].length) found = i;
+    else if (found >= 0 && i - found <= 3) {
+      const ids = (tags.get(i) || []).filter((id) => id !== 'H853');
+      if (ids.length) return ids.map((id) => ({ id, w: m[0] }));
+    } else if (found >= 0) break;
+    i++;
+  }
+  return [];
+}
 const wsSidName = (id) => id + (strongsXlit(id) ? ' ' + strongsXlit(id) : '');
 // v7.79.0: a Hebrew (or Greek) word you can tap for its meaning.
 function wsLexBtn(id, at) {
@@ -5853,7 +5872,8 @@ function wsFind(entry, verses, ck) {
       }
       const hit = text.slice(a, b);
       const sid = ck && !want && strongsVerses ? wsSidAt(text, ck + '.' + v.number, a) : [];
-      out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length], sid });
+      const near = ck && !want && strongsVerses && !sid.length ? wsNearAt(text, ck + '.' + v.number, a) : [];
+      out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length], sid, near });
     });
   });
   return out;
@@ -6050,13 +6070,21 @@ function wsEditor(box, o) {
   allHits.forEach((h) => (h.sid || []).forEach((id) => { const c = hebCount[id] || (hebCount[id] = { n: 0, labels: new Set() }); c.n++; c.labels.add(h.label); }));
   const untagged = allHits.filter((h) => !(h.sid || []).length);
   const hebIds = Object.keys(hebCount).sort((a, b) => hebCount[b].n - hebCount[a].n);
-  const hebHtml = !hebIds.length || e.strong ? '' : '<div class="ws-ed-hebsum' + (hebIds.length > 1 ? ' ws-ed-hebmany' : '') + '">' +
-    '<b>Behind “' + escapeHtml(e.text) + '” here:</b> ' + hebIds.map((id) => '<span class="ws-ed-hebid">' + wsLexBtn(id, 'sum') + (strongsShortGloss(id) ? ' “' + escapeHtml(strongsShortGloss(id)) + '”' : '') +
+  // v7.80.1: a word with no Hebrew of its own still says so, with the word it is joined to.
+  const nearCount = {};
+  untagged.forEach((h) => (h.near || []).forEach((x) => { const c = nearCount[x.id] || (nearCount[x.id] = { n: 0, w: new Set(), vv: new Set() }); c.n++; c.w.add(x.w.toLowerCase()); c.vv.add(h.n); }));
+  const nearIds = Object.keys(nearCount).sort((a, b) => nearCount[b].n - nearCount[a].n);
+  const nearHtml = !strongsVerses || e.strong || !untagged.length ? '' : '<p class="ws-ed-hebnear">' +
+    (hebIds.length ? 'Where it is not traced: ' : '“' + escapeHtml(e.text) + '” has <b>no Hebrew word of its own</b> in this chapter. ') +
+    'Small words like this usually translate a Hebrew prefix (for example <i>k-</i>, “as, like, according to”) joined to the word after it' +
+    (nearIds.length ? ': ' + nearIds.slice(0, 12).map((id) => wsLexBtn(id, 'sum') + ' <span class="ws-ed-hebnone">(“' + escapeHtml([...nearCount[id].w].join('”, “')) + '”, v' + (nearCount[id].vv.size > 1 ? 'v' : '') + '. ' + [...nearCount[id].vv].join(', ') + ')</span>').join(' · ') : '') + '.</p>';
+  const hebHtml = e.strong || (!hebIds.length && !nearHtml) ? '' : '<div class="ws-ed-hebsum' + (hebIds.length > 1 ? ' ws-ed-hebmany' : '') + '">' +
+    (hebIds.length ? '<b>Behind “' + escapeHtml(e.text) + '” here:</b> ' : '<b>The Hebrew behind “' + escapeHtml(e.text) + '”</b>') + hebIds.map((id) => '<span class="ws-ed-hebid">' + wsLexBtn(id, 'sum') + (strongsShortGloss(id) ? ' “' + escapeHtml(strongsShortGloss(id)) + '”' : '') +
       ' ×' + hebCount[id].n + ' (' + escapeHtml([...hebCount[id].labels].join(', ')) + ')</span>').join(' · ') +
-    (untagged.length ? ' · <span class="ws-ed-hebnone">' + untagged.length + ' not traced to Hebrew (' + escapeHtml([...new Set(untagged.map((h) => (h.n ? 'v. ' + h.n : h.label)))].join(', ')) + ')</span>' : '') +
+    (untagged.length && hebIds.length ? ' · <span class="ws-ed-hebnone">' + untagged.length + ' not traced to Hebrew (' + escapeHtml([...new Set(untagged.map((h) => (h.n ? 'v. ' + h.n : h.label)))].join(', ')) + ')</span>' : '') + nearHtml +
     (hebIds.length > 1 ? '<p class="ws-ed-hebwarn">Different Hebrew words stand behind this one English word, so they may not mean the same thing. You can follow each Hebrew word on its own: ' +
       hebIds.map((id) => '<button type="button" class="ws-ed-hebkeep" data-sid="' + attrEsc(id) + '">＋ ' + escapeHtml(wsSidName(id)) + '</button>').join(' ') + '</p>' : '') +
-    (o.lexOpen && o.lexOpen.at === 'sum' && hebIds.includes(o.lexOpen.id) ? wsLexCardHtml(o.lexOpen.id) : '') + '</div>';
+    (o.lexOpen && o.lexOpen.at === 'sum' && (hebIds.includes(o.lexOpen.id) || nearIds.includes(o.lexOpen.id)) ? wsLexCardHtml(o.lexOpen.id) : '') + '</div>';
   const clipOf = (x) => (x.hits.length
     ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
     : 'not found here');
