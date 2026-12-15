@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.85.1';
+const APP_VERSION = '7.86.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7154,6 +7154,19 @@ function csWsSectionPartners(s, label) {
   });
   return out;
 }
+// v7.86.0: what a part is matched with in "Which parts match": [{ label, range }] (B′.3 → B).
+function csWsMatchMates(s, notes, label) {
+  const out = [];
+  if (!s || !Array.isArray(s.elements)) return out;
+  studyStepUnits(s).forEach((u) => {
+    if (u.groupIdx < 0) return;
+    gdMatchPairs(s, notes, u).forEach(([a, b]) => {
+      const other = a.label === label ? b : b.label === label ? a : null;
+      if (other && !out.some((x) => x.label === other.label)) out.push({ label: other.label, range: other.range });
+    });
+  });
+  return out;
+}
 // The parts a part is matched with, from the Inner line (1/3, 2/4 …).
 function csWsPartPartners(sub, k) {
   if (!sub || !sub.items || !/chiasm|parallel/.test(sub.pattern || '')) return [];
@@ -7187,6 +7200,35 @@ function csWsKeptFor(kept, unit, book, chapter, structure, subs) {
     return null;
   }).filter(Boolean);
 }
+// v7.86.0: one card beside its partner (B′.3 beside B): every word you keep that is found in either,
+// in both first, with where it is in each and what you wrote for each. Aim small: no whole chapter.
+function wsMateCompareHtml(book, chapter, kept, a, b) {
+  const ck = book.id + '.' + chapter;
+  const va = sectionVerses(book, chapter, a.range);
+  const vb = sectionVerses(book, chapter, b.range);
+  const seen = new Map();
+  (kept || []).forEach((e) => { const k = vsMatchKey(e); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(e); });
+  const note = (list, l) => { for (const x of list) { const t = wsOwnNote(x, l); if (t) return t; } return ''; };
+  const rows = [];
+  seen.forEach((list) => {
+    const ha = wsFind(list[0], va, ck);
+    const hb = wsFind(list[0], vb, ck);
+    if (!ha.length && !hb.length) return;
+    rows.push({ e: list[0], ha, hb, na: note(list, a.label), nb: note(list, b.label) });
+  });
+  if (!rows.length) return '';
+  const col = (hits, n, l) => '<div class="wsc-col">' + (hits.length ? '<div class="wsc-sc">' + escapeHtml(wsVerseList(hits)) + '</div>' : '<div class="wsc-sc">not found in ' + escapeHtml(l) + '</div>') +
+    (n ? '<div class="wsc-note">' + escapeHtml(n).replace(/\n/g, '<br>') + '</div>' : hits.length ? '<div class="wsc-empty">— no note for ' + escapeHtml(l) + ' yet</div>' : '') + '</div>';
+  const row = (r) => '<div class="wsc-row"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" title="Write its notes">' + escapeHtml(r.e.text) + '</button>' +
+    (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
+  const both = rows.filter((r) => r.ha.length && r.hb.length);
+  const onlyA = rows.filter((r) => r.ha.length && !r.hb.length);
+  const onlyB = rows.filter((r) => !r.ha.length && r.hb.length);
+  const grp = (h, list) => (list.length ? '<div class="wsc-grp-h">' + escapeHtml(h) + ' (' + list.length + ')</div>' + list.map(row).join('') : '');
+  return '<details class="cs-ws-mate" open><summary class="sn-q-label">' + escapeHtml(a.label) + ' side by side with ' + escapeHtml(b.label) + ' — ' + both.length + ' word' + (both.length === 1 ? '' : 's') + ' in both</summary>' +
+    '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(a.label) + '</b><b>' + escapeHtml(b.label) + '</b></div>' +
+    grp('In both', both) + grp('Only in ' + a.label, onlyA) + grp('Only in ' + b.label, onlyB) + '</div></details>';
+}
 function csWsBlockHtml(ctx, unit) {
   const { book, chapter, s, notes, kept, subs } = ctx;
   const vv = sectionVerses(book, chapter, unit.range);
@@ -7200,13 +7242,17 @@ function csWsBlockHtml(ctx, unit) {
   html += '<p class="sn-q-label cs-ws-title">Word study</p>';
   // What the outline says ties the pair (or why the center is the center).
   if (unit.tie) html += '<p class="cs-ws-tie"><b>' + escapeHtml(unit.tieLabel) + '</b> ' + escapeHtml(unit.tie) + '</p>';
+  // v7.86.0: a part (or section) beside what it is matched with: the words in both, then each alone.
+  unit.partners.forEach((m) => { html += wsMateCompareHtml(book, chapter, kept, unit, m); });
   // 1. Your word study.
   if (keptHere.length) {
     // v7.83.0: grouped like every word list (kept for the pair, this section only, whole chapter).
-    const rowOf = ({ e, per, chapterTotal }) =>
+    // v7.86.0: aim small. Where the word is here and in its partner, not yet the whole chapter.
+    const mateHits = (e, m) => wsFind(e, sectionVerses(book, chapter, m.range), book.id + '.' + chapter);
+    const rowOf = ({ e, per }) =>
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
-      ' <span class="cs-ws-where">' + escapeHtml(per.map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) +
-      (chapterTotal ? escapeHtml(' · whole chapter ×' + chapterTotal) : '') + '</span>' +
+      ' <span class="cs-ws-where">' + escapeHtml(per.concat(unit.partners.filter((m) => !per.some((x) => x.label === m.label)).map((m) => ({ label: m.label, hits: mateHits(e, m) })))
+        .map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) + '</span>' +
       // v7.69.0: only this card's own note. The partner's and the Together note are read on the
       // pair's card, side by side, where the two are compared.
       (() => {
@@ -7215,9 +7261,17 @@ function csWsBlockHtml(ctx, unit) {
           : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.' +
             // v7.77.0: what you already wrote about this word elsewhere, so you need not go and find it.
             (() => {
+              // v7.86.0: nearest first: its partner, its own section, the other parts; the whole
+              // chapter last and folded, for the chapter step.
               const lines = kept.filter((x) => wsSameMatch(x, e)).flatMap((x) => wsNoteLines(x, []).map((n) => ({ n, x })));
-              return lines.length ? '<div class="cs-ws-else"><span class="ws-note-lab">Your notes elsewhere:</span>' + lines.map(({ n, x }) =>
-                '<div>' + escapeHtml(wsNoteLab(x, n) + ': ') + escapeHtml(n.text) + '</div>').join('') + '</div>' : '';
+              const base = String(unit.label).replace(/\.\d+$/, '');
+              const near = (l) => (unit.partners.some((m) => m.label === l) ? 0 : l === base ? 1 : String(l).indexOf(base + '.') === 0 ? 2 : 3);
+              const wide = ({ n, x }) => !n.label && (x.scope || {}).type !== 'pair' && (x.scope || {}).type !== 'sect';
+              const close = lines.filter((y) => !wide(y)).sort((a, b) => near(a.n.label || (a.x.scope || {}).label || '') - near(b.n.label || (b.x.scope || {}).label || ''));
+              const far = lines.filter(wide);
+              const line = ({ n, x }) => '<div>' + escapeHtml(wsNoteLab(x, n) + ': ') + escapeHtml(n.text) + '</div>';
+              return (close.length ? '<div class="cs-ws-else"><span class="ws-note-lab">Your notes nearby:</span>' + close.map(line).join('') + '</div>' : '') +
+                (far.length ? '<details class="cs-ws-else cs-ws-wide"><summary>Wider — for the chapter step (' + far.length + ')</summary>' + far.map(line).join('') + '</details>' : '');
             })() + '</div>') +
           (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
       })() + '</li>';
@@ -22048,7 +22102,10 @@ async function paintChapterStudyBody(overlay) {
               '<summary><b>' + escapeHtml(it.label) + '</b> <span class="struct-sub-range">(' + escapeHtml(it.range) + ')</span>' +
               (it.note ? ' — ' + escapeHtml(it.note) : '') +
               '<span class="struct-sub-count" data-count-for="' + escapeHtml(pid) + '">' + (filled ? ' · ' + filled + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '') + '</span></summary>';
-            wsUnits[pid] = { label: it.label, range: it.range, partners: csWsPartPartners(sub, k), isPart: true, pairOrder, tie: '', tieLabel: '' };
+            // v7.86.0: and the parts matched in "Which parts match" (B′.3 with B), so the card compares them.
+            const mates = csWsPartPartners(sub, k);
+            csWsMatchMates(s, partNotes, it.label).forEach((x) => { if (!mates.some((y) => y.label === x.label)) mates.push(x); });
+            wsUnits[pid] = { label: it.label, range: it.range, partners: mates, isPart: true, pairOrder, tie: '', tieLabel: '' };
             if (wsBook) html += '<div class="cs-ws-slot" data-unit="' + pid + '"></div>';
             CARD_ORDER.forEach((pi) => {
               html += gated(gate('sub', it.label, pi, el.label), ans[pi], '<p class="sn-q-label">' + escapeHtml(promptLabel(pi, true, it.label)) + '</p>' +
@@ -25075,6 +25132,14 @@ function gdcFocusWordsHtml(overlay, r) {
   else if (d.kind === 'sub') one = d.part;
   let inner = '';
   try {
+    // v7.86.0: a section or part with a partner (B′.3 with B): side by side with it first, aim small.
+    if (one && ctx && ctx.book && sx) {
+      const rangeOf = (l) => { const el = (sx.elements || []).find((x) => x.label === l); if (el) return el.range; const p = (ctx.subs || []).find((x) => x.label === l); return p ? p.range : ''; };
+      const mates = d.kind === 'sub' ? csWsMatchMates(sx, overlay._csOutlineNotes, one) : csWsSectionPartners(sx, one);
+      const me = { label: one, range: rangeOf(one) };
+      const html = me.range ? mates.map((m) => wsMateCompareHtml(ctx.book, ctx.chapter, kept, me, m)).join('') : '';
+      if (html) return '<div class="gfx-words gfx-mates">' + html + '</div>';
+    }
     if (A && B) inner = wsCompareHtml(kept, A, B);
     else if (one) {
       const touches = (l) => l === one || String(l).indexOf(one + '.') === 0;

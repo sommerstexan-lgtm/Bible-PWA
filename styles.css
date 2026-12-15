@@ -6256,3 +6256,9 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .gfx-parts > summary { cursor: pointer; font-weight: 700; color: #7fd18b; padding: 0.2rem 0; }
 
 .wsx-hint { flex-basis: 100%; font-size: 0.78rem; color: var(--text-dim); }
+
+/* v7.86.0: a card beside its partner */
+.cs-ws-mate { margin: 0.4rem 0 0.6rem; border: 1px solid var(--border); border-left: 3px solid #4fc3f7; border-radius: 8px; padding: 0.3rem 0.6rem; }
+.cs-ws-mate > summary { cursor: pointer; }
+.cs-ws-wide { opacity: 0.75; }
+.cs-ws-wide > summary { cursor: pointer; font-size: 0.85rem; }
