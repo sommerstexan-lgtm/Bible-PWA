@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.99.0';
+const APP_VERSION = '8.0.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6193,7 +6193,7 @@ function wsMatchOf(text) {
 // v7.77.0: with labels (the section or pair on screen), ✓ means a note for each of them; a word
 // with notes only for other sections is 'partial' (◐). Every entry for the word counts (a word
 // can be kept more than once: for the chapter, a pair, a section).
-const wsNoteFor = (list, l) => list.some((e) => !!wsOwnNote(e, l) ||
+const wsNoteFor = (list, l) => list.some((e) => !!wsOwnNote(e, l) || (/\.\d+$/.test(l) && !!wsOwnNote(e, l.replace(/\.\d+$/, ''))) ||
   Object.keys(e.whyBy || {}).some((k) => k.indexOf(l + '.') === 0 && String(e.whyBy[k] || '').trim()));
 // Where a note belongs, in words: "In A′", "Together", "Across the chapter".
 const wsNoteLab = (x, n) => (n.label ? 'In ' + n.label : (x.scope || {}).type === 'sect' ? 'In ' + x.scope.label : (wsTogetherName(x) || 'Note'));
@@ -6782,9 +6782,18 @@ function wsEditor(box, o) {
   const senseBy = e.senseBy || {};
   const senseSel = (l) => (senseOn ? '<select class="ws-ed-sense" data-f="' + attrEsc(l) + '" title="Does the word carry the same sense here as elsewhere in the chapter?">' +
     [['', 'Sense here?'], ['same', 'Same sense as elsewhere'], ['diff', 'A different sense here'], ['unsure', 'Not sure yet']].map(([v, t]) => '<option value="' + v + '"' + ((senseBy[l] || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '');
+  o.writeOwn = o.writeOwn || new Set();
+  const coverOf = (l) => (!String(by[l] || '').trim() && !o.writeOwn.has(l) && o.keptAll ? wsCoverNote(o.keptAll(), e, l) : null);
   const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + (senseBy[x.label] === 'diff' ? ' ws-ed-diff' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
     (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + hebLine(x) + clipBtn(x) + senseSel(x.label) + '</div>' + lexHere(x) + fullHtml(x) +
-    '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + (senseOn ? ' — the same sense as elsewhere, or a different one?' : '') + '">' + escapeHtml(by[x.label] || '') + '</textarea></div>';
+    (coverOf(x.label)
+      // v8.0.0: already written on this word (for this section, or for the section this part is in):
+      // shown here and counted, never asked again. You can still add something only for here.
+      ? '<div class="ws-ed-cover"><div class="ws-ed-cover-h">✓ Already written — your note for ' + escapeHtml(coverOf(x.label).label) +
+        ' <span class="ws-ed-cover-sc">(kept for ' + escapeHtml(wsScopeName(coverOf(x.label).from.scope)) + ')</span></div>' +
+        '<div class="ws-ed-cover-t">' + escapeHtml(coverOf(x.label).text).replace(/\n/g, '<br>') + '</div>' +
+        '<button type="button" class="ws-ed-own" data-f="' + attrEsc(x.label) + '">＋ Add something only for ' + escapeHtml(x.label) + '</button></div>'
+      : '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + (senseOn ? ' — the same sense as elsewhere, or a different one?' : '') + '">' + escapeHtml(by[x.label] || '') + '</textarea>') + '</div>';
   const single = !multi && w.per.length === 1 ? w.per[0] : null;
   let notes = '';
   if (shown.length) {
@@ -6903,6 +6912,15 @@ function wsEditor(box, o) {
   // (which draws the box again) does not fold it shut before the verses can be read.
   const byDet = $('.ws-ed-by', box);
   if (byDet) byDet.addEventListener('toggle', () => { o.byOpen = byDet.open; o.openBy = false; });
+  $$('.ws-ed-own', box).forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      o.writeOwn.add(b.dataset.f);
+      wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+      const ta = box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(b.dataset.f) + '"]');
+      if (ta) ta.focus();
+    };
+  });
   $$('.ws-ed-cliptap, .ws-ed-fold', box).forEach((b) => {
     b.onclick = (ev) => {
       ev.stopPropagation();
@@ -23629,17 +23647,33 @@ function wsgPlace(key, patch) {
 // study, counted and marked, but asks for no notes). Unsorted words are treated as Key.
 const wsCounted = (e) => !!e && e.rank === 'count';
 const wsRanked = (e) => !!e && (e.rank === 'count' || e.rank === 'key');
-function wsgNeeds(e, w, hasOutline) {
+// v8.0.0: a note you already wrote on the same word covers this place too: the same section
+// (A′ noted when the word was kept for A / A′ counts when it is kept again for A.2 / A′), or the
+// whole section a part belongs to (your note for A covers A.2). Returns { text, label, from } or null.
+function wsCoverNote(kept, e, label) {
+  if (!label || !kept) return null;
+  const base = String(label).replace(/\.\d+$/, '');
+  for (const x of kept) {
+    if (!x || x.id === e.id || wsCounted(x) || !wsSameMatch(x, e)) continue;
+    for (const l of base !== label ? [label, base] : [label]) {
+      const t = wsOwnNote(x, l);
+      if (t) return { text: t, label: l, from: x };
+    }
+  }
+  return null;
+}
+const wsHasNoteHere = (kept, e, l) => !!wsOwnNote(e, l) || !!wsCoverNote(kept, e, l);
+function wsgNeeds(e, w, hasOutline, kept) {
   if (wsCounted(e)) return [];
   const sc = e.scope || {};
-  if (sc.type === 'sect') return wsOwnNote(e, sc.label) ? [] : [sc.label];
+  if (sc.type === 'sect') return wsHasNoteHere(kept, e, sc.label) ? [] : [sc.label];
   const found = w.per.filter((x) => x.hits.length).map((x) => x.label);
   if (sc.type === 'pair') {
     if (!found.length) return wsHasWhy(e) ? [] : [''];
-    return found.filter((l) => !wsOwnNote(e, l));
+    return found.filter((l) => !wsHasNoteHere(kept, e, l));
   }
   if (!hasOutline || !found.length) return wsHasWhy(e) ? [] : [''];
-  const need = found.filter((l) => !wsOwnNote(e, l));
+  const need = found.filter((l) => !wsHasNoteHere(kept, e, l));
   if (!String(e.why || '').trim()) need.push('');
   return need;
 }
@@ -23695,7 +23729,7 @@ function wsgModel(ctx) {
       hint: u.els.map((e) => e.note).filter(Boolean).join(' · '), unit: u, items: [] })));
   ctx.kept.forEach((e) => {
     const w = wsWhere(e, ctx.book, ctx.chapter, ctx.s, ctx.subs);
-    const it = { e, w, needs: wsgNeeds(e, w, !!(ctx.s && Array.isArray(ctx.s.elements) && ctx.s.elements.length)) };
+    const it = { e, w, needs: wsgNeeds(e, w, !!(ctx.s && Array.isArray(ctx.s.elements) && ctx.s.elements.length), ctx.kept) };
     const i = unitOf(e);
     groups[i >= 0 ? i + 1 : 0].items.push(it);
   });
@@ -24316,7 +24350,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     const main = (x) => { const a = x.answers.find((y) => y.i === 0); return a ? a.text : ''; };
     const quote = (t, empty) => (t ? '<p class="cm-p">' + escapeHtml(t).replace(/\n/g, '<br>') + '</p>' : '<p class="cm-none">' + empty + '</p>');
     const wordLine = ({ e, w }) => {
-      const need = wsgNeeds(e, w, hasOutline);
+      const need = wsgNeeds(e, w, hasOutline, kept);
       return '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
         (need.length ? ' <span class="wsg-need">' + escapeHtml(wsgNeedText(need)) + '</span>' : '') +
         wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + '</li>';
@@ -24367,7 +24401,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     const c0 = m.centers.find((x) => !main(x));
     if (m.centers.length && !m.centers.some((x) => main(x))) flags.push(gap('the center has no main point yet', 'data-ei="' + Number(c0.id.slice(3)) + '" data-pis="0" data-what="the center’s main point"'));
     if (m.pairs.length && !m.pairs[0].answers.length) flags.push(gap(m.pairs[0].label + ' together (the frame) is not written yet', 'data-gi="' + Number(m.pairs[0].id.slice(4)) + '" data-what="' + escapeHtml(m.pairs[0].label + ' together') + '"'));
-    const cwNeed = cw.filter(({ e, w }) => wsgNeeds(e, w, hasOutline).length).length;
+    const cwNeed = cw.filter(({ e, w }) => wsgNeeds(e, w, hasOutline, kept).length).length;
     if (cwNeed) flags.push(gap(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes', 'data-words="1" data-what="the word notes"'));
     if (!m.overview.length) flags.push(gap('no key verse yet', 'data-summary="1" data-what="the key verse"'));
     // v7.84.0: each section's words set against the whole chapter.
@@ -25896,7 +25930,7 @@ async function gdcModel(overlay) {
       const w = wsWhere(e, book, chapter, s, subsAll);
       const scLabs = (e.scope || {}).type === 'sect' ? [e.scope.label] : ((e.scope || {}).labels || []);
       const need = w.per.filter((x) => x.hits.length && scLabs.includes(x.label)).map((x) => x.label);
-      need.filter((l) => !wsOwnNote(e, l)).forEach((l) => holes.push({ e, label: l }));
+      need.filter((l) => !wsHasNoteHere(kept, e, l)).forEach((l) => holes.push({ e, label: l }));
     });
     const missing = new Set(holes.map((h) => h.e.id)).size;
     const name = u.els.map((e) => e.label).join(' / ');

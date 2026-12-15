@@ -1,3 +1,10 @@
+## New in 8.0.0
+**A note you already wrote is never asked for again**
+- When the same word is kept again for a smaller comparison (for example *years* for **A.2 / A′** after you kept it for **A / A′**), each side's box now shows the note you already wrote, in green: **✓ Already written — your note for A (kept for A / A′)**. It counts as done.
+- It works for the same section (your In A′ note covers A′) and for the section a part belongs to (your In A note covers A.2).
+- Guided, Word study (*needs a note for …*), the Commentary and Shape's ✓ / ◐ marks all count it, so nothing shows as missing.
+- To add something that is true only of the smaller part, tap **＋ Add something only for A.2**: a box opens for it. Your earlier note stays where it is.
+
 ## New in 7.99.0
 **Guided takes you from sorting straight to writing, and Shape knows Key from Just counted**
 - **Guided › Word study for A / A′ › Go** still opens *Sort your words* for that pair first. Its button now reads **Done — write notes ›** and takes you straight to the first key word that still needs a note, with In A and In A′ side by side (verses in full, a note box under each). If every word there is Just counted, it goes back to Guided.
