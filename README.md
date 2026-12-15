@@ -1,3 +1,10 @@
+## New in 8.2.1
+
+- Teaching point shows the words that tie a pair the same way as everywhere else: one card per word, with your notes for each side and the Together note, and no pointer lines.
+- The Word study tile talks about the pair you are on ("✓ A / A′ noted"), like the Shape tile.
+- "The parts, each beside A′" lists A.1, A.2 and A.3 with what is left in each, without repeating "beside A′".
+- Open on a finished "Read A and A′" step goes to the side-by-side view, not back to reading A.
+
 ## New in 8.2.0
 
 - **Guided is short and plain.** Each pair is a handful of steps instead of a dozen pieces (2 Chronicles 36 went from 48 lines to 30):

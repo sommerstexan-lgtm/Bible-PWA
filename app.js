@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.0';
+const APP_VERSION = '8.2.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24454,7 +24454,9 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       html += '<div class="tp-pair"><div class="tp-pair-h"><b>' + escapeHtml(p.label) + '</b></div>' +
         p.sects.map((x) => '<div class="tp-side"><div class="tp-side-h"><b>' + escapeHtml(x.label) + '</b> <span class="tp-range">' + escapeHtml(cmRangeText(x.range)) + '</span>' + (x.title ? ' — ' + escapeHtml(x.title) : '') + '</div>' +
           quote(main(x), 'No main point written yet.') + '</div>').join('') +
-        (own.length ? '<div class="tp-sub">The words that tie them</div>' + (() => {
+        // v8.2.0: the same view as under the writing boxes: one card per word, your notes for each side.
+        (own.length && labs.length === 2 ? '<div class="tp-sub">The words that tie them</div>' + wsCompareHtml(kept.filter((e) => !wsCounted(e)), labs[0], labs[1])
+        : own.length ? '<div class="tp-sub">The words that tie them</div>' + (() => {
           // v7.83.0: grouped like every word list.
           const by = wsxSplit(own, labs, (x) => x.e);
           return wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length, title: k === 'pair' ? 'This pair — ' + p.label : k === 'sect' ? labs.join(' or ') + ' only' : WSX_NAMES[k],
@@ -26285,14 +26287,14 @@ function gdcMergeSteps(g, marks, old) {
       if (/^words:/.test(id)) return 'words' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^vs:/.test(id)) return 'against the chapter' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^el:/.test(id)) return it.label.replace(/ as a whole$/, '') + (it.done ? '' : ' ' + String(it.status || '').replace(/ · next: .*$/, ''));
-      if (/^part:/.test(id)) return it.label + (it.done ? '' : it.nextName ? ': ' + it.nextName : '');
+      if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done ? '' : it.nextName ? ': ' + it.nextName : '');
       return it.label + (it.done ? '' : it.status ? ' (' + it.status + ')' : '');
     };
     const label = x.k === 'look' ? (els.length > 1 ? 'Read ' + els.join(' and ') + ', then side by side' : 'Read ' + name)
       : x.k === 'words' ? 'Word study for ' + name
-      : x.k === 'parts' ? 'The parts' + (subs.some((it) => /beside/.test(it.label)) ? ', each beside its match' : '')
+      : x.k === 'parts' ? 'The parts' + (subs.some((it) => /beside/.test(it.label)) ? ', each beside ' + [...new Set(subs.map((it) => (it.label.match(/ beside (.*)$/) || [])[1]).filter(Boolean))].join(' / ') : '')
       : (els.length > 1 ? els.join(' and ') + ', each on its own' : name + ' on its own');
-    const first = subs.find((it) => !it.done) || subs[0];
+    const first = subs.find((it) => !it.done) || subs.find((it) => /^side:/.test(String(it.id))) || subs[0];
     const words = subs.find((it) => /^words:/.test(String(it.id)));
     return { id: 'step:' + x.k + ':' + g.id.slice(2), label, barLabel: label, subs, unit: first.unit, go: first.go, goLabel: first.done ? 'Open' : 'Go', manual: true,
       auto: subs.every((it) => it.done), holes: words && !words.done ? words.holes : null,
@@ -26322,7 +26324,7 @@ function gdcFinish(m) {
 // Go: the place to do it.
 async function gdcGo(overlay, it) {
   if (it && it.id) overlay._gdcLast = it.id;
-  if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back })).finally(() => { overlay._gdcLast = it.id; }); }
+  if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs.find((x) => /^side:/.test(String(x.id))) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back })).finally(() => { overlay._gdcLast = it.id; }); }
   const book = chapterStudyBook();
   if (!book || !chapterStudy) return;
   const chapter = chapterStudy.chapter;
@@ -27255,6 +27257,7 @@ function renderStudySteps(overlay) {
     const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
     const curG = nx && !wrapped ? (m.groups || []).find((g) => (g.items || []).includes(nx)) : null;
     const curSide = curG ? (curG.items || []).flatMap((it) => [it].concat(it.subs || [])).find((it) => /^side:/.test(String(it.id || ''))) : null;
+    const curWords = curG ? (curG.items || []).flatMap((it) => [it].concat(it.subs || [])).find((it) => /^words:/.test(String(it.id || ''))) : null;
     const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
     const laterN = sides.filter((it) => !it.done && it !== curSide).length;
     const shSub = !sides.length ? 'Pairs side by side'
@@ -27271,7 +27274,7 @@ function renderStudySteps(overlay) {
         (nx && !wrapped ? '<button type="button" class="gdc-bar-go sd-go" title="' + attrEsc((nx.goLabel || 'Go') + ': ' + (nx.barLabel || nx.label)) + '">' + 'Go ›' + '</button>' : '') +
       '</div>' +
       (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +
-      tile('ws', 'cs-ws-btn', 'Word study', nextTile === 'ws' && nx.status ? nx.status : sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: what is done, what is next') +
+      tile('ws', 'cs-ws-btn', 'Word study', nextTile === 'ws' && nx.status ? nx.status : curWords ? (curWords.done ? '✓ ' + curG.title.replace(/ — .*$/, '') + ' noted' : curWords.status || 'words to note') : sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: what is done, what is next') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
       (hasStructure ? '<button type="button" class="sd-tile sd-cmp" id="cs-compare-btn" hidden>Compare</button>' : '') +
       '<span class="sd-break" aria-hidden="true"></span>' +
