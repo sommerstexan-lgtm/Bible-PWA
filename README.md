@@ -1,3 +1,9 @@
+## New in 7.94.1
+- **Study time inside Chapter study.** Chapter study covers the sidebar, so its Guided bar now has its own study-time button (⏱ 1 h 35 min). Tap it to start or pause; it turns blue while running. It is the same count as the sidebar's.
+- **Time is up / Alarm** now shows as a banner at the top of the screen, above Chapter study and any other window, so **Stop** is always in reach.
+- When a chapter has two General Notes (for example 1 Chronicles 10), **Save to note** and **Wrap up** now put the study time in the same one: the note that already has a 📌 Point, wrap-up or study-time line, else the newest.
+- Saving the study time adds only its one line; the rest of the note is kept exactly as it was.
+
 ## New in 7.94.0
 **Pause the timer, and keep track of how long a chapter takes**
 - **Pause / Resume** for the timer: tap ⏱, then **Pause**. The time left stays put (shown as ⏸ beside ⏱) until you tap **Resume**.

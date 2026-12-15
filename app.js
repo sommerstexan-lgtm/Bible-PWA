@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.94.0';
+const APP_VERSION = '7.94.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1918,9 +1918,7 @@ function sbClockHtml() {
       '<div class="sb-clock-row"><input type="time" id="sb-alarm-time" aria-label="Alarm time">' +
       '<button type="button" class="sb-clock-go" id="sb-alarm-set">Set</button>' +
       '<button type="button" class="sb-clock-go" id="sb-alarm-clear" hidden>Clear</button></div>' +
-    '</div>' +
-    '<div class="sb-clock-ring" id="sb-clock-ring" hidden><span id="sb-clock-ring-msg"></span>' +
-      '<button type="button" class="sb-clock-go" id="sb-clock-stop">Stop</button></div>';
+    '</div>';
 }
 
 const sbClock = { ringTimer: null, audio: null };
@@ -1958,10 +1956,19 @@ function sbClockBeep() {
 }
 
 function sbClockRing(msg) {
-  const ring = document.getElementById('sb-clock-ring');
-  const txt = document.getElementById('sb-clock-ring-msg');
-  if (txt) txt.textContent = msg;
-  if (ring) ring.hidden = false;
+  // Floats above everything (Chapter study covers the sidebar), so Stop is always in reach.
+  let ring = document.getElementById('sb-clock-ring');
+  if (!ring) {
+    ring = document.createElement('div');
+    ring.id = 'sb-clock-ring';
+    ring.className = 'clock-ring';
+    ring.setAttribute('role', 'alert');
+    ring.innerHTML = '<span id="sb-clock-ring-msg"></span><button type="button" id="sb-clock-stop">Stop</button>';
+    document.body.appendChild(ring);
+    ring.querySelector('#sb-clock-stop').addEventListener('click', sbClockStop);
+  }
+  document.getElementById('sb-clock-ring-msg').textContent = msg;
+  ring.hidden = false;
   ['sb-timer-panel', 'sb-alarm-panel'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
   // Let it be seen even when the sidebar is tucked away.
   showAppStatus(msg, 'done');
@@ -2113,7 +2120,6 @@ function wireSidebarClock() {
     aPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
     showAppStatus('Alarm cleared.', 'done');
   });
-  document.getElementById('sb-clock-stop').addEventListener('click', sbClockStop);
   sbClockTick();
   setInterval(sbClockTick, 1000);
   // Catch up at once when the tab comes back into view.
@@ -2162,6 +2168,12 @@ function sbStudyPaint() {
   if (go) go.textContent = run ? '⏸ Pause' : '▶ Start';
   const btn = document.getElementById('sb-timer-btn');
   if (btn) btn.classList.toggle('is-studying', !!run);
+  // The same study time on Chapter study's Guided bar, which covers the sidebar.
+  document.querySelectorAll('.cs-st-pill').forEach((b) => {
+    b.textContent = (run ? '⏸ ' : '⏱ ') + sbStudyFmt(ms);
+    b.classList.toggle('is-on', !!run);
+    b.title = (run ? 'Study time running for ' : 'Study time for ') + (key ? sbStudyName(key) : 'this chapter') + ' — tap to ' + (run ? 'pause' : 'start');
+  });
 }
 function sbStudyStop() {
   const run = sbStudyRun();
@@ -2204,8 +2216,15 @@ function sbStudyIntoText(text, line) {
   text = String(text || '').replace(ST_LINE, '');
   if (!line) return text;
   const m = typeof CP_LINE !== 'undefined' ? text.match(CP_LINE) : null;
-  if (m && m.index === 0) return (m[0].replace(/\n*$/, '\n') + line + '\n\n' + text.slice(m[0].length)).trim();
-  return (line + '\n\n' + text).trim();
+  // Only the line is added: the rest of the note stays exactly as it was.
+  if (m && m.index === 0) { const rest = text.slice(m[0].length); return m[0].replace(/\n*$/, '\n') + line + (rest ? '\n\n' + rest : ''); }
+  return text ? line + '\n\n' + text : line;
+}
+// When a chapter has more than one General Note, Wrap up and Save to note pick the same one:
+// the note that already carries a 📌 Point, a wrap-up or a study-time line, else the newest.
+function sbChapterNoteOrder(a, b) {
+  const mark = (n) => { const t = String(n.text || ''); return (WRAP_RE.test(t) || CP_LINE.test(t) || ST_LINE.test(t)) ? 1 : 0; };
+  return (mark(b) - mark(a)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
 }
 async function sbStudySaveToNote() {
   const key = sbStudyKey();
@@ -2216,7 +2235,7 @@ async function sbStudySaveToNote() {
   try {
     const all = await storage.getAllGeneralNotes() || [];
     const mine = all.filter((n) => { const g = gnPassage(n.title); return g && String(g.bookId) === id && Number(g.chapter) === Number(ch) && !g.verse; })
-      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      .sort(sbChapterNoteOrder);
     if (mine.length) await storage.saveGeneralNote(Object.assign({}, mine[0], { text: sbStudyIntoText(mine[0].text, line) }));
     else await storage.saveGeneralNote({ title: sbStudyName(key), category: 'Chapter overviews', text: line });
     showAppStatus('Saved to the General Note for ' + sbStudyName(key) + ': ' + line.replace(/^⏱ /, ''), 'done');
@@ -23881,7 +23900,7 @@ async function wrapSaveGeneralNote(book, chapter, point) {
   const block = WRAP_HEAD + ', wrapped up ' + when + ' ————\n\n' + (study || 'Nothing written in Chapter study yet.');
   const all = await storage.getAllGeneralNotes() || [];
   const mine = all.filter((n) => { const g = gnPassage(n.title); return g && g.bookId === book.id && Number(g.chapter) === Number(chapter) && !g.verse; });
-  mine.sort((a, b) => ((WRAP_RE.test(b.text || '') || CP_LINE.test(b.text || '')) - (WRAP_RE.test(a.text || '') || CP_LINE.test(a.text || ''))) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  mine.sort(sbChapterNoteOrder);
   const line = String(point || '').trim() ? '📌 Point: ' + String(point).trim().replace(/\s*\n+\s*/g, ' ') + '\n\n' : '';
   if (mine.length) {
     // Your own writing in the note is kept; only the point line and the last wrap-up are replaced.
@@ -26710,10 +26729,13 @@ function renderStudySteps(overlay) {
         : '<span class="gdc-bar-next">✓ Every step done</span>') +
       (wrapped ? '' : '<button type="button" class="gdc-bar-wrap study-pill-btn" title="Save what you have written to General Notes and move on">✅ Wrap up</button>') +
       '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button>' +
+      '<button type="button" class="cs-st-pill study-pill-btn">⏱</button>' +
       (() => { const sx = liveStructDraft() || overlay._csStruct; const pt = sx ? tpData(sx).point.trim() : ''; return pt ? '<button type="button" class="cp-pill study-pill-btn" title="' + attrEsc(pt) + '">📌 Point</button>' : ''; })() + '</div>';
     box.hidden = false;
     const wb = box.querySelector('.gdc-bar-wrap');
     if (wb) wb.onclick = () => openWrapUp(overlay);
+    const stp = box.querySelector('.cs-st-pill');
+    if (stp) { stp.onclick = sbStudyToggle; sbStudyPaint(); }
     const cpP = box.querySelector('.cp-pill');
     if (cpP) cpP.onclick = () => {
       const sx = liveStructDraft() || overlay._csStruct;
