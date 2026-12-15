@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.93.0';
+const APP_VERSION = '7.94.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1904,7 +1904,15 @@ function sbClockHtml() {
       '<div class="sb-clock-presets">' + [5, 10, 15, 25, 30, 60].map((m) => '<button type="button" class="sb-clock-chip" data-min="' + m + '">' + m + 'm</button>').join('') + '</div>' +
       '<div class="sb-clock-row"><input type="number" id="sb-timer-min" min="1" max="600" step="1" placeholder="min" aria-label="Timer minutes">' +
       '<button type="button" class="sb-clock-go" id="sb-timer-start">Start</button>' +
+      '<button type="button" class="sb-clock-go" id="sb-timer-pause" hidden>Pause</button>' +
       '<button type="button" class="sb-clock-go" id="sb-timer-cancel" hidden>Cancel</button></div>' +
+      '<div class="sb-st">' +
+        '<div class="sb-st-label">Study time · <span id="sb-st-place"></span></div>' +
+        '<div class="sb-clock-row"><span class="sb-st-total" id="sb-st-total">0 min</span>' +
+        '<button type="button" class="sb-clock-go" id="sb-st-go">▶ Start</button>' +
+        '<button type="button" class="sb-clock-go" id="sb-st-save" title="Write the study time into this chapter’s General Note">Save to note</button></div>' +
+        '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button></div>' +
+      '</div>' +
     '</div>' +
     '<div class="sb-clock-panel" id="sb-alarm-panel" hidden>' +
       '<div class="sb-clock-row"><input type="time" id="sb-alarm-time" aria-label="Alarm time">' +
@@ -1975,9 +1983,14 @@ function sbClockTick() {
   t.textContent = sbClockFmt(now);
   // Timer
   const end = Number(localStorage.getItem('kjv-timer-end') || 0);
+  const paused = Number(localStorage.getItem('kjv-timer-paused') || 0);
   const left = document.getElementById('sb-timer-left');
   const tBtn = document.getElementById('sb-timer-btn');
-  if (end) {
+  sbStudyPaint();
+  if (paused) {
+    if (left) left.textContent = ' ⏸' + sbLeftFmt(paused);
+    tBtn && tBtn.classList.add('is-on');
+  } else if (end) {
     const ms = end - now.getTime();
     if (ms <= 0) {
       localStorage.removeItem('kjv-timer-end');
@@ -2023,9 +2036,14 @@ function sbClockTick() {
 }
 
 function sbClockSyncPanels() {
-  const running = !!Number(localStorage.getItem('kjv-timer-end') || 0);
+  const paused = !!Number(localStorage.getItem('kjv-timer-paused') || 0);
+  const running = paused || !!Number(localStorage.getItem('kjv-timer-end') || 0);
   const tc = document.getElementById('sb-timer-cancel');
   if (tc) tc.hidden = !running;
+  const tp = document.getElementById('sb-timer-pause');
+  if (tp) { tp.hidden = !running; tp.textContent = paused ? 'Resume' : 'Pause'; }
+  const ts = document.getElementById('sb-timer-start');
+  if (ts) ts.hidden = running;
   const alarm = localStorage.getItem('kjv-alarm') || '';
   const ac = document.getElementById('sb-alarm-clear');
   if (ac) ac.hidden = !alarm;
@@ -2045,6 +2063,7 @@ function wireSidebarClock() {
     min = Number(min);
     if (!(min > 0)) { showAppStatus('Type the number of minutes.', 'error'); return; }
     localStorage.setItem('kjv-timer-end', String(Date.now() + min * 60000));
+    localStorage.removeItem('kjv-timer-paused');
     sbClockBeepPrime();
     tPanel.hidden = true;
     sbClockTick(); sbClockSyncPanels();
@@ -2053,8 +2072,27 @@ function wireSidebarClock() {
   tPanel.querySelectorAll('.sb-clock-chip').forEach((b) => b.addEventListener('click', () => startTimer(b.dataset.min)));
   document.getElementById('sb-timer-start').addEventListener('click', () => startTimer(document.getElementById('sb-timer-min').value));
   document.getElementById('sb-timer-min').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); startTimer(e.target.value); } });
+  document.getElementById('sb-timer-pause').addEventListener('click', () => {
+    const paused = Number(localStorage.getItem('kjv-timer-paused') || 0);
+    if (paused) {
+      localStorage.setItem('kjv-timer-end', String(Date.now() + paused));
+      localStorage.removeItem('kjv-timer-paused');
+      sbClockBeepPrime();
+      showAppStatus('Timer resumed.', 'done');
+    } else {
+      const end = Number(localStorage.getItem('kjv-timer-end') || 0);
+      if (!end) return;
+      localStorage.setItem('kjv-timer-paused', String(Math.max(1000, end - Date.now())));
+      localStorage.removeItem('kjv-timer-end');
+      showAppStatus('Timer paused.', 'done');
+    }
+    sbClockTick(); sbClockSyncPanels();
+  });
+  document.getElementById('sb-st-go').addEventListener('click', sbStudyToggle);
+  document.getElementById('sb-st-save').addEventListener('click', sbStudySaveToNote);
+  document.getElementById('sb-st-reset').addEventListener('click', sbStudyReset);
   document.getElementById('sb-timer-cancel').addEventListener('click', () => {
-    localStorage.removeItem('kjv-timer-end'); tPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
+    localStorage.removeItem('kjv-timer-end'); localStorage.removeItem('kjv-timer-paused'); tPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
     showAppStatus('Timer cancelled.', 'done');
   });
   const setAlarm = () => {
@@ -2081,6 +2119,112 @@ function wireSidebarClock() {
   // Catch up at once when the tab comes back into view.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbClockTick(); });
 }
+// ----- v7.94.0: Study time per chapter -----
+// A stopwatch you start and pause yourself. Time is added to the chapter that was open when you
+// pressed Start (Chapter study's chapter if it is open, else the chapter in the reader), so you can
+// learn how long a chapter study takes. Kept in localStorage: kjv-study-time = { "bookId:ch": ms },
+// kjv-study-run = { key, start } while it runs.
+const ST_LINE = /^⏱ Study time: [^\n]*\n*/m;
+function sbStudyHere() {
+  const id = (typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId) ? chapterStudy.bookId : currentBookId;
+  const ch = (typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId) ? chapterStudy.chapter : currentChapter;
+  return id ? id + ':' + ch : '';
+}
+function sbStudyName(key) {
+  const [id, ch] = String(key).split(':');
+  const b = (typeof books !== 'undefined' && books || []).find((x) => String(x.id) === id);
+  return (b ? b.name : id) + ' ' + ch;
+}
+function sbStudyRun() { return sbGet('kjv-study-run', null); }
+function sbStudyMs(key) {
+  const all = sbGet('kjv-study-time', {});
+  let ms = Number(all[key] || 0);
+  const run = sbStudyRun();
+  if (run && run.key === key) ms += Math.max(0, Date.now() - run.start);
+  return ms;
+}
+function sbStudyFmt(ms) {
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
+  return h ? h + ' h ' + (m % 60) + ' min' : m + ' min';
+}
+function sbStudyKey() { const run = sbStudyRun(); return run ? run.key : sbStudyHere(); }
+function sbStudyPaint() {
+  const tot = document.getElementById('sb-st-total');
+  if (!tot) return;
+  const key = sbStudyKey();
+  const run = sbStudyRun();
+  const place = document.getElementById('sb-st-place');
+  if (place) place.textContent = key ? sbStudyName(key) : '—';
+  const ms = key ? sbStudyMs(key) : 0;
+  tot.textContent = sbStudyFmt(ms) + (run ? ' ' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + 's' : '');
+  tot.classList.toggle('is-on', !!run);
+  const go = document.getElementById('sb-st-go');
+  if (go) go.textContent = run ? '⏸ Pause' : '▶ Start';
+  const btn = document.getElementById('sb-timer-btn');
+  if (btn) btn.classList.toggle('is-studying', !!run);
+}
+function sbStudyStop() {
+  const run = sbStudyRun();
+  if (!run) return;
+  const all = sbGet('kjv-study-time', {});
+  all[run.key] = Number(all[run.key] || 0) + Math.max(0, Date.now() - run.start);
+  sbSet('kjv-study-time', all);
+  try { localStorage.removeItem('kjv-study-run'); } catch (_) {}
+}
+function sbStudyToggle() {
+  const run = sbStudyRun();
+  if (run) { sbStudyStop(); showAppStatus('Study time paused: ' + sbStudyFmt(sbStudyMs(run.key)) + ' on ' + sbStudyName(run.key) + '.', 'done'); }
+  else {
+    const key = sbStudyHere();
+    if (!key) { showAppStatus('Open a chapter first.', 'error'); return; }
+    sbSet('kjv-study-run', { key, start: Date.now() });
+    showAppStatus('Study time running for ' + sbStudyName(key) + '.', 'done');
+  }
+  sbStudyPaint();
+}
+function sbStudyReset() {
+  const key = sbStudyKey();
+  if (!key) return;
+  if (!confirm('Reset the study time for ' + sbStudyName(key) + ' to 0? (Anything already saved in its note stays.)')) return;
+  const run = sbStudyRun();
+  if (run && run.key === key) { try { localStorage.removeItem('kjv-study-run'); } catch (_) {} }
+  const all = sbGet('kjv-study-time', {});
+  delete all[key];
+  sbSet('kjv-study-time', all);
+  sbStudyPaint();
+}
+function sbStudyLine(key) {
+  const ms = sbStudyMs(key);
+  if (ms < 60000) return '';
+  const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return '⏱ Study time: ' + sbStudyFmt(ms) + ' (as of ' + when + ')';
+}
+// Put the study-time line in a note's text: right under the 📌 Point line if there is one, else at the top.
+function sbStudyIntoText(text, line) {
+  text = String(text || '').replace(ST_LINE, '');
+  if (!line) return text;
+  const m = typeof CP_LINE !== 'undefined' ? text.match(CP_LINE) : null;
+  if (m && m.index === 0) return (m[0].replace(/\n*$/, '\n') + line + '\n\n' + text.slice(m[0].length)).trim();
+  return (line + '\n\n' + text).trim();
+}
+async function sbStudySaveToNote() {
+  const key = sbStudyKey();
+  if (!key) { showAppStatus('Open a chapter first.', 'error'); return; }
+  const line = sbStudyLine(key);
+  if (!line) { showAppStatus('Less than a minute recorded for ' + sbStudyName(key) + ' — nothing to save yet.', 'error'); return; }
+  const [id, ch] = key.split(':');
+  try {
+    const all = await storage.getAllGeneralNotes() || [];
+    const mine = all.filter((n) => { const g = gnPassage(n.title); return g && String(g.bookId) === id && Number(g.chapter) === Number(ch) && !g.verse; })
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    if (mine.length) await storage.saveGeneralNote(Object.assign({}, mine[0], { text: sbStudyIntoText(mine[0].text, line) }));
+    else await storage.saveGeneralNote({ title: sbStudyName(key), category: 'Chapter overviews', text: line });
+    showAppStatus('Saved to the General Note for ' + sbStudyName(key) + ': ' + line.replace(/^⏱ /, ''), 'done');
+  } catch (e) {
+    showAppStatus('Could not save the study time: ' + (e && e.message || e), 'error');
+  }
+}
+
 // Browsers only allow sound after a tap: unlock audio while the user is setting the timer/alarm.
 function sbClockBeepPrime() {
   try {
@@ -23742,10 +23886,10 @@ async function wrapSaveGeneralNote(book, chapter, point) {
   if (mine.length) {
     // Your own writing in the note is kept; only the point line and the last wrap-up are replaced.
     const n = mine[0];
-    const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').trim();
-    return storage.saveGeneralNote(Object.assign({}, n, { text: line + (own ? own + '\n\n' : '') + block }));
+    const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').replace(ST_LINE, '').trim();
+    return storage.saveGeneralNote(Object.assign({}, n, { text: sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, sbStudyLine(book.id + ':' + chapter)) }));
   }
-  return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', text: line + block });
+  return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', text: sbStudyIntoText(line + block, sbStudyLine(book.id + ':' + chapter)) });
 }
 async function openWrapUp(overlay) {
   overlay = overlay || chapterStudyOverlayEl();

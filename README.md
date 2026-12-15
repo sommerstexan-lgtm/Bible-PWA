@@ -1,3 +1,10 @@
+## New in 7.94.0
+**Pause the timer, and keep track of how long a chapter takes**
+- **Pause / Resume** for the timer: tap ⏱, then **Pause**. The time left stays put (shown as ⏸ beside ⏱) until you tap **Resume**.
+- **Study time** (in the ⏱ panel): a stopwatch for the chapter you are studying. Tap **▶ Start** when you sit down and **⏸ Pause** when you stop. Time adds up across sessions and days, and it is counted for the chapter that was open when you pressed Start (Chapter study's chapter if it is open, otherwise the chapter in the reader). The ⏱ in the clock line turns blue while it runs.
+- **Save to note** writes one line into that chapter's General Note, under the 📌 Point line if there is one: *⏱ Study time: 1 h 23 min (as of Dec 15, 2026)*. Saving again updates that line instead of adding another. **Wrap up** also updates it.
+- **Reset** sets a chapter's study time back to 0. A line already saved in the note stays.
+
 ## New in 7.93.0
 **A small clock, timer and alarm in the sidebar**
 - Right under **Study v7.93.0**: the time of day, then **⏱** (timer) and **⏰** (alarm), dimmed so they stay out of the way.
