@@ -6075,6 +6075,9 @@ textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !importa
 .tp-q { font-weight: 700; margin: 0 0 0.3rem; }
 .tp-text { width: 100%; min-height: 4.5em; font: inherit; font-size: 1.05rem; padding: 0.4rem; }
 .tp-flags { color: #e0a030; font-size: 0.9rem; margin: 0.3rem 0; }
+.tp-flags p { margin: 0 0 0.2rem; }
+.panel button.tp-gap { display: inline-block; margin: 0.15rem 0.3rem 0.15rem 0; border: 1px dashed #e0a030; background: transparent; color: #e0a030; font-style: italic; text-align: left; height: auto; min-height: 30px; white-space: normal; }
+.tp-return { position: fixed; right: 12px; bottom: 150px; z-index: 9999; padding: 0.65rem 1rem; border-radius: 999px; border: 0; background: #f4c430; color: #111; font-weight: 800; font-size: 1rem; box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer; }
 .tp-check { display: block; padding: 0.25rem 0; }
 .tp-note { font-size: 0.85rem; opacity: 0.75; margin-top: 0.4rem; }
 .cm-teaching { border-left: 4px solid var(--accent); }
@@ -6183,3 +6186,25 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .tp-chain li { margin: 0.2rem 0; line-height: 1.45; }
 .tp-chain-x { font-weight: 600; }
 .ws-ed-hebnear { margin: 0.3rem 0 0; line-height: 1.6; }
+
+/* v7.81.0: the one-box writer */
+.gfx-overlay { z-index: 10050; }
+.gfx-panel { max-width: 640px; width: calc(100% - 24px); max-height: 88vh; overflow: auto; }
+.gfx-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.gfx-where { flex: 1; font-weight: 800; font-size: 1.05rem; line-height: 1.35; }
+.panel button.gfx-x { width: auto; min-height: 36px; }
+.gfx-step { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.5rem 0 0.2rem; }
+.panel button.gfx-pill { width: auto; min-height: 30px; padding: 0 0.7rem; border-radius: 999px; font-size: 0.85rem; opacity: 0.75; }
+.panel button.gfx-pill.is-done { color: #7fd18b; }
+.panel button.gfx-pill.is-on { opacity: 1; outline: 2px solid #4fc3f7; font-weight: 700; }
+.gfx-q { font-weight: 700; margin: 0.5rem 0 0.3rem; color: #4fc3f7; }
+.gfx-text { width: 100%; box-sizing: border-box; min-height: 9rem; font-size: 1.05rem; line-height: 1.45; border: 2px solid #4fc3f7; border-radius: 8px; padding: 0.5rem; }
+.gfx-btns { display: flex; gap: 0.4rem; margin: 0.5rem 0; }
+.gfx-btns button { flex: 1; min-height: 46px; }
+.panel button.gfx-done { background: #2e7d32; color: #fff; font-weight: 800; }
+.gfx-ctx-h { font-size: 0.85rem; opacity: 0.75; margin: 0.6rem 0 0.2rem; }
+.gfx-c { border-left: 3px solid var(--border); padding: 0.2rem 0.6rem; margin: 0.35rem 0; opacity: 0.9; }
+.gfx-c p { margin: 0.15rem 0; }
+.gfx-ch { font-size: 0.85rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+.panel button.gfx-edit { width: auto; min-height: 26px; padding: 0 0.6rem; font-size: 0.8rem; border-radius: 999px; }
+.panel button.gfx-all { width: 100%; min-height: 36px; margin-top: 0.5rem; font-size: 0.85rem; opacity: 0.75; background: transparent; border: 1px dashed var(--border); }

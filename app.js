@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.80.1';
+const APP_VERSION = '7.81.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20142,10 +20142,20 @@ async function commentaryModel(bookId, chapter, draft) {
   const centers = sections.filter((x) => x.center);
   let overview = [];
   try {
-    const title = (book.name + ' ' + chapter).toLowerCase();
+    // v7.81.0: found the way Chapter study's Key verse view finds it (the fullest note for the
+    // chapter, and answers kept only in its saved text), so a written key verse is never missed.
+    const title = book.name + ' ' + chapter;
     const list = await storage.getAllSummaryNotes();
-    const found = (list || []).find((n) => n && n.kind !== 'book' && String(n.title || '').trim().toLowerCase() === title);
-    overview = found ? cmFilled(found.answers) : [];
+    const found = fullestSummaryNote(list, title);
+    if (found) {
+      let answers = summaryAnswersFromNote(found, 'chapter');
+      const source = String(found.text || '').trim() || String(found.legacyText || '').trim();
+      if (source) {
+        const recovered = answersFromSummaryText(source, summaryQuestionLines('chapter', summaryRefFromTitle(title, 'chapter')));
+        answers = answers.map((a, i) => (String(a || '').trim() ? a : (recovered[i] || '')));
+      }
+      overview = cmFilled(answers);
+    }
   } catch (_) {}
   // v7.58.0: word-study entries, with where they occur (found in the verses now).
   const subsAll = sections.flatMap((x) => x.parts.map((p) => ({ label: p.label, range: p.range })));
@@ -22978,6 +22988,28 @@ function tpData(s) {
   return { text: String(t.text || ''), checks: Object.assign({}, t.checks || {}) };
 }
 let tpOv = null;
+// v7.81.0: the way back. Shown while the Teaching point steps aside so you can write something.
+function tpShowReturn(overlay) {
+  let b = document.getElementById('tp-return');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'tp-return';
+    b.className = 'tp-return';
+    b.textContent = '↩ Back to Teaching point';
+    document.body.appendChild(b);
+  }
+  b.onclick = async () => {
+    const cs = chapterStudyOverlayEl() || overlay;
+    if (minimizedChapterStudyOverlay) { try { restoreChapterStudy(); } catch (_) {} }
+    if (chapterStudy && chapterStudy.view === 'summary' && cs) { try { await saveChapterStudySummary(cs); } catch (_) {} }
+    openTeachingPoint(chapterStudyOverlayEl() || overlay);
+  };
+}
+function tpHideReturn() {
+  const b = document.getElementById('tp-return');
+  if (b) b.remove();
+}
 async function openTeachingPoint(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -22986,6 +23018,7 @@ async function openTeachingPoint(overlay) {
   if (!book) return;
   const chapter = chapterStudy.chapter;
   const key = book.id + '.' + chapter;
+  tpHideReturn();
   if (tpOv && tpOv.isConnected && tpOv._key === key) {
     tpOv.classList.remove('is-minimized');
     document.body.appendChild(tpOv);
@@ -23007,10 +23040,10 @@ async function openTeachingPoint(overlay) {
   document.body.appendChild(ov);
   const body = $('.tp-body', ov);
   const hide = () => ov.classList.add('is-minimized');
-  const close = () => { ov.remove(); if (tpOv === ov) tpOv = null; };
+  const close = () => { ov.remove(); if (tpOv === ov) tpOv = null; tpHideReturn(); };
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   $('.gdc-close', ov).onclick = close;
-  $('.wsg-min', ov).onclick = () => { hide(); showAppStatus('Teaching point is minimized. Tap Teaching point to come back right here.', 'info'); };
+  $('.wsg-min', ov).onclick = () => { hide(); tpShowReturn(overlay); showAppStatus('Teaching point is minimized. Tap ↩ Back to Teaching point to come back right here.', 'info'); };
   const save = (() => {
     let t = null;
     return (patch, now) => {
@@ -23023,11 +23056,25 @@ async function openTeachingPoint(overlay) {
     };
   })();
   // Write in Chapter study: this screen steps aside and comes back with the Teaching point button.
-  const writeAt = (go) => { hide(); showAppStatus('Write it here, then tap Teaching point to come back.', 'info'); gdcGo(overlay, { go }); };
+  // v7.81.0: a gold "Back to Teaching point" button stays on screen while you write, and brings
+  // you back to the same place in this screen, refreshed with what you just wrote.
+  const writeAt = (go, what) => {
+    hide();
+    tpShowReturn(overlay);
+    showAppStatus('Write ' + (what || 'it') + ', then tap Done to come back.', 'info');
+    gdcGo(overlay, { go, back: () => openTeachingPoint(overlay) });
+  };
   const paint = async () => {
     const top = body.scrollTop;
     const m = await commentaryModel(book.id, chapter, liveStructDraft());
     if (!m || !m.s) { body.innerHTML = '<p class="wsg-empty">No outline saved for this chapter yet.</p>'; return; }
+    // What is typed in the Key verse view counts even before it is saved.
+    if (chapterStudy && chapterStudy.chapter === chapter && chapterStudyBook() === book) {
+      const ov2 = chapterStudyOverlayEl();
+      if (ov2 && chapterStudy.view === 'summary') { try { captureChapterStudySummary(ov2); } catch (_) {} }
+      const dr = cmFilled(chapterStudy.summaryDraft);
+      if (dr.length) m.overview = dr;
+    }
     const s = m.s;
     const tp = tpData(s);
     const kept = await wsLoad(book.id, chapter);
@@ -23042,6 +23089,8 @@ async function openTeachingPoint(overlay) {
         wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + '</li>';
     };
     const withW = (list) => list.map((e) => ({ e, w: wsWhere(e, book, chapter, s, subs) }));
+    // A gap with the way to fill it: tap it, write, then ↩ Back to Teaching point.
+    const gap = (text, attrs) => '<button type="button" class="tp-write tp-gap" ' + attrs + '>' + escapeHtml(text) + ' — write it ›</button>';
     let html = '<p class="tp-intro">Read down the page: the leading words, each pair from the outside in, then the center. Then say in one sentence what the writer teaches. Every other lesson in the chapter should support that point.</p>';
     // 1 the leading words
     const cw = withW(kept.filter((e) => !(e.scope && e.scope.type && e.scope.type !== 'chapter')));
@@ -23077,21 +23126,22 @@ async function openTeachingPoint(overlay) {
       '<button type="button" class="tp-write" data-summary="1">Write the key verse ›</button></section>';
     // 5 the one teaching point
     const flags = [];
-    if (m.centers.length && !m.centers.some((x) => main(x))) flags.push('the center has no main point yet');
-    if (m.pairs.length && !m.pairs[0].answers.length) flags.push(m.pairs[0].label + ' together (the frame) is not written yet');
+    const c0 = m.centers.find((x) => !main(x));
+    if (m.centers.length && !m.centers.some((x) => main(x))) flags.push(gap('the center has no main point yet', 'data-ei="' + Number(c0.id.slice(3)) + '" data-pis="0" data-what="the center’s main point"'));
+    if (m.pairs.length && !m.pairs[0].answers.length) flags.push(gap(m.pairs[0].label + ' together (the frame) is not written yet', 'data-gi="' + Number(m.pairs[0].id.slice(4)) + '" data-what="' + escapeHtml(m.pairs[0].label + ' together') + '"'));
     const cwNeed = cw.filter(({ e, w }) => wsgNeeds(e, w, hasOutline).length).length;
-    if (cwNeed) flags.push(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes');
-    if (!m.overview.length) flags.push('no key verse yet');
+    if (cwNeed) flags.push(gap(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes', 'data-words="1" data-what="the word notes"'));
+    if (!m.overview.length) flags.push(gap('no key verse yet', 'data-summary="1" data-what="the key verse"'));
     html += '<section class="tp-sec tp-final"><h3 class="tp-h"><span class="tp-n">5</span> The one teaching point</h3>' +
       // v7.80.0: the chain, read from the outside in: each pair's one sentence, then the center.
       (() => {
-        const links = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return '<li><b>' + escapeHtml(p.label) + '</b> — ' + (a ? escapeHtml(a.text) : '<span class="cm-none">no sentence yet</span>') + '</li>'; });
-        m.centers.forEach((x) => links.push('<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + (main(x) ? escapeHtml(main(x)) : '<span class="cm-none">no main point yet</span>') + '</li>'));
+        const links = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return '<li><b>' + escapeHtml(p.label) + '</b> — ' + (a ? escapeHtml(a.text) : gap('no “In one sentence” yet', 'data-gi="' + Number(p.id.slice(4)) + '" data-pis="3" data-what="' + escapeHtml(p.label + ' in one sentence') + '"')) + '</li>'; });
+        m.centers.forEach((x) => links.push('<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + (main(x) ? escapeHtml(main(x)) : gap('no main point yet', 'data-ei="' + Number(x.id.slice(3)) + '" data-pis="0" data-what="' + escapeHtml(x.label + '’s main point') + '"')) + '</li>'));
         return links.length ? '<div class="tp-chain"><p class="tp-sub">Read the chain, outside in</p><ol>' + links.join('') + '</ol><p class="tp-note">Does the center say most sharply what the outer pair said first?</p></div>' : '';
       })() +
       '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
       '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
-      (flags.length ? '<p class="tp-flags">Before you settle it: ' + escapeHtml(flags.join(' · ')) + '.</p>' : '') +
+      (flags.length ? '<div class="tp-flags"><p>Before you settle it:</p>' + flags.join('') + '</div>' : '') +
       '<div class="tp-checks"><p class="tp-sub">Check it against the text</p>' +
       TP_CHECKS.map(([k, l]) => '<label class="tp-check"><input type="checkbox" data-k="' + k + '"' + (tp.checks[k] ? ' checked' : '') + '> ' + escapeHtml(l) + '</label>').join('') +
       '</div><p class="tp-note">Many lessons can be drawn from the chapter; each should support this one point, not compete with it.</p></section>';
@@ -23105,9 +23155,12 @@ async function openTeachingPoint(overlay) {
     });
     $$('.tp-write', body).forEach((b) => {
       b.onclick = () => {
-        if (b.dataset.summary) writeAt('summary');
-        else if (b.dataset.gi !== undefined) writeAt({ kind: 'group', gi: Number(b.dataset.gi), pis: [0, 1, 2] });
-        else writeAt({ kind: 'el', ei: Number(b.dataset.ei), pis: [0, 2, 3, 4] });
+        const what = b.dataset.what;
+        const pis = b.dataset.pis ? b.dataset.pis.split(',').map(Number) : null;
+        if (b.dataset.words) { hide(); tpShowReturn(overlay); openWordStudyGuide(overlay, {}); }
+        else if (b.dataset.summary) writeAt('summary', what || 'the key verse');
+        else if (b.dataset.gi !== undefined) writeAt({ kind: 'group', gi: Number(b.dataset.gi), pis: pis || [0, 1, 3, 2] }, what);
+        else writeAt({ kind: 'el', ei: Number(b.dataset.ei), pis: pis || [0, 2, 3, 4] }, what);
       };
     });
   };
@@ -24756,9 +24809,10 @@ async function gdcGo(overlay, it) {
   if (g === 'summary') {
     await switchChapterStudyView(overlay, 'summary');
     setTimeout(() => {
-      const boxes = [...overlay.querySelectorAll('#cs-body textarea.cs-answer')];
+      const list = () => [...overlay.querySelectorAll('#cs-body textarea.cs-answer')];
+      const boxes = list();
       const t = boxes.find((b) => !b.value.trim()) || boxes[0];
-      if (t) gdcLand(overlay, t);
+      if (t) gdcFocus(overlay, t, { list, back: it.back, summary: true });
     }, 150);
     return;
   }
@@ -24796,14 +24850,124 @@ async function gdcGo(overlay, it) {
       const boxes = g.pis.map((pi) => overlay.querySelector(sel(pi))).filter(Boolean);
       return g.any ? boxes[0] : (boxes.find((b) => !b.value.trim()) || boxes[0]);
     };
+    // v7.81.0: the boxes this step is about, in order: the one-box writer steps through only these.
+    const list = () => g.pis.map((pi) => overlay.querySelector(sel(pi))).filter(Boolean);
     let tries = 0;
     const tryLand = () => {
       const t = find();
-      if (t) gdcLand(overlay, t);
+      if (t) gdcFocus(overlay, t, { list, back: it.back });
       else if (tries++ < 20) setTimeout(tryLand, 100);
     };
     tryLand();
   }
+}
+// ----- The one-box writer (v7.81.0) -----
+// When the app sends you to write something, it opens that one box, not a card of boxes to choose
+// from. It says where you are and what the question is, shows what is already written nearby (to
+// read, not to type in), and writes into the same answer Chapter study keeps: what you type goes
+// into the real box behind it, so every save, count and check works as before.
+// opts: { list: () => the boxes of this step, in order; back: where Done goes; summary: Key verse view }
+function gdcFocusWhere(real, summary) {
+  if (summary) return 'Key verse view · ' + chapterStudyTitle().trim();
+  const sub = real.closest('.struct-sub');
+  const box = real.closest('.struct-el, .struct-group');
+  const card = sub ? sub.querySelector(':scope > summary') : box ? box.querySelector(':scope > h3') : null;
+  return card ? card.textContent.replace(/\s+/g, ' ').replace(/\s*·\s*\d+ of \d+ answered/, '').trim() : chapterStudyTitle().trim();
+}
+function gdcFocusQuestion(real) {
+  let q = '';
+  const scope = real.closest('.cs-gated') || real.parentElement;
+  scope.querySelectorAll('.sn-q-label').forEach((l) => { if (l.compareDocumentPosition(real) & Node.DOCUMENT_POSITION_FOLLOWING) q = l.textContent; });
+  if (!q) { let e = real.previousElementSibling; while (e && !(e.classList && e.classList.contains('sn-q-label'))) e = e.previousElementSibling; if (e) q = e.textContent; }
+  return q.trim();
+}
+// The card a box belongs to: its part, or its section / pair (not the parts inside it).
+function gdcFocusCard(real) { return real.closest('.struct-sub') || real.closest('.struct-el, .struct-group') || real.closest('#cs-body'); }
+function gdcFocus(overlay, real, opts) {
+  opts = opts || {};
+  document.querySelectorAll('.gfx-overlay').forEach((o) => o.remove());
+  const ov = document.createElement('div');
+  ov.className = 'overlay center gfx-overlay';
+  ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
+    '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
+    '<div class="gfx-step"></div><p class="gfx-q"></p>' +
+    '<textarea class="gfx-text" rows="6"></textarea>' +
+    '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
+    '<div class="gfx-ctx"></div>' +
+    '<button type="button" class="gfx-all">Show the whole card instead</button></div>';
+  document.body.appendChild(ov);
+  const ta = $('.gfx-text', ov);
+  let cur = real;
+  let saveT = 0;
+  const realNow = () => {
+    // Chapter study may redraw behind this window: find the same box again by what it is.
+    if (cur.isConnected) return cur;
+    const d = cur.dataset;
+    const sel = opts.summary ? 'textarea.cs-answer[data-i="' + d.i + '"]'
+      : 'textarea.cs-struct-answer[data-kind="' + d.kind + '"]' + (d.ei != null ? '[data-ei="' + d.ei + '"]' : '') + (d.gi != null ? '[data-gi="' + d.gi + '"]' : '') +
+        (d.part != null ? '[data-part="' + CSS.escape(d.part) + '"]' : '') + (d.pp != null ? '[data-pp="' + CSS.escape(d.pp) + '"]' : '') + '[data-pi="' + d.pi + '"]';
+    const again = overlay.querySelector(sel);
+    if (again) cur = again;
+    return cur;
+  };
+  const save = async () => {
+    clearTimeout(saveT);
+    try {
+      if (opts.summary) await saveChapterStudySummary(overlay);
+      else await flushStructureAnalysis(overlay);
+    } catch (_) {}
+  };
+  const list = () => (opts.list ? opts.list() : [realNow()]);
+  const label = (b) => gdcFocusQuestion(b).replace(/\s+—.*$/, '') || 'Box';
+  const paint = () => {
+    const r = realNow();
+    $('.gfx-where', ov).textContent = '✍️ ' + gdcFocusWhere(r, opts.summary);
+    $('.gfx-q', ov).textContent = gdcFocusQuestion(r) || 'Write here';
+    ta.value = r.value;
+    const all = list();
+    const at = all.indexOf(r);
+    $('.gfx-step', ov).innerHTML = all.length > 1 ? all.map((b, i) => '<button type="button" class="gfx-pill' + (i === at ? ' is-on' : '') + (b.value.trim() ? ' is-done' : '') + '" data-i="' + i + '">' + (b.value.trim() ? '✓ ' : '') + escapeHtml(label(b)) + '</button>').join('') : '';
+    $$('.gfx-pill', ov).forEach((p) => { p.onclick = () => go(all[Number(p.dataset.i)]); });
+    $('.gfx-prev', ov).hidden = all.length < 2 || at <= 0;
+    $('.gfx-next', ov).hidden = all.length < 2 || at >= all.length - 1;
+    // What is already written for this section or pair, to read while you write.
+    const card = gdcFocusCard(r);
+    const others = card ? [...card.querySelectorAll('textarea.cs-struct-answer, textarea.cs-answer')].filter((b) => b !== r && gdcFocusCard(b) === card && b.value.trim()) : [];
+    const extra = [];
+    if (!opts.summary && r.dataset.kind === 'group' && chapterStudy && chapterStudy.structDraft) {
+      const sx = chapterStudy.structDraft;
+      const g = (sx.groups || [])[Number(r.dataset.gi)];
+      (g && g.labels || []).forEach((l) => { const el = findElByLabel(sx, l); const t = el && el.answers && String(el.answers[0] || '').trim(); if (t) extra.push({ h: l + ' (' + el.range + ') — main point', t }); });
+    }
+    const items = extra.map((x) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(x.h) + '</div><p>' + escapeHtml(x.t).replace(/\n/g, '<br>') + '</p></div>')
+      .concat(others.map((b, i) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(label(b)) + ' <button type="button" class="gfx-edit" data-i="' + i + '">Edit this one</button></div><p>' + escapeHtml(b.value.trim()).replace(/\n/g, '<br>') + '</p></div>'));
+    $('.gfx-ctx', ov).innerHTML = items.length ? '<p class="gfx-ctx-h">Already written here (to read)</p>' + items.join('') : '';
+    $$('.gfx-edit', ov).forEach((e) => { e.onclick = () => go(others[Number(e.dataset.i)]); });
+  };
+  const go = async (b) => { if (!b) return; await save(); cur = b; paint(); try { ta.focus(); } catch (_) {} };
+  ta.addEventListener('input', () => {
+    const r = realNow();
+    r.value = ta.value;
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+    clearTimeout(saveT);
+    saveT = setTimeout(save, 1200);
+  });
+  ['keydown', 'keyup'].forEach((t) => ta.addEventListener(t, (e) => e.stopPropagation()));
+  const step = (d) => { const all = list(); go(all[all.indexOf(realNow()) + d]); };
+  $('.gfx-prev', ov).onclick = () => step(-1);
+  $('.gfx-next', ov).onclick = () => step(1);
+  const finish = async (toBack) => {
+    await save();
+    ov.remove();
+    if (toBack && opts.back) { opts.back(); return; }
+    const r = realNow();
+    if (r && r.isConnected) r.scrollIntoView({ block: 'center' });
+  };
+  $('.gfx-done', ov).onclick = () => { showAppStatus('Saved.', 'ok'); finish(true); };
+  $('.gfx-x', ov).onclick = () => finish(true);
+  $('.gfx-all', ov).onclick = async () => { await finish(false); gdcLand(overlay, realNow()); };
+  paint();
+  setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} }, 60);
 }
 // Open its card, bring it to the middle, outline it and put the cursor in it.
 function gdcLand(overlay, ta) {
@@ -24891,7 +25055,7 @@ async function openGuidedChecklist(overlay) {
         if (b.classList.contains('gdc-extra')) { ov.remove(); gdcGo(overlay, Object.assign({}, it, { go: it.extra })); return; }
         if (it.go === 'match') { openSet['match:' + it.unit.key] = !openSet['match:' + it.unit.key]; paint(); return; }
         ov.remove();
-        gdcGo(overlay, it);
+        gdcGo(overlay, Object.assign({}, it, { back: () => openGuidedChecklist(overlay) }));
       };
     });
     body.querySelectorAll('.gdc-match').forEach((box) => gdcMatchChooser(overlay, box, items[Number(box.dataset.k)].unit, () => { paint(); renderStudySteps(overlay); }));
