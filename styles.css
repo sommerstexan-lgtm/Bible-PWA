@@ -6571,3 +6571,13 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .wsr-ans { margin: 0.2rem 0 0.4rem; padding-left: 1.2rem; }
 .wsr-ans li { margin: 0.15rem 0; }
 .wsr-hint { font-size: 0.88rem; color: var(--text-dim); }
+/* v8.2.0: the verses a box is about, under the box. */
+.gfx-vbox { margin: 0.6rem 0 0.2rem; border: 1px solid var(--border); border-left: 3px solid var(--accent, #4fc3f7); border-radius: 8px; padding: 0.3rem 0.6rem; }
+.gfx-vbox > summary { cursor: pointer; font-weight: 700; padding: 0.2rem 0; }
+.gfx-vcols { display: grid; gap: 0.8rem; margin: 0.3rem 0 0.4rem; }
+.gfx-vcols.gfx-two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 640px) { .gfx-vcols.gfx-two { grid-template-columns: 1fr; } }
+.gfx-vh { font-weight: 800; color: var(--accent, #4fc3f7); margin-bottom: 0.2rem; }
+.gfx-vh span { font-weight: 400; color: var(--text-dim); font-size: 0.85rem; }
+.gfx-v { margin: 0 0 0.35rem; line-height: 1.5; font-size: 0.98rem; }
+.gfx-v sup { color: var(--text-dim); font-size: 0.7rem; }

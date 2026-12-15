@@ -1,3 +1,19 @@
+## New in 8.2.0
+
+- **Guided is short and plain.** Each pair is a handful of steps instead of a dozen pieces (2 Chronicles 36 went from 48 lines to 30):
+  1. Read A and A′, then side by side
+  2. Word study for A / A′
+  3. Which parts match
+  4. The parts, each beside its match
+  5. A and A′, each on its own
+  6. A / A′ together
+  7. A / A′ against the whole chapter
+- Each step lists its pieces with ✓, Go opens the first piece not done, and ticks you already made still count.
+- The center is laid out the same way.
+- "Listen to the chapter" is optional now, so **Next** follows where you actually are.
+- "(marked)" is no longer printed after ticked steps.
+- **The verses are under every box you write in.** Answering "what do A.1 and A′ share?" you now see A.1 and A′ side by side right under the box, then your word notes.
+
 ## New in 8.1.4
 
 - **Key or just counted is decided once per word.** A place you kept a word in, with no answer of its own, takes one:

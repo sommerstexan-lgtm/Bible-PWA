@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.1.4';
+const APP_VERSION = '8.2.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25912,7 +25912,7 @@ async function gdcModel(overlay) {
   groups.push({ id: 'start', title: 'Before you start', items: [
     // v7.80.0: ticks itself when you play the whole chapter through in Listen; you can tick it too.
     { id: 'read', label: order === 'pairs' ? 'Listen to the chapter, more than once is good' : 'Read the chapter through', status: gdState(key).heard ? 'heard ' + gdState(key).heard + '×' : '',
-      auto: !!gdState(key).heard, manual: true, go: 'listen', goLabel: 'Listen' },
+      auto: !!gdState(key).heard, optional: order === 'pairs', manual: true, go: 'listen', goLabel: 'Listen' },
     ...(order === 'pairs' ? [] : [{ id: 'repeats', label: 'Repeats', status: lensGet(key).length ? 'lens ' + lensGet(key).length : '', auto: repSurveyed(key), manual: true, go: 'repeats' }]),
     s ? { id: 'outline', label: 'Outline checked against the verses', auto: false, manual: true, go: 'shape', goLabel: 'Shape', extra: 'edit-outline' }
       : hasOutline ? { id: 'outline', label: 'Save the outline in Chapter study', status: 'Your outline is written but not yet saved as sections', auto: false, manual: false, go: 'structure-view', goLabel: 'Open' }
@@ -26089,7 +26089,8 @@ async function gdcModel(overlay) {
     // shows together. These were "Parts of A", "A.1: compare, aim small" and "A.1 / A′ together";
     // the last two were one task (read beside, then write) split into two ticks. Go takes you to
     // the first stage not done. Ticks you made on the old lines still count.
-    const partLines = (u, withPairs) => {
+    const partLines = (u, withPairs, pisIn) => {
+      const PIS = pisIn || NOW;
       const aims = aimItems(u);
       const elOf = (lab) => u.els.find((el) => partsOf(el).some((p) => p.label === lab));
       const used = new Set();
@@ -26097,9 +26098,9 @@ async function gdcModel(overlay) {
         const stages = [];
         parts.forEach((lab) => {
           const el = elOf(lab);
-          const left = NOW.filter((pi) => !qDone(lab, subA(lab, pi), pi));
-          stages.push({ name: parts.length > 1 ? lab + ' notes' : 'notes', n: NOW.length - left.length, of: NOW.length,
-            done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : NOW } });
+          const left = PIS.filter((pi) => !qDone(lab, subA(lab, pi), pi));
+          stages.push({ name: parts.length > 1 ? lab + ' notes' : 'notes', n: PIS.length - left.length, of: PIS.length,
+            done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
         });
         parts.forEach((lab) => {
           const a = aims.find((x) => x.id === 'aim:' + lab);
@@ -26113,7 +26114,9 @@ async function gdcModel(overlay) {
         const nextSt = stages.find((x) => !x.done) || stages[0];
         const label = pairLabs ? (pairLabs.every((x) => x.part) ? pairLabs.map((x) => x.label).join(' and ') : pairLabs.filter((x) => x.part).map((x) => x.label).join('') + ' beside ' + pairLabs.filter((x) => !x.part).map((x) => x.label).join(''))
           : parts[0];
+        const st0 = stages.find((x) => !x.done);
         return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
+          nextName: st0 ? st0.name + (st0.of ? ' ' + st0.n + '/' + st0.of : '') : '',
           status: stages.map((x) => (x.done ? '✓ ' : '') + x.name + (x.of && !x.done ? ' ' + x.n + '/' + x.of : '')).join(' · '),
           auto: stages.every((x) => x.done), go: nextSt.go };
       };
@@ -26197,8 +26200,7 @@ async function gdcModel(overlay) {
     centers.forEach((u) => {
       const items = u.els.map(readItem);
       items.push(Object.assign(wordsItem(u), { label: 'Word study for ' + u.label }));
-      u.els.forEach((el) => { const p = partsItem(el); if (p) items.push(p); });
-      items.push(...aimItems(u));
+      items.push(...partLines(u, false, GDC_ORDER));
       u.els.forEach((el) => items.push(elItem(el)));
       groups.push({ id: 'u:' + u.key, title: u.label + ' — the center: bring it together', items });
     });
@@ -26252,11 +26254,57 @@ async function gdcModel(overlay) {
   ].concat(warn) });
   return gdcFinish({ groups, marks, old, key });
 }
+// v8.2.0: a pair (or the center) is a few plain steps, not a dozen pieces. Pieces of one task
+// become one line: reading A, reading A′ and seeing them side by side; the word study and checking
+// its words against the chapter; each part's notes, reading beside and writing together; each
+// section on its own. A step lists its pieces with ✓, Go opens the first piece not done, and it is
+// done when every piece is (or when you tick it). Ticks made on the old lines still count.
+const GDC_STEP_OF = (id) => /^(rd|side):/.test(id) ? 'look' : /^words:/.test(id) ? 'words' : /^(part|parts|aim):/.test(id) ? 'parts' : /^el:/.test(id) ? 'sections' : '';
+function gdcMergeSteps(g, marks, old) {
+  if (!/^u:/.test(g.id)) return;
+  const pieceDone = (it) => !!it.auto || !!(marks[it.id] || it.preMarked);
+  const name = g.title.replace(/ — .*$/, '');
+  const out = [];
+  const seen = {};
+  g.items.forEach((it) => {
+    const k = GDC_STEP_OF(String(it.id || ''));
+    if (!k) { out.push(it); return; }
+    if (!seen[k]) { seen[k] = { k, subs: [] }; out.push(seen[k]); }
+    seen[k].subs.push(it);
+  });
+  g.items = out.map((x) => {
+    if (!x.subs) return x;
+    const subs = x.subs;
+    if (subs.length === 1 && x.k !== 'look') return subs[0];
+    subs.forEach((it) => { it.done = pieceDone(it); });
+    const els = name.split(' / ');
+    const short = (it) => {
+      const id = String(it.id);
+      if (/^rd:/.test(id)) return 'read ' + id.slice(3);
+      if (/^side:/.test(id)) return 'side by side';
+      if (/^words:/.test(id)) return 'words' + (it.done ? '' : it.status ? ': ' + it.status : '');
+      if (/^vs:/.test(id)) return 'against the chapter' + (it.done ? '' : it.status ? ': ' + it.status : '');
+      if (/^el:/.test(id)) return it.label.replace(/ as a whole$/, '') + (it.done ? '' : ' ' + String(it.status || '').replace(/ · next: .*$/, ''));
+      if (/^part:/.test(id)) return it.label + (it.done ? '' : it.nextName ? ': ' + it.nextName : '');
+      return it.label + (it.done ? '' : it.status ? ' (' + it.status + ')' : '');
+    };
+    const label = x.k === 'look' ? (els.length > 1 ? 'Read ' + els.join(' and ') + ', then side by side' : 'Read ' + name)
+      : x.k === 'words' ? 'Word study for ' + name
+      : x.k === 'parts' ? 'The parts' + (subs.some((it) => /beside/.test(it.label)) ? ', each beside its match' : '')
+      : (els.length > 1 ? els.join(' and ') + ', each on its own' : name + ' on its own');
+    const first = subs.find((it) => !it.done) || subs[0];
+    const words = subs.find((it) => /^words:/.test(String(it.id)));
+    return { id: 'step:' + x.k + ':' + g.id.slice(2), label, barLabel: label, subs, unit: first.unit, go: first.go, goLabel: first.done ? 'Open' : 'Go', manual: true,
+      auto: subs.every((it) => it.done), holes: words && !words.done ? words.holes : null,
+      status: subs.map((it) => (it.done ? '✓ ' : '') + short(it)).join(' · ') };
+  });
+}
 function gdcFinish(m) {
   const { marks, old } = m;
   let total = 0;
   let done = 0;
   let next = null;
+  m.groups.forEach((g) => gdcMergeSteps(g, marks, old));
   m.groups.forEach((g) => {
     g.done = 0; g.total = 0;
     g.items.forEach((it) => {
@@ -26274,6 +26322,7 @@ function gdcFinish(m) {
 // Go: the place to do it.
 async function gdcGo(overlay, it) {
   if (it && it.id) overlay._gdcLast = it.id;
+  if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back })).finally(() => { overlay._gdcLast = it.id; }); }
   const book = chapterStudyBook();
   if (!book || !chapterStudy) return;
   const chapter = chapterStudy.chapter;
@@ -26441,6 +26490,28 @@ function gdcFocusQuestion(real) {
 function gdcFocusCard(real) { return real.closest('.struct-sub') || real.closest('.struct-el, .struct-group') || real.closest('#cs-body'); }
 // The word study that goes with a box: for a pair, the two sides side by side (the same view as
 // "Word study, side by side" on the pair's card); for a section or part, its own word notes.
+// v8.2.0: the text a box is about: one section or part, or two side by side (a pair, matched parts).
+function gdcFocusVersesHtml(overlay, r) {
+  try {
+    const book = chapterStudyBook();
+    const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+    if (!book || !sx || !chapterStudy) return '';
+    const d = r.dataset;
+    const ctx = overlay._csWsCtx || {};
+    const rangeOf = (l) => { const el = (sx.elements || []).find((x) => x.label === l); if (el) return el.range; const p = (ctx.subs || []).find((x) => x.label === l); if (p) return p.range;
+      for (const e of sx.elements || []) { const sb = overlay._csOutlineNotes ? subsectionsFor(overlay._csOutlineNotes, e) : null; const it = sb && sb.items.find((x) => x.label === l); if (it) return it.range; } return ''; };
+    let labs = [];
+    if (d.kind === 'group' && sx.groups && sx.groups[Number(d.gi)]) labs = sx.groups[Number(d.gi)].labels || [];
+    else if (d.kind === 'ppair' && d.pp) labs = d.pp.split(/\s*\/\s*/);
+    else if (d.kind === 'el' && sx.elements && sx.elements[Number(d.ei)]) labs = [sx.elements[Number(d.ei)].label];
+    else if (d.kind === 'sub' && d.part) labs = [d.part];
+    labs = labs.filter((l) => rangeOf(l));
+    if (!labs.length) return '';
+    const col = (l) => '<div class="gfx-vcol"><div class="gfx-vh">' + escapeHtml(l) + ' <span>' + escapeHtml(cmRangeText(rangeOf(l))) + '</span></div>' +
+      sectionVerses(book, chapterStudy.chapter, rangeOf(l)).map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text) + '</p>').join('') + '</div>';
+    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side' : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
+  } catch (_) { return ''; }
+}
 function gdcFocusWordsHtml(overlay, r) {
   const ctx = overlay._csWsCtx;
   const kept = (ctx && ctx.kept) || [];
@@ -26504,7 +26575,7 @@ function gdcFocus(overlay, real, opts) {
     '<div class="gfx-step"></div><p class="gfx-q"></p>' +
     '<textarea class="gfx-text" rows="6"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
-    '<div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
+    '<div class="gfx-verses"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button>' +
     '<button type="button" class="gfx-top" hidden aria-label="Back to the top">↑ Top</button></div>';
   document.body.appendChild(ov);
@@ -26576,6 +26647,11 @@ function gdcFocus(overlay, real, opts) {
         fromParts.map((x) => '<div class="gfx-c"><div class="gfx-ch">' + escapeHtml(x.h) + '</div><p>' + escapeHtml(x.t).replace(/\n/g, '<br>') + '</p></div>').join('') + '</details>' : '') +
       (items.length ? '<p class="gfx-ctx-h">Already written here (to read)</p>' + items.join('') : '');
     $$('.gfx-edit', ov).forEach((e) => { e.onclick = () => go(others[Number(e.dataset.i)]); });
+    // v8.2.0: the verses the question is about, right under the box (two sides side by side).
+    const vb = $('.gfx-verses', ov);
+    const vWas = vb.querySelector('details') ? vb.querySelector('details').open : true;
+    vb.innerHTML = opts.summary ? '' : gdcFocusVersesHtml(overlay, r);
+    if (vb.querySelector('details')) vb.querySelector('details').open = vWas;
     const wb = $('.gfx-wordbox', ov);
     const wasOpen = wb.querySelector('details') ? wb.querySelector('details').open : true;
     wb.innerHTML = gdcFocusWordsHtml(overlay, r);
@@ -27038,7 +27114,7 @@ async function openGuidedChecklist(overlay) {
           return '<div class="gdc-row' + (it.indent ? ' gdc-indent' : '') + (it.done ? ' gdc-done' : '') + (it.warn ? ' gdc-warn' : '') + (it.optional ? ' gdc-opt' : '') + (isNext ? ' gdc-next' : '') + '" data-k="' + k + '" data-id="' + attrEsc(it.id || '') + '">' +
             (it.warn ? '<span class="gdc-chk gdc-chk-warn">⚠</span>'
               : '<button type="button" class="gdc-chk" data-k="' + k + '"' + (it.auto ? ' disabled title="Done: every box is written"' : it.manual ? ' title="' + (it.marked ? 'Untick' : 'Tick it as done') + '"' : ' disabled') + '>' + (it.done ? '✓' : '') + '</button>') +
-            '<span class="gdc-lab">' + escapeHtml(it.label) + (it.marked ? ' <span class="gdc-marked">(marked)</span>' : '') + (it.optional ? ' <span class="gdc-marked">(optional)</span>' : '') +
+            '<span class="gdc-lab">' + escapeHtml(it.label) + (it.optional ? ' <span class="gdc-marked">(optional)</span>' : '') +
               (it.status ? '<span class="gdc-st">' + escapeHtml(it.status) + '</span>' : '') + '</span>' +
             (it.extra ? '<button type="button" class="gdc-go gdc-extra" data-k="' + k + '">Edit</button>' : '') +
             '<button type="button" class="gdc-go" data-k="' + k + '">' + escapeHtml(it.goLabel || 'Go') + '</button></div>' +
@@ -27160,10 +27236,10 @@ function renderStudySteps(overlay) {
     // things (study time, Wrap up) sit apart at the right. The tile the next step belongs to glows.
     const hasStructure = (overlay._csStructCount || 0) > 0;
     const all = [];
-    (m.groups || []).forEach((g) => (g.items || []).forEach((it) => all.push(it)));
-    const tally = (test) => { const xs = all.filter((it) => !it.optional && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
-    const isShape = (id) => /^side:/.test(id) || id === 'outline';
-    const isWords = (id) => /^words:/.test(id) || id === 'wsg' || id === 'sort';
+    (m.groups || []).forEach((g) => (g.items || []).forEach((it) => { all.push(it); (it.subs || []).forEach((x) => all.push(x)); }));
+    const tally = (test) => { const xs = all.filter((it) => !it.optional && !/^step:/.test(String(it.id || '')) && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
+    const isShape = (id) => /^side:|^step:look:/.test(id) || id === 'outline';
+    const isWords = (id) => /^words:|^step:words:/.test(id) || id === 'wsg' || id === 'sort';
     const isTp = (id) => id === 'teach';
     const nid = nx && !wrapped ? String(nx.id || '') : '';
     const nextTile = !nid ? '' : isWords(nid) ? 'ws' : isShape(nid) || nx.go === 'shape-pair' || nx.go === 'shape' ? 'shape' : isTp(nid) || nx.go === 'teaching' ? 'tp' : '';
@@ -27178,7 +27254,7 @@ function renderStudySteps(overlay) {
     // here when the one left was a later pair. The others are named as "later".
     const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
     const curG = nx && !wrapped ? (m.groups || []).find((g) => (g.items || []).includes(nx)) : null;
-    const curSide = curG ? (curG.items || []).find((it) => /^side:/.test(String(it.id || ''))) : null;
+    const curSide = curG ? (curG.items || []).flatMap((it) => [it].concat(it.subs || [])).find((it) => /^side:/.test(String(it.id || ''))) : null;
     const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
     const laterN = sides.filter((it) => !it.done && it !== curSide).length;
     const shSub = !sides.length ? 'Pairs side by side'
