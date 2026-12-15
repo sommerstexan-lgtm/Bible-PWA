@@ -6262,3 +6262,11 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .cs-ws-mate > summary { cursor: pointer; }
 .cs-ws-wide { opacity: 0.75; }
 .cs-ws-wide > summary { cursor: pointer; font-size: 0.85rem; }
+
+/* v7.87.0: when a pair shares no word: the way to widen */
+.wsl { margin: 0.5rem 0; padding: 0.5rem 0.7rem; border: 1px dashed #f4c430; border-radius: 8px; }
+.wsl-h { margin: 0 0 0.3rem; font-weight: 700; color: #f4c430; }
+.wsl ol { margin: 0 0 0 1.2rem; padding: 0; }
+.wsl li { margin: 0.3rem 0; line-height: 1.45; }
+.panel button.wsl-act, button.wsl-act { width: auto; min-height: 32px; padding: 0 0.8rem; margin: 0.2rem 0 0; border-radius: 999px; font-size: 0.85rem; }
+.cs-ws-sib { border-left-color: #7fd18b; }
