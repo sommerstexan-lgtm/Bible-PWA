@@ -1,3 +1,14 @@
+## New in 7.99.0
+**Guided takes you from sorting straight to writing, and Shape knows Key from Just counted**
+- **Guided › Word study for A / A′ › Go** still opens *Sort your words* for that pair first. Its button now reads **Done — write notes ›** and takes you straight to the first key word that still needs a note, with In A and In A′ side by side (verses in full, a note box under each). If every word there is Just counted, it goes back to Guided.
+- **Shape's word marks follow your sorting:**
+  - **✓** your note is written for this section
+  - **◐** you have notes, but not for this section yet
+  - **○** a key word with no notes yet (orange dashed)
+  - **?** kept but not sorted yet (yellow dashed)
+  - **#** just counted, no note needed (faded, dotted)
+- Shape's *Word study* counts ("2 without a why") and the all-words list no longer count Just counted words as missing a why.
+
 ## New in 7.98.0
 **From Key straight to writing, with the two sides side by side**
 - In **Sort your words**, a line marked **🔑 Key** now has a blue **✎ Write notes ›** button (**✎ Read & edit notes ›** once you have notes). It takes you straight to that word in Word study.

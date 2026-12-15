@@ -6473,3 +6473,12 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .ws-ed-pair .ws-ed-sense { margin-left: 0; max-width: 100%; }
 .ws-ed-pair .ws-ed-why { width: 100%; box-sizing: border-box; min-height: 5.5em; }
 .ws-ed-pair .ws-ed-full p { margin: 0.25rem 0; line-height: 1.5; }
+/* v7.99.0: word marks follow your sorting */
+.shape-chip.wsm-kept::before, .lens-chip.wsm-kept::before { content: '🔑 '; }
+.shape-chip.wsm-kept, .lens-chip.wsm-kept, .cs-ws-chip.wsm-kept { border: 2px dashed #f0a030 !important; }
+.shape-chip.wsm-tosort, .lens-chip.wsm-tosort, .cs-ws-chip.wsm-tosort { border: 2px dashed #f4c430 !important; }
+.shape-chip.wsm-tosort::before, .lens-chip.wsm-tosort::before { content: '? '; color: #f4c430; font-weight: 800; }
+.shape-chip.wsm-counted, .lens-chip.wsm-counted, .cs-ws-chip.wsm-counted { border: 1px dotted rgba(255, 255, 255, 0.45) !important; opacity: 0.7; }
+.shape-chip.wsm-counted::before, .lens-chip.wsm-counted::before { content: '# '; color: rgba(255, 255, 255, 0.6); }
+.wsr-foot { align-items: center; gap: 0.6rem; }
+.wsr-foot-hint { font-size: 0.88em; opacity: 0.8; margin-right: auto; }
