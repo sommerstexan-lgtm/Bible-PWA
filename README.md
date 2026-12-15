@@ -1,3 +1,11 @@
+## New in 7.95.0
+**The study timer stays with the chapter you started it on**
+- Once you tap Start, the timer belongs to that chapter. Research, references, maps, the dictionary, another chapter, closing Chapter study: none of it pauses or changes the timer. Only you do.
+- **Tap Pause while on a different chapter** and a pop-up says so: *The study timer is running for 2 Chronicles 35 (50 min), but you are on 2 Chronicles 34.* Choose **Pause 2 Chronicles 35**, **Pause it, start 2 Chronicles 34**, or **Cancel** (it keeps running).
+- **Tap Start while on a different chapter from the one you last timed** and it asks: **Resume 2 Chronicles 35** or **Start 2 Chronicles 34** (or Cancel). Nothing starts on the wrong chapter by mistake.
+- While paused, the panel keeps showing the chapter you last timed, so **Save to note** saves that chapter's time wherever you are. After you wrap that chapter up, the panel moves on to the chapter you are on.
+- The sidebar's Study time and the ⏱ on Chapter study's Guided bar are the same timer: use whichever is in reach.
+
 ## New in 7.94.1
 - **Study time inside Chapter study.** Chapter study covers the sidebar, so its Guided bar now has its own study-time button (⏱ 1 h 35 min). Tap it to start or pause; it turns blue while running. It is the same count as the sidebar's.
 - **Time is up / Alarm** now shows as a banner at the top of the screen, above Chapter study and any other window, so **Stop** is always in reach.

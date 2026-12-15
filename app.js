@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.94.1';
+const APP_VERSION = '7.95.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2153,7 +2153,14 @@ function sbStudyFmt(ms) {
   const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
   return h ? h + ' h ' + (m % 60) + ' min' : m + ' min';
 }
-function sbStudyKey() { const run = sbStudyRun(); return run ? run.key : sbStudyHere(); }
+// The chapter the panel shows and Save to note / Reset act on: the one running, else the one
+// you last timed (until it is wrapped up), else the chapter you are on.
+function sbStudyKey() {
+  const run = sbStudyRun();
+  if (run) return run.key;
+  const last = sbGet('kjv-study-last', '');
+  return last && sbStudyMs(last) > 0 ? last : sbStudyHere();
+}
 function sbStudyPaint() {
   const tot = document.getElementById('sb-st-total');
   if (!tot) return;
@@ -2183,14 +2190,62 @@ function sbStudyStop() {
   sbSet('kjv-study-time', all);
   try { localStorage.removeItem('kjv-study-run'); } catch (_) {}
 }
-function sbStudyToggle() {
+// A pop-up above every window (Chapter study included) with a choice of buttons.
+// buttons: [{ label, value, primary }] → resolves with the value tapped (null for Cancel / outside).
+function sbStudyAsk(title, msg, buttons) {
+  return new Promise((resolve) => {
+    document.querySelectorAll('.st-ask').forEach((o) => o.remove());
+    const ov = document.createElement('div');
+    ov.className = 'st-ask';
+    ov.innerHTML = '<div class="st-ask-box" role="alertdialog" aria-modal="true"><h3>' + escapeHtml(title) + '</h3><p>' + msg + '</p><div class="st-ask-btns">' +
+      buttons.map((b, i) => '<button type="button" data-i="' + i + '"' + (b.primary ? ' class="primary"' : '') + '>' + escapeHtml(b.label) + '</button>').join('') +
+      '<button type="button" data-i="-1">Cancel</button></div></div>';
+    const done = (v) => { ov.remove(); document.removeEventListener('keydown', esc, true); resolve(v); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov) return done(null);
+      const b = e.target.closest('button[data-i]');
+      if (b) { const i = Number(b.dataset.i); done(i < 0 ? null : buttons[i].value); }
+    });
+    document.addEventListener('keydown', esc, true);
+    document.body.appendChild(ov);
+    const first = ov.querySelector('button.primary') || ov.querySelector('button');
+    if (first) first.focus();
+  });
+}
+function sbStudyStart(key) {
+  sbSet('kjv-study-run', { key, start: Date.now() });
+  sbSet('kjv-study-last', key);
+  showAppStatus('Study time running for ' + sbStudyName(key) + ' (' + sbStudyFmt(sbStudyMs(key)) + ' so far).', 'done');
+}
+// Start / pause / resume. The timer belongs to the chapter it was started on; going elsewhere in
+// the app never pauses it. If you tap it while on a different chapter, you are asked which you mean.
+async function sbStudyToggle() {
   const run = sbStudyRun();
-  if (run) { sbStudyStop(); showAppStatus('Study time paused: ' + sbStudyFmt(sbStudyMs(run.key)) + ' on ' + sbStudyName(run.key) + '.', 'done'); }
-  else {
-    const key = sbStudyHere();
-    if (!key) { showAppStatus('Open a chapter first.', 'error'); return; }
-    sbSet('kjv-study-run', { key, start: Date.now() });
-    showAppStatus('Study time running for ' + sbStudyName(key) + '.', 'done');
+  const here = sbStudyHere();
+  const b = (k) => '<b>' + escapeHtml(sbStudyName(k)) + '</b>';
+  if (run) {
+    if (here && here !== run.key) {
+      const v = await sbStudyAsk('The timer is for another chapter',
+        'The study timer is running for ' + b(run.key) + ' (' + sbStudyFmt(sbStudyMs(run.key)) + '), but you are on ' + b(here) + '.<br>Pausing stops the time for ' + b(run.key) + '.',
+        [{ label: 'Pause ' + sbStudyName(run.key), value: 'pause', primary: true },
+         { label: 'Pause it, start ' + sbStudyName(here), value: 'switch' }]);
+      if (!v) return;
+      sbStudyStop();
+      if (v === 'switch') { sbStudyStart(here); sbStudyPaint(); return; }
+    } else sbStudyStop();
+    if (!sbStudyRun()) showAppStatus('Study time paused: ' + sbStudyFmt(sbStudyMs(run.key)) + ' on ' + sbStudyName(run.key) + '.', 'done');
+  } else {
+    if (!here) { showAppStatus('Open a chapter first.', 'error'); return; }
+    const last = sbGet('kjv-study-last', '');
+    if (last && last !== here && sbStudyMs(last) > 0) {
+      const v = await sbStudyAsk('Which chapter are you timing?',
+        'You last timed ' + b(last) + ' (' + sbStudyFmt(sbStudyMs(last)) + ' so far). You are now on ' + b(here) + (sbStudyMs(here) ? ' (' + sbStudyFmt(sbStudyMs(here)) + ' so far)' : '') + '.',
+        [{ label: 'Resume ' + sbStudyName(last), value: last, primary: true },
+         { label: 'Start ' + sbStudyName(here), value: here }]);
+      if (!v) return;
+      sbStudyStart(v);
+    } else sbStudyStart(here);
   }
   sbStudyPaint();
 }
@@ -23962,6 +24017,7 @@ async function openWrapUp(overlay) {
       chapterStudy.structDirty = true;
       await flushStructureAnalysis(overlay);
       const note = await wrapSaveGeneralNote(book, chapter, pt.value);
+      if (sbGet('kjv-study-last', '') === book.id + ':' + chapter && !sbStudyRun()) { try { localStorage.removeItem('kjv-study-last'); } catch (_) {} }
       const d = studyStepsData(overlay);
       d.wrapped = new Date().toISOString();
       await saveStudySteps(overlay);

@@ -6380,3 +6380,11 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .clock-ring button { font-size: 0.9rem; font-weight: 700; padding: 0.35rem 0.9rem; min-height: 34px; border-radius: 8px; border: 0; background: #000; color: #fff; cursor: pointer; }
 .cs-st-pill { font-variant-numeric: tabular-nums; }
 .cs-st-pill.is-on { color: var(--accent, #4fc3f7) !important; border-color: var(--accent, #4fc3f7) !important; }
+/* v7.95.0: study-timer question, above every window */
+.st-ask { position: fixed; inset: 0; z-index: 20001; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.st-ask-box { background: var(--bg-elevated, #1c2333); color: var(--text, #eee); border: 1px solid var(--border, #333); border-radius: 14px; padding: 1.1rem 1.2rem; max-width: 30rem; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+.st-ask-box h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.st-ask-box p { margin: 0 0 1rem; line-height: 1.5; }
+.st-ask-btns { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+.st-ask-btns button { padding: 0.5rem 0.9rem; min-height: 40px; border-radius: 8px; border: 1px solid var(--border, #333); background: var(--bg, #111); color: var(--text, #eee); font-size: 0.95rem; cursor: pointer; }
+.st-ask-btns button.primary { background: var(--accent, #4fc3f7); color: #000; border-color: transparent; font-weight: 700; }
