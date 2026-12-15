@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.1.3';
+const APP_VERSION = '8.1.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6166,11 +6166,29 @@ function wsTagGuideHtml(current) {
   return '<div class="ws-tag-guide">' + WS_TAGS.filter(([k]) => k).map(([k, l]) =>
     '<p class="ws-tag-def' + (k === current ? ' ws-tag-def-on' : '') + '"><b>' + l + '</b> — ' + escapeHtml(WS_TAG_DEF[k]) + '</p>').join('') + '</div>';
 }
+// v8.1.4: Key or just counted is decided once per word, not again for every place it is kept.
+// A place with no answer of its own takes one: Key when you wrote notes on it (or a note you
+// already wrote covers it); otherwise the answer you gave the same word in another place (Key
+// first). rankAuto marks an answer taken this way, so the screen can say where it came from.
+function wsImplyRanks(list) {
+  const open = list.filter((e) => e && !e.rank);
+  open.forEach((e) => {
+    let r = '', why = 'word';
+    if (wsHasWhy(e) || wsCoverList(list, e).length) { r = 'key'; why = 'notes'; }
+    else {
+      const sib = list.filter((x) => x !== e && x.rank && !x.rankAuto && wsSameMatch(x, e));
+      r = sib.some((x) => x.rank === 'key') ? 'key' : sib.some((x) => x.rank === 'count') ? 'count' : '';
+    }
+    if (r) { e.rank = r; e.rankAuto = why; }
+  });
+  return list;
+}
 async function wsLoad(bookId, chapter) {
   try {
     const all = await storage.getKeyWords(bookId + '.' + chapter);
     const list = all.filter((k) => k && k.kind === 'ws');
     if (list.some((e) => e.strong)) await ensureStrongs(); // v7.64.0: counted by Strong's number
+    wsImplyRanks(list);
     return list;
   } catch (_) { return []; }
 }
@@ -6557,7 +6575,12 @@ function wsOwnNote(e, label) {
 // The words of two sections side by side: what you wrote in A, what you wrote in B, and the
 // Together note, never run together. A part (D′.3) counts with its section (D′).
 function wsCompareHtml(kept, A, B) {
+  // v8.1.4: one card per word, however many places you kept it in, with what you actually wrote:
+  // under each side its own notes, then a note for the whole section it is part of (A.1 shows
+  // your note for A), each said once. No pointers to notes elsewhere, and no word shown twice.
   const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
+  const baseOf = (l) => String(l).replace(/\.\d+$/, '');
+  const speaks = (l, X) => touches(l, X) || (baseOf(X) !== X && l === baseOf(X));
   const keysOf = (e) => {
     const sc = e.scope || {};
     const k = new Set(Object.keys(e.whyBy || {}));
@@ -6565,39 +6588,52 @@ function wsCompareHtml(kept, A, B) {
     if (sc.type === 'pair') (sc.labels || []).forEach((l) => k.add(l));
     return [...k];
   };
-  const list = (kept || []).filter((e) => keysOf(e).some((l) => touches(l, A) || touches(l, B)));
+  const list = (kept || []).filter((e) => keysOf(e).some((l) => speaks(l, A) || speaks(l, B)));
   if (!list.length) return '<p class="wsc-none">No words kept for ' + escapeHtml(A) + ' or ' + escapeHtml(B) + ' yet.</p>';
   wscKept = kept;
-  const col = (e, X) => {
-    const lines = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
-    if (!lines.length) {
-      // v8.0.1: covered by a note already written on the same word: said in one line, not repeated.
-      const cov = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsCoverNote(kept, e, l)]).find(([, c]) => c);
-      if (cov) return '<div class="wsc-note ws-cover-line">✓ ' + (cov[0] !== X ? escapeHtml(cov[0]) + ': ' : '') + 'as written for ' + escapeHtml(cov[1].label) + ' (kept for ' + escapeHtml(wsScopeName(cov[1].from.scope)) + ')</div>';
-    }
-    return lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== X ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('')
-      : '<div class="wsc-empty">—</div>';
+  // The same word kept in several places is one card.
+  const words = [];
+  list.forEach((e) => { const w = words.find((x) => x.es.some((y) => wsSameMatch(y, e))); if (w) w.es.push(e); else words.push({ es: [e] }); });
+  const col = (es, X) => {
+    const out = [];
+    const add = (l, t) => { if (t && !out.some((x) => x.t === t)) out.push({ l, t }); };
+    // its own section first, then its parts, then the whole section it is a part of
+    es.forEach((e) => keysOf(e).filter((l) => l === X).forEach((l) => add(l, wsOwnNote(e, l))));
+    es.forEach((e) => keysOf(e).filter((l) => l !== X && touches(l, X)).forEach((l) => add(l, wsOwnNote(e, l))));
+    es.forEach((e) => keysOf(e).filter((l) => l !== X && !touches(l, X) && speaks(l, X)).forEach((l) => add(l, wsOwnNote(e, l))));
+    if (!out.length) return '<div class="wsc-empty">—</div>';
+    return out.map((x) => '<div class="wsc-note">' + (x.l !== X ? '<span class="ws-note-lab">' + (touches(x.l, X) ? escapeHtml(x.l) : 'For ' + escapeHtml(x.l) + ' as a whole') + ':</span> ' : '') +
+      escapeHtml(x.t).replace(/\n/g, '<br>') + '</div>').join('');
   };
-  // v7.82.0 / v7.83.0: grouped by where each word is kept, the same groups and chips as every
-  // word list in the app (wsxGroupsHtml).
-  const rowHtml = (e) => {
-    const sc = e.scope || {};
-    const both = sc.type === 'pair' && (sc.labels || []).some((l) => touches(l, A)) && (sc.labels || []).some((l) => touches(l, B));
-    const tog = both && String(e.why || '').trim() ? String(e.why).trim() : '';
-    const uns = wsUnsorted(e) ? String(e.why || '').trim() : '';
-    return '<div class="wsc-row"><div class="wsc-word"><b>' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
-      ' <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span></div>' +
-      '<div class="wsc-col">' + col(e, A) + '</div><div class="wsc-col">' + col(e, B) + '</div>' +
-      (uns ? '<div class="wsc-tog wsc-uns"><span class="ws-note-lab">Not yet split by section:</span> ' + escapeHtml(uns) + '</div>'
-        : tog ? '<div class="wsc-tog"><span class="ws-note-lab">Together:</span> ' + escapeHtml(tog).replace(/\n/g, '<br>') + '</div>' : '') +
+  const rowHtml = (w) => {
+    const es = w.es;
+    const e0 = es[0];
+    const tags = [...new Set(es.map((e) => e.tag).filter((t) => t && WS_TAG_NAME[t]))];
+    const places = [...new Set(es.map((e) => wsScopeName(e.scope)))];
+    const togs = [];
+    es.forEach((e) => {
+      const sc = e.scope || {};
+      const both = sc.type === 'pair' && (sc.labels || []).some((l) => speaks(l, A)) && (sc.labels || []).some((l) => speaks(l, B));
+      const t = both ? String(e.why || '').trim() : '';
+      if (t && !togs.some((x) => x.t === t)) togs.push({ t, uns: wsUnsorted(e) });
+    });
+    const counted = es.every(wsCounted);
+    return '<div class="wsc-row"><div class="wsc-word"><b>' + escapeHtml(e0.text) + '</b>' + tags.map((t) => ' ' + wsTagPill(t)).join('') +
+      ' <span class="wsc-sc">' + escapeHtml(places.join(' · ')) + '</span>' + (counted ? ' <span class="wsc-sc"># just counted</span>' : '') + '</div>' +
+      (counted ? '' : '<div class="wsc-col">' + col(es, A) + '</div><div class="wsc-col">' + col(es, B) + '</div>') +
+      togs.map((x) => '<div class="wsc-tog' + (x.uns ? ' wsc-uns' : '') + '"><span class="ws-note-lab">' + (x.uns ? 'Not yet split by section:' : 'Together:') + '</span> ' + escapeHtml(x.t).replace(/\n/g, '<br>') + '</div>').join('') +
       '</div>';
   };
-  const by = wsxSplit(list, [A, B]);
-  // The pair group named by what its words are kept for (B / B′ may hold words for B / B′.2 too).
-  const pairNames = [...new Set(by.pair.map((e) => wsScopeName(e.scope)))].join(', ') || A + ' / ' + B;
+  // Grouped as every word list is (kept for the pair, one side only, ...), by the word's widest place.
+  const rankC = (c) => WSX_ORDER.indexOf(c);
+  const catOf = (w) => w.es.map((e) => wsxCat(e, [A, B, baseOf(A), baseOf(B)])).sort((x, y) => rankC(x) - rankC(y))[0];
+  const by = {};
+  WSX_ORDER.forEach((k) => { by[k] = []; });
+  words.forEach((w) => by[catOf(w)].push(w));
+  const pairNames = [...new Set(by.pair.flatMap((w) => w.es.map((e) => wsScopeName(e.scope))))].join(', ') || A + ' / ' + B;
   return '<div class="wsc-wrap">' + wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length,
     title: k === 'pair' ? 'Kept for the pair — ' + pairNames : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
-    chip: k === 'pair' ? pairNames : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
+    chip: k === 'pair' ? 'Kept for the pair' : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
     html: by[k].map(rowHtml).join('') })), {
     before: '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>', after: '</div>' }) + '</div>';
 }
@@ -26439,8 +26475,9 @@ function gdcFocusWordsHtml(overlay, r) {
         const lines = [...keys].filter(touches).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
         if (!lines.length) {
           const cov = [...keys].filter(touches).map((l) => [l, wsCoverNote(kept, e, l)]).find(([, c]) => c);
-          if (cov) return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span><div class="wsc-note ws-cover-line">✓ ' +
-            (cov[0] !== one ? escapeHtml(cov[0]) + ': ' : '') + 'as written for ' + escapeHtml(cov[1].label) + ' (kept for ' + escapeHtml(wsScopeName(cov[1].from.scope)) + ')</div></div>';
+          // v8.1.4: the note itself, not a pointer to it.
+          if (cov) return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span><div class="wsc-note">' +
+            (cov[1].label !== one ? '<span class="ws-note-lab">For ' + escapeHtml(cov[1].label) + (one.indexOf(cov[1].label + '.') === 0 ? ' as a whole' : '') + ':</span> ' : '') + escapeHtml(cov[1].text).replace(/\n/g, '<br>') + '</div></div>';
         }
         if (!lines.length && !(sc.type === 'sect' && touches(sc.label))) return '';
         return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
@@ -26680,8 +26717,8 @@ async function openWordSort(overlay, opts = {}) {
   const noteLines = (e) => wsNoteLines(e, s.elements.map((el) => el.label)).concat(wsVsLines(e, s.elements.map((el) => el.label)))
     .concat(wsCounted(e) ? [] : wsCoverList(keptNow, e).map((x) => ({ label: x.label + ' ✓ as written for ' + x.cover.label + ' (' + wsScopeName(x.cover.from.scope) + ')', text: x.cover.text })));
   const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
-  const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key</span>'
-    : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted</span>'
+  const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key' + (e.rankAuto === 'notes' ? ' <small>(you wrote notes on it)</small>' : e.rankAuto ? ' <small>(as you chose for this word elsewhere)</small>' : '') + '</span>'
+    : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted' + (e.rankAuto ? ' <small>(as you chose for this word elsewhere)</small>' : '') + '</span>'
     : '<span class="wsr-st wsr-st-todo">? Not decided</span>';
   const noteBadge = (e) => noteLines(e).length ? '<span class="wsr-st wsr-st-notes">✎ Notes</span>' : '<span class="wsr-st wsr-st-nonotes">No notes yet</span>';
   const tallyHtml = (kept, list) => {
@@ -26766,7 +26803,7 @@ async function openWordSort(overlay, opts = {}) {
         rowEl.querySelectorAll('.wsr-b').forEach((x) => x.setAttribute('aria-pressed', String(on && x === b)));
         rowEl.classList.toggle('wsr-todo', !on);
         const e = kept.find((x) => x.id === id);
-        if (e) { if (on) e.rank = r; else delete e.rank; }
+        if (e) { delete e.rankAuto; if (on) e.rank = r; else delete e.rank; }
         const wr = rowEl.querySelector('.wsr-write');
         if (wr) wr.hidden = !(on && r === 'key');
         const slot = rowEl.querySelector('.wsr-rank-slot');
@@ -26784,7 +26821,7 @@ async function openWordSort(overlay, opts = {}) {
         }
         const tally = $('.wsr-tally', body);
         if (tally) tally.innerHTML = tallyHtml(kept, list);
-        saving = saving.then(() => wsPatch(book.id + '.' + chapter, id, (x) => { if (on) x.rank = r; else delete x.rank; })).catch(() => showAppStatus('Could not save that choice.', 'fail'));
+        saving = saving.then(() => wsPatch(book.id + '.' + chapter, id, (x) => { delete x.rankAuto; if (on) x.rank = r; else delete x.rank; })).catch(() => showAppStatus('Could not save that choice.', 'fail'));
       };
     });
   };
@@ -26797,7 +26834,7 @@ document.addEventListener('click', async (ev) => {
   ev.stopPropagation();
   const book = chapterStudyBook();
   if (!book) return;
-  await wsPatch(book.id + '.' + chapterStudy.chapter, b.dataset.id, (x) => { x.rank = 'key'; });
+  await wsPatch(book.id + '.' + chapterStudy.chapter, b.dataset.id, (x) => { delete x.rankAuto; x.rank = 'key'; });
   showAppStatus('Now a key word: it asks for your notes again.', 'done');
 }, true);
 function vsTasks(book, chapter, s, kept, labels, subs, notes) {

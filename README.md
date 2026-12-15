@@ -1,3 +1,14 @@
+## New in 8.1.4
+
+- **Key or just counted is decided once per word.** A place you kept a word in, with no answer of its own, takes one:
+  - Key, when you wrote notes on it or a note you already wrote covers it.
+  - Otherwise, the answer you gave the same word in another place.
+  - Guided no longer says "words to decide" about words you have already written on. On the Key or just counted screen, such a place says why, for example "✓ Key (you wrote notes on it)".
+- **Word study, side by side** (under the boxes you write in, and on the pair cards):
+  - One card per word, however many places you kept it in: *people*, *jerusalem* and *years* no longer show up twice.
+  - Under each side you see what you actually wrote. A part shows its own note, then "For A as a whole:" with your note for the whole section. No more "✓ as written for A′ (kept for …)" pointers in place of the note.
+  - Each note and Together note is shown once.
+
 ## New in 8.1.3
 
 - Guided gives each part one line instead of three. Before, A.1 showed up in "Parts of A", in "A.1: compare, aim small" and in "A.1 / A′ together". The last two were one task, reading A.1 beside A′ and then writing what the pair shows, split into two ticks.
