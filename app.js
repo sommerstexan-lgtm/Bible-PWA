@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.1.2';
+const APP_VERSION = '8.1.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26048,6 +26048,48 @@ async function gdcModel(overlay) {
     // and last each pair is read again in light of the center.
     const NOW = [1, 0, 2, 3];          // a section's boxes while you study its pair
     const PAIR_NOW = [0, 1, 3];        // a pair's boxes before the center
+    // v8.1.3: one line per part (or per matched pair of parts), not three: its own notes, then
+    // reading it beside its match, its sister parts and the chapter, then writing what the pair
+    // shows together. These were "Parts of A", "A.1: compare, aim small" and "A.1 / A′ together";
+    // the last two were one task (read beside, then write) split into two ticks. Go takes you to
+    // the first stage not done. Ticks you made on the old lines still count.
+    const partLines = (u, withPairs) => {
+      const aims = aimItems(u);
+      const elOf = (lab) => u.els.find((el) => partsOf(el).some((p) => p.label === lab));
+      const used = new Set();
+      const mk = (parts, pk, pairLabs) => {
+        const stages = [];
+        parts.forEach((lab) => {
+          const el = elOf(lab);
+          const left = NOW.filter((pi) => !qDone(lab, subA(lab, pi), pi));
+          stages.push({ name: parts.length > 1 ? lab + ' notes' : 'notes', n: NOW.length - left.length, of: NOW.length,
+            done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : NOW } });
+        });
+        parts.forEach((lab) => {
+          const a = aims.find((x) => x.id === 'aim:' + lab);
+          if (a) stages.push({ name: parts.length > 1 ? lab + ' read beside' : 'read beside', done: a.auto || !!marks[a.id], go: a.go });
+        });
+        if (pk) {
+          const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
+          stages.push({ name: 'written together', n: PAIR_NOW.length - left.length, of: PAIR_NOW.length,
+            done: !left.length || !!marks['pp:' + pk], go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
+        }
+        const nextSt = stages.find((x) => !x.done) || stages[0];
+        const label = pairLabs ? (pairLabs.every((x) => x.part) ? pairLabs.map((x) => x.label).join(' and ') : pairLabs.filter((x) => x.part).map((x) => x.label).join('') + ' beside ' + pairLabs.filter((x) => !x.part).map((x) => x.label).join(''))
+          : parts[0];
+        return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
+          status: stages.map((x) => (x.done ? '✓ ' : '') + x.name + (x.of && !x.done ? ' ' + x.n + '/' + x.of : '')).join(' · '),
+          auto: stages.every((x) => x.done), go: nextSt.go };
+      };
+      const lines = [];
+      (withPairs ? gdMatchPairs(s, notes, u) : []).forEach(([a, b]) => {
+        const parts = [a, b].filter((x) => x.part && !used.has(x.label)).map((x) => x.label);
+        parts.forEach((l) => used.add(l));
+        lines.push(mk(parts, gdPP(a.label, b.label), [a, b]));
+      });
+      u.els.forEach((el) => partsOf(el).forEach((p) => { if (!used.has(p.label)) { used.add(p.label); lines.push(mk([p.label], null, null)); } }));
+      return lines;
+    };
     const firstEi = (u) => Math.min(...u.els.map((e) => s.elements.indexOf(e)));
     const pairs = units.filter((u) => u.groupIdx >= 0).sort((a, b) => firstEi(a) - firstEi(b));
     const lone = units.filter((u) => u.groupIdx < 0 && !u.center);
@@ -26068,15 +26110,8 @@ async function gdcModel(overlay) {
       if (gdNeedsMatch(s, notes, u)) {
         const mm = (s.partMatch || {})[u.key];
         items.push({ id: 'match:' + u.key, label: 'Which parts match', status: mm ? (mm.mode === 'number' ? 'same order' : mm.mode === 'reverse' ? 'reverse order' : mm.mode === 'none' ? 'none' : 'chosen') : 'not set', auto: !!mm, manual: false, go: 'match', unit: u });
-        u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
-        items.push(...aimItems(u));
-        gdMatchPairs(s, notes, u).forEach(([a, b]) => {
-          const pk = gdPP(a.label, b.label);
-          const n = PAIR_NOW.filter((pi) => filled(ppA(pk, pi))).length;
-          const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
-          items.push({ id: 'pp:' + pk, label: pk + ' together', status: n + ' of ' + PAIR_NOW.length, indent: true, auto: !left.length, manual: true, go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
-        });
-      } else { u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); }); items.push(...aimItems(u)); }
+        items.push(...partLines(u, true));
+      } else items.push(...partLines(u, false));
       u.els.forEach((el) => items.push(elItem(el, NOW)));
       items.push(grpItem(u, PAIR_NOW, 'grp:', name + ' together'));
       items.push(vsItem(u));
@@ -26086,8 +26121,7 @@ async function gdcModel(overlay) {
     lone.forEach((u) => {
       const items = u.els.map(readItem);
       items.push(wordsItem(u));
-      u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
-      items.push(...aimItems(u));
+      items.push(...partLines(u, false));
       u.els.forEach((el) => items.push(elItem(el, NOW)));
       items.push(vsItem(u));
       groups.push({ id: 'u:' + u.key, title: u.label, items });

@@ -1,3 +1,11 @@
+## New in 8.1.3
+
+- Guided gives each part one line instead of three. Before, A.1 showed up in "Parts of A", in "A.1: compare, aim small" and in "A.1 / A′ together". The last two were one task, reading A.1 beside A′ and then writing what the pair shows, split into two ticks.
+  - Now there is one line, **A.1 beside A′** (or **A.1 and A′.1** when both sides have parts). It shows each stage: notes 1/4 · ✓ read beside · written together 0/3.
+  - Go takes you to the first stage not done yet.
+  - Ticks you made on the old lines still count.
+- "A as a whole", "A′ as a whole" and "A / A′ together" stay as they were: they are about the whole sections, not the parts.
+
 ## New in 8.1.2
 
 - "Sort your words" is now called **Key or just counted?**, because that is the only question it asks. Each word you keep either carries what the passage is saying (🔑 Key: you write notes on it) or is just worth tracking (# Just counted: no note needed).
