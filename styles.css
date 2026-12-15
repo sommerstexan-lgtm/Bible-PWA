@@ -6488,3 +6488,6 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .ws-ed-cover-sc { font-weight: 400; opacity: 0.8; }
 .ws-ed-cover-t { margin: 0.25rem 0 0.35rem; line-height: 1.45; }
 .ws-ed-own { font-size: 0.85em; padding: 0.15rem 0.55rem; border-radius: 6px; border: 1px dashed rgba(255, 255, 255, 0.4); background: none; color: inherit; cursor: pointer; }
+/* v8.0.1: a section covered by a note already written on the same word */
+.ws-cover-line { font-size: 0.9em; color: #8bd48f; opacity: 0.95; margin: 0.15rem 0; }
+.cs-ws-why.ws-cover-in .ws-note-lab { color: #8bd48f; }

@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.0.0';
+const APP_VERSION = '8.0.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6567,6 +6567,11 @@ function wsCompareHtml(kept, A, B) {
   wscKept = kept;
   const col = (e, X) => {
     const lines = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
+    if (!lines.length) {
+      // v8.0.1: covered by a note already written on the same word: said in one line, not repeated.
+      const cov = keysOf(e).filter((l) => touches(l, X)).map((l) => [l, wsCoverNote(kept, e, l)]).find(([, c]) => c);
+      if (cov) return '<div class="wsc-note ws-cover-line">✓ ' + (cov[0] !== X ? escapeHtml(cov[0]) + ': ' : '') + 'as written for ' + escapeHtml(cov[1].label) + ' (kept for ' + escapeHtml(wsScopeName(cov[1].from.scope)) + ')</div>';
+    }
     return lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== X ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('')
       : '<div class="wsc-empty">—</div>';
   };
@@ -7503,7 +7508,7 @@ function wsMountPanel(cmp, panel, ctx) {
       '<div class="ws-row"><button type="button" class="ws-word" title="Mark it in the text">' + escapeHtml(e.text) + '</button>' +
       wsTagPill(e.tag) +
       '<span class="ws-counts">' + counts + '</span>' +
-      (wsHasWhy(e) && !open ? '<span class="ws-has-why" title="' + attrEsc(wsNotesPlain(e, w.per.map((x) => x.label))) + '">✓</span>' : '') +
+      (wsHasWhyK(items, e) && !open ? '<span class="ws-has-why" title="' + attrEsc([wsNotesPlain(e, w.per.map((x) => x.label)), wsCoverPlain(items, e)].filter(Boolean).join('\n')) + '">✓</span>' : '') +
       '<button type="button" class="ws-more" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button></div>' +
       body + '</div>';
   };
@@ -7519,7 +7524,7 @@ function wsMountPanel(cmp, panel, ctx) {
     const ownGroups = here.map((l) => [l, own.filter((e) => e.scope.label === l || e.scope.label.indexOf(l + '.') === 0)]);
     // v7.61.0: the list folds to one line, so the verses stay near the top; the tray adds words.
     const open = wsPanelOpen || !!review;
-    const noWhy = mine.filter((e) => !wsHasWhy(e) && !wsCounted(e)).length; // Just counted words need no why
+    const noWhy = mine.filter((e) => !wsHasWhyK(items, e) && !wsCounted(e)).length; // Just counted words need no why
     let html = '<div class="ws-head"><button type="button" class="ws-toggle" aria-expanded="' + open + '" title="' + (open ? 'Fold the word study' : 'Open the word study') + '">' +
       '<span class="ws-arrow">' + (open ? '▾' : '▸') + '</span> <b>Word study</b> · ' + escapeHtml(wsScopeName(myScope)) +
       ' <span class="ws-n">' + (mine.length ? mine.length + (mine.length === 1 ? ' word' : ' words') + (noWhy ? ' · ' + noWhy + ' without a why' : '') : 'no words yet') + '</span></button>' +
@@ -7833,7 +7838,12 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   const vb = sectionVerses(book, chapter, b.range);
   const seen = new Map();
   (kept || []).forEach((e) => { const k = vsMatchKey(e); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(e); });
-  const note = (list, l) => { for (const x of list) { const t = wsOwnNote(x, l); if (t) return t; } return ''; };
+  const note = (list, l) => {
+    for (const x of list) { const t = wsOwnNote(x, l); if (t) return t; }
+    const base = String(l).replace(/\.\d+$/, ''); // a part: the note for its whole section
+    if (base !== l) for (const x of list) { if (wsCounted(x)) continue; const t = wsOwnNote(x, base); if (t) return t; }
+    return '';
+  };
   const rows = [];
   seen.forEach((list) => {
     const ha = wsFind(list[0], va, ck);
@@ -8063,7 +8073,9 @@ function csWsBlockHtml(ctx, unit) {
       // pair's card, side by side, where the two are compared.
       (() => {
         const own = wsOwnNote(e, unit.label);
+        const cov = !own && !wsCounted(e) ? wsCoverNote(kept, e, unit.label) : null;
         return (own ? '<div class="cs-ws-why"><span class="ws-note-lab">In ' + escapeHtml(unit.label) + ':</span> ' + escapeHtml(own).replace(/\n/g, '<br>') + '</div>'
+          : cov ? '<div class="cs-ws-why ws-cover-in"><span class="ws-note-lab">In ' + escapeHtml(unit.label) + ' ✓ (your note for ' + escapeHtml(cov.label) + ', kept for ' + escapeHtml(wsScopeName(cov.from.scope)) + '):</span> ' + escapeHtml(cov.text).replace(/\n/g, '<br>') + '</div>'
           : wsCounted(e) ? '<div class="cs-ws-why ws-note-dim">Just counted — no note needed. <button type="button" class="ws-rank-key" data-id="' + attrEsc(e.id) + '">Make it a key word</button></div>'
           : '<div class="cs-ws-why ws-note-none">No note for ' + escapeHtml(unit.label) + ' yet: tap the word to write one.' +
             // v7.77.0: what you already wrote about this word elsewhere, so you need not go and find it.
@@ -8671,15 +8683,15 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const subs = allSubs();
     const entryHtml = (e) => {
       const w = wsWhere(e, book, chapterNum, structure, subs);
-      const why = wsHasWhy(e);
+      const why = wsHasWhyK(items, e);
       return '<div class="wso-entry"><div class="wso-row"><button type="button" class="wso-word" data-id="' + attrEsc(e.id) + '" title="Open it in its pair">' + escapeHtml(e.text) + '</button>' +
         wsTagPill(e.tag) + '<span class="wso-scope">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
         '<span class="wso-where">' + escapeHtml(wsSummaryText(e, w) || 'not found') + '</span></div>' +
-        (why ? wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'wso-why' }) : wsCounted(e) ? '<div class="wso-nowhy ws-note-dim">Just counted — no note needed</div>' : '<div class="wso-nowhy">No why yet</div>') + '</div>';
+        (why ? wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'wso-why' }) + wsCoverHtml(items, e, 'wso-why') : wsCounted(e) ? '<div class="wso-nowhy ws-note-dim">Just counted — no note needed</div>' : '<div class="wso-nowhy">No why yet</div>') + '</div>';
     };
     const pairs = units.filter((u) => u.pair);
     const pairsWith = pairs.filter((u) => byUnit[units.indexOf(u)].length).length;
-    const noWhy = items.filter((e) => !wsHasWhy(e) && !wsCounted(e)).length; // Just counted words need no why
+    const noWhy = items.filter((e) => !wsHasWhyK(items, e) && !wsCounted(e)).length; // Just counted words need no why
     let html = '<div class="shape-sub">Word study — all words in ' + escapeHtml(title) + '</div>' +
       '<p class="wso-sum">' + (pairs.length ? '<b>' + pairsWith + ' of ' + pairs.length + '</b> pairs have a word · ' : '') +
       '<b>' + items.length + '</b> ' + (items.length === 1 ? 'word' : 'words') + (noWhy ? ' · <b class="wso-warn">' + noWhy + '</b> without a why' : (items.length ? ' · every word has a why' : '')) + '</p>';
@@ -21162,7 +21174,7 @@ async function commentaryModel(bookId, chapter, draft) {
   // v7.58.0: word-study entries, with where they occur (found in the verses now).
   const subsAll = sections.flatMap((x) => x.parts.map((p) => ({ label: p.label, range: p.range })));
   const wsItems = await wsLoad(bookId, chapter);
-  const withWhere = (list) => list.map((e) => ({ e, w: wsWhere(e, book, chapter, s, subsAll) }));
+  const withWhere = (list) => list.map((e) => ({ e, w: wsWhere(e, book, chapter, s, subsAll), kept: wsItems }));
   const sk = (e) => wsScopeKey(e.scope);
   sections.forEach((x) => {
     x.words = withWhere(wsItems.filter((e) => sk(e) === 'sect:' + x.label));
@@ -21175,14 +21187,14 @@ async function commentaryModel(bookId, chapter, draft) {
 }
 function cmWordsHtml(words) {
   if (!words || !words.length) return '';
-  return '<div class="cm-words"><div class="cm-words-h">Word study</div><ul>' + words.map(({ e, w }) =>
+  return '<div class="cm-words"><div class="cm-words-h">Word study</div><ul>' + words.map(({ e, w, kept }) =>
     '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
     ' <span class="cm-word-where">' + escapeHtml(wsSummaryText(e, w)) + '</span>' +
-    wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + '</li>').join('') + '</ul></div>';
+    wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + (kept ? wsCoverHtml(kept, e, 'cm-word-why') : '') + '</li>').join('') + '</ul></div>';
 }
 function cmWordsPlain(words) {
-  return (words || []).map(({ e, w }) => '• ' + e.text + (e.tag && WS_TAG_NAME[e.tag] ? ' [' + WS_TAG_NAME[e.tag] + ']' : '') + ' — ' + wsSummaryText(e, w) +
-    (wsHasWhy(e) ? '\n  ' + wsNotesPlain(e, w.per.map((x) => x.label)) : '')).join('\n');
+  return (words || []).map(({ e, w, kept }) => '• ' + e.text + (e.tag && WS_TAG_NAME[e.tag] ? ' [' + WS_TAG_NAME[e.tag] + ']' : '') + ' — ' + wsSummaryText(e, w) +
+    (wsHasWhy(e) ? '\n  ' + wsNotesPlain(e, w.per.map((x) => x.label)) : '') + (kept && wsCoverPlain(kept, e) ? '\n  ' + wsCoverPlain(kept, e) : '')).join('\n');
 }
 
 // ---------- v7.57.0: Focus — which kinds of notes the Commentary shows, reads and copies ----------
@@ -22890,7 +22902,7 @@ async function paintChapterStudyBody(overlay) {
       // v7.71.0: once a word you keep has its own note for this section, that is the word study;
       // this box is then only for anything more (Guided counts the section's word study as done).
       const promptLabel = (pi, part, label) => (pi === 1
-        ? (wsKeptNow.some((e) => wsOwnNote(e, label)) ? 'Words — anything more (your notes on the words above already count)' : INDIVIDUAL_PROMPTS[1].replace(/this section$/, part ? 'this part' : 'this section'))
+        ? (wsKeptNow.some((e) => wsOwnNote(e, label) || (/\.\d+$/.test(label) && wsOwnNote(e, label.replace(/\.\d+$/, '')))) ? 'Words — anything more (your notes on the words above already count)' : INDIVIDUAL_PROMPTS[1].replace(/this section$/, part ? 'this part' : 'this section'))
         : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsUnits = {};
       const wsAllSubs = [];
@@ -23663,6 +23675,36 @@ function wsCoverNote(kept, e, label) {
   return null;
 }
 const wsHasNoteHere = (kept, e, l) => !!wsOwnNote(e, l) || !!wsCoverNote(kept, e, l);
+// The sections an entry is kept for (a pair's two, or one section); none for a whole-chapter word.
+const wsScopeLabels = (e) => { const sc = (e && e.scope) || {}; return sc.type === 'pair' ? (sc.labels || []) : sc.type === 'sect' ? [sc.label] : []; };
+// Its sections with no note of their own but covered by a note already written: [{ label, cover }].
+function wsCoverList(kept, e) {
+  return wsScopeLabels(e).filter((l) => !wsOwnNote(e, l)).map((l) => ({ label: l, cover: wsCoverNote(kept, e, l) })).filter((x) => x.cover);
+}
+// Has a why: its own notes, or every section it is kept for covered by notes already written.
+function wsHasWhyK(kept, e) {
+  if (wsHasWhy(e)) return true;
+  const labs = wsScopeLabels(e);
+  return labs.length > 0 && labs.every((l) => wsHasNoteHere(kept, e, l));
+}
+// The note for a section, written here or already written elsewhere: { text, from } ('' from = its own).
+function wsNoteHere(kept, e, l) {
+  const own = wsOwnNote(e, l);
+  if (own) return { text: own, from: '' };
+  const c = wsCoverNote(kept, e, l);
+  return c ? { text: c.text, from: c.label + ' (kept for ' + wsScopeName(c.from.scope) + ')' } : null;
+}
+// On reading pages (Teaching point, Commentary, all-words list): one short line, not the same text again.
+function wsCoverHtml(kept, e, cls) {
+  const list = wsCoverList(kept, e);
+  if (!list.length) return '';
+  const by = new Map();
+  list.forEach((x) => { const k = x.cover.from.id; if (!by.has(k)) by.set(k, { from: x.cover.from, labels: [] }); by.get(k).labels.push(x.label + ' (your note for ' + x.cover.label + ')'); });
+  return [...by.values()].map((g) => '<div class="ws-cover-line' + (cls ? ' ' + cls : '') + '">✓ ' + escapeHtml(g.labels.join('; ')) + ' — already written on “' + escapeHtml(g.from.text) + '” kept for ' + escapeHtml(wsScopeName(g.from.scope)) + '</div>').join('');
+}
+function wsCoverPlain(kept, e) {
+  return wsCoverList(kept, e).map((x) => 'In ' + x.label + ' (as written for ' + x.cover.label + '): ' + x.cover.text).join('\n  ');
+}
 function wsgNeeds(e, w, hasOutline, kept) {
   if (wsCounted(e)) return [];
   const sc = e.scope || {};
@@ -24353,7 +24395,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       const need = wsgNeeds(e, w, hasOutline, kept);
       return '<li><b class="cm-word">' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
         (need.length ? ' <span class="wsg-need">' + escapeHtml(wsgNeedText(need)) + '</span>' : '') +
-        wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + '</li>';
+        wsNotesHtml(e, w.per.map((x) => x.label), { cls: 'cm-word-why' }) + wsCoverHtml(kept, e, 'cm-word-why') + '</li>';
     };
     const withW = (list) => list.map((e) => ({ e, w: wsWhere(e, book, chapter, s, subs) }));
     // A gap with the way to fill it: tap it, write, then ↩ Back to Teaching point.
@@ -25052,7 +25094,8 @@ async function openGuidedStudy(opts = {}) {
         const mine = list.filter((e) => { const sc = e.scope || {}; return sc.label === st.label || (sc.labels || []).includes(st.label); });
         if (!kept.isConnected) return;
         kept.innerHTML = mine.length ? '<p class="gd-note-q">In your word study for ' + escapeHtml(st.label) + ':</p><ul>' + mine.map((e) => '<li><b>' + escapeHtml(e.text) + '</b>' +
-          (wsOwnNote(e, st.label) ? '<div class="gd-ws-why">' + escapeHtml(wsOwnNote(e, st.label)) + '</div>' : '<div class="gd-ws-why ws-note-none">No note for ' + escapeHtml(st.label) + ' yet.</div>') + '</li>').join('') + '</ul>' : '';
+          (() => { const n = wsNoteHere(list, e, st.label); return n ? '<div class="gd-ws-why">' + (n.from ? '<span class="ws-note-lab">✓ as written for ' + escapeHtml(n.from) + ':</span> ' : '') + escapeHtml(n.text) + '</div>'
+            : wsCounted(e) ? '<div class="gd-ws-why ws-note-dim">Just counted — no note needed.</div>' : '<div class="gd-ws-why ws-note-none">No note for ' + escapeHtml(st.label) + ' yet.</div>'; })() + '</li>').join('') + '</ul>' : '';
       });
     }
     const q = (sel) => body.querySelector(sel);
@@ -25101,7 +25144,7 @@ async function openGuidedStudy(opts = {}) {
     if (ws) {
       wsLoad(book.id, chapter).then((list) => {
         if (!ws.isConnected) return;
-        const noWhy = list.filter((e) => !wsHasWhy(e)).length;
+        const noWhy = list.filter((e) => !wsCounted(e) && !wsHasWhyK(list, e)).length;
         const unsorted = list.filter((e) => wsUnsorted(e)).length;
         ws.className = noWhy || unsorted ? 'gd-bad' : 'gd-ok';
         ws.innerHTML = (noWhy || unsorted ? '○ Word study: ' : '✓ Word study: ') +
@@ -25291,8 +25334,8 @@ async function openGuidedStudy(opts = {}) {
         const l = d.dataset.l;
         const mine = list.filter((e) => rel(e, l));
         if (!mine.length) { d.innerHTML = '<span class="gd-note-q">Word study: no words kept for ' + escapeHtml(l) + '.</span>'; return; }
-        const withNote = mine.filter((e) => wsOwnNote(e, l));
-        const without = mine.filter((e) => !wsOwnNote(e, l));
+        const withNote = mine.filter((e) => wsCounted(e) || wsHasNoteHere(list, e, l));
+        const without = mine.filter((e) => !wsCounted(e) && !wsHasNoteHere(list, e, l));
         d.innerHTML = '<span class="gd-note-q">Word study for ' + escapeHtml(l) + ':</span> ' +
           withNote.map((e) => '<span class="gd-st-w gd-done">✓ ' + escapeHtml(e.text) + '</span>').join('') +
           without.map((e) => '<span class="gd-st-w">○ ' + escapeHtml(e.text) + '</span>').join('') +
@@ -25301,7 +25344,7 @@ async function openGuidedStudy(opts = {}) {
       const all = body.querySelector('.gd-st-wsall');
       if (all) {
         const uns = list.filter((e) => wsUnsorted(e));
-        const none = list.filter((e) => !wsHasWhy(e));
+        const none = list.filter((e) => !wsCounted(e) && !wsHasWhyK(list, e));
         all.innerHTML = '<ul class="gd-checks">' +
           '<li class="' + (uns.length ? 'gd-bad' : 'gd-ok') + '">' + (uns.length ? '○ ' + uns.length + ' old note' + (uns.length === 1 ? '' : 's') + ' not sorted by section: ' + uns.map((e) => '<b>' + escapeHtml(e.text) + '</b> (' + escapeHtml(wsScopeName(e.scope)) + ')').join(', ') : '✓ Every word-study note is filed under its section.') + '</li>' +
           '<li class="' + (none.length ? 'gd-bad' : 'gd-ok') + '">' + (none.length ? '○ ' + none.length + ' word' + (none.length === 1 ? '' : 's') + ' with no note anywhere: ' + none.map((e) => '<b>' + escapeHtml(e.text) + '</b>').join(', ') : '✓ Every kept word has a note.') + '</li>' +
@@ -25871,7 +25914,7 @@ async function gdcModel(overlay) {
   const partsOf = (el) => { const sb = notes ? subsectionsFor(notes, el) : null; return sb ? sb.items : []; };
   // v7.71.0: a section's Word study question is answered by its own box, or by a note you wrote
   // for that section on any word you keep (the word's "In A:" note), so it is never asked twice.
-  const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label));
+  const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label) || (/\.\d+$/.test(label) && !!wsOwnNote(e, label.replace(/\.\d+$/, ''))));
   const qDone = (label, val, pi) => filled(val) || (pi === 1 && wordNoted(label));
   // "2 of 5 · next: Connects" — which question Go takes you to, not just a count.
   const elItem = (el, pisIn) => {
@@ -26357,6 +26400,11 @@ function gdcFocusWordsHtml(overlay, r) {
         if (sc.type === 'sect') keys.add(sc.label);
         if (sc.type === 'pair') (sc.labels || []).forEach((l) => keys.add(l));
         const lines = [...keys].filter(touches).map((l) => [l, wsOwnNote(e, l)]).filter(([, t]) => t);
+        if (!lines.length) {
+          const cov = [...keys].filter(touches).map((l) => [l, wsCoverNote(kept, e, l)]).find(([, c]) => c);
+          if (cov) return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span><div class="wsc-note ws-cover-line">✓ ' +
+            (cov[0] !== one ? escapeHtml(cov[0]) + ': ' : '') + 'as written for ' + escapeHtml(cov[1].label) + ' (kept for ' + escapeHtml(wsScopeName(cov[1].from.scope)) + ')</div></div>';
+        }
         if (!lines.length && !(sc.type === 'sect' && touches(sc.label))) return '';
         return '<div class="gfx-w"><b>' + escapeHtml(e.text) + '</b> <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span>' +
           (lines.length ? lines.map(([l, t]) => '<div class="wsc-note">' + (l !== one ? '<span class="ws-note-lab">' + escapeHtml(l) + ':</span> ' : '') + escapeHtml(t).replace(/\n/g, '<br>') + '</div>').join('') : '<div class="wsc-empty">— no note yet</div>') + '</div>';
@@ -26590,7 +26638,10 @@ async function openWordSort(overlay, opts = {}) {
   const openCards = new Set();
   let saving = Promise.resolve();
   const wKey = (e) => String(e.text || '').trim().toLowerCase();
-  const noteLines = (e) => wsNoteLines(e, s.elements.map((el) => el.label)).concat(wsVsLines(e, s.elements.map((el) => el.label)));
+  let keptNow = [];
+  // Its own notes, then any section covered by a note already written on the same word (v8.0.1).
+  const noteLines = (e) => wsNoteLines(e, s.elements.map((el) => el.label)).concat(wsVsLines(e, s.elements.map((el) => el.label)))
+    .concat(wsCounted(e) ? [] : wsCoverList(keptNow, e).map((x) => ({ label: x.label + ' ✓ as written for ' + x.cover.label + ' (' + wsScopeName(x.cover.from.scope) + ')', text: x.cover.text })));
   const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
   const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key</span>'
     : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted</span>'
@@ -26607,6 +26658,7 @@ async function openWordSort(overlay, opts = {}) {
   const paint = async () => {
     const top = body.scrollTop;
     const kept = await wsLoad(book.id, chapter);
+    keptNow = kept;
     const list = kept.filter((e) => showAll || inScope(e));
     const groups = new Map();
     list.forEach((e) => { const k = wKey(e); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
@@ -26728,6 +26780,7 @@ function vsTasks(book, chapter, s, kept, labels, subs, notes) {
   const noteIn = (list, l) => {
     for (const x of list) { const t = wsOwnNote(x, l); if (t) return t; }
     for (const x of list) { const k = Object.keys(x.whyBy || {}).find((y) => y.indexOf(l + '.') === 0 && String(x.whyBy[y] || '').trim()); if (k) return k + ': ' + String(x.whyBy[k]).trim(); }
+    if (/\.\d+$/.test(l)) { const b = l.replace(/\.\d+$/, ''); for (const x of list) { const t = wsOwnNote(x, b); if (t) return b + ': ' + t; } }
     return '';
   };
   const want = (labels || []).filter(Boolean);

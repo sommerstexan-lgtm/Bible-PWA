@@ -1,3 +1,12 @@
+## New in 8.0.1
+
+- A note you already wrote now counts everywhere, not just in Word study. If a word kept for A / A′ has your notes for A and A′, the same word kept for a part of that section (A / A′.3, for example) counts as done on every screen:
+  - Guided: the checklist and its progress lines no longer say "needs a note".
+  - Shape: the chips show ✓, the word-study panel shows ✓, and the word is not listed as "without a why".
+  - Word study: the word shows "done", and the boxes show "✓ Already written".
+  - Teaching point and Commentary: the same text is not repeated. One short line names the note it uses instead, for example "✓ A (your note for A); A′.3 (your note for A′) — already written on “years old when he began to reign” kept for A / A′".
+  - Sort your words: the word shows "✎ Notes" and counts the note as written.
+
 ## New in 8.0.0
 **A note you already wrote is never asked for again**
 - When the same word is kept again for a smaller comparison (for example *years* for **A.2 / A′** after you kept it for **A / A′**), each side's box now shows the note you already wrote, in green: **✓ Already written — your note for A (kept for A / A′)**. It counts as done.
