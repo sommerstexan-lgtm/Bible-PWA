@@ -21997,6 +21997,12 @@ async function paintChapterStudyBody(overlay) {
       // push that section down after it is shown (it used to land on the card above it).
       if (wsBook) csWsFill(overlay, overlay._csWsCtx);
       body.querySelectorAll('textarea.cs-struct-answer').forEach((box) => {
+        // v7.81.0: a tap on a box opens it alone in the one-box writer, its card's other boxes
+        // in the pills, unless you chose to type in the whole card.
+        box.addEventListener('focus', () => {
+          if (overlay._gfxOff || overlay._gfxSkip || document.querySelector('.gfx-overlay')) return;
+          setTimeout(() => { try { box.blur(); } catch (_) {} gdcFocus(overlay, box, { sameCard: true }); }, 0);
+        });
         box.addEventListener('focus', () => {
           const kind = box.dataset.kind;
           const id = kind === 'el' ? ('el-' + box.dataset.ei) : kind === 'sub' ? ('sub-' + box.dataset.ei + '-' + box.dataset.k) : ('grp-' + box.dataset.gi); // ppair: its pair
@@ -24917,7 +24923,11 @@ function gdcFocus(overlay, real, opts) {
       else await flushStructureAnalysis(overlay);
     } catch (_) {}
   };
-  const list = () => (opts.list ? opts.list() : [realNow()]);
+  const list = () => {
+    if (opts.list) return opts.list();
+    if (opts.sameCard) { const r = realNow(); const c = gdcFocusCard(r); return c ? [...c.querySelectorAll('textarea.cs-struct-answer')].filter((b) => gdcFocusCard(b) === c) : [r]; }
+    return [realNow()];
+  };
   const label = (b) => gdcFocusQuestion(b).replace(/\s+—.*$/, '') || 'Box';
   const paint = () => {
     const r = realNow();
@@ -24965,7 +24975,12 @@ function gdcFocus(overlay, real, opts) {
   };
   $('.gfx-done', ov).onclick = () => { showAppStatus('Saved.', 'ok'); finish(true); };
   $('.gfx-x', ov).onclick = () => finish(true);
-  $('.gfx-all', ov).onclick = async () => { await finish(false); gdcLand(overlay, realNow()); };
+  $('.gfx-all', ov).onclick = async () => {
+    await finish(false);
+    overlay._gfxOff = true;
+    gdcLand(overlay, realNow());
+    showAppStatus('Typing in the whole card. Close and reopen Chapter study to go back to one box at a time.', 'info');
+  };
   paint();
   setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} }, 60);
 }
@@ -24976,7 +24991,9 @@ function gdcLand(overlay, ta) {
   let d = ta.closest('details');
   while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
   ta.scrollIntoView({ block: 'center' });
+  overlay._gfxSkip = true;
   try { ta.focus({ preventScroll: true }); } catch (_) {}
+  overlay._gfxSkip = false;
   ta.classList.add('gdc-flash');
   setTimeout(() => ta.classList.remove('gdc-flash'), 2200);
 }
