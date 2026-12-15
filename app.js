@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.91.0';
+const APP_VERSION = '7.92.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23468,6 +23468,14 @@ function tpData(s) {
 // v7.91.0: the chapter's point in two sentences, kept with the outline (s.teaching.point) and
 // copied to the top of the chapter's General Note ("📌 Point: …") and the Chapter points list.
 const CP_LINE = /^📌 Point: [^\n]*\n*/;
+// The key verse for a draft: its reference when it starts with one ("v21", "vv. 7–9", "35:18"), else
+// its first sentence.
+function cpKvDraft(kv) {
+  const t = String(kv || '').replace(/^Key verse:\s*/i, '').trim();
+  const r = /^((?:[1-3]\s)?[A-Z][a-z]+\.?\s+)?(?:vv?\.?\s*\d+(?:\s*[-–]\s*\d+)?|\d+:\d+(?:\s*[-–]\s*\d+)?)/.exec(t);
+  if (r) return 'Key verse: ' + r[0].trim().replace(/\.$/, '') + '.';
+  return ((t.match(/[^.!?]+[.!?]+["”’)]*/) || [t])[0] || '').trim();
+}
 const cpSentences = (t) => (String(t || '').trim().replace(/\b(vv?|ch|chs|cf|ff|e\.g|i\.e|etc|viz|ver|Mr|Mrs|Dr|St)\./gi, '$1\u2024').replace(/(\d)\.(\d)/g, '$1\u2024$2').replace(/\.(\s+\d)/g, '\u2024$1').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).filter((x) => x.trim()).length;
 async function cpSyncGeneralNote(bookId, chapter, point) {
   try {
@@ -23496,6 +23504,124 @@ async function cpAll() {
     return { bookId: m[1], chapter: Number(m[2]), name: (bk ? bk.name : gnBookName(m[1])) + ' ' + m[2], nt: bk ? bk.testament === 'NT' : false,
       point: tpData(r.structure).point.trim(), teaching: tpData(r.structure).text.trim() };
   }).filter(Boolean).sort((a, b) => (gnCanonIndex(a.bookId) - gnCanonIndex(b.bookId)) || (a.chapter - b.chapter));
+}
+// ----- v7.92.0: Wrap up the chapter -----
+// One step to finish a chapter when you are ready to move on: write (or confirm) the point in two
+// sentences, then everything you have written goes to the chapter's General Note as it is. Empty
+// boxes are left out; nothing is written for you. Guided marks the chapter wrapped up, and the
+// steps left over stay there, optional, for when you come back.
+const WRAP_HEAD = '———— Study notes from Chapter study';
+const WRAP_RE = /\n*———— Study notes from Chapter study[^\n]*\n[\s\S]*$/;
+function wrapStats(s, kept) {
+  const filled = (v) => !!String(v || '').trim();
+  let boxes = 0;
+  let empty = 0;
+  const add = (list, n) => { for (let i = 0; i < n; i++) { if (filled((list || [])[i])) boxes++; else empty++; } };
+  (s.elements || []).forEach((el) => add(el.answers, 5));
+  (s.groups || []).forEach((g) => add(g.answers, 4));
+  Object.values(s.partAnswers || {}).forEach((a) => add(a, 5));
+  Object.values(s.partPairAnswers || {}).forEach((a) => add(a, 4));
+  const notes = (kept || []).reduce((n, e) => n + (filled(e.why) ? 1 : 0) + Object.values(e.whyBy || {}).filter(filled).length + Object.values(e.vsCh || {}).filter(filled).length, 0);
+  return { boxes, empty, notes, words: (kept || []).length };
+}
+async function wrapNoteText(book, chapter) {
+  const m = await commentaryModel(book.id, chapter, liveStructDraft());
+  if (!m || !m.s) return '';
+  const page = commentaryPage(m, { labels: true, hideEmpty: true, verses: false, order: 'story' });
+  return page.blocks.map((b) => [b.heading, b.body].filter((x) => String(x || '').trim()).join('\n')).filter(Boolean).join('\n\n');
+}
+async function wrapSaveGeneralNote(book, chapter, point) {
+  const study = await wrapNoteText(book, chapter);
+  const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const block = WRAP_HEAD + ', wrapped up ' + when + ' ————\n\n' + (study || 'Nothing written in Chapter study yet.');
+  const all = await storage.getAllGeneralNotes() || [];
+  const mine = all.filter((n) => { const g = gnPassage(n.title); return g && g.bookId === book.id && Number(g.chapter) === Number(chapter) && !g.verse; });
+  mine.sort((a, b) => ((WRAP_RE.test(b.text || '') || CP_LINE.test(b.text || '')) - (WRAP_RE.test(a.text || '') || CP_LINE.test(a.text || ''))) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  const line = String(point || '').trim() ? '📌 Point: ' + String(point).trim().replace(/\s*\n+\s*/g, ' ') + '\n\n' : '';
+  if (mine.length) {
+    // Your own writing in the note is kept; only the point line and the last wrap-up are replaced.
+    const n = mine[0];
+    const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').trim();
+    return storage.saveGeneralNote(Object.assign({}, n, { text: line + (own ? own + '\n\n' : '') + block }));
+  }
+  return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', text: line + block });
+}
+async function openWrapUp(overlay) {
+  overlay = overlay || chapterStudyOverlayEl();
+  if (!overlay || !chapterStudy) return;
+  const book = chapterStudyBook();
+  if (!book) return;
+  const chapter = chapterStudy.chapter;
+  try { if (chapterStudy.view === 'summary') { captureChapterStudySummary(overlay); await saveChapterStudySummary(overlay); } } catch (_) {}
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const s = studyEnsureDraft(overlay);
+  if (!s) { showAppStatus('Save the outline for ' + book.name + ' ' + chapter + ' first.', 'todo'); return; }
+  document.querySelectorAll('.wrap-overlay, .gdc-overlay').forEach((o) => o.remove());
+  const kept = await wsLoad(book.id, chapter);
+  const st = wrapStats(s, kept);
+  const m = await commentaryModel(book.id, chapter, s).catch(() => null);
+  const tp = tpData(s);
+  const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
+  const kv = m ? ((m.overview.find((y) => y.i === 0) || {}).text || '') : '';
+  const cx = m ? (m.centers.map((x) => { const a = x.answers.find((y) => y.i === 0); return a ? a.text : ''; }).find(Boolean) || '') : '';
+  const draft = [first(tp.text) || first(cx), kv ? cpKvDraft(kv) : ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' ');
+  const next = (book.chapters || []).some((c) => Number(c.number) === Number(chapter) + 1) ? Number(chapter) + 1 : 0;
+  const ov = document.createElement('div');
+  ov.className = 'overlay center wrap-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel wrap-panel"><div class="gdc-head"><h2 class="gdc-title">✅ Wrap up ' + escapeHtml(book.name + ' ' + chapter) + '</h2>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body">' +
+    '<p class="wrap-intro">Everything you have written goes to your General Note for ' + escapeHtml(book.name + ' ' + chapter) + ', as you wrote it: <b>' + st.boxes + '</b> answers and <b>' + st.notes + '</b> word notes. ' +
+    'The ' + st.empty + ' empty boxes are simply left out — nothing is written for you. Your own writing already in that note is kept.</p>' +
+    '<p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
+    '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it. ' + (tp.point.trim() ? 'This is the point you wrote; change it if you like.' : draft ? 'Started from your own teaching point and key verse — rewrite it in your words.' : 'Write it in your own words.') + '</p>' +
+    '<textarea class="tp-point wrap-point" rows="4" placeholder="The writer shows that … It is seen in …">' + escapeHtml(tp.point.trim() || draft) + '</textarea>' +
+    '<p class="tp-point-n wrap-n"></p>' +
+    '<p class="tp-note">After this, Guided shows the chapter as wrapped up. The steps you did not finish stay there, optional, if you ever come back.</p>' +
+    '</div><div class="wrap-foot"><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go">✅ Wrap up and save</button></div></div>';
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  $('.gdc-close', ov).onclick = close;
+  $('.wrap-cancel', ov).onclick = close;
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
+  const pt = $('.wrap-point', ov);
+  const pn = $('.wrap-n', ov);
+  const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : 'No point yet — you can wrap up without one and add it later in Chapter points.'; pn.classList.toggle('tp-point-over', n > 2); };
+  pt.addEventListener('input', count);
+  count();
+  $('.wrap-go', ov).onclick = async () => {
+    const btn = $('.wrap-go', ov);
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      const s2 = studyEnsureDraft(overlay);
+      s2.teaching = Object.assign(tpData(s2), { point: pt.value.trim() });
+      chapterStudy.structDirty = true;
+      await flushStructureAnalysis(overlay);
+      const note = await wrapSaveGeneralNote(book, chapter, pt.value);
+      const d = studyStepsData(overlay);
+      d.wrapped = new Date().toISOString();
+      await saveStudySteps(overlay);
+      renderStudySteps(overlay);
+      $('.gdc-body', ov).innerHTML = '<p class="wrap-done">✅ ' + escapeHtml(book.name + ' ' + chapter) + ' is wrapped up.</p>' +
+        '<p class="wrap-intro">Saved to your General Note “' + escapeHtml(note.title) + '”' + (pt.value.trim() ? ', with the point at the top and in Chapter points.' : '.') + '</p>';
+      $('.wrap-foot', ov).innerHTML = '<button type="button" class="wrap-note">Open the note</button>' +
+        (next ? '<button type="button" class="wrap-next">Start ' + escapeHtml(book.name + ' ' + next) + ' ›</button>' : '') + '<button type="button" class="wrap-cancel">Close</button>';
+      $('.wrap-cancel', ov).onclick = close;
+      $('.wrap-note', ov).onclick = () => { close(); openGeneralNoteEditor(note); };
+      const nx = $('.wrap-next', ov);
+      if (nx) nx.onclick = async () => {
+        close();
+        const cs = chapterStudyOverlayEl();
+        if (cs) await leaveChapterStudy(cs);
+        await openChapterStudyFromVerse(book.id + '.' + next + '.1', 'structure');
+      };
+    } catch (err) {
+      console.warn(err);
+      btn.disabled = false;
+      btn.textContent = '✅ Wrap up and save';
+      showAppStatus('Could not save the wrap-up. Nothing was lost; try again.', 'fail');
+    }
+  };
 }
 async function openChapterPoints() {
   document.querySelectorAll('.cp-overlay').forEach((o) => o.remove());
@@ -23735,7 +23861,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       const kv = (m.overview.find((y) => y.i === 0) || {}).text || '';
       const cx = m.centers.map((x) => main(x)).find(Boolean) || '';
       const s1 = first(ta.value) || first(cx);
-      const s2 = kv ? first(kv.replace(/^Key verse:\s*/i, '')) : first(cx);
+      const s2 = kv ? cpKvDraft(kv) : first(cx);
       const draft = [s1, s2 && s2 !== s1 ? s2 : ''].filter(Boolean).join(' ');
       if (!draft) { showAppStatus('Write the teaching point (above) or the key verse first: the draft is made from your own words.', 'todo'); return; }
       if (pt.value.trim() && !confirm('Replace what is in the box with a draft from your teaching point and key verse?')) return;
@@ -25413,6 +25539,9 @@ async function gdcModel(overlay) {
       return { id: 'teach', label: 'The one teaching point', status: filled(tp.text) ? 'written · checked ' + nc + ' of ' + TP_CHECKS.length : 'not written yet',
         auto: filled(tp.text) && nc === TP_CHECKS.length, manual: true, go: 'teaching', goLabel: 'Open' };
     })(),
+    { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
+      status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
+      auto: !!data.wrapped, optional: !data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
     { id: 'point', label: 'The chapter’s point, in 2 sentences', barLabel: 'The chapter’s point',
       status: (() => { const pt = tpData(s).point.trim(); const n = cpSentences(pt); return pt ? n + ' sentence' + (n === 1 ? '' : 's') + ' · in your General Note and Chapter points' : 'for quick access: General Notes and Chapter points'; })(),
       auto: !!tpData(s).point.trim(), manual: false, go: 'point', goLabel: 'Write' },
@@ -25506,6 +25635,7 @@ async function gdcGo(overlay, it) {
   }
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
   if (g === 'point') { openTeachingPoint(overlay, { focus: 'point' }); return; }
+  if (g === 'wrap') { openWrapUp(overlay); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
   if (g === 'shape') { openStructureShape(book, chapter, { studyOverlay: overlay }); return; }
   if (g === 'structure-view') { await switchChapterStudyView(overlay, 'structure'); const sv = overlay.querySelector('#cs-save-struct'); if (sv) { sv.scrollIntoView({ block: 'center' }); sv.classList.add('gdc-flash'); setTimeout(() => sv.classList.remove('gdc-flash'), 2200); } return; }
@@ -26086,6 +26216,7 @@ async function openGuidedChecklist(overlay) {
   ov.innerHTML = '<div class="panel gdc-panel"><div class="gdc-head"><h2 class="gdc-title">🧭 ' + escapeHtml(chapterStudyTitle().trim()) + '</h2><span class="gdc-count"></span>' +
     '<span class="gdc-order" role="group" aria-label="Order"><button type="button" data-o="pairs">Pairs</button><button type="button" data-o="story">Story</button></span>' +
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
+    '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"></div></div>';
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
@@ -26093,6 +26224,7 @@ async function openGuidedChecklist(overlay) {
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
+  ov.querySelector('.gdc-wrap').onclick = () => { ov.remove(); openWrapUp(overlay); };
   ov.querySelectorAll('.gdc-order button').forEach((b) => {
     b.onclick = () => { gdSetState(key, { order: b.dataset.o }); paint(); renderStudySteps(overlay); };
   });
@@ -26224,13 +26356,19 @@ function renderStudySteps(overlay) {
   gdcModel(overlay).then((m) => {
     if (!m || overlay._gdcTok !== tok) return;
     const nx = m.next;
+    const wrapped = studyStepsData(overlay).wrapped;
     box.innerHTML = '<div class="study-line gdc-bar"><button type="button" class="gdc-open study-pill-btn" title="The checklist for this chapter">🧭 Guided ' + m.done + '/' + m.total + '</button>' +
-      (nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.barLabel || nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
+      (wrapped ? '<span class="gdc-bar-next">✅ <b>Wrapped up</b> ' + escapeHtml(new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + ' <span class="gdc-st">the steps left are optional</span></span>' +
+        '<button type="button" class="gdc-bar-wrap study-pill-btn" title="Save again to General Notes">Update note</button>'
+      : nx ? '<span class="gdc-bar-next">Next: <b>' + escapeHtml(nx.barLabel || nx.label) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
         '<button type="button" class="gdc-bar-go study-pill-btn">' + escapeHtml(nx.goLabel || 'Go') + '</button>'
         : '<span class="gdc-bar-next">✓ Every step done</span>') +
+      (wrapped ? '' : '<button type="button" class="gdc-bar-wrap study-pill-btn" title="Save what you have written to General Notes and move on">✅ Wrap up</button>') +
       '<button type="button" class="gdc-open gdc-bar-list study-pill-btn" title="The whole checklist">☰</button>' +
       (() => { const sx = liveStructDraft() || overlay._csStruct; const pt = sx ? tpData(sx).point.trim() : ''; return pt ? '<button type="button" class="cp-pill study-pill-btn" title="' + attrEsc(pt) + '">📌 Point</button>' : ''; })() + '</div>';
     box.hidden = false;
+    const wb = box.querySelector('.gdc-bar-wrap');
+    if (wb) wb.onclick = () => openWrapUp(overlay);
     const cpP = box.querySelector('.cp-pill');
     if (cpP) cpP.onclick = () => {
       const sx = liveStructDraft() || overlay._csStruct;

@@ -6336,3 +6336,12 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .cp-pop p { margin: 0 0 0.4rem; }
 .cp-pop { white-space: normal; font-size: 0.95rem; }
 .tp-point { font: inherit; line-height: 1.45; padding: 0.4rem 0.5rem; }
+
+/* v7.92.0: Wrap up */
+.wrap-panel { max-width: 680px; }
+.wrap-intro { margin: 0 0 0.7rem; line-height: 1.5; }
+.wrap-point { margin-top: 0.2rem; }
+.wrap-done { font-size: 1.15em; font-weight: 700; color: #7fd18b; margin: 0.4rem 0; }
+.wrap-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; padding: 0.6rem 0.8rem; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.wrap-go, .wrap-next { font-weight: 700; background: #2f8f4e; color: #fff; border: 0; border-radius: 8px; padding: 0.45rem 1rem; }
+.gdc-wrap { margin-left: 0.3rem; }
