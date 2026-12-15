@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.89.0';
+const APP_VERSION = '7.90.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7249,7 +7249,7 @@ document.addEventListener('click', (ev) => {
   const overlay = chapterStudyOverlayEl();
   if (!overlay) return;
   document.querySelectorAll('.gfx-overlay').forEach((o) => o.remove());
-  if (b.dataset.act === 'vs') openVsChapter(overlay, { labels: [b.dataset.l] });
+  if (b.dataset.act === 'vs') { aimMark(overlay, b.dataset.l, '*chapter'); openVsChapter(overlay, { labels: [b.dataset.l] }); }
   else if (b.dataset.act === 'match') openGuidedChecklist(overlay);
   else if (b.dataset.act === 'pp') {
     // The pair's own key, in the order its match was made (B / B′.3, not B′.3 / B).
@@ -7945,6 +7945,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (shape.issues.length ? '<div class="shape-actions" style="margin-top:0.2rem"><button type="button" id="shape-fix">Copy fix prompt</button></div>' +
           '<p class="shape-hint">The fix prompt sends your outline, these checks and the chapter to any AI, asking it to change as little as possible. Paste its answer in Edit outline; your Chapter study answers stay with their sections.</p>' : '') +
         (opts.studyOverlay ? '<button type="button" id="shape-back" class="shape-back">← Back to Chapter study</button>' : '') +
+        (opts.studyOverlay ? ' <button type="button" class="shape-back shape-guided">🧭 Back to Guided</button>' : '') +
         '<p class="shape-hint shape-resumed" hidden>Picked up where you left off. <button type="button" class="shape-fresh">↺ Start fresh</button></p>' +
         '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') +
           ' <button type="button" class="shape-wsall" title="Every word in this chapter\'s word study, pair by pair">Word study · all words</button></p>' +
@@ -8188,11 +8189,15 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     const partner = shape.rows.find((r) => !r.ghost && r.el && r.index === row.partnerIndex);
     // v7.89.0: aim small, in order: 1 its partner, 2 its own section's other parts, then the
     // partner's parts; the whole chapter is the last step (its own button).
-    if (partner) out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex, step: 1 });
+    const psub = partner ? subsFor(partner) : null;
+    const mates = aimMatesFor(sub.items[k].label, opts.studyOverlay);
+    const isMate = (l) => mates.includes(l);
+    if (partner && psub && mates.length) psub.items.filter((x) => isMate(x.label)).forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex, step: 1 }));
+    else if (partner) out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex, step: 1 });
     sub.items.forEach((x, j) => { if (j !== k) out.push({ label: x.label, range: x.range, note: x.note, colorIndex: row.colorIndex, step: 2 }); });
-    if (partner) {
-      const psub = subsFor(partner);
-      if (psub) psub.items.forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex, step: 3 }));
+    if (partner && psub) {
+      if (out.some((t) => t.step === 1 && t.label !== partner.el.label)) out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex, step: 3 });
+      psub.items.filter((x) => !isMate(x.label)).forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex, step: 3 }));
     }
     return out;
   };
@@ -8213,6 +8218,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     let target = want ? targets.find((t) => t.label === want) : null;
     if (want && !target) target = targets[0] || null;
     subCompare = target ? target.label : '';
+    if (target && opts.studyOverlay) aimMark(opts.studyOverlay, it.label, target.label);
     const partEl = { label: it.label, range: it.range, note: it.note };
     let body = sectionCard({ el: partEl, colorIndex: row.colorIndex });
     if (target) {
@@ -8237,13 +8243,14 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + (target ? ' beside ' + escapeHtml(target.label) : '') + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
       (targets.length ? '<div class="shape-hint shape-cmpwith shape-steps"><b>Aim small — read ' + escapeHtml(it.label) + ' beside, in order:</b>' +
+        (opts.studyOverlay ? '<button type="button" class="shape-chip shape-guided">🧭 Back to Guided</button>' : '') +
         [1, 2, 3].map((n) => {
           const ts = targets.filter((t) => t.step === n);
           if (!ts.length) return '';
-          const lab = n === 1 ? 'Its match' : n === 2 ? 'Its own section' : 'The match’s parts';
-          return '<div class="shape-step"><span class="shape-step-n">' + n + '</span> ' + lab + ': ' + ts.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + escapeHtml(t.label) + '</button>').join(' ') + '</div>';
+          const lab = n === 1 ? (ts.length && ts[0].label.includes('.') ? 'Its matched part' : 'Its match') : n === 2 ? 'Its own section' : 'The match’s parts';
+          return '<div class="shape-step"><span class="shape-step-n">' + n + '</span> ' + lab + ': ' + ts.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + (aimSeen(opts.studyOverlay, it.label, t.label) ? '✓ ' : '') + escapeHtml(t.label) + '</button>').join(' ') + '</div>';
         }).join('') +
-        '<div class="shape-step"><span class="shape-step-n">' + (targets.some((t) => t.step === 3) ? 4 : 3) + '</span> Then: <button type="button" class="shape-chip wsl-act" data-act="vs" data-l="' + escapeHtml(it.label) + '">🔭 ' + escapeHtml(it.label) + ' against the whole chapter</button>' +
+        '<div class="shape-step"><span class="shape-step-n">' + (targets.some((t) => t.step === 3) ? 4 : 3) + '</span> Then: <button type="button" class="shape-chip wsl-act" data-act="vs" data-l="' + escapeHtml(it.label) + '">' + (aimSeen(opts.studyOverlay, it.label, '*chapter') ? '✓ ' : '') + '🔭 ' + escapeHtml(it.label) + ' against the whole chapter</button>' +
         ' <button type="button" class="shape-chip shape-cmpjump" data-cmp="" aria-pressed="' + (target ? 'false' : 'true') + '">' + escapeHtml(it.label) + ' alone</button></div></div>' : '') +
       body +
       '<div class="shape-actions" style="margin-top:0"><button type="button" class="shape-listen">▶ Listen to ' + escapeHtml(it.label) + '</button></div>' +
@@ -8274,6 +8281,14 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   $$('.shape-subrow[data-subof]', ov).forEach((b) => { b.onclick = () => pickSub(Number(b.getAttribute('data-subof')), Number(b.getAttribute('data-subk'))); });
   const backBtn = $('#shape-back', ov);
   if (backBtn) backBtn.onclick = () => closeOverlay(ov);
+  // v7.90.0: back to the study order from anywhere in Shape.
+  ov.addEventListener('click', (ev) => {
+    const g = ev.target.closest && ev.target.closest('.shape-guided');
+    if (!g) return;
+    ev.preventDefault();
+    closeOverlay(ov);
+    if (opts.studyOverlay && opts.studyOverlay.isConnected) openGuidedChecklist(opts.studyOverlay);
+  });
 
   // v7.15.0: remember the place as you use Shape, and bring it back next time.
   const body = $('.shape-body', ov);
@@ -8361,7 +8376,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const focusRowPos = opts.focusPart ? rowPosOf(opts.focusLabel) : -1;
   const focusSub = focusRowPos >= 0 ? subsFor(shape.rows[focusRowPos]) : null;
   const focusK = focusSub ? focusSub.items.findIndex((x) => x.label === opts.focusPart) : -1;
-  const sameSpot = saved && (focusK >= 0
+  const sameSpot = saved && opts.focusCmp === undefined && (focusK >= 0
     ? (saved.min || (saved.sel && saved.sel.sub === opts.focusLabel && Number(saved.sel.k) === focusK))
     : (saved.min || !opts.focusLabel || saved.focus === opts.focusLabel ||
       savedLabel === opts.focusLabel || (savedLabel && savedLabel === partnerLabel(opts.focusLabel))));
@@ -8399,7 +8414,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   } else if (focusK >= 0) {
     const t = ov.querySelector('.shape-subtoggle[data-subtoggle="' + focusRowPos + '"]');
     if (t && t.getAttribute('aria-expanded') !== 'true') t.click();
-    pickSub(focusRowPos, focusK, false, partnerLabel(opts.focusLabel) || undefined);
+    pickSub(focusRowPos, focusK, false, opts.focusCmp !== undefined ? opts.focusCmp : partnerLabel(opts.focusLabel) || undefined);
   } else if (opts.focusLabel) {
     const i = rowPosOf(opts.focusLabel);
     if (i >= 0) pick(i);
@@ -24908,6 +24923,48 @@ function csGateFor(overlay, s, notes) {
     };
   } catch (_) { return none; }
 }
+// v7.90.0: aim small, for one part: what it has been read beside (Shape) and whether it has gone
+// out to the whole chapter. Kept with the study steps, so Guided can tick each step.
+function aimData(overlay) {
+  const d = studyStepsData(overlay);
+  if (!d.aim || typeof d.aim !== 'object') d.aim = {};
+  return d.aim;
+}
+function aimSeen(overlay, part, with_) {
+  if (!overlay) return false;
+  const a = aimData(overlay)[part];
+  return !!(a && a[with_]);
+}
+function aimMark(overlay, part, with_) {
+  if (!overlay || !part) return;
+  const all = aimData(overlay);
+  const a = all[part] || (all[part] = {});
+  if (a[with_]) return;
+  a[with_] = true;
+  saveStudySteps(overlay);
+}
+// The parts a part is matched with in "Which parts match" (B′.3 → B.3), or [] when its partner
+// section has no parts (then its match is the partner section itself).
+function aimMatesFor(label, overlay) {
+  try {
+    const ov = overlay || chapterStudyOverlayEl();
+    const sx = liveStructDraft() || (ov && ov._csStruct);
+    if (!sx) return [];
+    return csWsMatchMates(sx, ov && ov._csOutlineNotes, label).map((m) => m.label).filter((l) => /\.\d+$/.test(l));
+  } catch (_) { return []; }
+}
+// The order a part is compared in: 1 its match, 2 its own section's other parts, then the chapter.
+function aimSteps(s, notes, part, el, other, partsOf) {
+  const mates = (() => { try { return csWsMatchMates(s, notes, part.label).map((m) => m.label); } catch (_) { return []; } })();
+  const otherParts = other ? partsOf(other).map((x) => x.label) : [];
+  const step1 = other ? (otherParts.length && mates.some((l) => otherParts.includes(l)) ? mates.filter((l) => otherParts.includes(l)) : [other.label]) : [];
+  const step2 = partsOf(el).map((x) => x.label).filter((l) => l !== part.label);
+  return [
+    ...step1.map((l) => ({ n: 1, with: l })),
+    ...step2.map((l) => ({ n: 2, with: l })),
+    { n: 3, with: '*chapter' }
+  ];
+}
 function gdcData(overlay) {
   const d = studyStepsData(overlay);
   if (!d.marks || typeof d.marks !== 'object') d.marks = {};
@@ -24990,6 +25047,25 @@ async function gdcModel(overlay) {
       auto: lefts.every((l) => !l.length), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: lefts[k0].length ? lefts[k0] : pis } };
   };
   const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
+  // v7.90.0: each part, compared aim small: its match, its own section's other parts, then the
+  // chapter. Go opens the next comparison not yet made; each ticks itself when you open it.
+  const aimItems = (u) => {
+    const out = [];
+    u.els.forEach((el) => {
+      const other = u.els.find((x) => x !== el) || null;
+      partsOf(el).forEach((part) => {
+        const steps = aimSteps(s, notes, part, el, other, partsOf);
+        const seen = (st) => aimSeen(overlay, part.label, st.with);
+        const nextSt = steps.find((st) => !seen(st));
+        const nm = (st) => (seen(st) ? '✓ ' : '') + (st.with === '*chapter' ? 'the chapter' : st.with);
+        const status = [1, 2, 3].map((n) => { const ss = steps.filter((st) => st.n === n); return ss.length ? n + ' ' + ss.map(nm).join(', ') : ''; }).filter(Boolean).join(' · ');
+        out.push({ id: 'aim:' + part.label, label: part.label + ': compare, aim small', barLabel: part.label + ' compared', status, indent: true,
+          auto: !nextSt, manual: true, goLabel: 'Go',
+          go: { kind: 'aim', sect: el.label, part: part.label, with: nextSt ? nextSt.with : steps[0].with } });
+      });
+    });
+    return out;
+  };
   const wordsItem = (u) => {
     const labs = u.els.map((e) => e.label);
     // v7.74.0: a pair's own word study is the words kept for that pair or its sections; the
@@ -25091,13 +25167,14 @@ async function gdcModel(overlay) {
         const mm = (s.partMatch || {})[u.key];
         items.push({ id: 'match:' + u.key, label: 'Which parts match', status: mm ? (mm.mode === 'number' ? 'same order' : mm.mode === 'reverse' ? 'reverse order' : mm.mode === 'none' ? 'none' : 'chosen') : 'not set', auto: !!mm, manual: false, go: 'match', unit: u });
         u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
+        items.push(...aimItems(u));
         gdMatchPairs(s, notes, u).forEach(([a, b]) => {
           const pk = gdPP(a.label, b.label);
           const n = PAIR_NOW.filter((pi) => filled(ppA(pk, pi))).length;
           const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
           items.push({ id: 'pp:' + pk, label: pk + ' together', status: n + ' of ' + PAIR_NOW.length, indent: true, auto: !left.length, manual: true, go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
         });
-      } else u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
+      } else { u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); }); items.push(...aimItems(u)); }
       u.els.forEach((el) => items.push(elItem(el, NOW)));
       items.push(grpItem(u, PAIR_NOW, 'grp:', name + ' together'));
       items.push(vsItem(u));
@@ -25107,7 +25184,9 @@ async function gdcModel(overlay) {
     lone.forEach((u) => {
       const items = u.els.map(readItem);
       items.push(wordsItem(u));
-      u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); items.push(elItem(el, NOW)); });
+      u.els.forEach((el) => { const p = partsItem(el, NOW); if (p) items.push(p); });
+      items.push(...aimItems(u));
+      u.els.forEach((el) => items.push(elItem(el, NOW)));
       items.push(vsItem(u));
       groups.push({ id: 'u:' + u.key, title: u.label, items });
     });
@@ -25146,7 +25225,9 @@ async function gdcModel(overlay) {
     centers.forEach((u) => {
       const items = u.els.map(readItem);
       items.push(Object.assign(wordsItem(u), { label: 'Word study for ' + u.label }));
-      u.els.forEach((el) => { const p = partsItem(el); if (p) items.push(p); items.push(elItem(el)); });
+      u.els.forEach((el) => { const p = partsItem(el); if (p) items.push(p); });
+      items.push(...aimItems(u));
+      u.els.forEach((el) => items.push(elItem(el)));
       groups.push({ id: 'u:' + u.key, title: u.label + ' — the center: bring it together', items });
     });
     // In light of the center: what each pair adds to it, and what each section shows.
@@ -25214,6 +25295,7 @@ function gdcFinish(m) {
 }
 // Go: the place to do it.
 async function gdcGo(overlay, it) {
+  if (it && it.id) overlay._gdcLast = it.id;
   const book = chapterStudyBook();
   if (!book || !chapterStudy) return;
   const chapter = chapterStudy.chapter;
@@ -25295,6 +25377,12 @@ async function gdcGo(overlay, it) {
       const t = boxes.find((b) => !b.value.trim()) || boxes[0];
       if (t) gdcFocus(overlay, t, { list, back: it.back, summary: true });
     }, 150);
+    return;
+  }
+  if (g && typeof g === 'object' && g.kind === 'aim') {
+    try { await flushStructureAnalysis(overlay); } catch (_) {}
+    if (g.with === '*chapter') { aimMark(overlay, g.part, '*chapter'); openVsChapter(overlay, { labels: [g.part], back: () => openGuidedChecklist(overlay) }); }
+    else openStructureShape(book, chapter, { focusLabel: g.sect, focusPart: g.part, focusCmp: g.with, studyOverlay: overlay });
     return;
   }
   if (g && typeof g === 'object' && g.kind === 'wsg') { openWordStudyGuide(overlay, { id: g.id, unit: g.unit }); return; }
@@ -25749,7 +25837,7 @@ async function openGuidedChecklist(overlay) {
         (isOpen ? g.items.map((it) => {
           const k = items.push(it) - 1;
           const isNext = m.next === it;
-          return '<div class="gdc-row' + (it.indent ? ' gdc-indent' : '') + (it.done ? ' gdc-done' : '') + (it.warn ? ' gdc-warn' : '') + (it.optional ? ' gdc-opt' : '') + (isNext ? ' gdc-next' : '') + '" data-k="' + k + '">' +
+          return '<div class="gdc-row' + (it.indent ? ' gdc-indent' : '') + (it.done ? ' gdc-done' : '') + (it.warn ? ' gdc-warn' : '') + (it.optional ? ' gdc-opt' : '') + (isNext ? ' gdc-next' : '') + '" data-k="' + k + '" data-id="' + attrEsc(it.id || '') + '">' +
             (it.warn ? '<span class="gdc-chk gdc-chk-warn">⚠</span>'
               : '<button type="button" class="gdc-chk" data-k="' + k + '"' + (it.auto ? ' disabled title="Done: every box is written"' : it.manual ? ' title="' + (it.marked ? 'Untick' : 'Tick it as done') + '"' : ' disabled') + '>' + (it.done ? '✓' : '') + '</button>') +
             '<span class="gdc-lab">' + escapeHtml(it.label) + (it.marked ? ' <span class="gdc-marked">(marked)</span>' : '') + (it.optional ? ' <span class="gdc-marked">(optional)</span>' : '') +
@@ -25792,8 +25880,10 @@ async function openGuidedChecklist(overlay) {
       };
     });
     body.querySelectorAll('.gdc-match').forEach((box) => gdcMatchChooser(overlay, box, items[Number(box.dataset.k)].unit, () => { paint(); renderStudySteps(overlay); }));
-    const nx = body.querySelector('.gdc-next');
-    if (nx && !ov._scrolled) { ov._scrolled = true; nx.scrollIntoView({ block: 'center' }); }
+    // v7.90.0: back from a step, Guided opens where you were, not at the top.
+    const last = overlay._gdcLast ? [...body.querySelectorAll('.gdc-row[data-id]')].find((r) => r.dataset.id === overlay._gdcLast) : null;
+    const nx = last || body.querySelector('.gdc-next');
+    if (nx && !ov._scrolled) { ov._scrolled = true; nx.scrollIntoView({ block: 'center' }); if (last) { last.classList.add('gdc-flash'); setTimeout(() => last.classList.remove('gdc-flash'), 2200); } }
   };
   ov._repaint = paint;
   paint();
