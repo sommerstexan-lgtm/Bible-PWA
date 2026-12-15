@@ -6345,3 +6345,19 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .wrap-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; padding: 0.6rem 0.8rem; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .wrap-go, .wrap-next { font-weight: 700; background: #2f8f4e; color: #fff; border: 0; border-radius: 8px; padding: 0.45rem 1rem; }
 .gdc-wrap { margin-left: 0.3rem; }
+
+/* v7.93.0: clock, timer and alarm under "Study vX" */
+.study-sidebar .sb-clock { display: flex; align-items: center; gap: 0.35rem; padding: 0 0.5rem 0.4rem; font-size: 0.8rem; color: var(--text-dim, #9aa); }
+.study-sidebar .sb-clock-time { font-variant-numeric: tabular-nums; margin-right: auto; }
+.study-sidebar .sb-clock-btn { background: none; border: 1px solid transparent; color: var(--text-dim, #9aa); font-size: 0.8rem; padding: 0.1rem 0.3rem; min-height: 0; border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.study-sidebar .sb-clock-btn:hover, .study-sidebar .sb-clock-btn:focus-visible { opacity: 1; border-color: var(--border, #333); }
+.study-sidebar .sb-clock-btn.is-on { opacity: 1; color: var(--accent, #4fc3f7); }
+.study-sidebar .sb-clock-panel { padding: 0.35rem 0.5rem 0.5rem; margin: 0 0 0.4rem; border: 1px solid var(--border, #333); border-radius: 8px; background: var(--bg, #111); }
+.study-sidebar .sb-clock-presets { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.35rem; }
+.study-sidebar .sb-clock-chip { font-size: 0.75rem; padding: 0.15rem 0.45rem; min-height: 0; border-radius: 6px; border: 1px solid var(--border, #333); background: none; color: var(--text, #eee); cursor: pointer; }
+.study-sidebar .sb-clock-row { display: flex; gap: 0.3rem; align-items: center; }
+.study-sidebar .sb-clock-row input { flex: 1; min-width: 0; font-size: 0.82rem; padding: 0.25rem 0.4rem; min-height: 30px; border-radius: 6px; border: 1px solid var(--border, #333); background: var(--bg, #111); color: var(--text, #eee); }
+.study-sidebar .sb-clock-go { font-size: 0.78rem; padding: 0.2rem 0.5rem; min-height: 30px; border-radius: 6px; border: 1px solid var(--border, #333); background: var(--bg-elevated, #222); color: var(--text, #eee); cursor: pointer; }
+.study-sidebar .sb-clock-ring { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin: 0 0 0.4rem; padding: 0.35rem 0.5rem; border-radius: 8px; background: var(--accent, #4fc3f7); color: #000; font-size: 0.78rem; font-weight: 600; }
+.study-sidebar .sb-clock-ring span { flex: 1; min-width: 0; }
+.study-sidebar .sb-clock-ring[hidden], .study-sidebar .sb-clock-panel[hidden] { display: none; }

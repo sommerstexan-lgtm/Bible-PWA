@@ -1,3 +1,10 @@
+## New in 7.93.0
+**A small clock, timer and alarm in the sidebar**
+- Right under **Study v7.93.0**: the time of day, then **⏱** (timer) and **⏰** (alarm), dimmed so they stay out of the way.
+- **Timer:** tap ⏱ and pick 5, 10, 15, 25, 30 or 60 minutes, or type your own and tap **Start**. The time left shows beside ⏱. Tap ⏱ again to **Cancel**.
+- **Alarm:** tap ⏰, pick a time, tap **Set**. The alarm time shows beside ⏰. Tap ⏰ again to **Clear**.
+- When time is up it beeps (every 2 seconds for up to a minute), shows a message, and a **Stop** button appears in the sidebar. Both survive a reload. The app must be open in a tab for it to sound.
+
 ## New in 7.80.1
 - **A word with no Hebrew of its own now says so.** Small KJV words such as *according* (to), *unto*, *as* usually translate a one-letter Hebrew prefix (such as *k-*, "as, like") joined to the next word, so they carry no Strong's number. The word's editor used to show nothing for them; it now explains this and lists the Hebrew words they are joined to, each one tappable for its meaning. In 2 Chronicles 35, "according to" leads to *mitsvah* (commandment), *kathab* and *miktab* (writing), *dabar* (word), *mishpat* (ordinance) and others.
 

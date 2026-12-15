@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.92.0';
+const APP_VERSION = '7.93.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1815,6 +1815,7 @@ function sidebarHtml() {
       g.tools.map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
     '</details>').join('');
   return '<div class="sb-title">Study <span class="sb-version">v' + APP_VERSION + '</span></div>' +
+    sbClockHtml() +
     '<div class="sb-find"><input type="search" id="sb-find" class="sb-find-input" placeholder="Find a tool  ( / )" autocomplete="off" spellcheck="false" aria-label="Find a tool"></div>' +
     '<div id="sb-results" class="sb-results" hidden></div>' +
     '<div id="sb-top"></div>' +
@@ -1889,6 +1890,205 @@ function sbFindTools(query) {
   });
   // Equal matches keep the sidebar's own order (Places / Map before New route map).
   return out.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 10).map((x) => x.t);
+}
+
+// ----- v7.93.0: Clock, timer and alarm under "Study vX" in the sidebar -----
+// The timer's end time and the alarm time are kept in localStorage, so they survive a reload.
+function sbClockHtml() {
+  return '<div class="sb-clock" id="sb-clock">' +
+    '<span class="sb-clock-time" id="sb-clock-time" aria-live="off"></span>' +
+    '<button type="button" class="sb-clock-btn" id="sb-timer-btn" title="Timer">⏱<span id="sb-timer-left"></span></button>' +
+    '<button type="button" class="sb-clock-btn" id="sb-alarm-btn" title="Alarm">⏰<span id="sb-alarm-at"></span></button>' +
+    '</div>' +
+    '<div class="sb-clock-panel" id="sb-timer-panel" hidden>' +
+      '<div class="sb-clock-presets">' + [5, 10, 15, 25, 30, 60].map((m) => '<button type="button" class="sb-clock-chip" data-min="' + m + '">' + m + 'm</button>').join('') + '</div>' +
+      '<div class="sb-clock-row"><input type="number" id="sb-timer-min" min="1" max="600" step="1" placeholder="min" aria-label="Timer minutes">' +
+      '<button type="button" class="sb-clock-go" id="sb-timer-start">Start</button>' +
+      '<button type="button" class="sb-clock-go" id="sb-timer-cancel" hidden>Cancel</button></div>' +
+    '</div>' +
+    '<div class="sb-clock-panel" id="sb-alarm-panel" hidden>' +
+      '<div class="sb-clock-row"><input type="time" id="sb-alarm-time" aria-label="Alarm time">' +
+      '<button type="button" class="sb-clock-go" id="sb-alarm-set">Set</button>' +
+      '<button type="button" class="sb-clock-go" id="sb-alarm-clear" hidden>Clear</button></div>' +
+    '</div>' +
+    '<div class="sb-clock-ring" id="sb-clock-ring" hidden><span id="sb-clock-ring-msg"></span>' +
+      '<button type="button" class="sb-clock-go" id="sb-clock-stop">Stop</button></div>';
+}
+
+const sbClock = { ringTimer: null, audio: null };
+
+function sbClockFmt(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+function sbAlarmLabel(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  return sbClockFmt(d);
+}
+function sbLeftFmt(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+}
+
+function sbClockBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!sbClock.audio) sbClock.audio = new Ctx();
+    const ctx = sbClock.audio;
+    if (ctx.state === 'suspended') ctx.resume();
+    [0, 0.25, 0.5].forEach((t) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.18);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+    });
+  } catch (_) {}
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) {}
+}
+
+function sbClockRing(msg) {
+  const ring = document.getElementById('sb-clock-ring');
+  const txt = document.getElementById('sb-clock-ring-msg');
+  if (txt) txt.textContent = msg;
+  if (ring) ring.hidden = false;
+  ['sb-timer-panel', 'sb-alarm-panel'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
+  // Let it be seen even when the sidebar is tucked away.
+  showAppStatus(msg, 'done');
+  clearInterval(sbClock.ringTimer);
+  let n = 0;
+  sbClockBeep();
+  sbClock.ringTimer = setInterval(() => { if (++n >= 30) sbClockStop(); else sbClockBeep(); }, 2000);
+}
+function sbClockStop() {
+  clearInterval(sbClock.ringTimer); sbClock.ringTimer = null;
+  const ring = document.getElementById('sb-clock-ring');
+  if (ring) ring.hidden = true;
+}
+
+function sbClockTick() {
+  const now = new Date();
+  const t = document.getElementById('sb-clock-time');
+  if (!t) return;
+  t.textContent = sbClockFmt(now);
+  // Timer
+  const end = Number(localStorage.getItem('kjv-timer-end') || 0);
+  const left = document.getElementById('sb-timer-left');
+  const tBtn = document.getElementById('sb-timer-btn');
+  if (end) {
+    const ms = end - now.getTime();
+    if (ms <= 0) {
+      localStorage.removeItem('kjv-timer-end');
+      if (left) left.textContent = '';
+      tBtn && tBtn.classList.remove('is-on');
+      sbClockSyncPanels();
+      sbClockRing('⏱ Time is up.');
+    } else {
+      if (left) left.textContent = ' ' + sbLeftFmt(ms);
+      tBtn && tBtn.classList.add('is-on');
+    }
+  } else {
+    if (left) left.textContent = '';
+    tBtn && tBtn.classList.remove('is-on');
+  }
+  // Alarm (fires once when its minute comes, then clears)
+  const at = localStorage.getItem('kjv-alarm') || '';
+  const aSpan = document.getElementById('sb-alarm-at');
+  const aBtn = document.getElementById('sb-alarm-btn');
+  if (at) {
+    if (aSpan) aSpan.textContent = ' ' + sbAlarmLabel(at);
+    aBtn && aBtn.classList.add('is-on');
+    const nowHM = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const setOn = Number(localStorage.getItem('kjv-alarm-set') || 0);
+    // Due when the clock reads the alarm time, or it passed while the app was closed (within 12 h of being set).
+    const [h, m] = at.split(':').map(Number);
+    const due = new Date(setOn || now.getTime()); due.setHours(h, m, 0, 0);
+    if (setOn && due.getTime() <= setOn) due.setDate(due.getDate() + 1);
+    if (nowHM === at || (setOn && now.getTime() >= due.getTime() && now.getTime() - due.getTime() < 12 * 3600e3)) {
+      localStorage.removeItem('kjv-alarm');
+      localStorage.removeItem('kjv-alarm-set');
+      if (aSpan) aSpan.textContent = '';
+      aBtn && aBtn.classList.remove('is-on');
+      sbClockSyncPanels();
+      sbClockRing('⏰ Alarm: ' + sbAlarmLabel(at));
+    } else if (setOn && now.getTime() - due.getTime() >= 12 * 3600e3) {
+      localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
+    }
+  } else {
+    if (aSpan) aSpan.textContent = '';
+    aBtn && aBtn.classList.remove('is-on');
+  }
+}
+
+function sbClockSyncPanels() {
+  const running = !!Number(localStorage.getItem('kjv-timer-end') || 0);
+  const tc = document.getElementById('sb-timer-cancel');
+  if (tc) tc.hidden = !running;
+  const alarm = localStorage.getItem('kjv-alarm') || '';
+  const ac = document.getElementById('sb-alarm-clear');
+  if (ac) ac.hidden = !alarm;
+  const at = document.getElementById('sb-alarm-time');
+  if (at && alarm && !at.value) at.value = alarm;
+}
+
+function wireSidebarClock() {
+  const box = document.getElementById('sb-clock');
+  if (!box) return;
+  const tPanel = document.getElementById('sb-timer-panel');
+  const aPanel = document.getElementById('sb-alarm-panel');
+  const toggle = (open, other) => { other.hidden = true; open.hidden = !open.hidden; sbClockSyncPanels(); };
+  document.getElementById('sb-timer-btn').addEventListener('click', () => toggle(tPanel, aPanel));
+  document.getElementById('sb-alarm-btn').addEventListener('click', () => toggle(aPanel, tPanel));
+  const startTimer = (min) => {
+    min = Number(min);
+    if (!(min > 0)) { showAppStatus('Type the number of minutes.', 'error'); return; }
+    localStorage.setItem('kjv-timer-end', String(Date.now() + min * 60000));
+    sbClockBeepPrime();
+    tPanel.hidden = true;
+    sbClockTick(); sbClockSyncPanels();
+    showAppStatus('Timer set for ' + min + ' min.', 'done');
+  };
+  tPanel.querySelectorAll('.sb-clock-chip').forEach((b) => b.addEventListener('click', () => startTimer(b.dataset.min)));
+  document.getElementById('sb-timer-start').addEventListener('click', () => startTimer(document.getElementById('sb-timer-min').value));
+  document.getElementById('sb-timer-min').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); startTimer(e.target.value); } });
+  document.getElementById('sb-timer-cancel').addEventListener('click', () => {
+    localStorage.removeItem('kjv-timer-end'); tPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
+    showAppStatus('Timer cancelled.', 'done');
+  });
+  const setAlarm = () => {
+    const v = document.getElementById('sb-alarm-time').value;
+    if (!v) { showAppStatus('Pick a time for the alarm.', 'error'); return; }
+    localStorage.setItem('kjv-alarm', v);
+    localStorage.setItem('kjv-alarm-set', String(Date.now()));
+    sbClockBeepPrime();
+    aPanel.hidden = true;
+    sbClockTick(); sbClockSyncPanels();
+    showAppStatus('Alarm set for ' + sbAlarmLabel(v) + '.', 'done');
+  };
+  document.getElementById('sb-alarm-set').addEventListener('click', setAlarm);
+  document.getElementById('sb-alarm-time').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setAlarm(); } });
+  document.getElementById('sb-alarm-clear').addEventListener('click', () => {
+    localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
+    document.getElementById('sb-alarm-time').value = '';
+    aPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
+    showAppStatus('Alarm cleared.', 'done');
+  });
+  document.getElementById('sb-clock-stop').addEventListener('click', sbClockStop);
+  sbClockTick();
+  setInterval(sbClockTick, 1000);
+  // Catch up at once when the tab comes back into view.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sbClockTick(); });
+}
+// Browsers only allow sound after a tap: unlock audio while the user is setting the timer/alarm.
+function sbClockBeepPrime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!sbClock.audio) sbClock.audio = new Ctx();
+    if (sbClock.audio.state === 'suspended') sbClock.audio.resume();
+  } catch (_) {}
 }
 
 function wireSidebarFind() {
@@ -2003,6 +2203,7 @@ function renderShell() {
   `;
   wireFullscreenButton();
   wireSidebarFind();
+  wireSidebarClock();
   paintSidebarTop();
   paintSpellHelpButton();
 
