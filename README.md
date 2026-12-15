@@ -1,3 +1,10 @@
+## New in 8.1.1
+
+- The Shape tile talks about the pair you are on.
+  - Before, it counted every pair in the chapter, plus the outline check, so "2 of 3 read" looked like Shape work was left while Guided had moved on to Word study.
+  - Now it reads like "✓ A / A′ read · 2 later" when that pair is done, or "Read A / A′ side by side" when it is not.
+  - Hold the pointer over the tile to see every pair with ✓ or ○.
+
 ## New in 8.1.0
 
 - Chapter study has a new, tidier bar.

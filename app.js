@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.1.0';
+const APP_VERSION = '8.1.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27099,7 +27099,18 @@ function renderStudySteps(overlay) {
     const ic = (k) => '<span class="sd-ico" aria-hidden="true">' + SD_ICON[k] + '</span>';
     const tile = (k, id, lab, subTxt, title) => '<button type="button" class="sd-tile sd-' + k + (nextTile === k ? ' sd-is-next' : '') + '" id="' + id + '" title="' + attrEsc(title) + '">' + ic(k) +
       '<span class="sd-txt"><span class="sd-lab">' + escapeHtml(lab) + (nextTile === k ? '<span class="sd-next-chip">next</span>' : '') + '</span><span class="sd-sub">' + escapeHtml(subTxt) + '</span></span></button>';
-    const wsT = tally(isWords), shT = tally(isShape);
+    const wsT = tally(isWords);
+    // Shape speaks about the pair Guided is on, not the whole chapter: "2 of 3" read as work left
+    // here when the one left was a later pair. The others are named as "later".
+    const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
+    const curG = nx && !wrapped ? (m.groups || []).find((g) => (g.items || []).includes(nx)) : null;
+    const curSide = curG ? (curG.items || []).find((it) => /^side:/.test(String(it.id || ''))) : null;
+    const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
+    const laterN = sides.filter((it) => !it.done && it !== curSide).length;
+    const shSub = !sides.length ? 'Pairs side by side'
+      : curSide ? (curSide.done ? '✓ ' + pairName(curSide) + ' read' + (laterN ? ' · ' + laterN + ' later' : '') : 'Read ' + pairName(curSide) + ' side by side')
+      : sides.every((it) => it.done) ? '✓ every pair read' : sides.filter((it) => it.done).length + ' of ' + sides.length + ' pairs read';
+    const shTitle = sides.map((it) => (it.done ? '✓ ' : '○ ') + pairName(it) + (it === curSide ? ' (the pair you are on)' : '')).join('\n');
     const gSub = wrapped ? '✅ Wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · the rest is optional'
       : nx ? 'Next: ' + (nx.barLabel || nx.label) : '✓ Every step done';
     let html = '<div class="sd">' +
@@ -27109,7 +27120,7 @@ function renderStudySteps(overlay) {
           '<span class="sd-bar" aria-hidden="true"><i style="width:' + (m.total ? Math.round(100 * m.done / m.total) : 0) + '%"></i></span></button>' +
         (nx && !wrapped ? '<button type="button" class="gdc-bar-go sd-go" title="' + attrEsc((nx.goLabel || 'Go') + ': ' + (nx.barLabel || nx.label)) + '">' + 'Go ›' + '</button>' : '') +
       '</div>' +
-      (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', (shT.total ? shT.done + ' of ' + shT.total + ' read' : 'Pairs side by side'), 'See a section beside its partner, with shared and repeated words') : '') +
+      (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +
       tile('ws', 'cs-ws-btn', 'Word study', nextTile === 'ws' && nx.status ? nx.status : sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: what is done, what is next') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
       (hasStructure ? '<button type="button" class="sd-tile sd-cmp" id="cs-compare-btn" hidden>Compare</button>' : '') +
