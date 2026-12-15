@@ -6581,3 +6581,4 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .gfx-vh span { font-weight: 400; color: var(--text-dim); font-size: 0.85rem; }
 .gfx-v { margin: 0 0 0.35rem; line-height: 1.5; font-size: 0.98rem; }
 .gfx-v sup { color: var(--text-dim); font-size: 0.7rem; }
+.wsg-place { font-size: 0.8rem; color: var(--text-dim); margin-left: 0.3rem; white-space: nowrap; }

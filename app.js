@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.1';
+const APP_VERSION = '8.2.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23735,14 +23735,12 @@ function wsNoteHere(kept, e, l) {
 }
 // On reading pages (Teaching point, Commentary, all-words list): one short line, not the same text again.
 function wsCoverHtml(kept, e, cls) {
-  const list = wsCoverList(kept, e);
-  if (!list.length) return '';
-  const by = new Map();
-  list.forEach((x) => { const k = x.cover.from.id; if (!by.has(k)) by.set(k, { from: x.cover.from, labels: [] }); by.get(k).labels.push(x.label + ' (your note for ' + x.cover.label + ')'); });
-  return [...by.values()].map((g) => '<div class="ws-cover-line' + (cls ? ' ' + cls : '') + '">✓ ' + escapeHtml(g.labels.join('; ')) + ' — already written on “' + escapeHtml(g.from.text) + '” kept for ' + escapeHtml(wsScopeName(g.from.scope)) + '</div>').join('');
+  // v8.2.2: the note itself, as in every other list: "In A′: …", not a pointer to where it was written.
+  return wsCoverList(kept, e).map((x) => '<div class="' + (cls || 'cs-ws-why') + '"><span class="ws-note-lab">In ' + escapeHtml(x.label) +
+    (x.cover.label !== x.label ? ' (for ' + escapeHtml(x.cover.label) + ' as a whole)' : '') + ':</span> ' + escapeHtml(x.cover.text).replace(/\n/g, '<br>') + '</div>').join('');
 }
 function wsCoverPlain(kept, e) {
-  return wsCoverList(kept, e).map((x) => 'In ' + x.label + ' (as written for ' + x.cover.label + '): ' + x.cover.text).join('\n  ');
+  return wsCoverList(kept, e).map((x) => 'In ' + x.label + (x.cover.label !== x.label ? ' (for ' + x.cover.label + ' as a whole)' : '') + ': ' + x.cover.text).join('\n  ');
 }
 function wsgNeeds(e, w, hasOutline, kept) {
   if (wsCounted(e)) return [];
@@ -23821,6 +23819,15 @@ function wsgModel(ctx) {
     const focus = g.unit.els.map((e) => e.label);
     const rank = (it) => WSX_ORDER.indexOf(wsxCat(it.e, focus));
     g.items = g.items.map((it, k) => ({ it, k })).sort((a, b) => rank(a.it) - rank(b.it) || a.k - b.k).map((x) => x.it);
+    // v8.2.2: the places of one word sit together (people for A / A′, then people for A.1 / A′),
+    // each row naming its place, so a word kept twice reads as one word in two places.
+    const out = [];
+    g.items.forEach((it) => {
+      if (out.includes(it)) return;
+      out.push(it);
+      g.items.forEach((x) => { if (!out.includes(x) && wsSameMatch(x.e, it.e)) { x.again = true; out.push(x); } });
+    });
+    g.items = out;
   });
   const items = groups.reduce((a, g) => a.concat(g.items), []);
   return { units, groups, items, done: items.filter((x) => !x.needs.length).length };
@@ -23862,6 +23869,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
 
   const headHtml = (it) => '<span class="gdc-chk wsg-chk" aria-hidden="true">' + (it.needs.length ? '' : '✓') + '</span>' +
     '<span class="gdc-lab"><b class="wsg-text">' + escapeHtml(it.e.text) + '</b> ' + wsTagPill(it.e.tag) +
+    ' <span class="wsg-place">' + (it.again ? 'also ' : '') + 'kept for ' + escapeHtml(wsScopeName(it.e.scope)) + '</span>' +
     '<span class="gdc-st">' + (st.ctx.s ? escapeHtml(wsSummaryText(it.e, it.w) || 'not found') + ' · ' : '') + '<span class="' + (it.needs.length ? 'wsg-need' : 'wsg-ok') + '">' + escapeHtml(wsgNeedText(it.needs)) + '</span></span></span>' +
     '<span class="wsg-arrow">' + (st.open === it.e.id ? '▾' : '▸') + '</span>';
   const groupCount = (g) => (g.items.length ? g.items.filter((x) => !x.needs.length).length + ' of ' + g.items.length + ' done' : 'no words yet');
@@ -23983,7 +23991,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
         (g.unit ? (() => {
           // v7.84.0: next, aim a little wider: these words against the whole chapter.
           const labs = g.unit.els.map((e) => e.label);
-          const ts = vsTasks(ctx.book, ctx.chapter, ctx.s, ctx.kept, labs);
+          const ts = vsTasks(ctx.book, ctx.chapter, ctx.s, ctx.kept, labs).filter((t) => g.items.some((x) => !wsCounted(x.e) && wsSameMatch(x.e, t.e)));
           if (!ts.length) return '';
           const d = ts.filter((t) => t.done).length;
           return '<button type="button" class="wsg-vs" data-labels="' + attrEsc(labs.join('|')) + '">🔭 ' + escapeHtml(labs.join(' / ')) + ' against the whole chapter · ' + d + ' of ' + ts.length + (d === ts.length ? ' ✓' : '') + ' ›</button>';
@@ -25135,7 +25143,7 @@ async function openGuidedStudy(opts = {}) {
         const mine = list.filter((e) => { const sc = e.scope || {}; return sc.label === st.label || (sc.labels || []).includes(st.label); });
         if (!kept.isConnected) return;
         kept.innerHTML = mine.length ? '<p class="gd-note-q">In your word study for ' + escapeHtml(st.label) + ':</p><ul>' + mine.map((e) => '<li><b>' + escapeHtml(e.text) + '</b>' +
-          (() => { const n = wsNoteHere(list, e, st.label); return n ? '<div class="gd-ws-why">' + (n.from ? '<span class="ws-note-lab">✓ as written for ' + escapeHtml(n.from) + ':</span> ' : '') + escapeHtml(n.text) + '</div>'
+          (() => { const n = wsNoteHere(list, e, st.label); return n ? '<div class="gd-ws-why">' + '' + escapeHtml(n.text) + '</div>'
             : wsCounted(e) ? '<div class="gd-ws-why ws-note-dim">Just counted — no note needed.</div>' : '<div class="gd-ws-why ws-note-none">No note for ' + escapeHtml(st.label) + ' yet.</div>'; })() + '</li>').join('') + '</ul>' : '';
       });
     }
@@ -26022,9 +26030,11 @@ async function gdcModel(overlay) {
     const only = u.els.length === 2 ? 'only in ' + name : 'only in ' + name + ', used more than once';
     const n = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
     const it = { id: 'words:' + u.key, label: 'Word study', barLabel: 'Word study, ' + name,
-      status: missing ? n(mine.length, 'word') + ' · ' + missing + ' need' + (missing === 1 ? 's' : '') + ' a note for a section'
-        : (mine.length ? n(mine.length, 'word') + ' of its own · all noted' : 'no words of its own yet') +
-          (marks.length ? ' · ' + n(marks.length, 'word') + ' ' + only + ' to look at' : mine.length ? '' : ' · tick when you have compared them'),
+      // v8.2.2: said plainly: how many words, whether they are noted, and what to do when there are none.
+      status: missing ? n(mine.length, 'word') + ' · ' + missing + ' still need' + (missing === 1 ? 's' : '') + ' a note'
+        : mine.length ? n(mine.length, 'word') + ' · all noted'
+        : marks.length ? 'no words kept yet · ' + n(marks.length, 'word') + (u.els.length === 2 ? ' appear in both ' + u.els.map((e) => e.label).join(' and ') + ' and nowhere else' : ' repeat only here') + ': keep the ones that matter'
+        : 'no words kept yet: find the words that tie ' + name,
       auto: mine.length > 0 && !missing, manual: true, go: { kind: 'wsg', unit: u.key }, unit: u, goLabel: 'Go' };
     // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
     if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
@@ -26041,8 +26051,14 @@ async function gdcModel(overlay) {
   const vsAll = vsTasks(book, chapter, s, kept, []);
   const vsItem = (u) => {
     const labs = u.els.map((e) => e.label);
-    const ts = vsAll.filter((t) => labs.includes(t.label));
+    // v8.2.2: only the words you kept for this pair (or its parts): a word kept for another pair is
+    // set against the chapter there. Before the pair has words, this step waits for them.
+    const touchesU = (l) => labs.some((X) => l === X || String(l).indexOf(X + '.') === 0);
+    const own = kept.filter((e) => !wsCounted(e) && wsScopeLabels(e).some(touchesU));
+    const ts = vsAll.filter((t) => labs.includes(t.label) && own.some((e) => wsSameMatch(e, t.e)));
     const done = ts.filter((t) => t.done).length;
+    if (!own.length) return { id: 'vs:' + u.key, label: labs.join(' / ') + ' against the whole chapter', barLabel: labs.join(' / ') + ' vs. chapter',
+      status: 'after you keep words for ' + labs.join(' / '), auto: false, manual: true, go: { kind: 'wsg', unit: u.key }, goLabel: 'Go' };
     return { id: 'vs:' + u.key, label: labs.join(' / ') + ' against the whole chapter', barLabel: labs.join(' / ') + ' vs. chapter',
       status: ts.length ? done + ' of ' + ts.length + ' word' + (ts.length === 1 ? '' : 's') + ' compared' : 'no word here is also used elsewhere in the chapter',
       auto: ts.length > 0 && done === ts.length, preMarked: !ts.length, manual: true, go: { kind: 'vsch', labels: labs }, goLabel: 'Go' };
@@ -26793,7 +26809,7 @@ async function openWordSort(overlay, opts = {}) {
   let keptNow = [];
   // Its own notes, then any section covered by a note already written on the same word (v8.0.1).
   const noteLines = (e) => wsNoteLines(e, s.elements.map((el) => el.label)).concat(wsVsLines(e, s.elements.map((el) => el.label)))
-    .concat(wsCounted(e) ? [] : wsCoverList(keptNow, e).map((x) => ({ label: x.label + ' ✓ as written for ' + x.cover.label + ' (' + wsScopeName(x.cover.from.scope) + ')', text: x.cover.text })));
+    .concat(wsCounted(e) ? [] : wsCoverList(keptNow, e).map((x) => ({ label: x.label + (x.cover.label !== x.label ? ' (for ' + x.cover.label + ' as a whole)' : ''), text: x.cover.text })));
   const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
   const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key' + (e.rankAuto === 'notes' ? ' <small>(you wrote notes on it)</small>' : e.rankAuto ? ' <small>(as you chose for this word elsewhere)</small>' : '') + '</span>'
     : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted' + (e.rankAuto ? ' <small>(as you chose for this word elsewhere)</small>' : '') + '</span>'

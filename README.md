@@ -1,3 +1,12 @@
+## New in 8.2.2
+
+- **Word study screen:** a word kept in two places is listed together and each row names its place ("people — kept for A / A′", then "people — also kept for A.1 / A′"), so it reads as one word in two places.
+- **No more pointer lines anywhere.** Where a note you already wrote covers a place, your note is shown ("In A′: …", or "In A.1 (for A as a whole): …") in Read it as a story, Shape's word list, Teaching point's leading words, Guided and Key or just counted.
+- **Plain words in Guided's Word study lines:**
+  - "8 words · all noted"
+  - "no words kept yet · 5 words appear in both B and B′ and nowhere else: keep the ones that matter"
+- **"Against the whole chapter" waits for the pair's own words.** B / B′ no longer showed "0 of 5" before you had kept a word for it (it was counting A / A′ words found in B).
+
 ## New in 8.2.1
 
 - Teaching point shows the words that tie a pair the same way as everywhere else: one card per word, with your notes for each side and the Together note, and no pointer lines.
