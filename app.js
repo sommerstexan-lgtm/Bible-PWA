@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.88.0';
+const APP_VERSION = '7.89.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6909,10 +6909,16 @@ function wsMountPanel(cmp, panel, ctx) {
     paint(true);
     if (scroller && anchor && above) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
   };
+  // v7.89.0: aim small. The counts are for the texts on screen (B′.3 and B′.1), not the chapter.
+  const hereUnits = wsScopeSections(structure, myScope, subs);
+  const hereHits = (e) => hereUnits.map((u) => ({ label: u.label, hits: wsFind(e, sectionVerses(book, chapterNum, u.range), book.id + '.' + chapterNum) }));
   const entryHtml = (e) => {
     const w = where(e);
     const open = openId === e.id;
-    const counts = w.per.map((x) => '<span class="ws-cnt' + (x.hits.length ? '' : ' ws-zero') + '">' + escapeHtml(x.label) + ' ×' + x.hits.length + '</span>').join(' ');
+    const hh = hereHits(e);
+    const inHere = hh.some((x) => x.hits.length);
+    const counts = (inHere ? hh : w.per).map((x) => '<span class="ws-cnt' + (x.hits.length ? '' : ' ws-zero') + '">' + escapeHtml(x.label) + ' ×' + x.hits.length + '</span>').join(' ') +
+      (wsScopeKey(e.scope) !== wsScopeKey(myScope) ? ' <span class="ws-kept-for">kept for ' + escapeHtml(wsScopeName(e.scope)) + '</span>' : '');
     let body = '';
     if (open) {
       body = '<div class="ws-body">' +
@@ -6965,11 +6971,28 @@ function wsMountPanel(cmp, panel, ctx) {
           (c.why ? '<span class="ws-cand-why">' + escapeHtml(c.why) + '</span>' : '') + '</label>').join('') +
         '<div class="ws-review-btns">' + (review.length ? '<button type="button" class="ws-review-add">Add ' + review.filter((c) => c.on).length + '</button>' : '') + '<button type="button" class="ws-review-cancel">' + (review.length ? 'Cancel' : 'Close') + '</button></div></div>';
     }
+    // v7.89.0: grouped by where each word stands in the texts on screen: in both first, then each
+    // alone; the chapter's other words folded at the end, for the chapter step.
+    if (hereUnits.length) {
+      const pres = mine.map((e) => ({ e, on: hereHits(e).map((x) => x.hits.length > 0) }));
+      const L = hereUnits.map((u) => u.label);
+      const grpH = (h, list, hint) => (list.length ? '<div class="wsc-grp-h">' + escapeHtml(h) + ' (' + list.length + ')</div>' + (hint || '') + list.map((x) => entryHtml(x.e)).join('') : '');
+      const none = pres.filter((x) => !x.on.some(Boolean));
+      if (L.length === 2) {
+        const both = pres.filter((x) => x.on[0] && x.on[1]);
+        html += grpH('In both ' + L[0] + ' and ' + L[1], both) +
+          (!both.length && mine.length ? '<p class="wsc-none">None of your kept words is in both. Check the shared words above, and the Hebrew below, for a link the list does not hold yet.</p>' : '') +
+          grpH('Only in ' + L[0], pres.filter((x) => x.on[0] && !x.on[1])) + grpH('Only in ' + L[1], pres.filter((x) => !x.on[0] && x.on[1]));
+      } else html += grpH('In ' + L[0], pres.filter((x) => x.on[0]));
+      if (none.length) html += '<details class="ws-elsewhere"><summary>Not in ' + escapeHtml(L.join(' or ')) + ' — your other chapter words (' + none.length + ')</summary>' + none.map((x) => entryHtml(x.e)).join('') + '</details>';
+      if (L.length === 2) html += wshPanelHtml(hereUnits[0], hereUnits[1], false, book.id, chapterNum);
+    } else {
     // v7.83.0: the same groups and chips as every word list.
     const thisC = !myScope || myScope.type === 'chapter' ? 'chapter' : myScope.type === 'pair' ? 'pair' : 'sect';
     html += wsxGroupsHtml([{ c: thisC, n: forThis.length, title: pairLabels ? 'This pair' : 'This section', chip: pairLabels ? 'This pair' : 'This section', html: forThis.map(entryHtml).join('') }]
       .concat(ownGroups.map(([l, list]) => ({ c: 'sect', n: list.length, title: 'In ' + l + ' only', chip: WSX_NAMES.sect, html: list.map(entryHtml).join('') })))
       .concat(thisC === 'chapter' ? [] : [{ c: 'chapter', n: chapter.length, title: 'Whole chapter', html: chapter.map(entryHtml).join('') }]));
+    }
     if (!mine.length && !review) html += '<p class="ws-empty">Tap any word in the verses (or a word above, or under Repeated here), then <b>＋ Add to word study</b> in the tray at the bottom. Where it occurs is filled in for you; you write only why it matters.</p>';
     panel.innerHTML = html;
     wire();
@@ -7302,7 +7325,7 @@ function wshRoot(id) {
 // A short meaning: Strong's own words, or the lexicon outline's first line where those are only
 // about the word's form ("dual of an unused singular …").
 function wshMean(id) {
-  const g = strongsShortGloss(id);
+  const g = strongsShortGloss(id).replace(/^(?:properly|literally|figuratively),\s*/i, '').replace(/^a\s+/i, '');
   if (g && !/\b(unused|dual|plural|singular)\b|\{/.test(g)) return g;
   const e = strongsGlossMap && strongsGlossMap[id];
   const line = String((e && e.outline) || '').split('\n').map((l) => l.replace(/^\s*-\s*/, '').trim()).find((l) => /[a-z]/i.test(l) && !/^\(|^adj$/i.test(l));
@@ -7385,8 +7408,8 @@ function wshCompareHtml(book, chapter, a, b, kept) {
   if (vis.length) html += '<details class="wsh-vis"><summary>Same Hebrew, same English — you can already see these (' + vis.length + ')</summary>' + vis.map(row).join('') + '</details>';
   return html;
 }
-function wshPanelHtml(a, b, open) {
-  return '<details class="wsh"' + (open ? ' open' : '') + ' data-a="' + attrEsc(a.label) + '" data-ar="' + attrEsc(a.range) + '" data-b="' + attrEsc(b.label) + '" data-br="' + attrEsc(b.range) + '">' +
+function wshPanelHtml(a, b, open, bookId, chapter) {
+  return '<details class="wsh"' + (open ? ' open' : '') + (bookId ? ' data-bk="' + attrEsc(bookId) + '" data-ch="' + attrEsc(chapter) + '"' : '') + ' data-a="' + attrEsc(a.label) + '" data-ar="' + attrEsc(a.range) + '" data-b="' + attrEsc(b.label) + '" data-br="' + attrEsc(b.range) + '">' +
     '<summary class="sn-q-label">🔤 The Hebrew under the English — ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + '</summary><div class="wsh-body">Looking…</div></details>';
 }
 function wshCtx() {
@@ -7400,7 +7423,11 @@ async function wshFill(d) {
   d._wshDone = true;
   const body = d.querySelector('.wsh-body');
   const ok = await ensureStrongs();
-  const c = wshCtx();
+  let c = wshCtx();
+  if (d.dataset.bk) {
+    const bk = (typeof books !== 'undefined' && Array.isArray(books)) ? books.find((x) => x.id === d.dataset.bk) : null;
+    if (bk) c = { book: bk, chapter: Number(d.dataset.ch), kept: c && c.book && c.book.id === bk.id ? c.kept : [] };
+  }
   if (!ok || !c) { body.innerHTML = '<p class="wsc-none">The Hebrew tags could not be loaded.</p>'; d._wshDone = false; return; }
   try {
     body.innerHTML = wshCompareHtml(c.book, c.chapter, { label: d.dataset.a, range: d.dataset.ar }, { label: d.dataset.b, range: d.dataset.br }, c.kept);
@@ -8159,12 +8186,14 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const compareTargetsFor = (row, sub, k) => {
     const out = [];
     const partner = shape.rows.find((r) => !r.ghost && r.el && r.index === row.partnerIndex);
+    // v7.89.0: aim small, in order: 1 its partner, 2 its own section's other parts, then the
+    // partner's parts; the whole chapter is the last step (its own button).
+    if (partner) out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex, step: 1 });
+    sub.items.forEach((x, j) => { if (j !== k) out.push({ label: x.label, range: x.range, note: x.note, colorIndex: row.colorIndex, step: 2 }); });
     if (partner) {
-      out.push({ label: partner.el.label, range: partner.el.range, note: partner.el.note, colorIndex: partner.colorIndex });
       const psub = subsFor(partner);
-      if (psub) psub.items.forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex }));
+      if (psub) psub.items.forEach((x) => out.push({ label: x.label, range: x.range, note: x.note, colorIndex: partner.colorIndex, step: 3 }));
     }
-    sub.items.forEach((x, j) => { if (j !== k) out.push({ label: x.label, range: x.range, note: x.note, colorIndex: row.colorIndex }); });
     return out;
   };
   let subCompare = null; // label of what the open part is read beside; '' = alone
@@ -8207,9 +8236,15 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     }
     cmp.innerHTML = '<div class="shape-sub">' + escapeHtml(it.label) + (target ? ' beside ' + escapeHtml(target.label) : '') + ' — part ' + (k + 1) + ' of ' + sub.items.length + ' in ' + escapeHtml(row.el.label) + (pat ? ' · ' + escapeHtml(pat) : '') + '</div>' +
       (sub.inner ? '<p class="shape-why"><b>Inner shape of ' + escapeHtml(row.el.label) + ':</b> ' + escapeHtml(sub.inner) + '</p>' : '') +
-      (targets.length ? '<p class="shape-hint shape-cmpwith">Read ' + escapeHtml(it.label) + ' beside: ' +
-        targets.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + escapeHtml(t.label) + '</button>').join(' ') +
-        ' <button type="button" class="shape-chip shape-cmpjump" data-cmp="" aria-pressed="' + (target ? 'false' : 'true') + '">' + escapeHtml(it.label) + ' alone</button></p>' : '') +
+      (targets.length ? '<div class="shape-hint shape-cmpwith shape-steps"><b>Aim small — read ' + escapeHtml(it.label) + ' beside, in order:</b>' +
+        [1, 2, 3].map((n) => {
+          const ts = targets.filter((t) => t.step === n);
+          if (!ts.length) return '';
+          const lab = n === 1 ? 'Its match' : n === 2 ? 'Its own section' : 'The match’s parts';
+          return '<div class="shape-step"><span class="shape-step-n">' + n + '</span> ' + lab + ': ' + ts.map((t) => '<button type="button" class="shape-chip shape-cmpjump" data-cmp="' + escapeHtml(t.label) + '" aria-pressed="' + (target && t.label === target.label ? 'true' : 'false') + '">' + escapeHtml(t.label) + '</button>').join(' ') + '</div>';
+        }).join('') +
+        '<div class="shape-step"><span class="shape-step-n">' + (targets.some((t) => t.step === 3) ? 4 : 3) + '</span> Then: <button type="button" class="shape-chip wsl-act" data-act="vs" data-l="' + escapeHtml(it.label) + '">🔭 ' + escapeHtml(it.label) + ' against the whole chapter</button>' +
+        ' <button type="button" class="shape-chip shape-cmpjump" data-cmp="" aria-pressed="' + (target ? 'false' : 'true') + '">' + escapeHtml(it.label) + ' alone</button></div></div>' : '') +
       body +
       '<div class="shape-actions" style="margin-top:0"><button type="button" class="shape-listen">▶ Listen to ' + escapeHtml(it.label) + '</button></div>' +
       (k + 1 < sub.items.length ? '<p class="shape-hint">When it ends, Continue reads ' + escapeHtml(sub.items[k + 1].label) + '.</p>' : '') +
