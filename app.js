@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.4';
+const APP_VERSION = '8.2.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24061,7 +24061,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
           const what = nx.barLabel || nx.label;
           fin.innerHTML = '<span>Next in your study: <b>' + escapeHtml(/^[A-Z][′'.\d]*$/.test(what) ? 'Section ' + what : what) + '</b>' + (nx.status ? ' <span class="gdc-st">' + escapeHtml(nx.status) + '</span>' : '') + '</span>' +
             '<span class="wsg-fin-btns"><button type="button" class="gdc-go wsg-fin-go">' + escapeHtml(nx.goLabel || 'Go') + ' ›</button><button type="button" class="gdc-go wsg-fin-all" title="The whole checklist">All steps</button></span>';
-          $('.wsg-fin-go', fin).onclick = () => { close(); if (nx.go === 'match') openGuidedChecklist(overlay); else gdcGo(overlay, nx); };
+          $('.wsg-fin-go', fin).onclick = () => { close(); gdcGo(overlay, nx); };
           $('.wsg-fin-all', fin).onclick = () => { close(); openGuidedChecklist(overlay); };
         }
         const t = $('.wsg-fin-tp', fin);
@@ -26002,7 +26002,7 @@ async function gdcModel(overlay) {
         const nm = (st) => (seen(st) ? '✓ ' : '') + (st.with === '*chapter' ? 'the chapter' : st.with);
         const status = [1, 2, 3].map((n) => { const ss = steps.filter((st) => st.n === n); return ss.length ? n + ' ' + ss.map(nm).join(', ') : ''; }).filter(Boolean).join(' · ');
         out.push({ id: 'aim:' + part.label, label: part.label + ': compare, aim small', barLabel: part.label + ' compared', status, indent: true,
-          auto: !nextSt, manual: true, goLabel: 'Go',
+          auto: !nextSt, manual: true, goLabel: 'Go', seenN: steps.filter(seen).length, ofN: steps.length,
           go: { kind: 'aim', sect: el.label, part: part.label, with: nextSt ? nextSt.with : steps[0].with } });
       });
     });
@@ -26126,7 +26126,7 @@ async function gdcModel(overlay) {
         });
         parts.forEach((lab) => {
           const a = aims.find((x) => x.id === 'aim:' + lab);
-          if (a) stages.push({ name: parts.length > 1 ? lab + ' read beside' : 'read beside', done: a.auto || !!marks[a.id], go: a.go });
+          if (a) stages.push({ name: parts.length > 1 ? lab + ' read beside' : 'read beside', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], go: a.go });
         });
         if (pk) {
           const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
@@ -26344,6 +26344,8 @@ function gdcFinish(m) {
 // Go: the place to do it.
 async function gdcGo(overlay, it) {
   if (it && it.id) overlay._gdcLast = it.id;
+  // v8.2.5: "Which parts match" is chosen right in Guided: open it there, at that line, chooser open.
+  if (it && it.go === 'match' && it.unit) { (overlay._gdcOpen || (overlay._gdcOpen = {}))['match:' + it.unit.key] = true; return openGuidedChecklist(overlay); }
   if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs.find((x) => /^side:/.test(String(x.id))) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back })).finally(() => { overlay._gdcLast = it.id; }); }
   const book = chapterStudyBook();
   if (!book || !chapterStudy) return;
@@ -27297,10 +27299,13 @@ function renderStudySteps(overlay) {
       : curSide ? (curSide.done ? '✓ ' + pairName(curSide) + ' read' + (laterN ? ' · ' + laterN + (laterN === 1 ? ' more pair' : ' more pairs') + ' later' : '') : 'Read ' + pairName(curSide) + ' side by side')
       : sides.every((it) => it.done) ? '✓ every pair read' : sides.filter((it) => it.done).length + ' of ' + sides.length + ' pairs read';
     const shTitle = sides.map((it) => (it.done ? '✓ ' : '○ ') + pairName(it) + (it === curSide ? ' (the pair you are on)' : '')).join('\n');
+    // v8.2.5: a reading step has three pieces; name the one Go opens, so you see it move on.
+    const nxPiece = nx && /^step:look/.test(String(nx.id || '')) && nx.subs ? nx.subs.find((x) => !x.done) : null;
+    const nxName = nx ? (nxPiece ? (nxPiece.barLabel || nxPiece.label).replace(/^Shape: /, 'Read ') : (nx.barLabel || nx.label)) : '';
     const gSub = wrapped ? '✅ Wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · the rest is optional'
-      : nx ? 'Next: ' + (nx.barLabel || nx.label) : '✓ Every step done';
+      : nx ? 'Next: ' + nxName : '✓ Every step done';
     let html = '<div class="sd">' +
-      '<div class="sd-tile sd-guided" title="' + attrEsc(nx && !wrapped ? 'Next: ' + (nx.barLabel || nx.label) + (nx.status ? ' — ' + nx.status : '') : 'The checklist for this chapter') + '">' +
+      '<div class="sd-tile sd-guided" title="' + attrEsc(nx && !wrapped ? 'Next: ' + nxName + (nx.status ? ' — ' + nx.status : '') : 'The checklist for this chapter') + '">' +
         '<button type="button" class="gdc-open sd-main">' + ic('guided') +
           '<span class="sd-txt"><span class="sd-lab">Guided <span class="sd-count">' + m.done + ' / ' + m.total + '</span></span><span class="sd-sub">' + escapeHtml(gSub) + '</span></span>' +
           '<span class="sd-bar" aria-hidden="true"><i style="width:' + (m.total ? Math.round(100 * m.done / m.total) : 0) + '%"></i></span></button>' +
@@ -27334,7 +27339,7 @@ function renderStudySteps(overlay) {
     if (csTp) csTp.onclick = () => openTeachingPoint(overlay);
     box.querySelectorAll('.gdc-open').forEach((b) => { b.onclick = () => openGuidedChecklist(overlay); });
     const go = box.querySelector('.gdc-bar-go');
-    if (go) go.onclick = () => (nx.go === 'match' ? openGuidedChecklist(overlay) : gdcGo(overlay, nx));
+    if (go) go.onclick = () => gdcGo(overlay, nx);
     paintStudyCompareBtn(overlay);
     document.querySelectorAll('.gdc-overlay').forEach((o) => { if (o._repaint) o._repaint(); });
   }).catch(() => {});

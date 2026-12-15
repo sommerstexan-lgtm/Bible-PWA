@@ -1,3 +1,9 @@
+## New in 8.2.5
+
+- "Which parts match": Go opens Guided at that line with the choices showing. Before, Go only opened the list, and the step could not be finished from the dock.
+- Reading a pair: the dock names the piece Go opens next ("Read B′ in the reader", then "Read B and B′ side by side"), so you can see it move forward.
+- The parts: "read beside" shows its count (1/3, 2/3) as you read a part beside its match, its sister part and the chapter.
+
 ## New in 8.2.4
 
 - Key verse view writer: the box tabs now read Key verse, Before the key, After the key, Unresolved (they all said the chapter name before).
