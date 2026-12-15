@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.1.1';
+const APP_VERSION = '8.1.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6217,7 +6217,7 @@ function wsMarkOf(kept, m, labels) {
 function wsMarkTitle(kept, m, labels, mark) {
   if (mark === 'noted') return '✓ In your word study, with your notes' + ((labels || []).length ? ' for ' + labels.join(' and ') : '');
   if (mark === 'kept') return '🔑 Key word — no notes yet';
-  if (mark === 'tosort') return '? Kept, not sorted yet: Key or Just counted';
+  if (mark === 'tosort') return '? Kept, not decided yet: Key or Just counted?';
   if (mark === 'counted') return '# Just counted — counted in your study, no note needed';
   if (mark === 'partial') {
     const list = (kept || []).filter((e) => wsSameMatch(e, m));
@@ -6538,7 +6538,7 @@ function wsNotesHtml(e, order, opts) {
   return wsNoteLines(e, order).concat(wsVsLines(e, order).map((n) => Object.assign({ vs: true }, n))).map((n) => {
     if (n.vs) return '<div class="' + (o.cls || 'cs-ws-why') + ' ws-note-vs"><span class="ws-note-lab">' + escapeHtml(n.label) + ' vs. the chapter:</span> ' + escapeHtml(n.text).replace(/\n/g, '<br>') + '</div>';
     const dim = o.focus && n.label && n.label !== o.focus && n.label !== o.focusBase;
-    const lab = n.label ? 'In ' + n.label : (wsTogetherName(e) ? wsTogetherName(e) + (wsUnsorted(e) ? ' (not yet sorted by section)' : '') : '');
+    const lab = n.label ? 'In ' + n.label : (wsTogetherName(e) ? wsTogetherName(e) + (wsUnsorted(e) ? ' (not yet split by section)' : '') : '');
     return '<div class="' + (o.cls || 'cs-ws-why') + (dim ? ' ws-note-dim' : '') + '">' + (lab ? '<span class="ws-note-lab">' + escapeHtml(lab) + ':</span> ' : '') +
       escapeHtml(n.text).replace(/\n/g, '<br>') + '</div>';
   }).join('');
@@ -6588,7 +6588,7 @@ function wsCompareHtml(kept, A, B) {
     return '<div class="wsc-row"><div class="wsc-word"><b>' + escapeHtml(e.text) + '</b>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="wsc-sc">' + escapeHtml(wsScopeName(e.scope)) + '</span></div>' +
       '<div class="wsc-col">' + col(e, A) + '</div><div class="wsc-col">' + col(e, B) + '</div>' +
-      (uns ? '<div class="wsc-tog wsc-uns"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(uns) + '</div>'
+      (uns ? '<div class="wsc-tog wsc-uns"><span class="ws-note-lab">Not yet split by section:</span> ' + escapeHtml(uns) + '</div>'
         : tog ? '<div class="wsc-tog"><span class="ws-note-lab">Together:</span> ' + escapeHtml(tog).replace(/\n/g, '<br>') + '</div>' : '') +
       '</div>';
   };
@@ -6837,7 +6837,7 @@ function wsEditor(box, o) {
     '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
-      '<button type="button" class="ws-ed-sorted" title="The rest is about both: stop asking">Sorted ✓</button></div>' : '');
+      '<button type="button" class="ws-ed-sorted" title="The rest is about both: stop asking">Done splitting ✓</button></div>' : '');
   $$('.ws-ed-sense', box).forEach((sel) => {
     sel.onchange = async () => {
       const f = sel.dataset.f;
@@ -7297,7 +7297,7 @@ async function openRepeats(book, chapterNum) {
         (strongsShortGloss(it.strong) ? ' “' + escapeHtml(strongsShortGloss(it.strong)) + '”' : '') + ' · in the KJV: ' +
         escapeHtml((it.rend || []).map((r) => r[0] + ' ' + r[1]).join(', ')) + '</span>' : '') +
       (it.notes.length ? '<span class="rep-notes">' + escapeHtml(it.notes.join(' · ')) + '</span>' : '') +
-      (isKept(it) ? ({ noted: '<span class="rep-kept">✓ in word study, with your notes</span>', counted: '<span class="rep-kept rep-kept-bare"># just counted, no note needed</span>', tosort: '<span class="rep-kept rep-kept-bare">? in word study, not sorted yet</span>' }[wsMarkOf(kept, it)] || '<span class="rep-kept rep-kept-bare">🔑 key word, no notes yet</span>') : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
+      (isKept(it) ? ({ noted: '<span class="rep-kept">✓ in word study, with your notes</span>', counted: '<span class="rep-kept rep-kept-bare"># just counted, no note needed</span>', tosort: '<span class="rep-kept rep-kept-bare">? in word study: Key or just counted? not decided yet</span>' }[wsMarkOf(kept, it)] || '<span class="rep-kept rep-kept-bare">🔑 key word, no notes yet</span>') : '<button type="button" class="rep-keep" data-idx="' + idx + '" title="Keep in your word study for the whole chapter">＋ Keep</button>') +
       '</div>';
   };
   const textHtml = () => {
@@ -8095,7 +8095,7 @@ function csWsBlockHtml(ctx, unit) {
               return (close.length ? '<div class="cs-ws-else"><span class="ws-note-lab">Your notes nearby:</span>' + close.map(line).join('') + '</div>' : '') +
                 (far.length ? '<details class="cs-ws-else cs-ws-wide"><summary>Wider — for the chapter step (' + far.length + ')</summary>' + far.map(line).join('') + '</details>' : '');
             })() + '</div>') +
-          (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet sorted by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
+          (wsUnsorted(e) ? '<div class="cs-ws-why ws-note-dim"><span class="ws-note-lab">Not yet split by section:</span> ' + escapeHtml(String(e.why || '').trim()) + '</div>' : '');
       })() + '</li>';
     const by = wsxSplit(keptHere, [unit.label], (x) => x.e);
     const partnerName = unit.partners.length ? unit.partners.map((p) => unit.label + ' / ' + p.label).join(', ') : 'the pair';
@@ -8130,7 +8130,7 @@ function csWsBlockHtml(ctx, unit) {
   found += '<p class="cs-ws-line"><span class="cs-ws-lab">Repeated in ' + escapeHtml(unit.label) + ':</span> ' +
     (reps.length ? reps.map((r) => chip(r.word, { type: 'sect', label: unit.label }, r.count)).join(' ') : '<i>no word is used twice</i>') + '</p>';
   html += '<div class="cs-ws-found"><p class="cs-ws-h">Found in the verses' + (unit.partners.length ? '' : (unit.isPart ? ' (this part has no matching part)' : '')) + '</p>' + found +
-    '<p class="cs-ws-hint">✓ your note for ' + escapeHtml(unit.label) + ' · ◐ notes elsewhere, none for ' + escapeHtml(unit.label) + ' yet' + ' · ○ key word, no notes yet · ? not sorted yet · # just counted (no note needed) · ' + '＋ tap to keep it. Tap a marked word to see and write its notes.</p></div>';
+    '<p class="cs-ws-hint">✓ your note for ' + escapeHtml(unit.label) + ' · ◐ notes elsewhere, none for ' + escapeHtml(unit.label) + ' yet' + ' · ○ key word, no notes yet · ? not decided yet (Key or just counted?) · # just counted (no note needed) · ' + '＋ tap to keep it. Tap a marked word to see and write its notes.</p></div>';
   html += '<div class="cs-ws-ed-wrap"></div></div>';
   return html;
 }
@@ -25151,7 +25151,7 @@ async function openGuidedStudy(opts = {}) {
         const unsorted = list.filter((e) => wsUnsorted(e)).length;
         ws.className = noWhy || unsorted ? 'gd-bad' : 'gd-ok';
         ws.innerHTML = (noWhy || unsorted ? '○ Word study: ' : '✓ Word study: ') +
-          (list.length ? [noWhy ? noWhy + ' word' + (noWhy === 1 ? '' : 's') + ' with no note' : '', unsorted ? unsorted + ' old note' + (unsorted === 1 ? '' : 's') + ' not sorted by section' : ''].filter(Boolean).join(', ') || 'every word has a note.' : 'no words kept.') +
+          (list.length ? [noWhy ? noWhy + ' word' + (noWhy === 1 ? '' : 's') + ' with no note' : '', unsorted ? unsorted + ' old note' + (unsorted === 1 ? '' : 's') + ' not split by section' : ''].filter(Boolean).join(', ') || 'every word has a note.' : 'no words kept.') +
           (noWhy || unsorted ? ' <button type="button" class="gd-ws-open">Open Shape</button>' : '');
         const b = ws.querySelector('.gd-ws-open');
         if (b) b.onclick = () => openStructureShape(book, chapter);
@@ -25349,9 +25349,9 @@ async function openGuidedStudy(opts = {}) {
         const uns = list.filter((e) => wsUnsorted(e));
         const none = list.filter((e) => !wsCounted(e) && !wsHasWhyK(list, e));
         all.innerHTML = '<ul class="gd-checks">' +
-          '<li class="' + (uns.length ? 'gd-bad' : 'gd-ok') + '">' + (uns.length ? '○ ' + uns.length + ' old note' + (uns.length === 1 ? '' : 's') + ' not sorted by section: ' + uns.map((e) => '<b>' + escapeHtml(e.text) + '</b> (' + escapeHtml(wsScopeName(e.scope)) + ')').join(', ') : '✓ Every word-study note is filed under its section.') + '</li>' +
+          '<li class="' + (uns.length ? 'gd-bad' : 'gd-ok') + '">' + (uns.length ? '○ ' + uns.length + ' old note' + (uns.length === 1 ? '' : 's') + ' not split by section: ' + uns.map((e) => '<b>' + escapeHtml(e.text) + '</b> (' + escapeHtml(wsScopeName(e.scope)) + ')').join(', ') : '✓ Every word-study note is filed under its section.') + '</li>' +
           '<li class="' + (none.length ? 'gd-bad' : 'gd-ok') + '">' + (none.length ? '○ ' + none.length + ' word' + (none.length === 1 ? '' : 's') + ' with no note anywhere: ' + none.map((e) => '<b>' + escapeHtml(e.text) + '</b>').join(', ') : '✓ Every kept word has a note.') + '</li>' +
-          '<li class="gd-ok">' + list.length + ' word' + (list.length === 1 ? '' : 's') + ' kept in this chapter. Open Shape to sort or write them.</li></ul>' +
+          '<li class="gd-ok">' + list.length + ' word' + (list.length === 1 ? '' : 's') + ' kept in this chapter. Open Shape to decide or write them.</li></ul>' +
           '<div class="gd-actions"><button type="button" class="gd-open-shape">Open Shape</button></div>';
         const sb = all.querySelector('.gd-open-shape');
         if (sb) sb.onclick = () => openStructureShape(book, chapter);
@@ -25907,9 +25907,9 @@ async function gdcModel(overlay) {
     const left = cw.filter((e) => !wsRanked(e)).length;
     const nk = cw.filter((e) => e.rank === 'key').length;
     const nc = cw.filter((e) => wsCounted(e)).length;
-    groups[0].items.push({ id: 'sort', label: 'Sort your words: Key or Just counted', barLabel: 'Sort your words',
-      status: !cw.length ? 'no whole-chapter words yet — words you keep in each pair are sorted there'
-        : (left ? left + ' to sort · ' : '') + nk + ' key · ' + nc + ' just counted' + (nk > 12 ? ' — most chapters have 8–12 key words' : ''),
+    groups[0].items.push({ id: 'sort', label: 'Key or just counted? Decide each word', barLabel: 'Key or just counted?',
+      status: !cw.length ? 'no whole-chapter words yet — words you keep in each pair are decided there'
+        : (left ? left + ' to decide · ' : '') + nk + ' key · ' + nc + ' just counted' + (nk > 12 ? ' — most chapters have 8–12 key words' : ''),
       auto: cw.length > 0 && !left, preMarked: !cw.length, manual: false, go: { kind: 'sort', scope: 'chapter' }, goLabel: left ? 'Sort' : 'Open' });
   }
   const subsAll = [];
@@ -25992,7 +25992,7 @@ async function gdcModel(overlay) {
     if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
     // v7.91.0: sort first (Key or Just counted), so notes are asked only for the key words.
     if (unsorted.length) {
-      it.status = n(unsorted.length, 'word') + ' to sort: Key or Just counted · ' + it.status;
+      it.status = n(unsorted.length, 'word') + ' to decide: Key or just counted · ' + it.status;
       it.auto = false;
       it.go = { kind: 'sort', unit: u.key };
       delete it.holes;
@@ -26160,7 +26160,7 @@ async function gdcModel(overlay) {
   const sn = [0, 1, 2, 3].filter((i) => filled(sum[i])).length;
   const warn = [];
   const uns = kept.filter((e) => wsUnsorted(e));
-  if (uns.length) warn.push({ id: 'w-uns', label: uns.length + ' word-study note' + (uns.length === 1 ? '' : 's') + ' not sorted by section', status: uns.map((e) => e.text).join(', '), go: 'shape', warn: true });
+  if (uns.length) warn.push({ id: 'w-uns', label: uns.length + ' word-study note' + (uns.length === 1 ? '' : 's') + ' not split by section', status: uns.map((e) => e.text).join(', '), go: 'shape', warn: true });
   const shorts = [];
   s.elements.forEach((el, ei) => GDC_ORDER.forEach((pi) => { if (filled(elA(ei, pi)) && gdShorthand(elA(ei, pi))) shorts.push({ kind: 'el', ei, pis: [pi], label: el.label }); }));
   if (shorts.length) warn.push({ id: 'w-short', label: shorts.length + ' note' + (shorts.length === 1 ? '' : 's') + ' may be shorthand', status: [...new Set(shorts.map((x) => x.label))].join(', '), go: Object.assign({ any: true }, shorts[0]), warn: true });
@@ -26615,7 +26615,7 @@ async function openWordSort(overlay, opts = {}) {
   const ov = document.createElement('div');
   ov.className = 'overlay center wsr-overlay';
   const where = unit ? 'kept for ' + unit.els.map((el) => el.label).join(' / ') : opts.scope === 'chapter' ? 'followed through the whole chapter' : 'in this chapter';
-  ov.innerHTML = '<div class="panel gdc-panel wsr-panel"><div class="gdc-head"><h2 class="gdc-title">🔑 Sort your words · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
+  ov.innerHTML = '<div class="panel gdc-panel wsr-panel"><div class="gdc-head"><h2 class="gdc-title">🔑 Key or just counted? · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body wsr-body"></div>' +
     '<div class="wsr-foot">' + (opts.next ? '<span class="wsr-foot-hint">Next: write notes on the key words</span>' : '') + '<button type="button" class="wsr-done">' + (opts.next ? 'Done — write notes ›' : 'Done') + '</button></div></div>';
   document.body.appendChild(ov);
@@ -26648,12 +26648,12 @@ async function openWordSort(overlay, opts = {}) {
   const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
   const rankBadge = (e) => e.rank === 'key' ? '<span class="wsr-st wsr-st-key">✓ Key</span>'
     : wsCounted(e) ? '<span class="wsr-st wsr-st-cnt">✓ Just counted</span>'
-    : '<span class="wsr-st wsr-st-todo">To sort</span>';
+    : '<span class="wsr-st wsr-st-todo">? Not decided</span>';
   const noteBadge = (e) => noteLines(e).length ? '<span class="wsr-st wsr-st-notes">✎ Notes</span>' : '<span class="wsr-st wsr-st-nonotes">No notes yet</span>';
   const tallyHtml = (kept, list) => {
     const withN = list.filter((e) => noteLines(e).length).length;
     const k = kept.filter((x) => x.rank === 'key').length;
-    return 'Showing words ' + escapeHtml(where) + ': <span class="wsr-t wsr-t-todo"><b>' + list.filter((x) => !wsRanked(x)).length + '</b> to sort</span> ' +
+    return 'Showing words ' + escapeHtml(where) + ': <span class="wsr-t wsr-t-todo"><b>' + list.filter((x) => !wsRanked(x)).length + '</b> to decide</span> ' +
       '<span class="wsr-t wsr-t-notes"><b>' + withN + '</b> with notes</span> <span class="wsr-t wsr-t-nonotes"><b>' + (list.length - withN) + '</b> without notes</span>' +
       '<br><span class="wsr-whole">Whole study: ' + k + ' key · ' + kept.filter(wsCounted).length + ' just counted</span>' +
       (k > 12 ? ' <span class="wsr-warn">Most chapters have 8–12 key words.</span>' : '');
@@ -26690,22 +26690,25 @@ async function openWordSort(overlay, opts = {}) {
       const withN = es.filter((e) => noteLines(e).length).length;
       const sum = '<span class="wsr-word">' + escapeHtml(es[0].text) + '</span>' +
         (es.length > 1 ? '<span class="wsr-places">kept in ' + es.length + ' places</span>' : '') +
-        (todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to sort' : 'To sort') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Sorted</span>') +
+        (todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to decide' : '? Not decided') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Decided</span>') +
         (withN ? '<span class="wsr-st wsr-st-notes">✎ Notes' + (es.length > 1 ? ' ' + withN + '/' + es.length : '') + '</span>' : '<span class="wsr-st wsr-st-nonotes">No notes yet</span>');
-      const inner = es.map(line).join('');
+      // The place still waiting for an answer comes first, so it is the first thing you see.
+      const inner = es.filter((e) => !wsRanked(e)).concat(es.filter(wsRanked)).map(line).join('');
       const cls = 'wsr-card' + (todo ? ' wsr-card-todo' : ' wsr-card-done') + (withN ? '' : ' wsr-card-nonotes');
       if (folded) return '<details class="' + cls + '" data-k="' + attrEsc(k) + '"' + (openCards.has(k) ? ' open' : '') + '><summary class="wsr-card-h">' + sum + '<span class="wsr-open-hint">change ›</span></summary>' + inner + '</details>';
       return '<div class="' + cls + '" data-k="' + attrEsc(k) + '"><div class="wsr-card-h">' + sum + '</div>' + inner + '</div>';
     };
     const toSort = ordered.filter((k) => !sortedAtOpen.has(k));
     const done = ordered.filter((k) => sortedAtOpen.has(k));
-    body.innerHTML = '<p class="wsr-intro"><b>Key words</b> get your notes. <b>Just counted</b> words stay in your study — counted and marked in the verses — but ask for no notes. ' +
-      'A key word usually repeats and stands where the structure turns: in both halves of a pair, at the frame, or at the center. You decide; nothing is deleted, and you can change it any time.</p>' +
+    body.innerHTML = '<div class="wsr-intro"><p class="wsr-q">Each word you keep asks one question: <b>does it carry what this passage is saying?</b></p>' +
+      '<ul class="wsr-ans"><li><b>🔑 Key</b> — yes. You write notes on it, and it feeds Word study and your Teaching point.</li>' +
+      '<li><b># Just counted</b> — worth tracking, so it stays counted and marked in the verses, but it needs no note.</li></ul>' +
+      '<p class="wsr-hint">A key word usually repeats and stands where the structure turns: in both halves of a pair, at the frame, or at the center. A word kept in several places is answered for each place. Nothing is deleted, and you can change an answer any time.</p></div>' +
       '<p class="wsr-tally">' + tallyHtml(kept, list) + '</p>' +
       (unit || opts.scope === 'chapter' ? '<label class="wsr-all"><input type="checkbox"' + (showAll ? ' checked' : '') + '> Show every word in the chapter</label>' : '') +
       (!list.length ? '<p class="wsc-none">No words here yet.</p>' :
-        (toSort.length ? '<h3 class="wsr-sec wsr-sec-todo">To sort (' + toSort.length + ')</h3>' + toSort.map((k) => card(k, false)).join('') : '<h3 class="wsr-sec wsr-sec-done">✓ Every word here is sorted</h3>') +
-        (done.length ? '<h3 class="wsr-sec wsr-sec-done">Sorted (' + done.length + ') <span class="wsr-sec-hint">tap a word to change it</span></h3>' + done.map((k) => card(k, true)).join('') : ''));
+        (toSort.length ? '<h3 class="wsr-sec wsr-sec-todo">Waiting for your answer (' + toSort.length + ')</h3>' + toSort.map((k) => card(k, false)).join('') : '<h3 class="wsr-sec wsr-sec-done">✓ Every word here is decided</h3>') +
+        (done.length ? '<h3 class="wsr-sec wsr-sec-done">Decided (' + done.length + ') <span class="wsr-sec-hint">tap a word to change it</span></h3>' + done.map((k) => card(k, true)).join('') : ''));
     body.scrollTop = top;
     $$('details.wsr-card', body).forEach((d) => d.addEventListener('toggle', () => { if (d.open) openCards.add(d.dataset.k); else openCards.delete(d.dataset.k); }));
     // A key word's notes: straight to its Word study, where its places are read and written side by side.
@@ -26743,7 +26746,7 @@ async function openWordSort(overlay, opts = {}) {
           cardEl.classList.toggle('wsr-card-todo', !!todo);
           cardEl.classList.toggle('wsr-card-done', !todo);
           const h = cardEl.querySelector('.wsr-card-h .wsr-st:not(.wsr-st-notes):not(.wsr-st-nonotes)');
-          if (h) h.outerHTML = todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to sort' : 'To sort') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Sorted</span>';
+          if (h) h.outerHTML = todo ? '<span class="wsr-st wsr-st-todo">' + (es.length > 1 ? todo + ' to decide' : '? Not decided') + '</span>' : es.length === 1 ? rankBadge(es[0]) : '<span class="wsr-st wsr-st-key">✓ Decided</span>';
         }
         const tally = $('.wsr-tally', body);
         if (tally) tally.innerHTML = tallyHtml(kept, list);

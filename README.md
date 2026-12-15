@@ -1,3 +1,12 @@
+## New in 8.1.2
+
+- "Sort your words" is now called **Key or just counted?**, because that is the only question it asks. Each word you keep either carries what the passage is saying (🔑 Key: you write notes on it) or is just worth tracking (# Just counted: no note needed).
+  - The screen opens with that question and its two answers.
+  - Words are listed under "Waiting for your answer" and "Decided", and a place without an answer is marked "? Not decided".
+  - On a word kept in several places, the place still waiting for an answer is shown first.
+  - Guided, the Word study tile, Shape and Repeats all use the same words now.
+- Old notes written before notes were kept by section now say "not yet split by section", so "sort" no longer means two different things.
+
 ## New in 8.1.1
 
 - The Shape tile talks about the pair you are on.

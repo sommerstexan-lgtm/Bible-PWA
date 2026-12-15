@@ -6564,3 +6564,10 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 @media (max-width: 760px) {
   .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 1 1 0; width: auto; min-width: 0; }
 }
+/* v8.1.2: Key or just counted? — the question, then the two answers. */
+.wsr-intro { margin: 0 0 0.6rem; opacity: 1; }
+.wsr-intro p { margin: 0 0 0.35rem; }
+.wsr-q { font-size: 1.05rem; }
+.wsr-ans { margin: 0.2rem 0 0.4rem; padding-left: 1.2rem; }
+.wsr-ans li { margin: 0.15rem 0; }
+.wsr-hint { font-size: 0.88rem; color: var(--text-dim); }
