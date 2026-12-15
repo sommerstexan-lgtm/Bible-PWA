@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '7.85.0';
+const APP_VERSION = '7.85.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6039,9 +6039,11 @@ function wsCompareHtml(kept, A, B) {
       '</div>';
   };
   const by = wsxSplit(list, [A, B]);
+  // The pair group named by what its words are kept for (B / B′ may hold words for B / B′.2 too).
+  const pairNames = [...new Set(by.pair.map((e) => wsScopeName(e.scope)))].join(', ') || A + ' / ' + B;
   return '<div class="wsc-wrap">' + wsxGroupsHtml(WSX_ORDER.map((k) => ({ c: k, n: by[k].length,
-    title: k === 'pair' ? 'This pair — ' + A + ' / ' + B : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
-    chip: k === 'pair' ? A + ' / ' + B : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
+    title: k === 'pair' ? 'Kept for the pair — ' + pairNames : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
+    chip: k === 'pair' ? pairNames : k === 'sect' ? A + ' or ' + B + ' only' : WSX_NAMES[k],
     html: by[k].map(rowHtml).join('') })), {
     before: '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(A) + '</b><b>' + escapeHtml(B) + '</b></div>', after: '</div>' }) + '</div>';
 }
@@ -6052,12 +6054,19 @@ function wsCompareHtml(kept, A, B) {
 // a mix, or all; the choice is remembered and holds in every list.
 const WSX_ORDER = ['pair', 'sect', 'parts', 'chapter', 'other'];
 const WSX_NAMES = { pair: 'Kept for the pair', sect: 'One section only', parts: 'Its parts', chapter: 'Whole chapter', other: 'Other pairs and sections' };
-const WSX_PREF = 'kjv-ws-show';
+// v7.85.1: All (the start), or only the groups you tapped. Tap a group: only it. Tap more: add them.
+// Tap a lit one: take it away (none left is All again). All: everything.
+const WSX_PREF = 'kjv-ws-filter';
 let wscKept = [];
+function wsxPref() {
+  try { const v = JSON.parse(localStorage.getItem(WSX_PREF) || 'null'); if (v && Array.isArray(v.keys) && v.keys.length) return { all: false, keys: v.keys }; } catch (_) {}
+  return { all: true, keys: [] };
+}
 function wsxShow() {
-  const d = { pair: true, sect: true, parts: true, chapter: true, other: true };
-  try { const v = JSON.parse(localStorage.getItem(WSX_PREF) || 'null'); if (v && typeof v === 'object') return Object.assign(d, v); } catch (_) {}
-  return d;
+  const p = wsxPref();
+  const out = {};
+  WSX_ORDER.forEach((k) => { out[k] = p.all || p.keys.includes(k); });
+  return out;
 }
 function wsxCat(e, focus) {
   const sc = e.scope || {};
@@ -6080,17 +6089,19 @@ function wsxGroupsHtml(groups, opts) {
   const show = wsxShow();
   const present = groups.filter((g) => g.n);
   const multi = new Set(present.map((g) => g.c)).size > 1;
-  const allOn = present.every((g) => show[g.c]);
+  const pref = wsxPref();
+  const allOn = pref.all;
   const chipList = [];
   present.forEach((g) => { const x = chipList.find((y) => y.c === g.c); if (x) x.n += g.n; else chipList.push({ c: g.c, n: g.n, name: g.chip || g.title }); });
   const chips = multi ? '<div class="wsc-show wsx-chips" role="group" aria-label="Show">' +
     '<button type="button" data-c="all" aria-pressed="' + allOn + '">All (' + present.reduce((n, g) => n + g.n, 0) + ')</button>' +
-    chipList.map((g) => '<button type="button" data-c="' + g.c + '" aria-pressed="' + !!show[g.c] + '">' + escapeHtml(g.name) + ' (' + g.n + ')</button>').join('') + '</div>' : '';
+    chipList.map((g) => '<button type="button" data-c="' + g.c + '" aria-pressed="' + (!pref.all && pref.keys.includes(g.c)) + '">' + escapeHtml(g.name) + ' (' + g.n + ')</button>').join('') +
+    '<span class="wsx-hint">Tap a group to see only it · tap more to add · All for everything</span></div>' : '';
   const hiddenN = multi ? present.filter((g) => !show[g.c]).reduce((n, g) => n + g.n, 0) : 0;
   return '<div class="wsx">' + chips + (opts.before || '') +
     present.map((g) => '<div class="wsx-g" data-c="' + g.c + '" data-n="' + g.n + '"' + (multi && !show[g.c] ? ' hidden' : '') + '>' +
       (present.length > 1 ? '<div class="wsc-grp-h">' + escapeHtml(g.title) + '</div>' : '') + g.html + '</div>').join('') +
-    '<p class="wsc-none wsx-note"' + (hiddenN ? '' : ' hidden') + '>' + (hiddenN ? hiddenN + ' more hidden — tap a chip above to show them.' : '') + '</p>' +
+    '<p class="wsc-none wsx-note"' + (hiddenN ? '' : ' hidden') + '>' + (!hiddenN ? '' : present.some((g) => show[g.c]) ? hiddenN + ' more in other groups — tap All to see everything.' : 'None of the groups you chose has words here — tap All.') + '</p>' +
     (opts.after || '') + '</div>';
 }
 // Show the chosen groups in every list on screen, without redrawing them.
@@ -6101,12 +6112,14 @@ function wsxApply(root) {
     const gs = [...w.querySelectorAll(':scope > .wsx-g, :scope > * > .wsx-g')].filter((g) => g.closest('.wsx') === w);
     const multi = new Set(gs.map((g) => g.dataset.c)).size > 1;
     gs.forEach((g) => { const off = multi && !show[g.dataset.c]; g.hidden = off; if (off) hidden += Number(g.dataset.n) || 0; });
+    const pref = wsxPref();
     w.querySelectorAll('.wsx-chips button').forEach((b) => {
       if (b.closest('.wsx') !== w) return;
-      b.setAttribute('aria-pressed', String(b.dataset.c === 'all' ? gs.every((g) => show[g.dataset.c]) : !!show[b.dataset.c]));
+      b.setAttribute('aria-pressed', String(b.dataset.c === 'all' ? pref.all : (!pref.all && pref.keys.includes(b.dataset.c))));
     });
     const note = [...w.querySelectorAll('.wsx-note')].find((n) => n.closest('.wsx') === w);
-    if (note) { note.hidden = !hidden; note.textContent = hidden ? hidden + ' more hidden — tap a chip above to show them.' : ''; }
+    const shownN = gs.filter((g) => !g.hidden).length;
+    if (note) { note.hidden = !hidden; note.textContent = !hidden ? '' : shownN ? hidden + ' more in other groups — tap All to see everything.' : 'None of the groups you chose has words here — tap All.'; }
   });
 }
 document.addEventListener('click', (ev) => {
@@ -6114,10 +6127,12 @@ document.addEventListener('click', (ev) => {
   if (!b) return;
   ev.preventDefault();
   ev.stopPropagation();
-  const cur = wsxShow();
-  if (b.dataset.c === 'all') WSX_ORDER.forEach((k) => { cur[k] = true; });
-  else cur[b.dataset.c] = !cur[b.dataset.c];
-  try { localStorage.setItem(WSX_PREF, JSON.stringify(cur)); } catch (_) {}
+  const p = wsxPref();
+  let keys;
+  if (b.dataset.c === 'all') keys = [];
+  else if (p.all) keys = [b.dataset.c];
+  else keys = p.keys.includes(b.dataset.c) ? p.keys.filter((k) => k !== b.dataset.c) : p.keys.concat(b.dataset.c);
+  try { localStorage.setItem(WSX_PREF, JSON.stringify({ keys })); } catch (_) {}
   wsxApply(document);
 }, true);
 
