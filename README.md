@@ -1,3 +1,6 @@
+## New in 8.3.2
+- Guided: tapping a word in the writer's side-by-side list now opens Word study on top of the writer (it opened underneath it). Close Word study to return to your box.
+
 ## New in 8.3.1
 - Guided: a part's progress now reads "B.2: 2 of 4 questions answered" instead of "notes 2/4", which looked like a count of matching words.
 - Guided: in the writer, tapping a word in the side-by-side list (In both / Only in …) now opens that word in Word study. It did nothing before.

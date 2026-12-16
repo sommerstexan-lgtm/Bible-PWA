@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.3.1';
+const APP_VERSION = '8.3.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24055,6 +24055,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
   if (!first) return;
   if (wsgOv && wsgOv.isConnected && wsgOv._key === first.key) {
     wsgOv.classList.remove('is-minimized');
+    wsgOv.style.zIndex = ''; // raised only when opened from the writer (v8.3.2)
     document.body.appendChild(wsgOv); // on top again
     wsgOv._go(opts);
     return;
@@ -26926,7 +26927,10 @@ function gdcFocus(overlay, real, opts) {
         ev.preventDefault();
         ev.stopPropagation();
         await save();
-        openWordStudyGuide(overlay, { id: b.dataset.id });
+        await openWordStudyGuide(overlay, { id: b.dataset.id });
+        // v8.3.2: Word study opened under this window, so the tap looked like it did nothing.
+        // Put it on top; close it to come back to your box here.
+        if (wsgOv && wsgOv.isConnected) wsgOv.style.zIndex = '10060';
       };
     });
   };
