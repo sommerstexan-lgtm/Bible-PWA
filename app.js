@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.3.0';
+const APP_VERSION = '8.3.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26338,7 +26338,8 @@ async function gdcModel(overlay) {
         parts.forEach((lab) => {
           const el = elOf(lab);
           const left = PIS.filter((pi) => !qDone(lab, subA(lab, pi), pi));
-          stages.push({ name: parts.length > 1 ? lab + ' notes' : 'notes', n: PIS.length - left.length, of: PIS.length,
+          // v8.3.1: these are the part's questions (boxes to write in), not words: say so.
+          stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: PIS.length - left.length, of: PIS.length,
             done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
         });
         parts.forEach((lab) => {
@@ -26351,12 +26352,14 @@ async function gdcModel(overlay) {
             done: !left.length || !!marks['pp:' + pk], go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
         }
         const nextSt = stages.find((x) => !x.done) || stages[0];
+        // "2 of 4 questions answered", not "notes 2/4" (which read like a count of words).
+        const stTxt = (x) => (x.of ? x.name.replace(/^(\S+ )?(.*)$/, (m, pre, rest) => (pre && /\d/.test(pre) ? pre.trim() + ': ' : '') + x.n + ' of ' + x.of + ' ' + (pre && !/\d/.test(pre) ? pre : '') + rest) : x.name);
         const label = pairLabs ? (pairLabs.every((x) => x.part) ? pairLabs.map((x) => x.label).join(' and ') : pairLabs.filter((x) => x.part).map((x) => x.label).join('') + ' beside ' + pairLabs.filter((x) => !x.part).map((x) => x.label).join(''))
           : parts[0];
         const st0 = stages.find((x) => !x.done);
         return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
-          nextName: st0 ? st0.name + (st0.of ? ' ' + st0.n + '/' + st0.of : '') : '',
-          status: stages.map((x) => (x.done ? '✓ ' : '') + x.name + (x.of && !x.done ? ' ' + x.n + '/' + x.of : '')).join(' · '),
+          nextName: st0 ? stTxt(st0) : '',
+          status: stages.map((x) => (x.done ? '✓ ' + x.name : stTxt(x))).join(' · '),
           auto: stages.every((x) => x.done), go: nextSt.go };
       };
       const lines = [];
@@ -26917,6 +26920,15 @@ function gdcFocus(overlay, real, opts) {
       det.insertAdjacentHTML('beforeend', '<button type="button" class="gfx-up">↑ Back to your box</button>');
       $('.gfx-up', det).onclick = toTop;
     }
+    // v8.3.1: a word in the side-by-side list opens its Word study (it did nothing here before).
+    $$('.cs-ws-open', wb).forEach((b) => {
+      b.onclick = async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        await save();
+        openWordStudyGuide(overlay, { id: b.dataset.id });
+      };
+    });
   };
   const go = async (b) => { if (!b) return; await save(); cur = b; paint(); toTop(); };
   // Back to the top of the writer, the cursor in your box.
