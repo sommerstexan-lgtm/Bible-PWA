@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.3.3';
+const APP_VERSION = '8.4.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1478,6 +1478,12 @@ const SHELL_ACTIONS = {
     const cs = await openChapterStudyForShell();
     if (cs && chapterStudy) openGuidedChecklist(cs);
   },
+  // v8.4.0: Word study straight from the sidebar (it opens Chapter study under it).
+  'word-study': async () => {
+    if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
+    const cs = await openChapterStudyForShell();
+    if (cs && chapterStudy) openWordStudyGuide(cs, {});
+  },
   'repeats': () => {
     const book = books.find((b) => b.id === currentBookId);
     if (book && currentChapter) openRepeats(book, currentChapter);
@@ -1719,6 +1725,23 @@ function wireFullscreenButton() {
 // ---------- Study sidebar: one list of tools (groups, ★ Pinned, Recent, Find a tool) ----------
 // a = action (SHELL_ACTIONS), l = label, t = what it does, k = other words for it (for Find a tool).
 const SB_GROUPS = [
+  // v8.4.0: Study this chapter first, with Guided, Shape and Word study at the top (above Sections).
+  { id: 'study', label: 'Study this chapter', structure: true, lead: 3, tools: [
+    { a: 'guided', l: 'Guided study', t: 'The checklist for this chapter: every step, what is done, and Go to the exact box', k: 'guided study checklist step by step procedure walk through beginner where it stands status progress missing' },
+    { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
+    { a: 'word-study', l: 'Word study', t: 'The words you keep for this chapter: tag them and write why each matters, pair by pair', k: 'word study words key words kept tag why matters leading words pairs match' },
+    { a: 'chapter-study', l: 'Chapter study', t: 'Verses, notes, Key verse and structure for this chapter', k: 'chapter study workspace study notes analyse analyze' },
+    { a: 'notes', l: 'Key verse summary', t: 'The chapter’s key verse and four-question summary', k: 'key verse summary chapter summary overview main point four questions' },
+    { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
+    { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
+    { a: 'review', l: 'Review a chapter', t: 'Go back over what you wrote: the whole chapter, one pair or one part, and correct it', k: 'review revise correct check again reconsider article changed my mind earlier study' },
+    { a: 'repeats', l: 'Repeats', t: 'Words and phrases this chapter repeats, and where', k: 'repeats repeated words phrases repetition count frequency key words survey leitwort lens' },
+    { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
+    { a: 'book-structure', l: 'Book structure', t: 'Every chapter outline in this book', k: 'book structure outline overview whole book chapters' },
+    { a: 'crossrefs', l: 'Cross-references', t: 'Related verses for the verse you are on', k: 'cross references xref tsk related verses parallel passages links' },
+    { a: 'context', l: 'Context', t: 'Background for this book and chapter', k: 'context background history setting author date who when' },
+    { a: 'research', l: 'Research', t: 'Commentary and research notes', k: 'research commentary scholars notes study helps' }
+  ] },
   { id: 'go', label: 'Go to', tools: [
     { a: 'books', l: 'Books', t: 'Go to a book, chapter or verse (type 2 chr 20:15)', k: 'go to open book chapter verse jump navigate reference passage pick' },
     { a: 'switch-chapter', l: 'Switch chapter', t: 'Go to another chapter', k: 'change chapter move open another chapter jump' },
@@ -1733,21 +1756,6 @@ const SB_GROUPS = [
     { a: 'focused', l: 'Focused search', t: 'Search within chosen books or passages', k: 'search narrow limit scope range books passage filter' },
     { a: 'study-index', l: 'Search my study (Study Index)', t: 'One search through your notes, summaries and structures', k: 'study index my notes what did i write search notes find my work everything' },
     { a: 'cs-search', l: 'Chapter study search', t: 'Search your Chapter study notes and summaries', k: 'search chapter study notes summaries answers find' }
-  ] },
-  { id: 'study', label: 'Study this chapter', structure: true, tools: [
-    { a: 'chapter-study', l: 'Chapter study', t: 'Verses, notes, Key verse and structure for this chapter', k: 'chapter study workspace study notes analyse analyze' },
-    { a: 'notes', l: 'Key verse summary', t: 'The chapter’s key verse and four-question summary', k: 'key verse summary chapter summary overview main point four questions' },
-    { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
-    { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
-    { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
-    { a: 'review', l: 'Review a chapter', t: 'Go back over what you wrote: the whole chapter, one pair or one part, and correct it', k: 'review revise correct check again reconsider article changed my mind earlier study' },
-    { a: 'guided', l: 'Guided study', t: 'The checklist for this chapter: every step, what is done, and Go to the exact box', k: 'guided study checklist step by step procedure walk through beginner where it stands status progress missing' },
-    { a: 'repeats', l: 'Repeats', t: 'Words and phrases this chapter repeats, and where', k: 'repeats repeated words phrases repetition count frequency key words survey leitwort lens' },
-    { a: 'commentary', l: 'Commentary', t: 'Your structure answers read as one page', k: 'commentary read my answers story explanation page' },
-    { a: 'book-structure', l: 'Book structure', t: 'Every chapter outline in this book', k: 'book structure outline overview whole book chapters' },
-    { a: 'crossrefs', l: 'Cross-references', t: 'Related verses for the verse you are on', k: 'cross references xref tsk related verses parallel passages links' },
-    { a: 'context', l: 'Context', t: 'Background for this book and chapter', k: 'context background history setting author date who when' },
-    { a: 'research', l: 'Research', t: 'Commentary and research notes', k: 'research commentary scholars notes study helps' }
   ] },
   { id: 'listen', label: 'Listen', tools: [
     { a: 'listen', l: '▶ Listen to this chapter', t: 'Read this chapter aloud', k: 'listen read aloud audio speak voice narrator hear play chapter' },
@@ -1806,13 +1814,14 @@ function sbItemHtml(t, pinned) {
 }
 
 function sidebarHtml() {
-  const open = sbGet('kjv-sb-open', 'go');
+  const open = sbGet('kjv-sb-open', 'study');
   const pins = new Set(sbPinned());
   const groups = SB_GROUPS.map((g) =>
     '<details class="sb-group" data-group="' + g.id + '"' + (g.id === open ? ' open' : '') + '><summary>' + escapeHtml(g.label) + '</summary>' +
       (g.id === 'go' ? '<div class="sb-item"><button type="button" class="sb-tool" data-sb="back" id="sb-back" hidden>← Back</button></div>' : '') +
+      g.tools.slice(0, g.lead || 0).map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
       (g.structure ? '<div id="sb-structure-wrap"><div class="sb-struct-label">Sections</div><div id="sb-structure-btns" class="sb-struct-btns"></div></div>' : '') +
-      g.tools.map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
+      g.tools.slice(g.lead || 0).map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
     '</details>').join('');
   return '<div class="sb-title">Study <span class="sb-version">v' + APP_VERSION + '</span></div>' +
     sbClockHtml() +

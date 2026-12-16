@@ -1,3 +1,6 @@
+## New in 8.4.0
+- Sidebar: **Study this chapter** is now the first group, and opens by default. **Guided study**, **Shape** and the new **Word study** button sit at its top, above the section buttons.
+
 ## New in 8.3.3
 - Side-by-side word lists (e.g. "B.2 side by side with B′"): words still to study come first, marked "to study". Words with a note on each side they appear in follow under "✓ Done", dimmed and marked "✓ done"; tap one to review or edit it.
 
