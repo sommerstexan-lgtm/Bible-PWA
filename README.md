@@ -1,3 +1,6 @@
+## New in 8.5.1
+- Guided wording: a part's comparisons read as "X.1: 0 of 3 comparisons read" (its sister parts and the chapter, in Shape), and "1 word appears / repeats" reads correctly.
+
 ## New in 8.4.2
 - Side-by-side word lists use Word study's own rule for “to study”: Just counted words, words kept for another section, and older whole-pair notes no longer show as “to study” while Word study calls them done.
 - The Guided writer's word list and “Words to study first” strip update as soon as you write a note in Word study.

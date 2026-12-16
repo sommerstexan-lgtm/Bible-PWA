@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.0';
+const APP_VERSION = '8.5.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26385,7 +26385,7 @@ async function gdcModel(overlay) {
       // v8.2.2: said plainly: how many words, whether they are noted, and what to do when there are none.
       status: missing ? n(mine.length, 'word') + ' · ' + missing + ' still need' + (missing === 1 ? 's' : '') + ' a note'
         : mine.length ? n(mine.length, 'word') + ' · all noted'
-        : marks.length ? 'no words kept yet · ' + n(marks.length, 'word') + (u.els.length === 2 ? ' appear in both ' + u.els.map((e) => e.label).join(' and ') + ' and nowhere else' : ' repeat only here') + ': keep the ones that matter'
+        : marks.length ? 'no words kept yet · ' + n(marks.length, 'word') + (u.els.length === 2 ? (marks.length === 1 ? ' appears' : ' appear') + ' in both ' + u.els.map((e) => e.label).join(' and ') + ' and nowhere else' : (marks.length === 1 ? ' repeats' : ' repeat') + ' only here') + ': keep the ones that matter'
         : 'no words kept yet: find the words that tie ' + name,
       auto: mine.length > 0 && !missing, manual: true, go: { kind: 'wsg', unit: u.key }, unit: u, goLabel: 'Go' };
     // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
@@ -26476,7 +26476,7 @@ async function gdcModel(overlay) {
         });
         parts.forEach((lab) => {
           const a = aims.find((x) => x.id === 'aim:' + lab);
-          if (a) stages.push({ name: parts.length > 1 ? lab + ' read beside' : 'read beside', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], go: a.go });
+          if (a) stages.push({ name: parts.length > 1 ? lab + ' comparisons read' : 'comparisons read', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], go: a.go });
         });
         if (pk) {
           const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
