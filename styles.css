@@ -6662,3 +6662,11 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .wsc-grp-todo { color: #f4c430; text-transform: none; }
 .wsc-grp-all { color: #6fdc8c; text-transform: none; }
 .wsc-done-h { margin: 0.6rem 0 0.2rem; font-size: 0.8rem; font-weight: 700; color: #6fdc8c; }
+
+/* v8.4.1: the writer's "Words to study first" strip */
+.gfx-wtodo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.2rem 0 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid #f4c430; border-radius: 10px; background: rgba(244, 196, 48, 0.08); }
+.gfx-wtodo[hidden] { display: none; }
+.gfx-wt-h { font-weight: 700; color: #f4c430; font-size: 0.9rem; }
+.gfx-wt-ok { color: #6fdc8c; }
+.gfx-wt-w small { opacity: 0.75; font-size: 0.75em; }
+.gfx-wt-all { background: none; border: none; color: var(--accent, #4fc3f7); text-decoration: underline; cursor: pointer; font-size: 0.85rem; }

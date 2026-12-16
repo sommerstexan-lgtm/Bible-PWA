@@ -1,3 +1,7 @@
+## New in 8.4.1
+- Guided writer: a **Words to study first** strip at the top lists the words still missing a note (e.g. “jerusalem · B′”). No scrolling down to find them; “see all ↓” jumps to the full list.
+- Tapping a word to study opens Word study right at the section box it is missing, cursor in it.
+
 ## New in 8.4.0
 - Sidebar: **Study this chapter** is now the first group, and opens by default. **Guided study**, **Shape** and the new **Word study** button sit at its top, above the section buttons.
 

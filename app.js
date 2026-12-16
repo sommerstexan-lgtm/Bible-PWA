@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.4.0';
+const APP_VERSION = '8.4.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8118,7 +8118,8 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   // v8.3.3: a word is done here when it has a note on each side it is found in. Words still to
   // study come first; done ones follow, marked ✓, and still open to read or change.
   const isDone = (r) => (!r.ha.length || !!r.na) && (!r.hb.length || !!r.nb);
-  const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
+  const needOf = (r) => (r.ha.length && !r.na ? a.label : r.hb.length && !r.nb ? b.label : '');
+  const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" data-need="' + attrEsc(needOf(r)) + '" data-word="' + attrEsc(r.e.text) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
     (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
   const both = rows.filter((r) => r.ha.length && r.hb.length);
   const onlyA = rows.filter((r) => r.ha.length && !r.hb.length);
@@ -24304,6 +24305,14 @@ async function openWordStudyGuide(overlay, opts = {}) {
     if (scrollTo) {
       const row = body.querySelector('.wsg-word[data-id="' + CSS.escape(scrollTo) + '"]') || body.querySelector('.wsg-group[data-g="' + scrollTo + '"]');
       if (row) body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      // v8.4.1: opened for one section (the note it is missing): go to that box, cursor in it.
+      const lab = st.focusLabel;
+      st.focusLabel = '';
+      const box = lab && row && row.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(lab) + '"]');
+      if (box) {
+        body.scrollTop += box.getBoundingClientRect().top - body.getBoundingClientRect().top - 60;
+        try { box.focus({ preventScroll: true }); } catch (_) {}
+      }
     }
   };
   // Only the ✓ and the counts change while you type, so the box you are writing in stays put.
@@ -24338,6 +24347,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     paint(st.open);
   };
   ov._go = (o) => {
+    st.focusLabel = (o && o.label) || '';
     if (o && o.id) { st.open = o.id; wsgPlace(key, { open: o.id }); paint(o.id); return; }
     if (o && o.unit && o.first && st.model) {
       // The first word in this pair that still needs a note (Just counted words need none).
@@ -26836,7 +26846,7 @@ function gdcFocus(overlay, real, opts) {
   ov.className = 'overlay center gfx-overlay';
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
-    '<div class="gfx-step"></div><p class="gfx-q"></p>' +
+    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><p class="gfx-q"></p>' +
     '<textarea class="gfx-text" rows="6"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
@@ -26939,13 +26949,25 @@ function gdcFocus(overlay, real, opts) {
       det.insertAdjacentHTML('beforeend', '<button type="button" class="gfx-up">↑ Back to your box</button>');
       $('.gfx-up', det).onclick = toTop;
     }
+    // v8.4.1: the words still to study, at the top: no scrolling down to find them.
+    const wt = $('.gfx-wtodo', ov);
+    const seenW = new Set();
+    const todoW = $$('.wsc-todo .cs-ws-open', wb).filter((b) => !seenW.has(b.dataset.id) && seenW.add(b.dataset.id));
+    const nWords = new Set($$('.cs-ws-open', wb).map((b) => b.dataset.id)).size;
+    wt.hidden = !nWords;
+    wt.innerHTML = !nWords ? '' : todoW.length
+      ? '<span class="gfx-wt-h">📖 Words to study first (' + todoW.length + '):</span> ' + todoW.map((b) => '<button type="button" class="cs-ws-open gfx-wt-w" data-id="' + attrEsc(b.dataset.id) + '" data-need="' + attrEsc(b.dataset.need || '') + '" title="' + (b.dataset.need ? 'No note for ' + attrEsc(b.dataset.need) + ' yet' : 'Write its notes') + '">' + escapeHtml(b.dataset.word || b.textContent) + (b.dataset.need ? ' <small>· ' + escapeHtml(b.dataset.need) + '</small>' : '') + '</button>').join(' ') +
+        ' <button type="button" class="gfx-wt-all">see all ' + nWords + ' ↓</button>'
+      : '<span class="gfx-wt-h gfx-wt-ok">📖 ✓ All ' + nWords + ' words here are studied</span> <button type="button" class="gfx-wt-all">review ↓</button>';
+    const wtAll = $('.gfx-wt-all', wt);
+    if (wtAll) wtAll.onclick = () => { const d = wb.querySelector('details'); if (d) { d.open = true; panel.scrollTop += d.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8; } };
     // v8.3.1: a word in the side-by-side list opens its Word study (it did nothing here before).
-    $$('.cs-ws-open', wb).forEach((b) => {
+    $$('.cs-ws-open', wb).concat($$('.cs-ws-open', wt)).forEach((b) => {
       b.onclick = async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         await save();
-        await openWordStudyGuide(overlay, { id: b.dataset.id });
+        await openWordStudyGuide(overlay, { id: b.dataset.id, label: b.dataset.need || '' });
         // v8.3.2: Word study opened under this window, so the tap looked like it did nothing.
         // Put it on top; close it to come back to your box here.
         if (wsgOv && wsgOv.isConnected) wsgOv.style.zIndex = '10060';
