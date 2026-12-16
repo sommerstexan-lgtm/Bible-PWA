@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.6';
+const APP_VERSION = '8.3.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2066,6 +2066,7 @@ function sbClockTick() {
     if (aSpan) aSpan.textContent = '';
     aBtn && aBtn.classList.remove('is-on');
   }
+  timeBarPaint();
 }
 
 function sbTimerStatePaint() {
@@ -2095,6 +2096,7 @@ function sbClockSyncPanels() {
   const ac = document.getElementById('sb-alarm-clear');
   if (ac) ac.hidden = !alarm;
   sbAlarmStatePaint();
+  timeBarPaint();
 }
 // When the alarm will ring next (a Date), from its "HH:MM".
 function sbAlarmDue(at) {
@@ -2105,8 +2107,8 @@ function sbAlarmDue(at) {
   return due;
 }
 function sbInFmt(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  return m < 1 ? 'in under a minute' : m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  const m = Math.ceil(ms / 60000); // agrees with the clock on screen: 11:07 to 11:15 is 8 min
+  return ms < 60000 ? 'in under a minute' : m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
 }
 function sbAlarmStatePaint() {
   const el = document.getElementById('sb-alarm-state');
@@ -2119,14 +2121,62 @@ function sbAlarmStatePaint() {
   el.textContent = '● Set for ' + sbAlarmLabel(at) + (tomorrow ? ' tomorrow' : '') + ' · ' + sbInFmt(due.getTime() - Date.now());
 }
 // Fill the hour/minute/AM-PM choices: the alarm if one is set, else 5 minutes from now (to the next 5).
-function sbAlarmFill() {
+function sbAlarmFill(pre = 'sb') {
   const at = localStorage.getItem('kjv-alarm') || '';
   let h, m;
   if (at) [h, m] = at.split(':').map(Number);
   else { const d = new Date(Date.now() + 5 * 60000); h = d.getHours(); m = Math.ceil(d.getMinutes() / 5) * 5; if (m === 60) { m = 0; h = (h + 1) % 24; } }
-  const H = document.getElementById('sb-alarm-h'), M = document.getElementById('sb-alarm-m'), A = document.getElementById('sb-alarm-ap');
+  const H = document.getElementById(pre + '-alarm-h'), M = document.getElementById(pre + '-alarm-m'), A = document.getElementById(pre + '-alarm-ap');
   if (!H || !M || !A) return;
   H.value = String(h % 12 || 12); M.value = String(m); A.value = h < 12 ? 'AM' : 'PM';
+}
+
+// The timer and alarm actions, shared by the sidebar and the time bar (v8.3.0).
+function sbTimerStart(min) {
+  min = Number(min);
+  if (!(min > 0)) { showAppStatus('Type the number of minutes.', 'error'); return false; }
+  localStorage.setItem('kjv-timer-end', String(Date.now() + min * 60000));
+  localStorage.removeItem('kjv-timer-paused');
+  sbClockBeepPrime();
+  sbClockTick(); sbClockSyncPanels();
+  showAppStatus('Timer set for ' + min + ' min.', 'done');
+  return true;
+}
+function sbTimerToggle() {
+  const paused = Number(localStorage.getItem('kjv-timer-paused') || 0);
+  if (paused) {
+    localStorage.setItem('kjv-timer-end', String(Date.now() + paused));
+    localStorage.removeItem('kjv-timer-paused');
+    sbClockBeepPrime();
+    showAppStatus('Timer resumed.', 'done');
+  } else {
+    const end = Number(localStorage.getItem('kjv-timer-end') || 0);
+    if (!end) return;
+    localStorage.setItem('kjv-timer-paused', String(Math.max(1000, end - Date.now())));
+    localStorage.removeItem('kjv-timer-end');
+    showAppStatus('Timer paused.', 'done');
+  }
+  sbClockTick(); sbClockSyncPanels();
+}
+function sbTimerCancel() {
+  localStorage.removeItem('kjv-timer-end'); localStorage.removeItem('kjv-timer-paused');
+  sbClockTick(); sbClockSyncPanels();
+  showAppStatus('Timer cancelled.', 'done');
+}
+function sbHHMM(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function sbAlarmSet(v) {
+  localStorage.setItem('kjv-alarm', v);
+  localStorage.setItem('kjv-alarm-set', String(Date.now()));
+  sbClockBeepPrime();
+  sbClockTick(); sbClockSyncPanels();
+  // Nothing left to ring in: it was set for this very minute, and has just rung.
+  if (!localStorage.getItem('kjv-alarm')) return;
+  showAppStatus('Alarm set for ' + sbAlarmLabel(v) + ' (' + sbInFmt(sbAlarmDue(v).getTime() - Date.now()) + ').', 'done');
+}
+function sbAlarmClear() {
+  localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
+  sbClockTick(); sbClockSyncPanels();
+  showAppStatus('Alarm cleared.', 'done');
 }
 
 function wireSidebarClock() {
@@ -2143,50 +2193,16 @@ function wireSidebarClock() {
     const b = e.target.closest('[data-open]');
     if (b) toggle({ timer: tPanel, alarm: aPanel, study: sPanel }[b.dataset.open]);
   });
-  const startTimer = (min) => {
-    min = Number(min);
-    if (!(min > 0)) { showAppStatus('Type the number of minutes.', 'error'); return; }
-    localStorage.setItem('kjv-timer-end', String(Date.now() + min * 60000));
-    localStorage.removeItem('kjv-timer-paused');
-    sbClockBeepPrime();
-    tPanel.hidden = true;
-    sbClockTick(); sbClockSyncPanels();
-    showAppStatus('Timer set for ' + min + ' min.', 'done');
-  };
+  const startTimer = (min) => { if (sbTimerStart(min)) tPanel.hidden = true; };
   tPanel.querySelectorAll('.sb-clock-chip').forEach((b) => b.addEventListener('click', () => startTimer(b.dataset.min)));
   document.getElementById('sb-timer-start').addEventListener('click', () => startTimer(document.getElementById('sb-timer-min').value));
   document.getElementById('sb-timer-min').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); startTimer(e.target.value); } });
-  document.getElementById('sb-timer-pause').addEventListener('click', () => {
-    const paused = Number(localStorage.getItem('kjv-timer-paused') || 0);
-    if (paused) {
-      localStorage.setItem('kjv-timer-end', String(Date.now() + paused));
-      localStorage.removeItem('kjv-timer-paused');
-      sbClockBeepPrime();
-      showAppStatus('Timer resumed.', 'done');
-    } else {
-      const end = Number(localStorage.getItem('kjv-timer-end') || 0);
-      if (!end) return;
-      localStorage.setItem('kjv-timer-paused', String(Math.max(1000, end - Date.now())));
-      localStorage.removeItem('kjv-timer-end');
-      showAppStatus('Timer paused.', 'done');
-    }
-    sbClockTick(); sbClockSyncPanels();
-  });
+  document.getElementById('sb-timer-pause').addEventListener('click', sbTimerToggle);
   document.getElementById('sb-st-go').addEventListener('click', sbStudyToggle);
   document.getElementById('sb-st-save').addEventListener('click', sbStudySaveToNote);
   document.getElementById('sb-st-reset').addEventListener('click', sbStudyReset);
-  document.getElementById('sb-timer-cancel').addEventListener('click', () => {
-    localStorage.removeItem('kjv-timer-end'); localStorage.removeItem('kjv-timer-paused'); tPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
-    showAppStatus('Timer cancelled.', 'done');
-  });
-  const setAlarmAt = (v) => {
-    localStorage.setItem('kjv-alarm', v);
-    localStorage.setItem('kjv-alarm-set', String(Date.now()));
-    sbClockBeepPrime();
-    aPanel.hidden = true;
-    sbClockTick(); sbClockSyncPanels();
-    showAppStatus('Alarm set for ' + sbAlarmLabel(v) + ' (' + sbInFmt(sbAlarmDue(v).getTime() - Date.now()) + ').', 'done');
-  };
+  document.getElementById('sb-timer-cancel').addEventListener('click', () => { tPanel.hidden = true; sbTimerCancel(); });
+  const setAlarmAt = (v) => { aPanel.hidden = true; sbAlarmSet(v); };
   const setAlarm = () => {
     let h = Number(document.getElementById('sb-alarm-h').value) % 12;
     if (document.getElementById('sb-alarm-ap').value === 'PM') h += 12;
@@ -2196,18 +2212,206 @@ function wireSidebarClock() {
   document.getElementById('sb-alarm-set').addEventListener('click', setAlarm);
   aPanel.querySelectorAll('.sb-clock-chip[data-in]').forEach((b) => b.addEventListener('click', () => {
     const d = new Date(Date.now() + Number(b.dataset.in) * 60000);
-    setAlarmAt(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+    setAlarmAt(sbHHMM(d));
   }));
-  document.getElementById('sb-alarm-clear').addEventListener('click', () => {
-    localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
-    aPanel.hidden = true; sbClockTick(); sbClockSyncPanels();
-    showAppStatus('Alarm cleared.', 'done');
-  });
+  document.getElementById('sb-alarm-clear').addEventListener('click', () => { aPanel.hidden = true; sbAlarmClear(); });
   sbClockTick();
   setInterval(sbClockTick, 1000);
   // Catch up at once when the tab comes back into view.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbClockTick(); });
 }
+// ----- v8.3.0: The time bar -----
+// One strip across the top of every screen: the clock, study time, timer and alarm. It sits beside
+// <body>, not in it, and <body> starts under it (see "time bar" in styles.css), so no window can
+// cover it and it covers nothing. It keeps no time of its own: it shows and works the same stored
+// values as the sidebar clock and Chapter study's study-time tile.
+const timeBar = { el: null, pop: null, open: '' };
+function tbStudyClock(ms) { return sbLeftFmt(Math.floor(ms / 1000) * 1000); }
+function installTimeBar() {
+  if (timeBar.el) return;
+  const bar = document.createElement('div');
+  bar.id = 'time-bar';
+  bar.className = 'time-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Clock, study time, timer and alarm');
+  const group = (k, name, acts) => '<div class="tb-group" data-g="' + k + '">' +
+    '<button type="button" class="tb-main" data-tb-open="' + k + '" aria-expanded="false" aria-controls="tb-pop">' + SB_ICON[k] +
+    '<span class="tb-name">' + name + '</span><span class="tb-val"></span><span class="tb-state"></span></button>' + acts + '</div>';
+  const act = (k, cls) => '<button type="button" class="tb-act ' + (cls || '') + '" data-tb="' + k + '"><span class="tb-sym" aria-hidden="true"></span><span class="tb-txt"></span></button>';
+  bar.innerHTML = '<span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
+    group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
+    group('timer', 'Timer', act('timer-go', 'tb-go') + act('timer-stop', 'tb-stop')) +
+    group('alarm', 'Alarm', '');
+  const pop = document.createElement('div');
+  pop.id = 'tb-pop';
+  pop.className = 'tb-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.hidden = true;
+  document.documentElement.append(bar, pop);
+  timeBar.el = bar; timeBar.pop = pop;
+  const onClick = (e) => {
+    const o = e.target.closest('[data-tb-open]');
+    if (o) { if (timeBar.open === o.dataset.tbOpen) timeBarClose(); else timeBarOpen(o.dataset.tbOpen); return; }
+    const b = e.target.closest('[data-tb]');
+    if (b) timeBarDo(b.dataset.tb, b);
+  };
+  [bar, pop].forEach((el) => {
+    el.addEventListener('click', onClick);
+    // A tap on a button here never takes the cursor out of the note being written.
+    el.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select')) e.preventDefault(); });
+    // Nothing done here counts as a tap or a key in the window underneath.
+    ['click', 'mousedown', 'pointerdown', 'touchstart', 'keydown'].forEach((t) => el.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
+  });
+  pop.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'tb-timer-min') { e.preventDefault(); timeBarDo('timer-set', e.target); }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && timeBar.open) { e.stopPropagation(); e.preventDefault(); timeBarClose(); }
+  }, true);
+  document.addEventListener('pointerdown', (e) => { if (timeBar.open && !bar.contains(e.target) && !pop.contains(e.target)) timeBarClose(); }, true);
+  window.addEventListener('resize', timeBarPlace);
+  timeBarPaint();
+}
+async function timeBarDo(what, btn) {
+  if (what === 'close') return timeBarClose();
+  if (what === 'study-go') { timeBarClose(); await sbStudyToggle(); }
+  else if (what === 'study-stop') { timeBarClose(); await sbStudyEnd(); }
+  else if (what === 'study-save') { timeBarClose(); await sbStudySaveToNote(); }
+  else if (what === 'study-reset') { timeBarClose(); sbStudyReset(); }
+  else if (what === 'timer-go') sbTimerToggle();
+  else if (what === 'timer-stop') { timeBarClose(); sbTimerCancel(); }
+  else if (what === 'timer-set') { if (sbTimerStart(btn.dataset.min || document.getElementById('tb-timer-min').value)) timeBarClose(); }
+  else if (what === 'alarm-in') { timeBarClose(); sbAlarmSet(sbHHMM(new Date(Date.now() + Number(btn.dataset.min) * 60000))); }
+  else if (what === 'alarm-set') {
+    const h = Number(document.getElementById('tb-alarm-h').value) % 12 + (document.getElementById('tb-alarm-ap').value === 'PM' ? 12 : 0);
+    const v = String(h).padStart(2, '0') + ':' + String(document.getElementById('tb-alarm-m').value).padStart(2, '0');
+    timeBarClose();
+    sbAlarmSet(v);
+  } else if (what === 'alarm-clear') { timeBarClose(); sbAlarmClear(); }
+  timeBarPaint();
+}
+function timeBarClose() {
+  if (!timeBar.pop) return;
+  const had = timeBar.pop.contains(document.activeElement);
+  const from = timeBar.el.querySelector('[data-tb-open="' + timeBar.open + '"]');
+  timeBar.open = '';
+  timeBar.pop.hidden = true;
+  timeBar.pop.innerHTML = '';
+  timeBar.el.querySelectorAll('[data-tb-open]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  if (had && from) from.focus();
+}
+function timeBarOpen(k) {
+  timeBarClose();
+  const btn = (a, label, cls, min) => '<button type="button" data-tb="' + a + '"' + (min ? ' data-min="' + min + '"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</button>';
+  const name = { study: 'Study time', timer: 'Timer', alarm: 'Alarm' }[k];
+  let h = '<div class="tb-pop-h">' + SB_ICON[k] + '<b>' + name + '</b><button type="button" class="tb-x" data-tb="close" aria-label="Close">×</button></div><div class="tb-pop-state" id="tb-pop-state"></div>';
+  if (k === 'study') {
+    h += '<div class="tb-row">' + btn('study-go', '', 'primary') + btn('study-stop', '■ Stop') + '</div>' +
+      '<div class="tb-row">' + btn('study-save', 'Save to note') + btn('study-reset', 'Reset to 0') + '</div>';
+  } else if (k === 'timer') {
+    h += '<div class="tb-row" data-when="off">' + [5, 10, 15, 25, 30, 60].map((m) => btn('timer-set', m + ' min', 'tb-chip', m)).join('') + '</div>' +
+      '<div class="tb-row" data-when="off"><input type="number" id="tb-timer-min" min="1" max="600" step="1" inputmode="numeric" placeholder="minutes" aria-label="Timer minutes">' + btn('timer-set', 'Start', 'primary') + '</div>' +
+      '<div class="tb-row" data-when="on">' + btn('timer-go', '', 'primary') + btn('timer-stop', '■ Stop') + '</div>';
+  } else {
+    const opts = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+    h += '<div class="tb-row">' + [[15, 'In 15 min'], [30, 'In 30 min'], [60, 'In 1 hour']].map(([m, l]) => btn('alarm-in', l, 'tb-chip', m)).join('') + '</div>' +
+      '<div class="tb-row"><select id="tb-alarm-h" aria-label="Hour">' + opts(12, (i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>') + '</select><b>:</b>' +
+      '<select id="tb-alarm-m" aria-label="Minute">' + opts(60, (i) => '<option value="' + i + '">' + String(i).padStart(2, '0') + '</option>') + '</select>' +
+      '<select id="tb-alarm-ap" aria-label="AM or PM"><option value="AM">AM</option><option value="PM">PM</option></select></div>' +
+      '<div class="tb-row">' + btn('alarm-set', 'Set alarm', 'primary') + btn('alarm-clear', 'Clear alarm') + '</div>';
+  }
+  timeBar.open = k;
+  timeBar.pop.setAttribute('aria-label', name);
+  timeBar.pop.innerHTML = h;
+  timeBar.pop.hidden = false;
+  if (k === 'alarm') sbAlarmFill('tb');
+  timeBar.el.querySelector('[data-tb-open="' + k + '"]').setAttribute('aria-expanded', 'true');
+  timeBarPaint();
+  timeBarPlace();
+}
+function timeBarPlace() {
+  if (!timeBar.open) return;
+  const r = timeBar.el.querySelector('[data-g="' + timeBar.open + '"]').getBoundingClientRect();
+  timeBar.pop.style.left = Math.max(6, Math.min(r.left, window.innerWidth - timeBar.pop.offsetWidth - 6)) + 'px';
+}
+function timeBarPaint() {
+  const bar = timeBar.el;
+  if (!bar) return;
+  // Write only what changed, so the bar is still for screen readers and cheap to keep up.
+  const put = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  const hide = (el, v) => { if (el && el.hidden !== v) el.hidden = v; };
+  const tip = (el, v) => { if (el && el.title !== v) { el.title = v; el.setAttribute('aria-label', v); } };
+  const now = new Date();
+  const hm = sbClockFmt(now), ap = hm.match(/\s*[ap]\.?m\.?$/i);
+  put(bar.querySelector('.tb-hm'), ap ? hm.slice(0, ap.index) : hm);
+  put(bar.querySelector('.tb-ap'), ap ? ap[0] : '');
+  const paint = (k, cls, name, val, state, title) => {
+    const g = bar.querySelector('[data-g="' + k + '"]');
+    const c = 'tb-group ' + cls;
+    if (g.className !== c) g.className = c;
+    put(g.querySelector('.tb-name'), name); put(g.querySelector('.tb-val'), val); put(g.querySelector('.tb-state'), state);
+    tip(g.querySelector('.tb-main'), title);
+  };
+  const act = (k, sym, txt, title, hidden) => {
+    const b = bar.querySelector('[data-tb="' + k + '"]');
+    hide(b, hidden); put(b.querySelector('.tb-sym'), sym); put(b.querySelector('.tb-txt'), txt); tip(b, title);
+  };
+  // Study time
+  const key = sbStudyKey(), ms = key ? sbStudyMs(key) : 0, st = sbStudyState(key, ms);
+  const chap = key ? sbStudyName(key) : 'Study';
+  const stWord = { run: 'Running', paused: 'Paused', stopped: 'Stopped', none: '' }[st];
+  const stGo = { run: ['⏸', 'Pause'], paused: ['▶', 'Resume'] }[st] || ['▶', 'Start'];
+  paint('study', 'is-' + st, chap, st === 'none' ? '' : tbStudyClock(ms), stWord, 'Study time: ' + chap + (st === 'none' ? ', not started' : ', ' + sbStudyFmt(ms) + ', ' + stWord.toLowerCase()));
+  act('study-go', stGo[0], stGo[1], stGo[1] + ' study time', false);
+  act('study-stop', '■', 'Stop', 'Stop study time', st !== 'run' && st !== 'paused');
+  // Timer
+  const tp = Number(localStorage.getItem('kjv-timer-paused') || 0), te = Number(localStorage.getItem('kjv-timer-end') || 0);
+  const ts = tp ? 'paused' : te ? 'run' : 'none';
+  const left = tp ? sbLeftFmt(tp) : te ? sbLeftFmt(te - now.getTime()) : '';
+  paint('timer', 'is-' + ts, 'Timer', left, tp ? 'Paused' : te ? 'left' : '', ts === 'none' ? 'Set a timer' : 'Timer: ' + left + (tp ? ', paused' : ' left'));
+  act('timer-go', tp ? '▶' : '⏸', tp ? 'Resume' : 'Pause', tp ? 'Resume timer' : 'Pause timer', ts === 'none');
+  act('timer-stop', '■', 'Stop', 'Stop timer', ts === 'none');
+  // Alarm
+  const at = localStorage.getItem('kjv-alarm') || '';
+  const aMs = at ? sbAlarmDue(at).getTime() - now.getTime() : 0;
+  const aM = Math.ceil(aMs / 60000);
+  const aLeft = !at ? '' : aMs < 60000 ? 'under 1 min left' : aM < 60 ? aM + ' min left' : Math.floor(aM / 60) + ' h ' + (aM % 60) + ' min left';
+  paint('alarm', at ? 'is-run' : 'is-none', 'Alarm', at ? sbAlarmLabel(at) : '', aLeft.replace(/ left$/, ''), at ? 'Alarm at ' + sbAlarmLabel(at) + ', ' + aLeft : 'Set an alarm');
+  if (timeBar.el.classList.contains('is-soon') !== !!(at && aMs < 5 * 60000)) timeBar.el.classList.toggle('is-soon');
+  // The open panel
+  if (!timeBar.open) return;
+  const pop = timeBar.pop, $p = (q) => pop.querySelector(q);
+  if (timeBar.open === 'study') {
+    put($p('#tb-pop-state'), chap + ' · ' + (st === 'none' ? 'Not started' : tbStudyClock(ms) + ' · ' + stWord));
+    put($p('[data-tb="study-go"]'), stGo.join(' '));
+    hide($p('[data-tb="study-stop"]'), st !== 'run' && st !== 'paused');
+    hide($p('[data-tb="study-save"]'), ms < 60000);
+    hide($p('[data-tb="study-reset"]'), st === 'none');
+  } else if (timeBar.open === 'timer') {
+    put($p('#tb-pop-state'), ts === 'none' ? 'Not running' : left + (tp ? ' · Paused' : ' left'));
+    pop.querySelectorAll('[data-when]').forEach((r) => hide(r, (r.dataset.when === 'on') === (ts === 'none')));
+    put($p('[data-tb="timer-go"]'), tp ? '▶ Resume' : '⏸ Pause');
+  } else {
+    put($p('#tb-pop-state'), at ? 'Set for ' + sbAlarmLabel(at) + ' · ' + aLeft : 'No alarm set');
+    hide($p('[data-tb="alarm-clear"]'), !at);
+  }
+}
+// Stop: end this sitting. The time stays with the chapter; Start there later adds to it.
+async function sbStudyEnd() {
+  const key = sbStudyKey();
+  if (!key) return;
+  const ms = sbStudyMs(key), full = ms >= 60000;
+  const v = await sbStudyAsk('Stop study time?',
+    '<b>' + escapeHtml(sbStudyName(key)) + '</b>: ' + (full ? sbStudyFmt(ms) : 'less than a minute') + '. The time stays with the chapter, and Start there adds to it.',
+    (full ? [{ label: 'Stop and save to note', value: 'save', primary: true }] : []).concat([{ label: 'Stop', value: 'stop', primary: !full }]));
+  if (!v) return;
+  sbStudyStop();
+  if (v === 'save') await sbStudySaveToNote();
+  else showAppStatus('Study time stopped: ' + sbStudyFmt(sbStudyMs(key)) + ' on ' + sbStudyName(key) + '.', 'done');
+  try { localStorage.removeItem('kjv-study-last'); } catch (_) {}
+  sbStudyPaint();
+}
+
 // ----- v7.94.0: Study time per chapter -----
 // A stopwatch you start and pause yourself. Time is added to the chapter that was open when you
 // pressed Start (Chapter study's chapter if it is open, else the chapter in the reader), so you can
@@ -2244,11 +2448,17 @@ function sbStudyKey() {
   const last = sbGet('kjv-study-last', '');
   return last && sbStudyMs(last) > 0 ? last : sbStudyHere();
 }
+// run, paused, stopped (time kept, but not waiting to be resumed) or none.
+function sbStudyState(key, ms) {
+  if (sbStudyRun()) return 'run';
+  if (!(ms >= 1000)) return 'none';
+  return sbGet('kjv-study-last', '') === key ? 'paused' : 'stopped';
+}
 function sbStudyPaint() {
   const key = sbStudyKey();
   const run = sbStudyRun();
   const ms = key ? sbStudyMs(key) : 0;
-  const state = run ? 'run' : ms >= 1000 ? 'paused' : 'none';
+  const state = sbStudyState(key, ms);
   const mainLabel = state === 'run' ? '⏸ Pause' : state === 'paused' ? '▶ Resume' : '▶ Start';
   const place = document.getElementById('sb-st-place');
   if (place) place.textContent = key ? sbStudyName(key) : 'Open a chapter';
@@ -2260,7 +2470,7 @@ function sbStudyPaint() {
   const st = document.getElementById('sb-st-state');
   if (st) {
     st.className = 'sb-st-state is-' + state;
-    st.textContent = state === 'run' ? '● Running' : state === 'paused' ? 'Paused' : 'Not started';
+    st.textContent = state === 'run' ? '● Running' : state === 'paused' ? 'Paused' : state === 'stopped' ? 'Stopped' : 'Not started';
   }
   const go = document.getElementById('sb-st-go');
   if (go) go.textContent = mainLabel;
@@ -2275,7 +2485,7 @@ function sbStudyPaint() {
     // v8.1.0: a two-line tile in the study dock: the time, then what a tap does.
     const away = key && key !== sbStudyHere() ? ' · ' + sbStudyName(key) : '';
     b.innerHTML = '<span class="sd-lab">' + (state === 'none' ? '⏱ Study time' : '⏱ ' + escapeHtml(sbStudyFmt(ms))) + '</span>' +
-      '<span class="sd-sub">' + escapeHtml(state === 'run' ? '● running' + away : state === 'paused' ? 'paused' + away : 'tap to start') + '</span>';
+      '<span class="sd-sub">' + escapeHtml(state === 'run' ? '● running' + away : state === 'paused' ? 'paused' + away : state === 'stopped' ? 'stopped · tap to start' : 'tap to start') + '</span>';
     b.classList.toggle('is-on', state === 'run');
     b.title = 'Study time for ' + (key ? sbStudyName(key) : 'this chapter') + (state === 'run' ? ' (running) — tap to pause' : state === 'paused' ? ' (paused) — tap to resume' : ' — tap to start');
   });
@@ -2295,10 +2505,11 @@ function sbClockStatusPaint() {
   const run = sbStudyRun();
   const ms = key ? sbStudyMs(key) : 0;
   if (run) items.push(['study', sbStudyShort(ms), 'is-on', 'Study time running: ' + sbStudyName(key)]);
-  else if (ms >= 1000) items.push(['study', sbStudyShort(ms) + ' paused', 'is-paused', 'Study time paused: ' + sbStudyName(key)]);
+  else if (sbStudyState(key, ms) === 'paused') items.push(['study', sbStudyShort(ms) + ' paused', 'is-paused', 'Study time paused: ' + sbStudyName(key)]);
   const html = items.map(([k, v, c, t]) => '<button type="button" class="sb-cs-item ' + c + '" data-open="' + k + '" title="' + attrEsc(t) + '">' + SB_ICON[k] + escapeHtml(v) + '</button>').join('');
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
   box.hidden = !items.length;
+  timeBarPaint();
 }
 function sbStudyShort(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + 'm'; }
 function sbStudyStop() {
@@ -2539,6 +2750,7 @@ function renderShell() {
     <main id="main"></main>
   `;
   wireFullscreenButton();
+  installTimeBar();
   wireSidebarFind();
   wireSidebarClock();
   paintSidebarTop();
@@ -21834,7 +22046,7 @@ function installSpellHelper() {
     const h = strip.offsetHeight || 44;
     let top = r.bottom + 4;
     if (top + h > viewBottom - 4) top = Math.max(r.top + 4, viewBottom - h - 6);   // tall box: sit at the bottom of the screen
-    strip.style.top = Math.max(4, top) + 'px';
+    strip.style.top = Math.max(4, top - document.body.getBoundingClientRect().top) + 'px'; // the app starts under the time bar
     strip.style.left = Math.max(4, r.left) + 'px';
     strip.style.maxWidth = Math.max(240, Math.min(r.width, window.innerWidth - 8)) + 'px';
   }

@@ -39,8 +39,8 @@ body.high-contrast {
 
 html, body {
   height: 100%;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h);
+  max-height: var(--app-h);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -48,7 +48,7 @@ html, body {
   line-height: var(--line-height);
   overflow: hidden;
   /* iOS safe areas */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 /* Keep the window from scrolling the controls panel off the top. */
 html, body {
@@ -63,8 +63,8 @@ html, body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h);
+  max-height: var(--app-h);
   max-width: 1280px;
   margin: 0 auto;
   overflow: hidden;
@@ -285,7 +285,7 @@ body.chrome-is-hidden .chapter-bar {
   border-radius: var(--radius) var(--radius) 0 0;
   width: 100%;
   max-width: 640px;
-  max-height: 88vh;
+  max-height: calc(var(--app-h) * 0.88);
   overflow-y: auto;
   padding: 1.2rem;
   box-shadow: 0 -4px 24px rgba(0,0,0,0.4);
@@ -416,10 +416,10 @@ textarea.note-input {
 .panel.search-panel {
   display: flex;
   flex-direction: column;
-  height: 88vh;
-  height: 88dvh;
-  max-height: 88vh;
-  max-height: 88dvh;
+  height: calc(var(--app-h) * 0.88);
+  height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
   overflow: hidden;
   padding: 0;
   width: 100%;
@@ -785,8 +785,8 @@ header button:disabled {
   display: flex;
   flex-direction: column;
   height: 100%;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h);
+  max-height: var(--app-h);
   overflow: hidden;
   padding-top: 0;
   padding-left: env(safe-area-inset-left, 0px);
@@ -804,7 +804,7 @@ header {
   background: var(--bg-alt);
   border-bottom: 1px solid var(--border);
   z-index: 30;
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: 0px;
   transition: opacity 0.2s ease, max-height 0.2s ease;
   max-height: none;
   overflow: visible;
@@ -878,7 +878,7 @@ header {
 
 .chrome-reveal {
   position: fixed;
-  top: max(4px, env(safe-area-inset-top, 0px));
+  top: max(4px, 0px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;
@@ -904,7 +904,7 @@ header {
 
 /* When toolbar is hidden, keep a slim top inset so text is not under the fixed Controls chip */
 body.chrome-is-hidden main#main {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 4.2rem);
+  padding-top: calc(0px + 4.2rem);
 }
 
 .anchor-bar {
@@ -946,7 +946,7 @@ body.chrome-is-hidden main#main {
 }
 .anchor-chip {
   position: fixed;
-  top: calc(max(4px, env(safe-area-inset-top, 0px)) + 36px);
+  top: calc(max(4px, 0px) + 36px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -1030,7 +1030,7 @@ body.chrome-is-hidden main#main {
 /* Back after following a cross-reference */
 .nav-back {
   position: fixed;
-  top: max(4px, env(safe-area-inset-top, 0px));
+  top: max(4px, 0px);
   left: 0.5rem;
   z-index: 41;
   margin: 0;
@@ -1076,10 +1076,10 @@ body.chrome-is-hidden main#main {
   display: flex;
   flex-direction: column;
   /* Explicit height (not only max-height) so iOS flex children can scroll */
-  height: 88vh;
-  height: 88dvh;
-  max-height: 88vh;
-  max-height: 88dvh;
+  height: calc(var(--app-h) * 0.88);
+  height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
   overflow: hidden;          /* panel itself does NOT scroll */
   padding: 0;
   width: 100%;
@@ -1262,8 +1262,8 @@ body.chrome-is-hidden main#main {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: var(--app-h);
+  min-height: var(--app-h);
   max-width: none;
   background: #0f1724;
   color: var(--text);
@@ -1327,7 +1327,7 @@ body.chrome-is-hidden main#main {
 }
 .places-fs-dist {
   flex-shrink: 0;
-  max-height: 28vh;
+  max-height: calc(var(--app-h) * 0.28);
   overflow-y: auto;
   padding: 0.4rem 0.85rem;
   background: #152033;
@@ -1342,7 +1342,7 @@ body.chrome-is-hidden main#main {
   right: 0;
   bottom: 3.1rem;
   z-index: 2002;
-  max-height: 46vh;
+  max-height: calc(var(--app-h) * 0.46);
   overflow-y: auto;
   padding: 0.7rem 1rem 1rem;
   background: rgba(15, 23, 36, 0.96);
@@ -1460,7 +1460,7 @@ body.chrome-is-hidden main#main {
   right: 0;
   bottom: 3.1rem;
   z-index: 2001;
-  max-height: 42vh;
+  max-height: calc(var(--app-h) * 0.42);
   overflow-y: auto;
   padding: 0.7rem 1rem 1rem;
   background: rgba(15, 23, 36, 0.96);
@@ -1793,10 +1793,10 @@ body.chrome-is-hidden main#main {
 .panel.context-panel {
   display: flex;
   flex-direction: column;
-  height: 88vh;
-  height: 88dvh;
-  max-height: 88vh;
-  max-height: 88dvh;
+  height: calc(var(--app-h) * 0.88);
+  height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
+  max-height: calc(var(--app-h) * 0.88);
   overflow: hidden;
   padding: 0;
   width: 100%;
@@ -2016,7 +2016,7 @@ body.chrome-is-hidden main#main {
 
 .chain-read-bar {
   position: fixed;
-  top: max(4px, env(safe-area-inset-top, 0px));
+  top: max(4px, 0px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 42;
@@ -2225,7 +2225,7 @@ body.chrome-is-hidden main#main {
 }
 .img-viewer-close {
   position: absolute;
-  top: env(safe-area-inset-top, 8px);
+  top: 8px;
   right: 8px;
   min-width: 52px;
   min-height: 52px;
@@ -2265,7 +2265,7 @@ body.chrome-is-hidden main#main {
   z-index: 2500;
   background: #c62828;
   color: #fff;
-  padding: calc(env(safe-area-inset-top, 0px) + 0.55rem) 1rem 0.6rem;
+  padding: calc(0px + 0.55rem) 1rem 0.6rem;
   box-shadow: 0 4px 16px rgba(0,0,0,0.45);
   display: flex;
   flex-direction: row;
@@ -2650,7 +2650,7 @@ textarea.sn-answer {
 }
 
 .book-src {
-  max-height: 42vh;
+  max-height: calc(var(--app-h) * 0.42);
   overflow: auto;
   margin: 0.3rem 0 0.8rem;
   padding: 0.45rem;
@@ -2745,10 +2745,10 @@ body.notes-return-open main#main { padding-bottom: 7.5rem; }
 .cs-panel {
   display: flex;
   flex-direction: column;
-  height: 96vh;
-  height: 96dvh;
-  max-height: 96vh;
-  max-height: 96dvh;
+  height: calc(var(--app-h) * 0.96);
+  height: calc(var(--app-h) * 0.96);
+  max-height: calc(var(--app-h) * 0.96);
+  max-height: calc(var(--app-h) * 0.96);
   overflow: hidden;
   padding: 0;
   width: min(920px, 96vw);
@@ -2780,16 +2780,16 @@ body.notes-return-open main#main { padding-bottom: 7.5rem; }
 }
 @media (min-width: 900px) {
   .cs-panel {
-    height: 98vh;
-    height: 98dvh;
-    max-height: 98vh;
-    max-height: 98dvh;
+    height: calc(var(--app-h) * 0.98);
+    height: calc(var(--app-h) * 0.98);
+    max-height: calc(var(--app-h) * 0.98);
+    max-height: calc(var(--app-h) * 0.98);
   }
   .cs-float { padding: 0.55rem 1rem 0.4rem; }
   .cs-scroll { padding: 0.5rem 1rem 2rem; }
   textarea.cs-note, textarea.cs-answer, textarea.cs-struct-answer {
     min-height: 240px;
-    max-height: 55vh;
+    max-height: calc(var(--app-h) * 0.55);
     font-size: 1.15rem;
   }
 }
@@ -2970,7 +2970,7 @@ textarea.cs-note, textarea.cs-answer {
   background: var(--bg);
   color: var(--text);
   min-height: 180px;
-  max-height: 62vh;
+  max-height: calc(var(--app-h) * 0.62);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   resize: vertical;
@@ -2991,7 +2991,7 @@ textarea.cs-answer {
 #gn-text {
   width: 100%;
   min-height: 180px;
-  max-height: 55vh;
+  max-height: calc(var(--app-h) * 0.55);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   resize: vertical;
@@ -3169,7 +3169,7 @@ textarea.cs-answer {
 /* Left column of return pills when chrome is collapsed */
 .left-pills {
   position: fixed;
-  top: max(4px, env(safe-area-inset-top, 0px));
+  top: max(4px, 0px);
   left: 210px; /* clear the study sidebar */
   z-index: 55;
   display: flex;
@@ -3671,7 +3671,7 @@ textarea.cs-answer {
   gap: 0.6rem;
   margin: 0.4rem 0.6rem 0.4rem;
   flex: 0 0 auto;
-  max-height: 28vh;
+  max-height: calc(var(--app-h) * 0.28);
   overflow: auto;
 }
 .fs-col {
@@ -3765,10 +3765,10 @@ textarea.cs-answer {
 .panel.search-panel.focused-panel {
   max-width: min(980px, 96vw);
   width: 96vw;
-  height: 92vh;
-  height: 92dvh;
-  max-height: 92vh;
-  max-height: 92dvh;
+  height: calc(var(--app-h) * 0.92);
+  height: calc(var(--app-h) * 0.92);
+  max-height: calc(var(--app-h) * 0.92);
+  max-height: calc(var(--app-h) * 0.92);
 }
 .focused-panel .search-header {
   padding: 0.55rem 0.8rem 0.45rem;
@@ -3789,7 +3789,7 @@ textarea.cs-answer {
   flex-direction: column;
   gap: 0.25rem;
   margin: 0.3rem 0.6rem;
-  max-height: 18vh;
+  max-height: calc(var(--app-h) * 0.18);
   overflow: auto;
   flex: 0 0 auto;
 }
@@ -3815,7 +3815,7 @@ textarea.cs-answer {
 }
 .focused-panel .focused-body > .search-body {
   flex: 1 1 auto;
-  min-height: 45vh;
+  min-height: calc(var(--app-h) * 0.45);
   overflow-y: auto;
   padding: 0.3rem 0.7rem 0.6rem;
 }
@@ -3874,7 +3874,7 @@ textarea.cs-answer {
 .overlay.gn-work { align-items: center; justify-content: center; padding: 1.2rem; }
 .panel.gn-work-panel {
   width: min(1100px, 94vw);
-  height: 90vh;
+  height: calc(var(--app-h) * 0.9);
   max-width: none;
   max-height: none;
   border-radius: 12px;
@@ -3892,7 +3892,7 @@ textarea.cs-answer {
 .gn-work-panel #gn-list, .gn-work-panel #csq-list { flex: 1 1 auto; overflow: auto; padding: 0.2rem 1.1rem 1.2rem; min-height: 0; }
 /* v7.0.52: KJV word list and Subject list scroll (the panel itself does not, so they were clipped). */
 .gn-work-panel #wl-list, .gn-work-panel #sl-list { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 0.2rem 0 1.2rem; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.word-list-panel .wl-intro[open] { max-height: 35vh; overflow-y: auto; flex: 0 0 auto; }
+.word-list-panel .wl-intro[open] { max-height: calc(var(--app-h) * 0.35); overflow-y: auto; flex: 0 0 auto; }
 .gn-work-panel .gn-row { padding: 0.85rem 1rem; margin-bottom: 0.55rem; }
 .gn-work-panel .gn-src { font-size: 0.8rem; color: var(--accent); font-weight: 700; }
 .gn-work-panel .gn-title { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 0.15rem 0; }
@@ -4079,7 +4079,7 @@ mark.gn-hit { background: var(--search-hit-bg); color: var(--search-hit-text); p
 .wl-more { display: block; margin: 0.4rem auto 1rem; }
 .wl-empty { margin: 1rem 1.1rem; color: var(--text-dim); }
 
-.color-tray-lookup { max-height: 28vh; overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--lookup-brown-soft); border-left: 3px solid var(--lookup-brown); }
+.color-tray-lookup { max-height: calc(var(--app-h) * 0.28); overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--lookup-brown-soft); border-left: 3px solid var(--lookup-brown); }
 .ctl-head { margin: 0 0 0.25rem; font-size: 0.8rem; color: var(--text-dim); font-weight: 700; }
 .ctl-row { display: flex; gap: 0.45rem; align-items: baseline; padding: 0.12rem 0; font-size: 0.9rem; line-height: 1.35; }
 .ctl-row.ctl-dropped { opacity: 0.5; text-decoration: line-through; }
@@ -4092,7 +4092,7 @@ mark.gn-hit { background: var(--search-hit-bg); color: var(--search-hit-text); p
 
 /* ---------- v7.0.47 Study subjects: six colours (subject-lists.js) ---------- */
 .subj-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 3px; margin-right: 0.35em; vertical-align: -0.05em; border: 1px solid rgba(255,255,255,0.35); flex: 0 0 auto; }
-.color-tray-subjects { max-height: 32vh; overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--bg-alt); border: 1px solid var(--border); }
+.color-tray-subjects { max-height: calc(var(--app-h) * 0.32); overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--bg-alt); border: 1px solid var(--border); }
 .subj-words { margin-bottom: 0.35rem; }
 .subj-words .ctl-row { align-items: center; }
 .subj-word { border-width: 2px; }
@@ -4162,7 +4162,7 @@ body.narr-on .overlay { bottom: var(--narr-h, 0px); }
 body.narr-on .color-tray,
 body.narr-on .notes-return-bar { bottom: calc(var(--narr-h, 0px) + 4px); }
 body.narr-on .app-status-toast { bottom: calc(var(--narr-h, 0px) + 12px); }
-body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h, 0px)); }
+body.narr-on .panel, body.narr-on .modal { max-height: calc(calc(var(--app-h) * 0.88) - var(--narr-h, 0px)); }
 
 /* The verse being read */
 .verse.narr-reading {
@@ -4276,7 +4276,7 @@ body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h,
    the message is capped, and the panel scrolls so the body is always reachable. */
 @media (max-width: 640px), (max-height: 560px) {
   .cs-panel { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  .cs-panel .cs-scroll { flex: 0 0 auto; min-height: 75vh; min-height: 75dvh; max-height: 92vh; max-height: 92dvh; }
+  .cs-panel .cs-scroll { flex: 0 0 auto; min-height: calc(var(--app-h) * 0.75); min-height: calc(var(--app-h) * 0.75); max-height: calc(var(--app-h) * 0.92); max-height: calc(var(--app-h) * 0.92); }
   .cs-panel .search-header-top { flex-wrap: wrap; }
   .cs-panel .search-header-top .search-title { flex: 1 1 100%; order: -1; }
   .cs-panel .search-header-top #cs-min { margin-left: auto; }
@@ -4292,14 +4292,14 @@ body.narr-on .panel, body.narr-on .modal { max-height: calc(88vh - var(--narr-h,
 .cs-panel {
   width: min(1280px, 99vw);
   max-width: 99vw;
-  height: calc(100vh - 0.5rem);
-  height: calc(100dvh - 0.5rem);
-  max-height: calc(100vh - 0.5rem);
-  max-height: calc(100dvh - 0.5rem);
+  height: calc(var(--app-h) - 0.5rem);
+  height: calc(var(--app-h) - 0.5rem);
+  max-height: calc(var(--app-h) - 0.5rem);
+  max-height: calc(var(--app-h) - 0.5rem);
 }
 body.narr-on .cs-panel {
-  height: calc(100dvh - var(--narr-h, 0px) - 0.5rem);
-  max-height: calc(100dvh - var(--narr-h, 0px) - 0.5rem);
+  height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem);
+  max-height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem);
 }
 .cs-panel .cs-float { padding: 0.4rem 0.8rem 0.3rem; }
 .cs-panel .search-header-top { margin-bottom: 0.2rem; gap: 0.35rem; }
@@ -4334,7 +4334,7 @@ body.narr-on .cs-panel {
   min-height: 0;
   cursor: pointer;
 }
-.cs-panel #cs-status-msg.cs-msg-open { max-height: 40vh; }
+.cs-panel #cs-status-msg.cs-msg-open { max-height: calc(var(--app-h) * 0.4); }
 @media (min-width: 641px) and (min-height: 561px) {
   .cs-panel .cs-scroll { flex: 1 1 auto; min-height: 0; padding-bottom: 1.5rem; }
   .cs-panel .cs-msg-act { flex-direction: row; }
@@ -4660,7 +4660,7 @@ mark.shape-hit { background: #f4c430; color: #111; border-radius: 3px; padding: 
 }
 
 /* ===== v7.9.0 Key words from the structure (White) in the color tray ===== */
-.color-tray-keywords { max-height: 26vh; overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: rgba(242, 242, 242, 0.08); border-left: 3px solid #f2f2f2; }
+.color-tray-keywords { max-height: calc(var(--app-h) * 0.26); overflow-y: auto; margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border-radius: 8px; background: rgba(242, 242, 242, 0.08); border-left: 3px solid #f2f2f2; }
 .color-tray-keywords .ctl-head { display: flex; align-items: center; gap: 0.4rem; }
 .color-tray-keywords .ctl-head .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #888; }
 .ctk-from { font-weight: 400; }
@@ -4752,7 +4752,7 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
 .cs-sect.cs-sect-studied::after { content: " \2713"; color: #2e8b57; font-weight: 700; }
 .study-cmp-panel { max-width: 1000px; }
 /* v7.43.0: only the body scrolls, so nothing shows above the title and the outline can stay beside a long answer */
-.panel.study-cmp-panel { display: flex; flex-direction: column; overflow: hidden; padding: 0; height: 92vh; max-height: 92vh; }
+.panel.study-cmp-panel { display: flex; flex-direction: column; overflow: hidden; padding: 0; height: calc(var(--app-h) * 0.92); max-height: calc(var(--app-h) * 0.92); }
 .study-cmp-panel .search-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .study-cmp { padding: 0.6rem 0.9rem 1rem; }
 .study-cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -4822,10 +4822,10 @@ textarea.study-cmp-ta { width: 100%; box-sizing: border-box; font-size: 1.05rem;
 .chapter-struct-chips .chapter-shape-chip { margin-right: 0.3rem; }
 .cm-panel {
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
-  height: 96vh; height: 96dvh; max-height: 96vh; max-height: 96dvh;
+  height: calc(var(--app-h) * 0.96); height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96);
   width: min(860px, 96vw); max-width: 96vw;
 }
-body.narr-on .cm-panel { height: calc(96dvh - var(--narr-h, 0px)); max-height: calc(96dvh - var(--narr-h, 0px)); }
+body.narr-on .cm-panel { height: calc(calc(var(--app-h) * 0.96) - var(--narr-h, 0px)); max-height: calc(calc(var(--app-h) * 0.96) - var(--narr-h, 0px)); }
 .cm-head { padding: 0.55rem 0.8rem 0.4rem; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
 .cm-head .search-header-top { display: flex; align-items: center; gap: 0.35rem; flex-wrap: nowrap; }
 .cm-head .search-title { flex: 1 1 0; min-width: 0; font-size: 1.15rem; line-height: 1.25; }
@@ -5109,8 +5109,8 @@ select.book-select-hidden { display: none !important; }
   flex-direction: column;
   width: min(1180px, 100%);
   max-width: 1180px;
-  height: min(920px, calc(100vh - 1.5rem));
-  height: min(920px, calc(100dvh - 1.5rem));
+  height: min(920px, calc(var(--app-h) - 1.5rem));
+  height: min(920px, calc(var(--app-h) - 1.5rem));
   max-height: none;
   overflow: hidden;
   padding: 0;
@@ -5325,7 +5325,7 @@ select.book-select-hidden { display: none !important; }
 }
 @media (max-width: 600px) {
   .overlay.gn-editor-overlay { padding: 0; }
-  .panel.gn-split-panel { height: 100vh; height: 100dvh; border-radius: 0; }
+  .panel.gn-split-panel { height: var(--app-h); height: var(--app-h); border-radius: 0; }
   .gn-split-panel .gn-fields { grid-template-columns: minmax(0, 1fr); }
   .gn-split-panel .gn-editor { padding: 0.7rem 0.8rem; }
   .gn-split-panel[data-mode="read"] .gn-read { padding: 0.9rem 1rem 1.2rem; }
@@ -5408,7 +5408,7 @@ select.book-select-hidden { display: none !important; }
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: 0.35rem;
   margin-top: 0.45rem;
-  max-height: min(55vh, 26rem);
+  max-height: min(calc(var(--app-h) * 0.55), 26rem);
   overflow-y: auto;
   padding: 0.15rem 0.1rem 0.2rem;
 }
@@ -5434,7 +5434,7 @@ select.book-select-hidden { display: none !important; }
 /* Room after the last note so the last group can still come up under the bar. */
 #gn-list.gn-list-jumpable::after { content: ''; display: block; height: var(--gn-tail, 0px); }
 @media (max-width: 520px) {
-  .gn-jump-index { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 60vh; }
+  .gn-jump-index { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(var(--app-h) * 0.6); }
   .panel .gn-jump-btn { padding: 0 0.5rem; min-width: 40px; }
   .gn-jump-toptext { display: none; }
   .gn-jump-cur-label small { display: none; }
@@ -5794,7 +5794,7 @@ details.ws-ed-by > summary { cursor: pointer; font-size: 0.88rem; color: var(--t
 .ws-note-dim { opacity: 0.55; }
 .ws-offer > .ws-ed-sect, .ws-offer > .ws-ed-together, .ws-offer > details.ws-ed-by, .ws-offer > .ws-ed-legacy, .ws-offer > button.ws-ed-addsect { flex: 1 1 100%; width: 100%; }
 /* The tray stays short enough to read the verses above it. */
-.shape-tray .ws-offer { max-height: 55vh; overflow-y: auto; }
+.shape-tray .ws-offer { max-height: calc(var(--app-h) * 0.55); overflow-y: auto; }
 
 /* v7.66.0: Move to… on Chapter study's answer boxes */
 .cs-move-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin: 0.15rem 0 0.35rem; font-size: 0.85rem; }
@@ -5808,13 +5808,13 @@ button.cs-move-btn { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bo
 .cs-move-done { background: rgba(102, 187, 106, 0.12); }
 
 /* v7.66.0: Shape is as large as Chapter study, so the two texts side by side have room. */
-.panel.shape-panel.shape-big { width: min(920px, 96vw); max-width: 96vw; height: 96vh; height: 96dvh; max-height: 96vh; max-height: 96dvh; }
+.panel.shape-panel.shape-big { width: min(920px, 96vw); max-width: 96vw; height: calc(var(--app-h) * 0.96); height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96); }
 @media (min-width: 900px) {
-  .panel.shape-panel.shape-big { height: 98vh; height: 98dvh; max-height: 98vh; max-height: 98dvh; }
+  .panel.shape-panel.shape-big { height: calc(var(--app-h) * 0.98); height: calc(var(--app-h) * 0.98); max-height: calc(var(--app-h) * 0.98); max-height: calc(var(--app-h) * 0.98); }
 }
 
 /* v7.67.0: Guided study */
-.gd-panel { display: flex; flex-direction: column; width: min(920px, 96vw); max-width: 96vw; height: 96vh; height: 96dvh; max-height: 96vh; max-height: 96dvh; padding: 0; overflow: hidden; }
+.gd-panel { display: flex; flex-direction: column; width: min(920px, 96vw); max-width: 96vw; height: calc(var(--app-h) * 0.96); height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96); max-height: calc(var(--app-h) * 0.96); padding: 0; overflow: hidden; }
 .gd-panel > .search-header { flex: 0 0 auto; padding: 0.8rem 1rem 0.4rem; border-bottom: 1px solid var(--border); }
 .gd-prog { margin-top: 0.35rem; }
 .gd-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
@@ -5825,7 +5825,7 @@ button.cs-move-btn { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bo
 .gd-prog-row button { min-height: 30px; padding: 0 0.65rem; font-size: 0.82rem; border-radius: 999px; }
 button.gd-deferred { background: rgba(244, 196, 48, 0.18); color: #f4c430; border: 1px solid rgba(244, 196, 48, 0.5); }
 .gd-prog-row .gd-all { margin-left: auto; }
-.gd-list { max-height: 45vh; overflow-y: auto; margin-top: 0.4rem; padding: 0.3rem; border: 1px solid var(--border); border-radius: 8px; }
+.gd-list { max-height: calc(var(--app-h) * 0.45); overflow-y: auto; margin-top: 0.4rem; padding: 0.3rem; border: 1px solid var(--border); border-radius: 8px; }
 .gd-order { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 0.88rem; margin-bottom: 0.3rem; }
 .gd-order button { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; border-radius: 6px; }
 .gd-order button[aria-pressed="true"] { background: var(--accent); color: #000; }
@@ -5849,7 +5849,7 @@ button.gd-li.gd-here { background: rgba(79, 195, 247, 0.18); }
 .gd-tag { display: inline-block; font-size: 0.78rem; padding: 0 0.4rem; border-radius: 999px; background: var(--border); margin-left: 0.3rem; }
 .gd-q { font-size: 1.25rem; margin: 0.7rem 0 0.5rem; }
 .gd-tie { padding: 0.4rem 0.6rem; border-radius: 6px; background: rgba(79, 195, 247, 0.1); }
-.gd-verses { font-family: Georgia, 'Times New Roman', serif; font-size: 1.08rem; line-height: 1.6; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; margin: 0.5rem 0; max-height: 40vh; overflow-y: auto; }
+.gd-verses { font-family: Georgia, 'Times New Roman', serif; font-size: 1.08rem; line-height: 1.6; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; margin: 0.5rem 0; max-height: calc(var(--app-h) * 0.4); overflow-y: auto; }
 .gd-verses p { margin: 0 0 0.3rem; }
 .gd-vn { color: var(--accent); font-size: 0.8em; font-weight: 700; font-family: inherit; }
 textarea.gd-ta { display: block; width: 100%; box-sizing: border-box; min-height: 9em; margin-top: 0.6rem; padding: 0.6rem 0.7rem; font-family: inherit; font-size: 1.1rem; line-height: 1.45; border-radius: 8px; border: 2px solid #f4c430; background: var(--bg); color: var(--text); caret-color: #f4c430; resize: vertical; }
@@ -5956,7 +5956,7 @@ button.ws-ed-fold { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bor
 .gdc-bar-next { overflow: hidden; text-overflow: ellipsis; max-width: 60vw; padding: 0 0.3rem; }
 .gdc-bar-go { background: var(--accent); color: #111; border: none; font-weight: 700; }
 .gdc-bar .gdc-st { opacity: 0.7; font-size: 0.8rem; margin-left: 0.2rem; }
-.panel.gdc-panel { display: flex; flex-direction: column; width: min(720px, 96vw); max-width: 96vw; max-height: 92vh; max-height: 92dvh; padding: 0; overflow: hidden; }
+.panel.gdc-panel { display: flex; flex-direction: column; width: min(720px, 96vw); max-width: 96vw; max-height: calc(var(--app-h) * 0.92); max-height: calc(var(--app-h) * 0.92); padding: 0; overflow: hidden; }
 .gdc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; padding: 0.7rem 0.9rem 0.6rem; border-bottom: 1px solid var(--border); }
 .gdc-title { margin: 0; font-size: 1.15rem; flex: 1 1 auto; }
 .gdc-count { font-weight: 700; color: var(--success); white-space: nowrap; }
@@ -5992,7 +5992,7 @@ button.ws-ed-fold { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bor
 .gdc-mcustom label { display: block; padding: 0.15rem 0 0.15rem 1.4rem; }
 textarea.gdc-flash, button.gdc-flash { outline: 3px solid var(--accent) !important; outline-offset: 2px; transition: outline-color 0.3s; }
 @media (max-width: 700px) {
-  .panel.gdc-panel { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .panel.gdc-panel { width: 100vw; max-width: 100vw; height: var(--app-h); max-height: var(--app-h); border-radius: 0; }
   .gdc-bar-next { max-width: 52vw; }
 }
 .gdc-panel .gdc-title { border: none; padding: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -6189,7 +6189,7 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 
 /* v7.81.0: the one-box writer */
 .gfx-overlay { z-index: 10050; }
-.gfx-panel { max-width: 640px; width: calc(100% - 24px); max-height: 88vh; overflow: auto; }
+.gfx-panel { max-width: 640px; width: calc(100% - 24px); max-height: calc(var(--app-h) * 0.88); overflow: auto; }
 .gfx-head { display: flex; align-items: flex-start; gap: 0.5rem; }
 .gfx-where { flex: 1; font-weight: 800; font-size: 1.05rem; line-height: 1.35; }
 .panel button.gfx-x { width: auto; min-height: 36px; }
@@ -6582,3 +6582,72 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .gfx-v { margin: 0 0 0.35rem; line-height: 1.5; font-size: 0.98rem; }
 .gfx-v sup { color: var(--text-dim); font-size: 0.7rem; }
 .wsg-place { font-size: 0.8rem; color: var(--text-dim); margin-left: 0.3rem; white-space: nowrap; }
+
+/* ===== v8.3.0: time bar =====
+   The bar is a child of <html>. <body> starts under it and, having a transform, is what every
+   position:fixed window in the app is placed against, so all of them (present and future) sit under
+   the bar. For heights use var(--app-h), the room under the bar, never vh/dvh. */
+:root { --tb-row: 42px; --tb-h: calc(var(--tb-row) + env(safe-area-inset-top, 0px)); --app-h: calc(100vh - var(--tb-h)); }
+@supports (height: 100dvh) { :root { --app-h: calc(100dvh - var(--tb-h)); } }
+html { padding: 0; }
+body { inset: var(--tb-h) 0 0 0; height: auto; max-height: none; transform: translate(0, 0); }
+.time-bar, .tb-pop { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+.time-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2; height: var(--tb-h); padding: env(safe-area-inset-top, 0px) calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 10px; background: #0f1830; border-bottom: 1px solid var(--border); white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
+.time-bar::-webkit-scrollbar { display: none; }
+.time-bar [hidden], .tb-pop [hidden], .tb-pop[hidden] { display: none !important; }
+.tb-now { font-size: 18px; font-weight: 700; margin-right: auto; }
+.tb-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-left: 8px; border-left: 1px solid var(--border); }
+.time-bar button, .tb-pop button { font: inherit; color: inherit; width: auto; margin: 0; min-height: 34px; min-width: 0; padding: 0 9px; border-radius: 8px; border: 1px solid transparent; background: none; cursor: pointer; touch-action: manipulation; }
+.tb-main { display: flex; align-items: center; gap: 6px; }
+.tb-main .sb-ico { width: 18px; height: 18px; flex-shrink: 0; }
+.tb-val { font-weight: 700; }
+.tb-val:empty, .tb-state:empty { display: none; }
+.tb-state { font-size: 13px; color: var(--text-dim); }
+.time-bar .tb-act { display: flex; align-items: center; gap: 5px; background: var(--btn); border-color: var(--border); }
+.time-bar button:hover, .tb-pop button:hover { background: var(--btn-hover); }
+.time-bar button:focus-visible, .tb-pop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tb-main[aria-expanded="true"] { border-color: var(--accent) !important; }
+.is-run > .tb-main .sb-ico, .is-run > .tb-main .tb-val { color: var(--accent); }
+.is-paused > .tb-main .sb-ico, .is-paused > .tb-main .tb-val, .is-paused > .tb-main .tb-state { color: #f4c430; }
+.is-soon [data-g="alarm"] .tb-val, .is-soon [data-g="alarm"] .tb-state { color: #f4c430; }
+.tb-pop { position: fixed; top: calc(var(--tb-h) + 4px); left: 6px; z-index: 1; width: min(330px, calc(100vw - 12px)); max-height: calc(var(--app-h) - 12px); overflow-y: auto; padding: 8px 12px 12px; border-radius: 12px; background: var(--bg-alt); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+.tb-pop-h { display: flex; align-items: center; gap: 8px; }
+.tb-pop-h .sb-ico { width: 18px; height: 18px; }
+.tb-pop .tb-x { margin-left: auto; font-size: 22px; }
+.tb-pop-state { margin: 4px 0 10px; font-size: 16px; color: var(--text); }
+.tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.tb-row button { min-height: 40px !important; background: var(--btn) !important; border-color: var(--border) !important; }
+.tb-row button.primary { background: var(--accent) !important; color: #000 !important; font-weight: 700; }
+.tb-row input, .tb-row select { font: inherit; font-size: 16px; min-height: 40px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); flex: 1 1 0; min-width: 0; width: auto; }
+/* Narrower: icons in place of words; a tap on a value opens its panel with every button. */
+@media (max-width: 1300px) { .tb-txt, [data-g="study"] .tb-state, [data-g="timer"] .tb-state { display: none; } }
+@media (max-width: 1050px) { [data-g="timer"] .tb-name, .time-bar [data-g="alarm"]:not(.is-none) .tb-name { display: none; } [data-g="study"] .tb-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; } .time-bar { gap: 6px; } }
+@media (max-width: 860px) {
+  .time-bar { gap: 4px; padding-left: calc(6px + env(safe-area-inset-left, 0px)); padding-right: calc(6px + env(safe-area-inset-right, 0px)); }
+  .tb-now { font-size: 15px; }
+  .tb-name, .time-bar .tb-stop { display: none; }
+  .tb-group { padding-left: 3px; gap: 1px; }
+  .time-bar button { padding: 0 5px; font-size: 14px; }
+  .time-bar .tb-act { min-width: 32px; justify-content: center; }
+  .tb-main { gap: 4px; }
+  [data-g="alarm"] .tb-main { display: grid; grid-template-columns: auto auto; align-content: center; row-gap: 2px; column-gap: 4px; line-height: 1; height: 34px; }
+  [data-g="alarm"] .sb-ico { grid-row: 1 / span 2; }
+  [data-g="alarm"] .tb-state { grid-column: 2; font-size: 11px; text-align: left; }
+  [data-g="alarm"] .tb-val { font-size: 12px; text-align: left; }
+  [data-g="alarm"].is-none .tb-main { display: flex; }
+}
+html:has(body.high-contrast) :is(.time-bar, .tb-pop) { --bg: #000; --bg-alt: #111; --text: #fff; --text-dim: #ddd; --border: #444; --btn: #222; --btn-hover: #333; background: #000; }
+:is(.time-bar, .tb-pop) .sb-ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* With the narrator bar open, these tall windows lost their top edge. */
+body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focused-panel { height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem); max-height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem); }
+/* Phones: the clock without AM/PM, so all three fit even when all are running. */
+@media (max-width: 480px) {
+  .time-bar { gap: 2px; }
+  .tb-ap { display: none; }
+  .time-bar button, .tb-now { font-size: 13px; }
+  .time-bar button { padding: 0 3px; }
+  .tb-main .sb-ico { width: 16px; height: 16px; }
+}
+@media (max-width: 375px) { .time-bar .tb-act { min-width: 26px; } .tb-main .sb-ico { width: 14px; height: 14px; } .time-bar button { padding: 0 2px; font-size: 12px; } [data-g="alarm"] .tb-state { font-size: 10px !important; } }
+[data-g="alarm"] .tb-state:not(:empty)::after { content: " left"; }
+@media (max-width: 480px) { [data-g="alarm"] .tb-state:not(:empty)::after { content: none !important; } }

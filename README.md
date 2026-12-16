@@ -1,3 +1,11 @@
+## New in 8.3.0
+
+- **The time bar.** One strip across the top of every screen, Chapter study, Shape, Guided and notes included: the time now, study time (Start, Pause, Resume, Stop), the timer (Pause, Resume, Stop) and the alarm with its time and the minutes left. Nothing has to be closed to reach them.
+- It has its own room. Every window starts under it, so it covers nothing and nothing covers it.
+- Tap Timer, Alarm or the study time in the bar to open a small panel to set or change it. Tapping a button in the bar does not take the cursor out of a note.
+- **Stop** for study time: ends the sitting, with a choice to save the time to the chapter's General Note. The time stays with the chapter, and Start there adds to it.
+- The minutes left before the alarm now agree with the clock on screen (11:07 to 11:15 is 8 min).
+
 ## New in 8.2.6
 
 - A word note you wrote for a pair as a whole, before notes were kept per section, now counts for that pair. You are not asked to write it again for each side.
