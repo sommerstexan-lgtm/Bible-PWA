@@ -6651,3 +6651,14 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 @media (max-width: 375px) { .time-bar .tb-act { min-width: 26px; } .tb-main .sb-ico { width: 14px; height: 14px; } .time-bar button { padding: 0 2px; font-size: 12px; } [data-g="alarm"] .tb-state { font-size: 10px !important; } }
 [data-g="alarm"] .tb-state:not(:empty)::after { content: " left"; }
 @media (max-width: 480px) { [data-g="alarm"] .tb-state:not(:empty)::after { content: none !important; } }
+
+/* v8.3.3: side-by-side words: to study first, done ones marked and dimmed but still tappable */
+.wsc-todo { border-color: #f4c430; }
+.wsc-done { opacity: 0.72; }
+.wsc-done:hover, .wsc-done:focus-within { opacity: 1; }
+.wsc-done-pill, .wsc-todo-pill { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; vertical-align: middle; }
+.wsc-done-pill { background: rgba(80, 200, 120, 0.18); color: #6fdc8c; }
+.wsc-todo-pill { background: rgba(244, 196, 48, 0.18); color: #f4c430; }
+.wsc-grp-todo { color: #f4c430; text-transform: none; }
+.wsc-grp-all { color: #6fdc8c; text-transform: none; }
+.wsc-done-h { margin: 0.6rem 0 0.2rem; font-size: 0.8rem; font-weight: 700; color: #6fdc8c; }

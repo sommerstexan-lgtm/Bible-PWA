@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.3.2';
+const APP_VERSION = '8.3.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8106,12 +8106,21 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   sibs = sibs || [];
   const col = (hits, n, l) => '<div class="wsc-col">' + (hits.length ? '<div class="wsc-sc">' + escapeHtml(wsVerseList(hits)) + '</div>' : '<div class="wsc-sc">not found in ' + escapeHtml(l) + '</div>') +
     (n ? '<div class="wsc-note">' + escapeHtml(n).replace(/\n/g, '<br>') + '</div>' : hits.length ? '<div class="wsc-empty">— no note for ' + escapeHtml(l) + ' yet</div>' : '') + '</div>';
-  const row = (r) => '<div class="wsc-row"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" title="Write its notes">' + escapeHtml(r.e.text) + '</button>' +
-    (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
+  // v8.3.3: a word is done here when it has a note on each side it is found in. Words still to
+  // study come first; done ones follow, marked ✓, and still open to read or change.
+  const isDone = (r) => (!r.ha.length || !!r.na) && (!r.hb.length || !!r.nb);
+  const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
+    (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
   const both = rows.filter((r) => r.ha.length && r.hb.length);
   const onlyA = rows.filter((r) => r.ha.length && !r.hb.length);
   const onlyB = rows.filter((r) => !r.ha.length && r.hb.length);
-  const grp = (h, list) => (list.length ? '<div class="wsc-grp-h">' + escapeHtml(h) + ' (' + list.length + ')</div>' + list.map(row).join('') : '');
+  const grp = (h, list) => {
+    if (!list.length) return '';
+    const todo = list.filter((r) => !isDone(r));
+    const done = list.filter(isDone);
+    return '<div class="wsc-grp-h">' + escapeHtml(h) + ' (' + list.length + ')' + (todo.length ? ' · <span class="wsc-grp-todo">' + todo.length + ' to study</span>' : ' · <span class="wsc-grp-all">✓ all done</span>') + '</div>' +
+      todo.map(row).join('') + (done.length && todo.length ? '<div class="wsc-done-h">✓ Done (' + done.length + ') — tap a word to review or edit</div>' : '') + done.map(row).join('');
+  };
   const ladder = both.length || nested ? '' : wsLadderHtml(a, b, sibs) +
     sibs.map((x) => wsMateCompareHtml(book, chapter, kept, a, x, null).replace('<details class="cs-ws-mate" open>', '<details class="cs-ws-mate cs-ws-sib">')).join('');
   return '<details class="cs-ws-mate" open><summary class="sn-q-label">' + escapeHtml(a.label) + ' side by side with ' + escapeHtml(b.label) + ' — ' + both.length + ' word' + (both.length === 1 ? '' : 's') + ' in both</summary>' +

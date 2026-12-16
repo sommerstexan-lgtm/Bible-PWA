@@ -1,3 +1,6 @@
+## New in 8.3.3
+- Side-by-side word lists (e.g. "B.2 side by side with B′"): words still to study come first, marked "to study". Words with a note on each side they appear in follow under "✓ Done", dimmed and marked "✓ done"; tap one to review or edit it.
+
 ## New in 8.3.2
 - Guided: tapping a word in the writer's side-by-side list now opens Word study on top of the writer (it opened underneath it). Close Word study to return to your box.
 
