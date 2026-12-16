@@ -1,3 +1,12 @@
+## New in 8.2.6
+
+- A word note you wrote for a pair as a whole, before notes were kept per section, now counts for that pair. You are not asked to write it again for each side.
+- Guided no longer shows a ✓ on a Word study line that still lists missing notes or words to decide.
+- Guided no longer asks for notes on "just counted" words.
+- Pairs and Story order agree on "Before you start". Reading the chapter through is optional in both, and "Key or just counted?" is done when there is nothing to decide.
+- Story order: a section with no parts reads "Section B′" instead of a bare "B′".
+- Review, with nothing written yet, says there is nothing to review in place of "Reviewed 0 of 0 · Every box reviewed".
+
 ## New in 8.2.5
 
 - "Which parts match": Go opens Guided at that line with the choices showing. Before, Go only opened the list, and the step could not be finished from the dock.

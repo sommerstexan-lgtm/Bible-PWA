@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.2.5';
+const APP_VERSION = '8.2.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -23748,7 +23748,9 @@ function wsgNeeds(e, w, hasOutline, kept) {
   if (sc.type === 'sect') return wsHasNoteHere(kept, e, sc.label) ? [] : [sc.label];
   const found = w.per.filter((x) => x.hits.length).map((x) => x.label);
   if (sc.type === 'pair') {
-    if (!found.length) return wsHasWhy(e) ? [] : [''];
+    // v8.2.6: one note written for the pair as a whole (before notes were kept per section) is a
+    // note for that pair: it is not asked for again, side by side.
+    if (!found.length || wsUnsorted(e)) return wsHasWhy(e) ? [] : [''];
     return found.filter((l) => !wsHasNoteHere(kept, e, l));
   }
   if (!hasOutline || !found.length) return wsHasWhy(e) ? [] : [''];
@@ -24903,7 +24905,7 @@ async function openGuidedStudy(opts = {}) {
       '<div class="gd-prog-row">' +
       '<span class="gd-phase">' + escapeHtml(st.phase) + '</span>' +
       (ctx.mode === 'review'
-        ? (() => { const rv = rvGet(); const qs = steps.filter((x) => x.kind === 'q'); return rv && rv.on ? '<span class="gd-count">Reviewed ' + qs.filter((x) => (rv.reviewed || {})[gdStepId(x)]).length + ' of ' + qs.length + '</span>' : ''; })()
+        ? (() => { const rv = rvGet(); const qs = steps.filter((x) => x.kind === 'q'); return rv && rv.on && qs.length ? '<span class="gd-count">Reviewed ' + qs.filter((x) => (rv.reviewed || {})[gdStepId(x)]).length + ' of ' + qs.length + '</span>' : ''; })()
         : '<span class="gd-count">Step ' + (i + 1) + ' of ' + n + '</span>') +
       (dl.length ? '<button type="button" class="gd-deferred" title="Steps you skipped: tap to see them">' + dl.length + ' deferred</button>' : '') +
       '<button type="button" class="gd-all" aria-expanded="' + listOpen + '">' + (listOpen ? 'Hide steps' : 'All steps') + '</button></div>' +
@@ -25085,7 +25087,7 @@ async function openGuidedStudy(opts = {}) {
       html = '<h3 class="gd-h">End of the review: ' + escapeHtml(gdScopeName(rv.scope)) + '</h3>' +
         (rv.reason ? '<p class="gd-rv-why"><b>Why:</b> ' + escapeHtml(rv.reason) + '</p>' : '') +
         '<ul class="gd-checks">' +
-        '<li class="' + (notYet.length ? 'gd-bad' : 'gd-ok') + '">' + (notYet.length ? '○ ' + notYet.length + ' of ' + qs.length + ' boxes not marked reviewed.' : '✓ Every written box reviewed.') + '</li>' +
+        '<li class="' + (notYet.length ? 'gd-bad' : 'gd-ok') + '">' + (!qs.length ? 'Nothing written here yet, so there is nothing to review.' : notYet.length ? '○ ' + notYet.length + ' of ' + qs.length + ' boxes not marked reviewed.' : '✓ Every written box reviewed.') + '</li>' +
         '<li class="gd-ok">' + changed.length + ' box' + (changed.length === 1 ? '' : 'es') + ' changed in this review.</li>' +
         (empties.length ? '<li class="gd-bad">○ ' + empties.length + ' empty box' + (empties.length === 1 ? '' : 'es') + ' in this part of the chapter. <button type="button" class="gd-rv-study">Write them (checklist)</button></li>' : '') +
         '</ul>' +
@@ -25926,7 +25928,7 @@ async function gdcModel(overlay) {
   groups.push({ id: 'start', title: 'Before you start', items: [
     // v7.80.0: ticks itself when you play the whole chapter through in Listen; you can tick it too.
     { id: 'read', label: order === 'pairs' ? 'Listen to the chapter, more than once is good' : 'Read the chapter through', status: gdState(key).heard ? 'heard ' + gdState(key).heard + '×' : '',
-      auto: !!gdState(key).heard, optional: order === 'pairs', manual: true, go: 'listen', goLabel: 'Listen' },
+      auto: !!gdState(key).heard, optional: true, manual: true, go: 'listen', goLabel: 'Listen' },
     ...(order === 'pairs' ? [] : [{ id: 'repeats', label: 'Repeats', status: lensGet(key).length ? 'lens ' + lensGet(key).length : '', auto: repSurveyed(key), manual: true, go: 'repeats' }]),
     s ? { id: 'outline', label: 'Outline checked against the verses', auto: false, manual: true, go: 'shape', goLabel: 'Shape', extra: 'edit-outline' }
       : hasOutline ? { id: 'outline', label: 'Save the outline in Chapter study', status: 'Your outline is written but not yet saved as sections', auto: false, manual: false, go: 'structure-view', goLabel: 'Open' }
@@ -25960,7 +25962,7 @@ async function gdcModel(overlay) {
     groups[0].items.push({ id: 'sort', label: 'Key or just counted? Decide each word', barLabel: 'Key or just counted?',
       status: !cw.length ? 'no whole-chapter words yet — words you keep in each pair are decided there'
         : (left ? left + ' to decide · ' : '') + nk + ' key · ' + nc + ' just counted' + (nk > 12 ? ' — most chapters have 8–12 key words' : ''),
-      auto: cw.length > 0 && !left, preMarked: !cw.length, manual: false, go: { kind: 'sort', scope: 'chapter' }, goLabel: left ? 'Sort' : 'Open' });
+      auto: !left, preMarked: !cw.length, manual: false, go: { kind: 'sort', scope: 'chapter' }, goLabel: left ? 'Sort' : 'Open' });
   }
   const subsAll = [];
   s.elements.forEach((el) => { const sb = notes ? subsectionsFor(notes, el) : null; if (sb) sb.items.forEach((it) => subsAll.push({ label: it.label, range: it.range })); });
@@ -25975,7 +25977,7 @@ async function gdcModel(overlay) {
     const ei = s.elements.indexOf(el);
     const left = pis.filter((pi) => !qDone(el.label, elA(ei, pi), pi));
     const done = pis.filter((pi) => !left.includes(pi));
-    return { id: 'el:' + el.label, label: el.label + (partsOf(el).length ? ' as a whole' : ''), status: done.length + ' of ' + pis.length + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : ''), auto: !left.length, manual: true,
+    return { id: 'el:' + el.label, label: (partsOf(el).length ? el.label + ' as a whole' : 'Section ' + el.label), status: done.length + ' of ' + pis.length + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : ''), auto: !left.length, manual: true,
       go: { kind: 'el', ei, pis: left.length ? left : pis }, missing: left.map((pi) => GDC_SHORT[pi]) };
   };
   const partsItem = (el, pisIn) => {
@@ -26023,6 +26025,8 @@ async function gdcModel(overlay) {
     // Every word still without its own note for a section it is found in: [{ e, label }].
     const holes = [];
     mine.forEach((e) => {
+      // A just-counted word needs no note; one note written for the pair as a whole covers it.
+      if (wsCounted(e) || wsUnsorted(e)) return;
       const w = wsWhere(e, book, chapter, s, subsAll);
       const scLabs = (e.scope || {}).type === 'sect' ? [e.scope.label] : ((e.scope || {}).labels || []);
       const need = w.per.filter((x) => x.hits.length && scLabs.includes(x.label)).map((x) => x.label);
@@ -26041,12 +26045,13 @@ async function gdcModel(overlay) {
         : 'no words kept yet: find the words that tie ' + name,
       auto: mine.length > 0 && !missing, manual: true, go: { kind: 'wsg', unit: u.key }, unit: u, goLabel: 'Go' };
     // v7.72.0: Go opens the Word study screen at the first word that still needs a note.
-    if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; }
+    if (holes.length) { it.go = { kind: 'wsg', id: holes[0].e.id, unit: u.key }; it.holes = holes; it.stillOpen = true; }
     // v7.91.0: sort first (Key or Just counted), so notes are asked only for the key words.
     if (unsorted.length) {
       it.status = n(unsorted.length, 'word') + ' to decide: Key or just counted · ' + it.status;
       it.auto = false;
       it.go = { kind: 'sort', unit: u.key };
+      it.stillOpen = true;
       delete it.holes;
     }
     return it;
@@ -26254,7 +26259,7 @@ async function gdcModel(overlay) {
   const sn = [0, 1, 2, 3].filter((i) => filled(sum[i])).length;
   const warn = [];
   const uns = kept.filter((e) => wsUnsorted(e));
-  if (uns.length) warn.push({ id: 'w-uns', label: uns.length + ' word-study note' + (uns.length === 1 ? '' : 's') + ' not split by section', status: uns.map((e) => e.text).join(', '), go: 'shape', warn: true });
+  if (uns.length) warn.push({ id: 'w-uns', label: uns.length + ' older word note' + (uns.length === 1 ? ' covers' : 's cover') + ' a whole pair (optional: split by section)', status: uns.map((e) => e.text).join(', '), go: 'shape', warn: true });
   const shorts = [];
   s.elements.forEach((el, ei) => GDC_ORDER.forEach((pi) => { if (filled(elA(ei, pi)) && gdShorthand(elA(ei, pi))) shorts.push({ kind: 'el', ei, pis: [pi], label: el.label }); }));
   if (shorts.length) warn.push({ id: 'w-short', label: shorts.length + ' note' + (shorts.length === 1 ? '' : 's') + ' may be shorthand', status: [...new Set(shorts.map((x) => x.label))].join(', '), go: Object.assign({ any: true }, shorts[0]), warn: true });
@@ -26284,7 +26289,7 @@ async function gdcModel(overlay) {
 const GDC_STEP_OF = (id) => /^(rd|side):/.test(id) ? 'look' : /^words:/.test(id) ? 'words' : /^(part|parts|aim):/.test(id) ? 'parts' : /^el:/.test(id) ? 'sections' : '';
 function gdcMergeSteps(g, marks, old) {
   if (!/^u:/.test(g.id)) return;
-  const pieceDone = (it) => !!it.auto || !!(marks[it.id] || it.preMarked);
+  const pieceDone = (it) => !!it.auto || (!it.stillOpen && !!(marks[it.id] || it.preMarked));
   const name = g.title.replace(/ — .*$/, '');
   const out = [];
   const seen = {};
@@ -26306,7 +26311,7 @@ function gdcMergeSteps(g, marks, old) {
       if (/^side:/.test(id)) return 'side by side';
       if (/^words:/.test(id)) return 'words' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^vs:/.test(id)) return 'against the chapter' + (it.done ? '' : it.status ? ': ' + it.status : '');
-      if (/^el:/.test(id)) return it.label.replace(/ as a whole$/, '') + (it.done ? '' : ' ' + String(it.status || '').replace(/ · next: .*$/, ''));
+      if (/^el:/.test(id)) return id.slice(3) + (it.done ? '' : ' ' + String(it.status || '').replace(/ · next: .*$/, ''));
       if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done ? '' : it.nextName ? ': ' + it.nextName : '');
       return it.label + (it.done ? '' : it.status ? ' (' + it.status + ')' : '');
     };
@@ -26331,7 +26336,8 @@ function gdcFinish(m) {
     g.done = 0; g.total = 0;
     g.items.forEach((it) => {
       const legacy = (it.id === 'read' && old.read) || (it.id === 'outline' && old.outlineOk);
-      it.marked = !it.auto && !!(marks[it.id] || legacy || it.preMarked);
+      // v8.2.6: a line that still lists work (notes missing, words to decide) is not ticked off.
+      it.marked = !it.auto && !it.stillOpen && !!(marks[it.id] || legacy || it.preMarked);
       it.done = !!it.auto || it.marked;
       if (it.optional || it.warn) return;
       total++; g.total++;
