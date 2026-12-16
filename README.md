@@ -1,3 +1,7 @@
+## New in 8.5.2
+- **Split verses follow your outline quotes.** Where a verse is shared (A′ 5a, B′ 5b), the break is set from the quotes in your outline lines: after the first section's last quote and before the second section's first quote, at the only full stop, colon or semicolon there. Your answers can no longer move it, so a word of 5a (spirit) is no longer asked for in 5b. 2 Chronicles 29:35 now breaks before "So the service of the house of the Lord…".
+- Words matched by their Hebrew number (spirit, H7307 ruwach) are found in the right half of a split verse.
+
 ## New in 8.5.1
 - Guided wording: a part's comparisons read as "X.1: 0 of 3 comparisons read" (its sister parts and the chapter, in Shape), and "1 word appears / repeats" reads correctly.
 

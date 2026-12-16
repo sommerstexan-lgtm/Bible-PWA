@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.1';
+const APP_VERSION = '8.5.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6114,7 +6114,9 @@ function sectionVersesExact(book, chapterNum, range, structure) {
     try { info = verseSplitInfo(text, key, Number(v.number)); } catch (_) { info = null; }
     if (!info || !info.sure || !info.at) return v;
     const t = sl === 'a' ? text.slice(0, info.at) + ' '.repeat(text.length - info.at) : ' '.repeat(info.at) + text.slice(info.at);
-    return Object.assign({}, v, { text: t });
+    // fullText and keep: matches by Hebrew word number count words from the start of the verse,
+    // so they are found in the whole verse and then kept only inside this half (v8.5.2).
+    return Object.assign({}, v, { text: t, fullText: text, keep: sl === 'a' ? [0, info.at] : [info.at, text.length] });
   });
 }
 // A book-level range in chapters: "1–9" -> 1..9, "6:1–7:10" -> 6..7, "3" -> 3..3.
@@ -6659,7 +6661,7 @@ function wsFind(entry, verses, ck) {
         if (ok) { hits.push([toks[i].start, toks[i + want.length - 1].end]); i += want.length - 1; }
       }
     } else if (entry.strong) {
-      if (entry.ck) strongsHitsIn(text, entry.ck + '.' + v.number, entry.strong).forEach((h) => hits.push(h));
+      if (entry.ck) strongsHitsIn(v.fullText || text, entry.ck + '.' + v.number, entry.strong).forEach((h) => { if (!v.keep || (h[0] >= v.keep[0] && h[1] <= v.keep[1])) hits.push(h); });
     } else if (entry.stem) {
       toks.forEach((t) => { if (wordStem(t.w.toLowerCase()) === entry.stem) hits.push([t.start, t.end]); });
     }
@@ -6679,7 +6681,7 @@ function wsFind(entry, verses, ck) {
         if (aw.length > 6) after = (/^\s/.test(after) ? ' ' : '') + aw.slice(0, 6).join(' ') + '…';
       }
       const hit = text.slice(a, b);
-      const sid = ck && !want && strongsVerses ? wsSidAt(text, ck + '.' + v.number, a) : [];
+      const sid = ck && !want && strongsVerses ? wsSidAt(v.fullText || text, ck + '.' + v.number, a) : [];
       const near = ck && !want && strongsVerses && !sid.length ? wsNearAt(text, ck + '.' + v.number, a) : [];
       out.push({ n: Number(v.number), clip: before + hit + after, at: [before.length, before.length + hit.length], sid, near });
     });
@@ -10000,6 +10002,28 @@ function splitPartsAt(text, c) {
   return [one, two];
 }
 // { at, halves, sure, how }. structure: an object, a chapter key ('2ch.5'), or null. n: verse number.
+function splitByOutlineQuotes(text, elA, elB) {
+  const t = String(text || '');
+  const low = t.toLowerCase();
+  const quotes = (el) => (String((el && el.note) || '').match(/"[^"]{3,}"|“[^”]{3,}”/g) || [])
+    .map((q) => q.slice(1, -1).split(/\.\.\.|…/)[0].replace(/\s+/g, ' ').trim().toLowerCase()).filter((q) => q.length >= 3);
+  const qa = quotes(elA);
+  const qb = quotes(elB);
+  if (!qb.length) return null;
+  let aEnd = 0;
+  for (const q of qa) { const i = low.indexOf(q); if (i < 0) continue; aEnd = Math.max(aEnd, i + q.length); }
+  let bPos = -1;
+  for (const q of qb) { const i = low.indexOf(q, aEnd); if (i >= 0 && (bPos < 0 || i < bPos)) bPos = i; }
+  if (bPos <= 0) return null;
+  // The break lies between the first section's last quote and the second section's first quote.
+  // One break there: that one. Several: the only full stop, colon or semicolon among them (a
+  // comma rarely ends a section). Still several: not decided here.
+  const cands = splitCandidates(t).filter((c) => c.at >= aEnd && c.at <= bPos);
+  const strong = cands.filter((c) => c.strong);
+  const c = cands.length === 1 ? cands[0] : strong.length === 1 ? strong[0] : null;
+  if (!c) return null;
+  return { at: c.at, halves: splitPartsAt(t, c), sure: true, how: 'quotes', score: 99 };
+}
 function verseSplitInfo(text, structure, n) {
   let ck = typeof structure === 'string' ? structure : '';
   const st = typeof structure === 'string' ? splitStructByChapter.get(structure) : structure;
@@ -10010,6 +10034,12 @@ function verseSplitInfo(text, structure, n) {
     const c = splitByMiddle(text);
     return c ? { at: c.at, halves: splitPartsAt(text, c), sure: true, how: 'middle' } : null;
   }
+  // v8.5.2: the outline's own quotes first. When the second section's outline line quotes words
+  // found in this verse, after every quote of the first section, the break is the last one before
+  // that quote: what you wrote in your answers cannot move it. Only when the quotes cannot tell is
+  // the break found by weighing the words, as before.
+  const byQuotes = splitByOutlineQuotes(text, list[0].el, list[1].el);
+  if (byQuotes) return byQuotes;
   const A = splitStems(splitHintText(list[0].el) + ' ' + splitNoteHintFor(ck, n, 'a'));
   const B = splitStems(splitHintText(list[1].el) + ' ' + splitNoteHintFor(ck, n, 'b'));
   Array.from(A).forEach((w) => { if (B.has(w)) { A.delete(w); B.delete(w); } });
