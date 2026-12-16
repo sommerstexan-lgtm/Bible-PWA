@@ -1,3 +1,7 @@
+## New in 8.4.2
+- Side-by-side word lists use Word study's own rule for “to study”: Just counted words, words kept for another section, and older whole-pair notes no longer show as “to study” while Word study calls them done.
+- The Guided writer's word list and “Words to study first” strip update as soon as you write a note in Word study.
+
 ## New in 8.4.1
 - Guided writer: a **Words to study first** strip at the top lists the words still missing a note (e.g. “jerusalem · B′”). No scrolling down to find them; “see all ↓” jumps to the full list.
 - Tapping a word to study opens Word study right at the section box it is missing, cursor in it.

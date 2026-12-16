@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.4.1';
+const APP_VERSION = '8.4.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8092,6 +8092,21 @@ document.addEventListener('click', (ev) => {
     gdcGo(overlay, { go: { kind: 'ppair', pk, pis: [0, 1, 3, 2] } });
   }
 }, true);
+// v8.4.2: does this side still need a note? The same rule as Word study's own (wsgNeeds), so a
+// word is never "to study" here while Word study counts it done: Just counted words need none, a
+// word kept for one section needs a note only there, and an older note for the whole pair covers it.
+function wsSideNeeds(kept, list, l, hits, note) {
+  if (!hits.length || note) return false;
+  if (list.some((x) => wsHasNoteHere(kept, x, l))) return false;
+  const base = (x) => String(x || '').replace(/\.\d+$/, '');
+  return list.some((x) => {
+    if (wsCounted(x)) return false;
+    const sc = x.scope || {};
+    if (sc.type === 'sect') return sc.label === l || sc.label === base(l);
+    if (sc.type === 'pair' && wsUnsorted(x)) return false;
+    return true;
+  });
+}
 function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   const ck = book.id + '.' + chapter;
   const va = sectionVerses(book, chapter, a.range);
@@ -8109,7 +8124,9 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
     const ha = wsFind(list[0], va, ck);
     const hb = wsFind(list[0], vb, ck);
     if (!ha.length && !hb.length) return;
-    rows.push({ e: list[0], ha, hb, na: note(list, a.label), nb: note(list, b.label) });
+    const na = note(list, a.label);
+    const nb = note(list, b.label);
+    rows.push({ e: list[0], ha, hb, na, nb, needA: wsSideNeeds(kept, list, a.label, ha, na), needB: wsSideNeeds(kept, list, b.label, hb, nb) });
   });
   const nested = sibs === null; // a sibling shown under the steps: no steps of its own
   sibs = sibs || [];
@@ -8117,8 +8134,8 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
     (n ? '<div class="wsc-note">' + escapeHtml(n).replace(/\n/g, '<br>') + '</div>' : hits.length ? '<div class="wsc-empty">— no note for ' + escapeHtml(l) + ' yet</div>' : '') + '</div>';
   // v8.3.3: a word is done here when it has a note on each side it is found in. Words still to
   // study come first; done ones follow, marked ✓, and still open to read or change.
-  const isDone = (r) => (!r.ha.length || !!r.na) && (!r.hb.length || !!r.nb);
-  const needOf = (r) => (r.ha.length && !r.na ? a.label : r.hb.length && !r.nb ? b.label : '');
+  const isDone = (r) => !r.needA && !r.needB;
+  const needOf = (r) => (r.needA ? a.label : r.needB ? b.label : '');
   const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" data-need="' + attrEsc(needOf(r)) + '" data-word="' + attrEsc(r.e.text) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
     (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
   const both = rows.filter((r) => r.ha.length && r.hb.length);
@@ -26939,6 +26956,11 @@ function gdcFocus(overlay, real, opts) {
     const vWas = vb.querySelector('details') ? vb.querySelector('details').open : true;
     vb.innerHTML = opts.summary ? '' : gdcFocusVersesHtml(overlay, r);
     if (vb.querySelector('details')) vb.querySelector('details').open = vWas;
+    paintWords(r);
+  };
+  // v8.4.2: the words under the box (and the strip at the top), painted on their own so they can
+  // follow what you write in Word study without touching the box you are writing in.
+  function paintWords(r) {
     const wb = $('.gfx-wordbox', ov);
     const wasOpen = wb.querySelector('details') ? wb.querySelector('details').open : true;
     wb.innerHTML = gdcFocusWordsHtml(overlay, r);
@@ -26973,7 +26995,18 @@ function gdcFocus(overlay, real, opts) {
         if (wsgOv && wsgOv.isConnected) wsgOv.style.zIndex = '10060';
       };
     });
+  }
+  let wsT = 0;
+  const onWsChanged = () => {
+    if (!ov.isConnected) { window.removeEventListener('ws-changed', onWsChanged); return; }
+    clearTimeout(wsT);
+    wsT = setTimeout(async () => {
+      const ctx = overlay._csWsCtx;
+      if (ctx && ctx.book) { try { ctx.kept = await wsLoad(ctx.book.id, ctx.chapter); } catch (_) {} }
+      if (ov.isConnected) { try { paintWords(realNow()); } catch (err) { console.error('One-box writer words:', err); } }
+    }, 300);
   };
+  window.addEventListener('ws-changed', onWsChanged);
   const go = async (b) => { if (!b) return; await save(); cur = b; paint(); toTop(); };
   // Back to the top of the writer, the cursor in your box.
   const panel = $('.gfx-panel', ov);
