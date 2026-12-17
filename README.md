@@ -1,3 +1,16 @@
+## New in 8.11.4 — The General Note, written for a reader with a Bible open
+
+Wrap up now writes the General Note for someone else to read beside their Bible:
+- It opens with "Read Ezra 1 (KJV) with these notes beside it."
+- Every heading names its verses in full: **A · Ezra 1:1**, not "A · v. 1".
+- Bible words pasted into a note get their reference ("…which is in Jerusalem" (Ezra 1:5)), and a bare
+  "v. 5b" becomes "Ezra 1:5b".
+- A sentence already said higher up is not repeated; a verse quoted twice says "(quoted above)".
+- The word notes are one **Key words** list: each word with its verses and one note. Long pasted phrases are
+  shown in quotes with their verse.
+- The 📌 Point is drafted from what you wrote, never from the key verse reference alone ("Key verse: Ezra 1:6."
+  is not a point). If that is all that was saved, Wrap up offers a fresh draft from your commentary.
+
 ## New in 8.11.3 — ⬆ Use: your own words into the teaching point
 
 In the Teaching point's "Your work in brief", every line now shows what you wrote in full: your key

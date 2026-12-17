@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.3';
+const APP_VERSION = '8.11.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24702,12 +24702,121 @@ function wrapStats(s, kept) {
   const notes = (kept || []).reduce((n, e) => n + (filled(e.why) ? 1 : 0) + Object.values(e.whyBy || {}).filter(filled).length + Object.values(e.vsCh || {}).filter(filled).length, 0);
   return { boxes, empty, notes, words: (kept || []).length };
 }
+// v8.11.4: the General Note is written for a reader with a Bible open beside it: every heading names
+// its verses (Ezra 1:2–3), Bible words pasted into a note get their reference, a sentence already
+// said higher up is not said again, and the word notes are one short Key words list.
+const wrapRefRe = /\b\d+\s*:\s*\d+|\bvv?\.\s*\d+/i;
+function wrapCiteQuotes(text, book, chapter, verses) {
+  const t = String(text || '');
+  const toks = [...t.matchAll(/[A-Za-z]+/g)].map((x) => ({ w: x[0].toLowerCase(), a: x.index, b: x.index + x[0].length }));
+  if (toks.length < 7) return t;
+  const runs = [];
+  verses.forEach((v) => {
+    const vs = ' ' + (String(v.text || '').toLowerCase().match(/[a-z]+/g) || []).join(' ') + ' ';
+    let i = 0;
+    while (i < toks.length) {
+      let L = 0;
+      while (i + L < toks.length && vs.includes(' ' + toks.slice(i, i + L + 1).map((x) => x.w).join(' ') + ' ')) L++;
+      if (L >= 8) { runs.push({ a: toks[i].a, b: toks[i + L - 1].b, n: Number(v.number) }); i += L; } else i++;
+    }
+  });
+  if (!runs.length) return t;
+  const by = new Map();
+  runs.forEach((r) => { const k = r.a + ':' + r.b; const x = by.get(k) || Object.assign({}, r, { ns: [] }); x.ns.push(r.n); by.set(k, x); });
+  let out = t;
+  [...by.values()].sort((x, y) => y.b - x.b).forEach((r) => {
+    if (wrapRefRe.test(t.slice(Math.max(0, r.a - 50), Math.min(t.length, r.b + 30)))) return;
+    let end = r.b;
+    while (end < out.length && /["”’')]/.test(out[end]) && end - r.b < 3) end++;
+    const ns = [...new Set(r.ns)].sort((a, b) => a - b);
+    out = out.slice(0, end) + ' (' + book.name + ' ' + chapter + ':' + ns.join(', ') + ')' + out.slice(end);
+  });
+  return out;
+}
+function wrapDedupe(blocks) {
+  const seen = new Set();
+  const norm = (x) => String(x).toLowerCase().replace(/^\s*[a-z][a-z’' ]{0,30} — /, '').replace(/\b(?:[1-3]\s)?[a-z]+\s\d+\s*:\s*\d+[a-d]?\b/g, ' ').replace(/[^a-z]+/g, ' ').trim();
+  return blocks.map((bl) => {
+    const lines = String(bl.body || '').split('\n').map((line) => {
+      if (!line.trim()) return line;
+      const sents = line.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [line];
+      const kept = sents.filter((x) => {
+        const n = norm(x);
+        if (n.split(' ').length < 6) return true;
+        if (seen.has(n)) return false;
+        seen.add(n);
+        return true;
+      });
+      if (!kept.length) {
+        const ref = (line.match(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+[a-d]?/) || [])[0];
+        const lab = (line.match(/^\s*([A-Z][A-Za-z’' ]{0,30}) — /) || [])[1];
+        return ref ? (lab ? lab + ' — ' : '') + ref + ' (quoted above)' : null;
+      }
+      return kept.join('').trim();
+    }).filter((x) => x !== null);
+    return Object.assign({}, bl, { body: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() });
+  }).filter((bl) => bl.heading || bl.body);
+}
 async function wrapNoteText(book, chapter) {
   const m = await commentaryModel(book.id, chapter, liveStructDraft());
   if (!m || !m.s) return '';
+  const verses = chapterVerses(book, Number(chapter));
+  // "v. 5b" in a note means this chapter: the reader is told which (Ezra 1:5b).
+  const fullRefs = (t) => String(t || '').replace(/\b(vv?)\.\s?(\d+[a-d]?(?:\s?[–-]\s?\d+[a-d]?)?)/g, (x, v, r) => book.name + ' ' + chapter + ':' + r.replace(/\s/g, '').replace('-', '–'));
+  const cite = (t) => fullRefs(wrapCiteQuotes(t, book, chapter, verses));
+  const fixAns = (list) => (list || []).map((a) => Object.assign({}, a, { text: cite(a.text) }));
+  const lean = gdLean();
+  const kept = lean ? await wsLoad(book.id, chapter).catch(() => []) : [];
+  [m.sections, m.centers].forEach((xs) => (xs || []).forEach((x) => {
+    x.answers = fixAns(x.answers);
+    (x.parts || []).forEach((pt) => { pt.answers = fixAns(pt.answers); if (lean) pt.words = []; });
+    if (lean) x.words = [];
+  }));
+  (m.pairs || []).forEach((p) => { p.answers = fixAns(p.answers); (p.partPairs || []).forEach((pp) => { pp.answers = fixAns(pp.answers); }); if (lean) p.words = []; });
+  m.overview = fixAns(m.overview);
+  if (m.teaching) m.teaching = cite(m.teaching);
+  if (lean) m.chapterWords = [];
   const page = commentaryPage(m, { labels: true, hideEmpty: true, verses: false, order: 'story' });
-  return page.blocks.map((b) => [b.heading, b.body].filter((x) => String(x || '').trim()).join('\n')).filter(Boolean).join('\n\n');
+  // Headings name the book and chapter: "A · Ezra 1:2–3 — title", not "A · vv. 2–3".
+  page.blocks.forEach((b) => { b.heading = String(b.heading || '').replace(/ · vv?\. ([\d–a-d]+(?:,\s?[\d–a-d]+)*)/, (x, r) => ' · ' + book.name + ' ' + chapter + ':' + r); });
+  if (lean) {
+    const words = kept.filter((e) => !wsCounted(e));
+    if (words.length) {
+      // The chapter's words in a row, each with its verse, to find a phrase even across two verses.
+      const flat = [];
+      verses.forEach((v) => (String(v.text || '').match(/[A-Za-z]+/g) || []).forEach((w) => flat.push({ w, l: w.toLowerCase(), n: Number(v.number) })));
+      const findRefs = (text) => {
+        const q = String(text || '').toLowerCase().match(/[a-z]+/g) || [];
+        const ns = new Set();
+        if (!q.length) return [];
+        for (let i = 0; i + q.length <= flat.length; i++) {
+          let ok = true;
+          for (let k = 0; k < q.length && ok; k++) if (flat[i + k].l !== q[k] && !(q.length === 1 && wordStem(flat[i + k].l) === wordStem(q[k]))) ok = false;
+          if (ok) for (let k = 0; k < q.length; k++) ns.add(flat[i + k].n);
+        }
+        return [...ns].sort((a, b) => a - b);
+      };
+      const asWritten = (t) => { const x = String(t || '').trim(); const one = flat.find((f) => f.l === x.toLowerCase()); return one && /^[A-Z]/.test(one.w) && !/[A-Z]/.test(x) ? one.w : x; };
+      const lines = words.map((e) => {
+        const w = wsWhere(e, book, chapter, m.s, []);
+        let ns = [...new Set(w.per.flatMap((x) => x.hits.map((h) => h.n)))].sort((a, b) => a - b);
+        if (!ns.length) ns = findRefs(String(e.text || '').replace(/\s*\([^)]*\)\s*$/, ''));
+        const note = String(e.why || '').trim() || Object.values(e.whyBy || {}).map((v) => String(v || '').trim()).find(Boolean) || '';
+        const txt = asWritten(e.text);
+        const shown = txt.split(/\s+/).length > 3 ? '“' + txt + '”' : txt;
+        return '• ' + shown + (ns.length ? ' (' + book.name + ' ' + chapter + ':' + (ns.length > 2 && ns[ns.length - 1] - ns[0] === ns.length - 1 ? ns[0] + '–' + ns[ns.length - 1] : ns.join(', ')) + ')' : '') + (note ? ' — ' + cite(note) : '');
+      });
+      page.blocks.push({ heading: 'Key words', body: lines.join('\n') });
+    }
+  }
+  const blocks = wrapDedupe(page.blocks);
+  const intro = 'Read ' + book.name + ' ' + chapter + ' (KJV) with these notes beside it. Each part names its verses; Bible words quoted in the notes give their reference.';
+  return [intro].concat(blocks.map((b) => [b.heading, b.body].filter((x) => String(x || '').trim()).join('\n'))).filter(Boolean).join('\n\n');
 }
+// The chapter's point is a statement, not a reference: "Key verse: Ezra 1:6." alone says nothing.
+const wrapIsRefOnly = (t) => !String(t || '').replace(/Key verse:?/gi, '').replace(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?[a-d]?|\bvv?\.\s*\d+/g, '').replace(/[^A-Za-z]+/g, '').trim();
+const wrapStatement = (t) => (String(t || '').match(/[^.!?\n]+[.!?]+["”’)]*|[^.!?\n]+$/g) || []).map((x) => x.trim())
+  .find((x) => x.split(/\s+/).length >= 5 && !/^key verse/i.test(x) && !/^(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+/.test(x)) || '';
 async function wrapSaveGeneralNote(book, chapter, point) {
   const study = await wrapNoteText(book, chapter);
   const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -24742,7 +24851,8 @@ async function openWrapUp(overlay) {
   const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
   const kv = m ? ((m.overview.find((y) => y.i === 0) || {}).text || '') : '';
   const cx = m ? (m.centers.map((x) => { const a = x.answers.find((y) => y.i === 0); return a ? a.text : ''; }).find(Boolean) || '') : '';
-  const draft = [first(tp.text) || first(cx), kv ? cpKvDraft(kv) : ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' ');
+  const draft = [wrapStatement(tp.text) || wrapStatement(cx) || first(cx), kv ? cpKvDraft(kv) : ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' ');
+  const hasPoint = !!tp.point.trim() && !wrapIsRefOnly(tp.point);
   const next = (book.chapters || []).some((c) => Number(c.number) === Number(chapter) + 1) ? Number(chapter) + 1 : 0;
   const ov = document.createElement('div');
   ov.className = 'overlay center wrap-overlay';
@@ -24751,8 +24861,8 @@ async function openWrapUp(overlay) {
     '<p class="wrap-intro">Everything you have written goes to your General Note for ' + escapeHtml(book.name + ' ' + chapter) + ', as you wrote it: <b>' + st.boxes + '</b> answers and <b>' + st.notes + '</b> word notes. ' +
     'The ' + st.empty + ' empty boxes are simply left out — nothing is written for you. Your own writing already in that note is kept.</p>' +
     '<p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
-    '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it. ' + (tp.point.trim() ? 'This is the point you wrote; change it if you like.' : draft ? 'Started from your own teaching point and key verse — rewrite it in your words.' : 'Write it in your own words.') + '</p>' +
-    '<textarea class="tp-point wrap-point" rows="4" placeholder="The writer shows that … It is seen in …">' + escapeHtml(tp.point.trim() || draft) + '</textarea>' +
+    '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it. ' + (hasPoint ? 'This is the point you wrote; change it if you like.' : tp.point.trim() ? 'What was saved here was only the key verse reference, so here is a fresh start from your teaching point.' : draft ? 'Started from your own teaching point and key verse — rewrite it in your words.' : 'Write it in your own words.') + '</p>' +
+    '<textarea class="tp-point wrap-point" rows="4" placeholder="The writer shows that … It is seen in …">' + escapeHtml(hasPoint ? tp.point.trim() : draft) + '</textarea>' +
     '<p class="tp-point-n wrap-n"></p>' +
     '<p class="tp-note">After this, Guided shows the chapter as wrapped up. The steps you did not finish stay there, optional, if you ever come back.</p>' +
     '</div><div class="wrap-foot"><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go">✅ Wrap up and save</button></div></div>';
@@ -25077,7 +25187,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
       const kv = (m.overview.find((y) => y.i === 0) || {}).text || '';
       const cx = m.centers.map((x) => main(x)).find(Boolean) || '';
-      const s1 = first(ta.value) || first(cx);
+      const s1 = wrapStatement(ta.value) || wrapStatement(cx) || first(cx);
       const s2 = kv ? cpKvDraft(kv) : first(cx);
       const draft = [s1, s2 && s2 !== s1 ? s2 : ''].filter(Boolean).join(' ');
       if (!draft) { showAppStatus('Write the teaching point (above) or the key verse first: the draft is made from your own words.', 'todo'); return; }
@@ -25123,7 +25233,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       ranked.forEach((o) => { if (pick.length < 2 && !pick.some((q) => q.x === o.x)) pick.push(o); });
       pick.sort((a, b) => a.where - b.where);
       const kv = (m.overview.find((y) => y.i === 0) || {}).text || '';
-      const draft = [...pick.map((o) => /[.!?]["”’)]*$/.test(o.x) ? o.x : o.x + '.'), kv ? cpKvDraft(kv) : ''].filter(Boolean).join(' ');
+      const draft = pick.map((o) => /[.!?]["”’)]*$/.test(o.x) ? o.x : o.x + '.').join(' ');
       if (!draft) { showAppStatus('Write a main point for a section or two first: the draft is made from your own words.', 'todo'); return; }
       if (ta.value.trim() && !confirm('Replace what is in the box with a draft from your notes?')) return;
       ta.value = draft;
