@@ -19913,12 +19913,61 @@ function openGeneralNoteEditor(existing, opts = {}) {
     }
   }
 
+  // v8.11.8: after Save or Cancel, reading goes on where you were writing, not at the top.
+  let gnBackAt = opts.at || null;
+  function gnCaretTarget() {
+    const ta = $('#gn-text', overlay);
+    if (!ta) return null;
+    const val = String(ta.value || '');
+    const pos = Math.min(val.length, ta.selectionStart || 0);
+    const ls = val.lastIndexOf('\n', pos - 1) + 1;
+    let le = val.indexOf('\n', pos); if (le < 0) le = val.length;
+    let a = pos;
+    while (a > ls && /[A-Za-z0-9’'-]/.test(val[a - 1])) a--;
+    let needle = val.slice(a, Math.min(le, a + 40)).split('|')[0].trim();
+    if (needle.length < 4) { a = ls; needle = val.slice(ls, Math.min(le, ls + 40)).replace(/^\s*(#+|\||•)\s*/, '').split('|')[0].trim(); }
+    if (needle.length < 3) return null;
+    let k = 0, i = -1;
+    while ((i = val.indexOf(needle, i + 1)) !== -1 && i < a) k++;
+    return { needle, k };
+  }
+  function gnReadGoTo(tgt) {
+    const box = readEl && readEl.querySelector('.gn-read-text');
+    if (!box || !tgt) return;
+    const nodes = [];
+    let full = '';
+    const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let nd;
+    while ((nd = w.nextNode())) { nodes.push([nd, full.length]); full += nd.textContent; }
+    const at = [];
+    let i = -1;
+    while ((i = full.indexOf(tgt.needle, i + 1)) !== -1) at.push(i);
+    if (!at.length) return;
+    const pos = at[Math.min(tgt.k, at.length - 1)];
+    let hit = nodes[0];
+    for (const x of nodes) { if (x[1] <= pos) hit = x; else break; }
+    const node = hit[0], off = pos - hit[1];
+    const r = document.createRange();
+    r.setStart(node, off);
+    let end = off;
+    while (end < node.textContent.length && end - off < tgt.needle.length && /[^\s]/.test(node.textContent[end])) end++;
+    r.setEnd(node, Math.max(end, Math.min(node.textContent.length, off + 1)));
+    const rb = r.getBoundingClientRect(), bb = readEl.getBoundingClientRect();
+    readEl.scrollTop += (rb.top - bb.top) - readEl.clientHeight / 3;
+    try {
+      const mk = document.createElement('mark');
+      mk.className = 'gn-back-here';
+      r.surroundContents(mk);
+      setTimeout(() => { if (mk.parentNode) { mk.replaceWith(...mk.childNodes); } }, 2600);
+    } catch (_) {}
+  }
   function setMode(m) {
+    if (m === 'read' && mode === 'edit' && !gnBackAt) gnBackAt = gnCaretTarget();
     mode = m;
     if (panelEl) panelEl.dataset.mode = m;
     if (headTitle) headTitle.textContent = m === 'read' ? 'General note' : (isNew ? 'New general note' : 'Edit general note');
     if (m === 'read') {
-      paintRead();
+      paintRead().then(() => { if (gnBackAt) { const t = gnBackAt; gnBackAt = null; gnReadGoTo(t); } });
       try { readEl.focus({ preventScroll: true }); } catch (_) {}
     } else {
       if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
@@ -20153,6 +20202,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   $('#gn-save', overlay).onclick = async () => {
     let saved = null;
     const oldText = (existing && existing.text) || '';
+    const backAt = gnCaretTarget();
     try {
       saved = await doSave();
     } catch (_) {
@@ -20168,7 +20218,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     close();
     if (onDone) { onDone(); return; }
     // Show the saved note, ready to read; × goes back to the list.
-    if (saved && saved.id) openGeneralNoteEditor(saved, { mode: 'read', fromList: true });
+    if (saved && saved.id) openGeneralNoteEditor(saved, { mode: 'read', fromList: true, at: backAt });
     else openGeneralNotesList();
   };
   async function goNeighbour(step) {

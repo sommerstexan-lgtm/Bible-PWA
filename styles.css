@@ -6780,3 +6780,4 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gn-editor:has(.gn-check:not([hidden])) .insert-verses-btn,
 .gn-editor:has(.gn-check:not([hidden])) .note-images-block { display: none; }
 .gn-read-missing { padding: 10px 12px; border: 1px dashed rgba(255, 213, 79, 0.6); border-radius: 8px; color: #ffd54f; }
+.gn-read mark.gn-back-here { background: #ffd54f; color: #111; border-radius: 3px; transition: background 0.6s; }

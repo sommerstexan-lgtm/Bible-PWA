@@ -3,6 +3,7 @@
 - **Spelling asks only about typing slips**: a key beside the right one (Gpd → God), two letters swapped, a letter left out. A word the KJV simply does not use (map) is no longer "corrected" (it had turned map into man).
 - **Fix all but spelling**: a spelling is a guess, so each one is yours to tap.
 - **Every fix reaches the study**, even several far apart in a long note, and words taken out ("the the house" → "the house"), so ✅ Update note keeps them.
+- **After Save (or Cancel) reading goes on where you were writing**, the words there marked yellow for a moment, not back at the top.
 - **Saving a note in the editor keeps which picture is its chapter map.** A map that is no longer on the device shows a line saying to tap ✅ Update note, not a broken picture.
 
 ## New in 8.11.7 — ✓ Check writing shows its list
