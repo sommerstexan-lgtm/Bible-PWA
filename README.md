@@ -1,3 +1,9 @@
+## New in 8.11.6 — Fix a slip where you see it; ✓ Check writing
+
+- **Edit goes to the spot.** While reading a General Note, tap a word (or select some words, or Find them) and tap **Edit**: the note opens with those words selected and in view. Type the fix.
+- **The fix goes back to the study.** A chapter's General Note is built from its Chapter study. When you save a fixed word that is also in that study (Gpd's → God's), it asks once and fixes it there too, so ✅ Update note keeps your fix.
+- **✓ Check writing** (while editing a General Note) lists slips with one-tap Fix, Show and Skip: a misspelled common word (Gpd → God), a word twice (the the), a missing capital or space (Jerusalem,then), a/an, "should of", "alot". Words in quotation marks are Scripture as written and are left alone. **Always OK** stops it asking about a word you spell that way on purpose. Everything runs on this device.
+
 ## New in 8.11.5 — The General Note as a study guide others can use
 
 The General Note serves two purposes: a record of your study, and a study guide for someone else.

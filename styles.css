@@ -6761,3 +6761,15 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gn-read-img.note-inline-img img { height: auto; object-fit: contain; }
 .note-inline-img { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; margin: 0.4rem 0 0.8rem; min-height: 0; }
 .note-inline-img img { display: block; width: 100%; height: auto; border-radius: 8px; }
+
+/* v8.11.6: ✓ Check writing in the General note editor */
+.gn-check { margin: 8px 0; padding: 10px 12px; border: 1px solid rgba(255, 213, 79, 0.5); border-radius: 10px; background: rgba(255, 213, 79, 0.06); max-height: 38vh; overflow: auto; font-size: 0.95rem; line-height: 1.5; }
+.gn-check-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.gn-check-head b { flex: 1 1 auto; }
+.gn-check ol { margin: 0; padding-left: 1.4em; }
+.gn-check li { margin: 0 0 10px; }
+.gn-check mark { background: #ffd54f; color: #111; border-radius: 3px; padding: 0 2px; }
+.gn-check-why { font-weight: 600; color: #ffd54f; }
+.gn-check-to { font-weight: 600; white-space: nowrap; }
+.gn-check button { min-height: 34px; padding: 4px 10px; margin: 2px 4px 2px 0; font-size: 0.9rem; }
+.gn-check-note { margin: 0; opacity: 0.85; }
