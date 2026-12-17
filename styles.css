@@ -6741,3 +6741,13 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 /* v8.11.1: "📌 My key verse" beside each verse in the key verse box */
 .gfx-overlay .gfx-v button.gfx-pick-key { margin-left: 0.4rem; min-height: 28px; min-width: 0; width: auto; padding: 0.1rem 0.55rem; font-size: 0.8rem; border-radius: 999px; background: var(--accent); color: #111; font-weight: 700; vertical-align: middle; }
 .gfx-overlay .gfx-v-key button.gfx-pick-key { background: #2e8b57; color: #fff; }
+
+/* v8.11.2: Teaching point, Lean: the box first, your work in brief, the long view folded */
+.tp-top { border: 2px solid var(--accent); border-radius: 10px; padding: 0.7rem 0.8rem; }
+.tp-top .tp-text { width: 100%; font-size: 1.05rem; }
+.tp-panel button.tp-draft-main { background: var(--accent); color: #111; font-weight: 700; min-width: 0; width: auto; }
+.tp-brief { margin-top: 0.6rem; }
+.tp-brief summary, .tp-long > summary { cursor: pointer; font-weight: 700; padding: 0.3rem 0; }
+.tp-brief ul { margin: 0.3rem 0 0 1.1rem; padding: 0; }
+.tp-brief li { margin: 0.25rem 0; }
+.tp-long { margin: 0.8rem 0; border-top: 1px solid var(--border); padding-top: 0.4rem; }

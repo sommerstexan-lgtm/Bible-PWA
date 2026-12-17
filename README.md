@@ -1,3 +1,11 @@
+## New in 8.11.2 — Teaching point: the box first, and a draft from your notes
+
+The Teaching point page now opens with the box to write in. **✍️ Draft it from my notes** puts a first
+draft in it, made only from your own sentences: the two main points that speak most of God and carry
+most of your key words, in chapter order, then your key verse. Change it, shorten it, make it yours.
+Under the box, **Your work in brief**: the key verse, each section's main point, and each pair's line.
+Everything else (word notes, the pairs in full) is folded below. Nothing is sent anywhere.
+
 ## New in 8.11.1 — 📌 My key verse
 
 In Guided's key verse box, every verse of the chapter has a **📌 My key verse** button. One tap puts

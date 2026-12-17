@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.1';
+const APP_VERSION = '8.11.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24952,6 +24952,22 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     const gap = (text, attrs) => '<button type="button" class="tp-write tp-gap" ' + attrs + '>' + escapeHtml(text) + ' — write it ›</button>';
     const noCenter = !structHasCenter(s);
     let html = '<p class="tp-intro">Read down the page: the leading words, each pair from the outside in, ' + (noCenter ? 'then the key verse' : 'then the center') + '. Then say in one sentence what the writer teaches. Every other lesson in the chapter should support that point.</p>';
+    // v8.11.2: Lean: the box first, with a draft made from your own sentences and your work in brief;
+    // the long view (every word note, every pair in full) folds away below it.
+    const lean = gdLean();
+    if (lean) {
+      const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
+      const kvT = (m.overview.find((y) => y.i === 0) || {}).text || '';
+      const brief = [];
+      if (kvT) brief.push('<li><b>🔑 Key verse</b> — ' + escapeHtml(first(kvT)) + '</li>');
+      m.sections.forEach((x) => { const t = first(main(x)); brief.push('<li><b>' + escapeHtml(x.label) + '</b> — ' + (t ? escapeHtml(t) : '<span class="cm-none">no main point yet</span>') + '</li>'); });
+      m.pairs.forEach((p) => { const a1 = p.answers.find((y) => y.i === 1) || p.answers.find((y) => y.i === 3); if (a1) brief.push('<li><b>' + escapeHtml(p.label) + ' together</b> — ' + escapeHtml(first(a1.text)) + '</li>'); });
+      html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
+        '<textarea class="tp-text" rows="4" placeholder="Tap “Draft it from my notes”, or write: The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
+        '<div class="tp-point-row"><button type="button" class="tp-draft-main">✍️ Draft it from my notes</button><span class="tp-note">a start made only from your own sentences: change it, shorten it, make it yours</span></div>' +
+        '<details class="tp-brief" open><summary>Your work in brief</summary><ul>' + brief.join('') + '</ul></details></section>' +
+        '<details class="tp-long"><summary>Everything you wrote, in full (word notes, pairs, center, key verse)</summary>';
+    }
     // 1 the leading words
     const cw = withW(kept.filter((e) => !wsCounted(e) && !(e.scope && e.scope.type && e.scope.type !== 'chapter')));
     html += '<section class="tp-sec"><h3 class="tp-h"><span class="tp-n">1</span> The leading words — across the chapter</h3>' +
@@ -24997,20 +25013,21 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     if (m.centers.length && !m.centers.some((x) => main(x))) flags.push(gap('the center has no main point yet', 'data-ei="' + Number(c0.id.slice(3)) + '" data-pis="0" data-what="the center’s main point"'));
     if (m.pairs.length && !m.pairs[0].answers.length) flags.push(gap(m.pairs[0].label + ' together (the frame) is not written yet', 'data-gi="' + Number(m.pairs[0].id.slice(4)) + '" data-what="' + escapeHtml(m.pairs[0].label + ' together') + '"'));
     const cwNeed = cw.filter(({ e, w }) => wsgNeeds(e, w, hasOutline, kept).length).length;
-    if (cwNeed) flags.push(gap(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes', 'data-words="1" data-what="the word notes"'));
+    if (cwNeed && !gdLean()) flags.push(gap(cwNeed + ' leading word' + (cwNeed === 1 ? ' still needs' : 's still need') + ' notes', 'data-words="1" data-what="the word notes"'));
     if (!m.overview.length) flags.push(gap('no key verse yet', 'data-summary="1" data-what="the key verse"'));
     // v7.84.0: each section's words set against the whole chapter.
     const vsLeft = vsTasks(book, chapter, s, kept, []).filter((t) => t.needed && !t.done).length;
-    if (vsLeft) flags.push(gap(vsLeft + ' word' + (vsLeft === 1 ? '' : 's') + ' not yet compared with the whole chapter', 'data-vs="1"'));
-    html += '<section class="tp-sec tp-final"><h3 class="tp-h"><span class="tp-n">5</span> The one teaching point</h3>' +
+    if (vsLeft && !gdLean()) flags.push(gap(vsLeft + ' word' + (vsLeft === 1 ? '' : 's') + ' not yet compared with the whole chapter', 'data-vs="1"'));
+    if (lean) html += '</details>';
+    html += '<section class="tp-sec tp-final"><h3 class="tp-h"><span class="tp-n">5</span> ' + (lean ? 'Then, if you like' : 'The one teaching point') + '</h3>' +
       // v7.80.0: the chain, read from the outside in: each pair's one sentence, then the center.
       (() => {
         const links = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return '<li><b>' + escapeHtml(p.label) + '</b> — ' + (a ? escapeHtml(a.text) : gap('no “In one sentence” yet', 'data-gi="' + Number(p.id.slice(4)) + '" data-pis="3" data-what="' + escapeHtml(p.label + ' in one sentence') + '"')) + '</li>'; });
         m.centers.forEach((x) => links.push('<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + (main(x) ? escapeHtml(main(x)) : gap('no main point yet', 'data-ei="' + Number(x.id.slice(3)) + '" data-pis="0" data-what="' + escapeHtml(x.label + '’s main point') + '"')) + '</li>'));
         return links.length ? '<div class="tp-chain"><p class="tp-sub">Read the chain, outside in</p><ol>' + links.join('') + '</ol><p class="tp-note">' + (noCenter ? 'Read from the outside in, what do the pairs build toward? Does the key verse say it most sharply?' : 'Does the center say most sharply what the outer pair said first?') + '</p></div>' : '';
       })() +
-      '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
-      '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
+      (lean ? '' : '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
+      '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>') +
       // v7.91.0: the chapter's point, in two sentences, for quick access later.
       '<div class="tp-point-box"><p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
       '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it (' + (noCenter ? 'the key verse' : 'the key verse, or the center') + '). Saved to the top of your General Note for ' + escapeHtml(chapterStudyTitle().trim()) + ' and to Chapter points.</p>' +
@@ -25053,6 +25070,36 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       pt.focus();
     };
     $('.tp-point-all', body).onclick = () => openChapterPoints();
+    // v8.11.2: a draft of the one teaching point, made only from your own sentences: the two that
+    // speak most of God and carry the most of your key words, in chapter order, then the key verse.
+    const dm = $('.tp-draft-main', body);
+    if (dm) dm.onclick = () => {
+      const sents = (t) => (String(t || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).map((x) => x.trim()).filter((x) => x.split(' ').length >= 5);
+      const keyStems = [...new Set(kept.filter((e) => !wsCounted(e)).map((e) => wordStem(String(e.text || '').toLowerCase().split(/\s+/)[0] || '')).filter((x) => x.length > 2))];
+      const pool = [];
+      const add = (t, where, bonus) => sents(t).forEach((x) => pool.push({ x, where, bonus }));
+      m.sections.forEach((x, k) => add(main(x), k, (k === 0 ? 1 : 0) + (m.centers.some((c) => c.label === x.label) ? 1 : 0)));
+      m.pairs.forEach((p, k) => p.answers.filter((y) => y.i === 1 || y.i === 3).forEach((y) => add(y.text, 100 + k, 0)));
+      const score = (o) => {
+        const lw = (o.x.toLowerCase().match(/[a-z]+/g) || []).map((w) => wordStem(w));
+        const god = /\b(god|lord|he|his|him)\b/i.test(o.x) ? 2 : 0;
+        const hits = keyStems.filter((k) => lw.includes(k)).length;
+        return god + hits + o.bonus - (o.x.length > 220 ? 1 : 0);
+      };
+      const ranked = pool.map((o) => Object.assign(o, { sc: score(o) })).sort((a, b) => b.sc - a.sc);
+      const pick = [];
+      ranked.forEach((o) => { if (pick.length < 2 && !pick.some((q) => q.x === o.x)) pick.push(o); });
+      pick.sort((a, b) => a.where - b.where);
+      const kv = (m.overview.find((y) => y.i === 0) || {}).text || '';
+      const draft = [...pick.map((o) => /[.!?]["”’)]*$/.test(o.x) ? o.x : o.x + '.'), kv ? cpKvDraft(kv) : ''].filter(Boolean).join(' ');
+      if (!draft) { showAppStatus('Write a main point for a section or two first: the draft is made from your own words.', 'todo'); return; }
+      if (ta.value.trim() && !confirm('Replace what is in the box with a draft from your notes?')) return;
+      ta.value = draft;
+      save({ text: ta.value }, true);
+      ta.focus();
+      showAppStatus('A draft from your own sentences. Now make it one sentence in your words: what does the writer teach?', 'ok');
+      renderStudySteps(overlay);
+    };
     $$('.tp-check input', body).forEach((c) => {
       c.onchange = () => { const s2 = studyEnsureDraft(overlay); const cur = tpData(s2).checks; cur[c.dataset.k] = c.checked; save({ checks: cur, text: ta.value }, true); };
     });
