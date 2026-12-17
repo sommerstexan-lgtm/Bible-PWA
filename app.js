@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.7.0';
+const APP_VERSION = '8.7.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7651,7 +7651,7 @@ async function openRepeats(book, chapterNum) {
     const vHtml = (vv) => vv.map((v) => '<span class="shape-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ');
     if (els.length) {
       return els.map((el) => '<div class="rep-sect"><div class="rep-sect-h"><b>' + escapeHtml(el.label) + '</b> ' + escapeHtml(String(el.range || '').replace(/-/g, '–')) +
-        (el.note ? ' — ' + escapeHtml(el.note) : '') + '</div><div class="rep-text">' + vHtml(sectionVerses(book, chapterNum, el.range)) + '</div></div>').join('');
+        (el.note ? ' — ' + escapeHtml(el.note) : '') + '</div><div class="rep-text" data-gl-range="' + attrEsc(el.range || '') + '">' + vHtml(sectionVerses(book, chapterNum, el.range)) + '</div></div>').join('');
     }
     return '<div class="rep-text">' + vHtml(data.verses) + '</div>';
   };
@@ -8980,7 +8980,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       (el.note ? '<div class="shape-card-note">' + escapeHtml(el.note) + '</div>' : '') +
       (reps.length ? '<div class="shape-reps"><span class="shape-reps-lab">Repeated here:</span> ' +
         reps.map((r) => '<button type="button" class="shape-chip shape-rchip" data-stem="' + escapeHtml(r.stem) + '" data-word="' + escapeHtml(r.word) + '" aria-pressed="false">' + escapeHtml(r.word) + ' <span class="shape-rn">' + r.count + '</span></button>').join(' ') + '</div>' : '') +
-      '<div class="shape-card-text">' + (text || '<i>Verse text not loaded.</i>') + '</div>' +
+      '<div class="shape-card-text" data-gl-range="' + attrEsc(el.range || '') + '">' + (text || '<i>Verse text not loaded.</i>') + '</div>' +
       '<button type="button" class="shape-go" data-label="' + escapeHtml(el.label) + '" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + (opts.studyOverlay ? ' in Chapter study' : ' in the text') + '</button>' +
     '</div>';
   };
@@ -21723,7 +21723,7 @@ function cmAnswersHtml(answers, leads) {
 function cmVersesHtml(book, chapter, range) {
   const vv = sectionVerses(book, chapter, range);
   if (!vv.length) return '';
-  return '<div class="cm-verses">' + vv.map((v) => '<span class="cm-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ') + '</div>';
+  return '<div class="cm-verses" data-gl-range="' + attrEsc(range || '') + '">' + vv.map((v) => '<span class="cm-vn">' + v.number + '</span> ' + escapeHtml(v.text || '')).join(' ') + '</div>';
 }
 function cmTagHtml(label, range, editId, extra) {
   return '<div class="cm-tag"><span>' + escapeHtml(label) + (range ? ' · ' + escapeHtml(cmRangeText(range)) : '') + (extra || '') + '</span>' +
@@ -25298,7 +25298,7 @@ async function openGuidedStudy(opts = {}) {
   };
   const versesHtml = (range) => {
     const vv = sectionVerses(book, chapter, range);
-    return vv.length ? '<div class="gd-verses">' + vv.map((v) => '<p data-verse="' + v.number + '"><span class="gd-vn">' + v.number + '</span> <span class="gd-vt">' + escapeHtml(v.text || '') + '</span></p>').join('') + '</div>' : '';
+    return vv.length ? '<div class="gd-verses" data-gl-range="' + attrEsc(range || '') + '">' + vv.map((v) => '<p data-verse="' + v.number + '"><span class="gd-vn">' + v.number + '</span> <span class="gd-vt">' + escapeHtml(v.text || '') + '</span></p>').join('') + '</div>' : '';
   };
   const notesOf = (t, labelFor) => {
     const qs = t.kind === 'group' || t.kind === 'ppair' ? pairPromptsFor(ctx.s) : INDIVIDUAL_PROMPTS;
@@ -29000,7 +29000,13 @@ async function narrPieceSegments(piece, unit, useStructure) {
   }
 
   if (!plan) {
-    verses.forEach((v) => { out.segs.push(narrVerseSeg(book, piece.c, v, '', out.unit++)); });
+    // v8.7.1: a Guided Listen (piece.exact) reads only its half of a split verse ("5b"): the
+    // bright words on the screen, not the dimmed half, and not the other half "for context".
+    verses.forEach((v) => {
+      const n = Number(v.number);
+      const slice = piece.exact ? (n === from && piece.fromPart ? piece.fromPart : n === to && piece.toPart ? piece.toPart : '') : '';
+      out.segs.push(narrVerseSeg(book, piece.c, v, slice, out.unit++));
+    });
     return out;
   }
 
@@ -29200,6 +29206,10 @@ async function narrStart(req, how) {
     const lastP = req.pieces[req.pieces.length - 1];
     req.continueTo = lastP ? narrNextAfter(lastP) : null;
     if (req.missing && req.missing.length) req.notes.unshift('Not loaded, so skipped: ' + req.missing.join(', ') + '.');
+  } else if (req.kind === 'say') {
+    // v8.7.1: exactly the words given (a word hit's line in Guided).
+    segs = req.segs.slice();
+    req.continueTo = null;
   } else if (req.kind === 'chain') {
     const list = Array.isArray(req.chains) && req.chains.length ? req.chains : [req.chain];
     let unitBase = 0;
@@ -29285,32 +29295,60 @@ function narrHeardChapter(req) {
 // Tapping it again while it reads pauses it, and again resumes. Screens the writer builds put the
 // button in themselves (glBtnHtml); the rest (Shape, Repeats, the story page, the word lists, Side
 // by side) get theirs from glScan, which looks for their verses as they appear.
+// v8.7.1: a range keeps its half-verse letters ("5b", "3b-5a"), so Listen reads only that half,
+// exactly what the screen shows bright. [from, to, fromPart, toPart].
 function glRanges(ranges) {
   const out = [];
   (ranges || []).forEach((r) => {
-    const t = String(r || '').trim();
+    const t = String(r || '').replace(/\s+/g, '').replace(/[–—]/g, '-').replace(/^vv?\.?/i, '');
     if (!t) return;
+    const m = t.match(/^(?:(\d+):)?(\d+)([a-d]?)(?:-(?:(\d+):)?(\d+)([a-d]?))?$/i);
+    if (m) {
+      const crosses = m[1] && m[4] && m[4] !== m[1];
+      const f = Number(m[2]);
+      const to = crosses ? 999 : Number(m[5] || m[2]);
+      out.push([f, to, (m[3] || '').toLowerCase(), crosses ? '' : (m[5] ? (m[6] || '') : (m[3] || '')).toLowerCase()]);
+      return;
+    }
     const sp = parseVerseSpan(t);
-    if (sp) out.push([sp.start.v, sp.end.v || sp.start.v]);
-    else { const m = t.match(/(\d+)\D*(\d+)?/); if (m) out.push([Number(m[1]), Number(m[2] || m[1])]); }
+    if (sp) out.push([sp.start.v, sp.end.v || sp.start.v, '', '']);
+    else { const k = t.match(/(\d+)\D*(\d+)?/); if (k) out.push([Number(k[1]), Number(k[2] || k[1]), '', '']); }
   });
   return out.filter(([f, t]) => f > 0 && t >= f);
 }
 function glBtnHtml(bookId, chapter, ranges, what, text) {
   const rs = glRanges(ranges);
   if (!bookId || !chapter || !rs.length) return '';
-  const p = rs.map(([f, t]) => chapter + ':' + f + '-' + t).join(',');
+  const p = rs.map(([f, t, fp, tp]) => chapter + ':' + f + (fp || '') + '-' + t + (tp || '')).join(',');
   return '<button type="button" class="gl-listen" data-gl-b="' + attrEsc(bookId) + '" data-gl-p="' + attrEsc(p) + '" title="Listen' + (what ? ' to ' + attrEsc(what) : '') + '">🔊 ' + escapeHtml(text || 'Listen') + '</button>';
 }
 function glKeyOf(b) { return b.dataset.glB + '|' + b.dataset.glP; }
-function glPlay(b) {
+async function glPlay(b) {
   const bookId = b.dataset.glB;
-  const pieces = String(b.dataset.glP || '').split(',').map((x) => { const m = x.match(/^(\d+):(\d+)-(\d+)$/); return m ? { bookId, c: Number(m[1]), from: Number(m[2]), to: Number(m[3]) } : null; }).filter(Boolean);
+  const pieces = String(b.dataset.glP || '').split(',').map((x) => {
+    const m = x.match(/^(\d+):(\d+)([a-d]?)-(\d+)([a-d]?)$/);
+    return m ? { bookId, c: Number(m[1]), from: Number(m[2]), to: Number(m[4]), fromPart: m[3] || '', toPart: m[5] || '', exact: true } : null;
+  }).filter(Boolean);
   if (!pieces.length) return;
   const key = glKeyOf(b);
   if (narrReq && narrReq._gl === key && (narr.state === 'playing' || narr.state === 'paused')) { narr.toggle(); return; }
+  // A half verse is cut where the study's outline cuts it: make sure that outline is known.
+  for (const p of pieces) {
+    if (!p.fromPart && !p.toPart) continue;
+    const ck = bookId + '.' + p.c;
+    let st = null;
+    if (chapterStudy && chapterStudy.bookId === bookId && Number(chapterStudy.chapter) === p.c) st = liveStructDraft() || ((chapterStudyOverlayEl() || {})._csStruct) || null;
+    if (!st) st = await resolveChapterStructure(bookId, p.c).catch(() => null);
+    if (st) { try { rememberSplitStructure(ck, st); } catch (_) {} }
+  }
   const name = narrBookName(bookId);
-  const title = pieces.map((p) => name + ' ' + p.c + (p.from <= 1 && p.to >= 999 ? '' : ':' + p.from + (p.to > p.from ? '–' + Math.min(p.to, narrLastVerse(narrChapterObj(bookId, p.c)) || p.to) : ''))).join(' + ');
+  const title = pieces.map((p) => name + ' ' + p.c + (p.from <= 1 && p.to >= 999 ? '' : ':' + p.from + p.fromPart + (p.to > p.from ? '–' + Math.min(p.to, narrLastVerse(narrChapterObj(bookId, p.c)) || p.to) + p.toPart : (p.toPart && p.toPart !== p.fromPart ? p.toPart : '')))).join(' + ');
+  // A word hit's line: exactly the words on it.
+  if (b.dataset.glSay) {
+    const p = pieces[0];
+    narrStart({ kind: 'say', title, _gl: key, segs: [{ text: b.dataset.glSay, voice: 'main', unit: 0, verseKey: bible.verseKey(bookId, p.c, p.from), label: title, meta: { bookId, chapter: p.c, n: p.from } }] });
+    return;
+  }
   narrStart({ kind: 'pieces', pieces, title, missing: [], _gl: key });
 }
 function glPaint() {
@@ -29364,11 +29402,18 @@ function glScan() {
       const where = glChapterFor(box);
       if (!where) return;
       if (d.one) {
-        ns[0].insertAdjacentHTML('afterend', ' ' + glBtnHtml(where.bookId, where.c, [String(nums[0])], 'verse ' + nums[0], '').replace('class="gl-listen"', 'class="gl-listen gl-mini"'));
+        // The words on this line (a clause, or the verse with the word marked), read as shown.
+        const clone = box.cloneNode(true);
+        clone.querySelectorAll(d.num.replace(':scope > ', '') + ', button').forEach((x) => x.remove());
+        const say = clone.textContent.replace(/\s+/g, ' ').replace(/^[\s…]+|[\s…]+$/g, '').trim();
+        ns[0].insertAdjacentHTML('afterend', ' ' + glBtnHtml(where.bookId, where.c, [String(nums[0])], 'verse ' + nums[0], '')
+          .replace('class="gl-listen"', 'class="gl-listen gl-mini"' + (say ? ' data-gl-say="' + attrEsc(say) + '"' : '')));
         return;
       }
+      // A section's own range (with its half verses, "5b") when the block carries it.
+      const exact = box.dataset.glRange;
       const from = Math.min(...nums), to = Math.max(...nums);
-      box.insertAdjacentHTML('beforebegin', '<div class="gl-row">' + glBtnHtml(where.bookId, where.c, [from + '-' + to], 'these verses') + '</div>');
+      box.insertAdjacentHTML('beforebegin', '<div class="gl-row">' + glBtnHtml(where.bookId, where.c, [exact && glRanges([exact]).length ? exact : from + '-' + to], 'these verses') + '</div>');
     });
   });
   glPaint();

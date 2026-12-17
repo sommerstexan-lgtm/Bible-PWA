@@ -1,3 +1,7 @@
+## New in 8.7.1 — Listen reads only what is shown
+- A section that holds half a verse (B′ 5b) is read **only that half**: the bright words, never the dimmed half, and not the other half "for context". The same on every Listen button: Chapter study cards, the writing box, Before and after, the center, the overview, Shape, Repeats, the story page, and Side by side.
+- A word's line in Word study and Against the whole chapter reads exactly the words on that line.
+
 ## New in 8.7.0 — 🔊 Listen everywhere in Guided
 Scripture was written to be heard. Wherever Guided shows verses there is a **🔊 Listen** button beside them, read by the narrator (your voice, speed, pause and skip, as everywhere else). Tap it again to pause; again to go on. While it reads, its button shows ⏸.
 - **Chapter study cards:** every section (A, B …), every part (B.1 …), and every pair ("A / A′ together" reads both halves).
