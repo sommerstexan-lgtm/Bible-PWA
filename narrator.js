@@ -108,6 +108,7 @@ export function spokenLabel(label) {
 export function speechText(text, raw) {
   const clean = String(text || '')
     .replace(/[¶]/g, '')
+    .replace(/\[picture:[^\]]*\]/g, '')
     .replace(/^\s*#+\s*/gm, '') // v8.11.4: a note's heading marks and table lines are not read out
     .replace(/^\s*\|?[\s:|-]*-{3,}[\s:|-]*$/gm, '')
     .replace(/^[ \t]*\|/gm, '').replace(/\|[ \t]*$/gm, '.')

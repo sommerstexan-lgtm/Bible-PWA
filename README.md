@@ -1,3 +1,20 @@
+## New in 8.11.5 — The General Note as a study guide others can use
+
+The General Note serves two purposes: a record of your study, and a study guide for someone else.
+Wrap up now opens it with:
+- **How this chapter was studied**, for this chapter: its sections and verses, and the order they were
+  studied in. With a center: from the outside in, ending at the center. Without one, it says so, says why
+  each pair was read side by side in order, and that the point was drawn from the key verse.
+- **The chapter at a glance**: the shape in one line and the table of sections, verses and echoes.
+- **The chapter map**: a picture to print and study with, showing each section with its verses and
+  words, each matching pair joined by a colored bracket, the center and key verse marked, and the study
+  order, teaching point and how to use it underneath. It shows inside the note and prints in place. Each
+  wrap-up makes a fresh one and replaces the old.
+- **Use this as a study guide**: five steps for the reader.
+- **Why study this way**: hear it, read it as the writer wrote it, one central point with verses still
+  quotable, search it out and check it, each with the KJV verses that teach it (Deuteronomy 31:11,
+  Colossians 4:16, Romans 10:17, 2 Timothy 2:15, Nehemiah 8:8, 2 Timothy 3:16, Proverbs 25:2, Acts 17:11).
+
 ## New in 8.11.4 — The General Note, written for a reader with a Bible open
 
 Wrap up now writes the General Note for someone else to read beside their Bible:

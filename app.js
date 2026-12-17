@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.4';
+const APP_VERSION = '8.11.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3804,13 +3804,19 @@ async function printImageUrls(ids) {
 /** A note's text as reading HTML (v7.50.0): blank lines part paragraphs; a paragraph whose
  *  lines all start with | is a table (first row = column heads; a |---| row is skipped);
  *  a paragraph starting "## " starts with a heading. Plain notes look exactly as before. */
-function noteRichHtml(text) {
+function noteRichHtml(text, pics) {
   const paras = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/).map(p => p.replace(/\s+$/, '')).filter(p => p.trim());
   const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => escapeHtml(c.trim()));
   return paras.map((p) => {
     const lines = p.split('\n');
     let h = '';
     if (/^##\s+/.test(lines[0])) h = '<h4 class="note-h">' + escapeHtml(lines.shift().replace(/^##\s+/, '')) + '</h4>';
+    // v8.11.5: "[picture: id]" on its own line shows that picture right there in the note.
+    if (lines.length === 1 && /^\[picture:\s*[\w-]+\]$/.test(lines[0].trim())) {
+      const id = lines[0].trim().replace(/^\[picture:\s*|\]$/g, '');
+      if (pics) return h + (pics[id] ? '<img class="print-inline-img" alt="Chapter map" src="' + escapeHtml(pics[id]) + '" style="width:100%;height:auto;page-break-inside:avoid">' : '');
+      return h + '<button type="button" class="gn-read-img note-inline-img" data-id="' + escapeHtml(id) + '" aria-label="Open the picture full size"><img alt="Chapter map" data-src-id="' + escapeHtml(id) + '"></button>';
+    }
     if (lines.length >= 2 && lines.every(l => /^\s*\|/.test(l))) {
       const rows = lines.filter(l => !/^\s*\|?[\s:|-]*-{2,}[\s:|-]*$/.test(l));
       const head = rows.shift();
@@ -3828,7 +3834,7 @@ function studyPagePlain(page) {
   const lines = [page.title || '', page.kind || ''];
   (page.blocks || []).forEach((b) => {
     if (b.heading) lines.push('', b.heading);
-    if (b.body) lines.push(b.body);
+    if (b.body) lines.push(String(b.body).replace(/\[picture:\s*[\w-]+\]/g, '(The chapter map is on the printed page.)'));
     if (b.images && b.images.length) lines.push('(Image is on the printed page.)');
   });
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -3838,7 +3844,7 @@ function studyPageHtml(page) {
   const blocks = (page.blocks || []).map((b) => {
     const head = b.verse
       ? `<p><strong>${escapeHtml(b.heading)}</strong> ${escapeHtml(b.body || '')}</p>`
-      : `${b.heading ? `<h2>${escapeHtml(b.heading)}</h2>` : ''}${b.body ? (b.rich ? `<div class="rich">${noteRichHtml(b.body)}</div>` : `<p>${escapeHtml(b.body)}</p>`) : ''}`;
+      : `${b.heading ? `<h2>${escapeHtml(b.heading)}</h2>` : ''}${b.body ? (b.rich ? `<div class="rich">${noteRichHtml(b.body, b.pics || {})}</div>` : `<p>${escapeHtml(b.body)}</p>`) : ''}`;
     const imgs = (b.images || []).map((src) => `<img src="${src}" alt="">`).join('');
     return head + imgs;
   }).join('');
@@ -4052,11 +4058,16 @@ async function pageBookSummary(live) {
 
 async function pageGeneralNote(live) {
   const title = (live && live.title) || 'Untitled note';
-  const images = await printImageUrls(live && live.imageIds);
+  // v8.11.5: a picture placed in the text ([picture: id], the chapter map) prints right there.
+  const text = (live && live.text) || '';
+  const inline = [...String(text).matchAll(/\[picture:\s*([\w-]+)\]/g)].map((x) => x[1]);
+  const pics = {};
+  for (const id of inline) { const u = await printImageUrls([id]); if (u[0]) pics[id] = u[0]; }
+  const images = await printImageUrls(((live && live.imageIds) || []).filter((id) => !inline.includes(id)));
   return {
     title,
     kind: 'General note',
-    blocks: [{ heading: '', body: (live && live.text) || '', images, rich: true }]
+    blocks: [{ heading: '', body: text, images, rich: true, pics }]
   };
 }
 
@@ -19389,7 +19400,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
       edited ? '<span>Edited ' + escapeHtml(edited) + '</span>' : '',
       created && created !== edited ? '<span>Created ' + escapeHtml(created) + '</span>' : ''
     ].filter(Boolean).join('<span class="gn-read-dot">·</span>');
-    const ids = gnImgs.getIds() || [];
+    const inlineIds = new Set([...String($('#gn-text', overlay).value || '').matchAll(/\[picture:\s*([\w-]+)\]/g)].map((x) => x[1]));
+    const ids = (gnImgs.getIds() || []).filter((id) => !inlineIds.has(id));
     readEl.innerHTML =
       '<h3 class="gn-read-title">' + escapeHtml(title) + '</h3>' +
       '<div class="gn-read-meta">' + meta + '</div>' +
@@ -24757,7 +24769,7 @@ function wrapDedupe(blocks) {
     return Object.assign({}, bl, { body: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() });
   }).filter((bl) => bl.heading || bl.body);
 }
-async function wrapNoteText(book, chapter) {
+async function wrapNoteText(book, chapter, opts = {}) {
   const m = await commentaryModel(book.id, chapter, liveStructDraft());
   if (!m || !m.s) return '';
   const verses = chapterVerses(book, Number(chapter));
@@ -24810,53 +24822,173 @@ async function wrapNoteText(book, chapter) {
     }
   }
   const blocks = wrapDedupe(page.blocks);
-  const intro = wrapIntro(m.s, book, chapter);
+  const kvBox = (m.overview.find((y) => y.i === 0) || {}).text || '';
+  const kvN = gdcKeyVerseOf(kvBox, Math.max(0, ...verses.map((v) => Number(v.number) || 0)));
+  const intro = wrapIntro(m.s, book, chapter, { keyVerse: kvN || 0, mapId: opts.mapId || '' });
   return [intro].concat(blocks.map((b) => [b.heading ? '## ' + b.heading : '', b.body].filter((x) => String(x || '').trim()).join('\n'))).filter(Boolean).join('\n\n');
 }
-// v8.11.4: the opening of the General Note: how the chapter was studied, why it was heard, its
-// shape in one line, and a table of which verses are in which section and what echoes each one.
-function wrapIntro(sx, book, chapter) {
+// v8.11.5: the opening of the General Note, a study guide as well as a record: how THIS chapter was
+// studied (outside in toward its center, or pair by pair in order when it has none, and why), why
+// study this way (with the verses that teach it), the chapter at a glance, and the chapter map.
+const WRAP_WHY = '## Why study this way\n' +
+  'Hear it. Scripture was written to be read aloud and heard: “thou shalt read this law before all Israel in their hearing” (Deuteronomy 31:11), and “when this epistle is read among you, cause that it be read also in the church of the Laodiceans” (Colossians 4:16). “So then faith cometh by hearing, and hearing by the word of God” (Romans 10:17). Hearing a chapter brings out the words the writer repeats and the echoes he built in.\n\n' +
+  'Read it the way the writer wrote it. Writers of scripture often say a thing twice, setting one part to answer another, so that we notice what they stress. Following the writer’s own order, not ours, is part of “rightly dividing the word of truth” (2 Timothy 2:15). In Nehemiah’s day “they read in the book in the law of God distinctly, and gave the sense, and caused them to understand the reading” (Nehemiah 8:8).\n\n' +
+  'One central point, many verses to quote. Each chapter has one main point the writer is driving at, and the other lessons in it support that point. Every verse can still be quoted on its own, for “all scripture is given by inspiration of God, and is profitable for doctrine, for reproof, for correction, for instruction in righteousness” (2 Timothy 3:16). Knowing the chapter’s point keeps a quoted verse in the sense the writer gave it.\n\n' +
+  'Search it out, and check it. “It is the glory of God to conceal a thing: but the honour of kings is to search out a matter” (Proverbs 25:2). Like the Bereans, who “searched the scriptures daily, whether those things were so” (Acts 17:11), test every note here against your own Bible.';
+function wrapShapeInfo(sx) {
+  const els = (sx && Array.isArray(sx.elements)) ? sx.elements : [];
+  let units = [];
+  try { units = studyStepUnits(sx); } catch (_) {}
+  const idx = (e) => els.indexOf(e);
+  const pairs = units.filter((u) => u.groupIdx >= 0 && u.els.length === 2).map((u) => u.els.slice().sort((a, b) => idx(a) - idx(b))).sort((a, b) => idx(a[0]) - idx(b[0]));
+  const partner = new Map();
+  pairs.forEach(([a, b]) => { partner.set(a, b); partner.set(b, a); });
+  const centers = els.filter((e) => units.some((u) => u.center && u.els.includes(e)));
+  const seconds = pairs.map((x) => idx(x[1]));
+  const same = pairs.length > 1 && seconds.every((v, i) => !i || v > seconds[i - 1]);
+  const mirror = pairs.length > 1 && seconds.every((v, i) => !i || v < seconds[i - 1]);
+  return { els, pairs, partner, centers, same, mirror, idx };
+}
+function wrapIntro(sx, book, chapter, opts = {}) {
   const name = book.name + ' ' + chapter;
   const ref = (r) => book.name + ' ' + chapter + ':' + String(r || '').replace(/-/g, '–');
   const short = (r) => chapter + ':' + String(r || '').replace(/-/g, '–');
-  const els = (sx && Array.isArray(sx.elements)) ? sx.elements : [];
-  const how = '## How this chapter was studied\n' + name + ' was read and listened to several times. Scripture was first heard, not read, and hearing it brings out the repeated words and echoes the writer built in. ' +
-    'The chapter was then divided into sections, and each section was set beside the one that echoes it. The writer often says a thing twice, and seeing the two together shows what he is stressing. ' +
-    'Read ' + name + ' (KJV) with these notes beside it: each part names its verses, and Bible words quoted in the notes give their reference.';
-  if (!els.length) return how;
-  let units = [];
-  try { units = studyStepUnits(sx); } catch (_) {}
-  const pairs = units.filter((u) => u.groupIdx >= 0 && u.els.length === 2);
-  const partner = new Map();
-  pairs.forEach((u) => { partner.set(u.els[0], u.els[1]); partner.set(u.els[1], u.els[0]); });
-  const centers = new Set(units.filter((u) => u.center).flatMap((u) => u.els));
-  // The shape in one line: the same order (A B C … A′ B′ C′) or mirrored (A B … B′ A′).
-  const idx = (e) => els.indexOf(e);
-  const firsts = pairs.map((u) => u.els.slice().sort((a, b) => idx(a) - idx(b))).sort((a, b) => idx(a[0]) - idx(b[0]));
-  const seconds = firsts.map((x) => idx(x[1]));
-  const same = seconds.every((v, i) => !i || v > seconds[i - 1]);
-  const mirror = seconds.every((v, i) => !i || v < seconds[i - 1]);
-  const lone = els.filter((e) => !partner.has(e));
-  const loneTxt = lone.map((e) => e.label + (centers.has(e) ? ' is the center' : idx(e) === els.length - 1 ? ' closes the chapter' : idx(e) === 0 ? ' opens the chapter' : ' stands on its own')).join('; ');
-  const shape = '**The shape of ' + name + ':** ' + els.map((e) => e.label).join(' ') + '. ' +
-    (firsts.length < 2 ? (firsts.length ? 'Two sections echo each other.' : 'Each section is read on its own.')
+  const S = wrapShapeInfo(sx);
+  const { els, pairs, partner, centers, same, mirror, idx } = S;
+  const kv = opts.keyVerse ? book.name + ' ' + chapter + ':' + opts.keyVerse : '';
+  const nm = (e) => e.label + ' (' + short(e.range) + ')';
+  let how = '## How ' + name + ' was studied\n' + name + ' was first listened to and read through several times.';
+  if (els.length) {
+    how += ' Then it was divided into ' + els.length + ' sections where the writer’s own repeated words mark them: ' + els.map(nm).join(', ') + '.';
+    const pairTxt = pairs.map(([a, b]) => a.label + ' with ' + b.label).join(', then ');
+    if (centers.length && pairs.length) {
+      how += ' The writer builds toward a center, ' + centers.map(nm).join(' and ') + ', where his main point sits. So the sections were studied from the outside in, each beside the one that answers it: ' + pairTxt + ', and last the center' + (kv ? '. The key verse is ' + kv + '.' : '.');
+    } else if (pairs.length) {
+      const lone = els.filter((e) => !partner.has(e));
+      how += ' ' + name + ' has no single center: its sections ' + (same ? 'run ' + pairs.map((x) => x[0].label).join(' ') + ', then are answered in the same order by ' + pairs.map((x) => x[1].label).join(' ') : mirror ? 'are mirrored, the last answering the first' : 'echo one another') +
+        (lone.length ? ', and ' + lone.map(nm).join(', ') + (lone.length === 1 && idx(lone[0]) === els.length - 1 ? ' closes the chapter' : ' stands on its own') : '') + '. So each pair was studied side by side, in order: ' + pairTxt + (lone.length ? ', then ' + lone.map((e) => e.label).join(', ') : '') + '.' +
+        (kv ? ' With no center to carry it, the chapter’s point was drawn from its key verse, ' + kv + ', read in light of the pairs.' : ' With no center to carry it, the chapter’s point was drawn from the pairs read together.');
+    } else {
+      how += ' No sections here echo each other, so each was studied in order' + (kv ? ', and the chapter’s point was drawn from its key verse, ' + kv : '') + '.';
+    }
+  }
+  const use = '## Use this as a study guide\n' +
+    '1. Listen to ' + name + ' once or twice before reading these notes.\n' +
+    '2. With the ' + (opts.mapId ? 'chapter map' : 'table') + ' above, find each section in your Bible.\n' +
+    (pairs.length ? '3. Read each pair side by side' + (centers.length ? ', from the outside in, ending at the center' : ', in order') + ', and ask what the second adds to the first.\n' : '3. Read each section in order.\n') +
+    '4. For each section ask: what does it say, and what does it show about God?\n' +
+    '5. Say the chapter’s point in one sentence' + (kv ? ' (look again at ' + kv + ')' : '') + ', then read the notes below and compare.';
+  if (!els.length) return [how, WRAP_WHY, use].join('\n\n');
+  const shape = 'The shape of ' + name + ': ' + els.map((e) => e.label).join(' ') + '. ' +
+    (centers.length ? 'The sections lead in to the center, ' + centers.map((e) => e.label).join(', ') + ', and back out.'
+      : pairs.length < 2 ? (pairs.length ? 'Two sections echo each other.' : 'Each section is read on its own.')
       : same ? 'The first sections are answered, in the same order, by the ones that follow.'
-      : mirror ? 'The sections are mirrored: the last answers the first, working in toward the center.'
-      : 'Sections echo each other, as the table shows.') + (loneTxt ? ' ' + loneTxt + '.' : '');
+      : mirror ? 'The sections are mirrored: the last answers the first.' : 'Sections echo each other, as the table shows.');
   const cell = (t) => String(t || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
   const rows = els.map((e) => {
     const p = partner.get(e);
-    const echo = p ? p.label + ' · ' + short(p.range) : centers.has(e) ? '(the center)' : idx(e) === els.length - 1 ? '(closes the chapter)' : idx(e) === 0 ? '(opens the chapter)' : '—';
+    const echo = p ? p.label + ' · ' + short(p.range) : centers.includes(e) ? '(the center)' : idx(e) === els.length - 1 ? '(closes the chapter)' : idx(e) === 0 ? '(opens the chapter)' : '—';
     return '| ' + cell(ref(e.range)) + ' | ' + cell(e.label) + ' | ' + (cell(e.note) || '—') + ' | ' + cell(echo) + ' |';
   });
-  return how + '\n\n' + shape.replace(/\*\*/g, '') + '\n\n## The chapter at a glance\n| Verses | Section | In the writer’s words | Echoed by |\n|---|---|---|---|\n' + rows.join('\n');
+  const glance = '## The chapter at a glance\n' + shape + '\n\n| Verses | Section | In the writer’s words | Echoed by |\n|---|---|---|---|\n' + rows.join('\n');
+  const map = opts.mapId ? '## The chapter map (print it to study with)\n[picture: ' + opts.mapId + ']' : '';
+  return [how, glance, map, use, WRAP_WHY].filter(Boolean).join('\n\n');
+}
+// v8.11.5: the chapter map, drawn as a picture to print: each section with its verses and the
+// writer's words, matching pairs joined by a colored bracket, the center and key verse marked,
+// and the study order and teaching point underneath. Black on white, so it prints well.
+async function wrapMapBlob(sx, book, chapter, info = {}) {
+  const S = wrapShapeInfo(sx);
+  const { els, pairs, partner, centers, idx } = S;
+  if (!els.length) return null;
+  const W = 1400, PAD = 50, cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  const font = (sz, b) => (b ? '700 ' : '400 ') + sz + 'px Georgia, "Times New Roman", serif';
+  const wrap = (t, maxW, f) => { ctx.font = f; const out = []; let line = ''; String(t || '').split(/\s+/).forEach((w) => { const tr = line ? line + ' ' + w : w; if (ctx.measureText(tr).width > maxW && line) { out.push(line); line = w; } else line = tr; }); if (line) out.push(line); return out; };
+  const COLORS = ['#c0392b', '#2471a3', '#1e8449', '#7d3c98', '#b9770e', '#117a65', '#a04000'];
+  const pairOf = new Map();
+  pairs.forEach((pr, k) => pr.forEach((e) => pairOf.set(e, k)));
+  const kvN = Number(info.keyVerse) || 0;
+  const inRange = (r, n) => String(r || '').split(',').some((part) => { const m = part.trim().match(/^(\d+)[a-d]?(?:[–-](\d+)[a-d]?)?$/); return m && n >= Number(m[1]) && n <= Number(m[2] || m[1]); });
+  const depth = (e) => (centers.length && !S.same ? Math.min(idx(e), els.length - 1 - idx(e)) : 0);
+  const BR = 26 * Math.max(1, pairs.length);            // room for the brackets on the left
+  const X0 = PAD + BR + 20, TXT = W - PAD - X0 - 230;
+  const rowsL = els.map((e) => ({ e, lines: wrap(e.note || '', TXT - depth(e) * 40, font(26)) }));
+  const rowH = (r) => Math.max(76, 22 + r.lines.length * 34);
+  const head = 150;
+  const footLines = [];
+  const studyOrder = (centers.length ? pairs.map(([a, b]) => a.label + ' with ' + b.label).concat(centers.map((e) => e.label + ' (center)')) : pairs.map(([a, b]) => a.label + ' with ' + b.label).concat(els.filter((e) => !partner.has(e)).map((e) => e.label))).join('  →  ');
+  if (studyOrder) footLines.push(['Study order: ', studyOrder]);
+  if (kvN) footLines.push(['Key verse: ', book.name + ' ' + chapter + ':' + kvN]);
+  if (info.point) footLines.push(['Teaching point: ', info.point]);
+  footLines.push(['How to use it: ', 'Listen to the chapter first. Find each section in your Bible. Read each pair side by side' + (centers.length ? ', from the outside in' : '') + '. Ask what each shows about God.']);
+  const footW = W - 2 * PAD;
+  const footWrapped = footLines.map(([k, v]) => ({ k, lines: wrap(k + v, footW, font(24)) }));
+  const footH = 30 + footWrapped.reduce((a, f) => a + f.lines.length * 32 + 10, 0);
+  const H = head + rowsL.reduce((a, r) => a + rowH(r) + 12, 0) + footH + PAD;
+  cv.width = W; cv.height = H;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#111'; ctx.font = font(44, true); ctx.fillText(book.name + ' ' + chapter + ' — chapter map', PAD, 70);
+  ctx.font = font(24); ctx.fillStyle = '#444';
+  ctx.fillText(els.map((e) => e.label).join('  ') + (centers.length ? '   ·   building to the center, ' + centers.map((e) => e.label).join(', ') : S.same ? '   ·   answered in the same order' : S.mirror ? '   ·   mirrored' : ''), PAD, 112);
+  let y = head;
+  const mid = new Map();
+  rowsL.forEach((r) => {
+    const e = r.e, h = rowH(r), x = X0 + depth(e) * 40;
+    const isC = centers.includes(e), isK = kvN && inRange(e.range, kvN);
+    const col = pairOf.has(e) ? COLORS[pairOf.get(e) % COLORS.length] : isC ? '#b7950b' : '#555';
+    ctx.fillStyle = isC ? '#fff8dc' : '#f7f7f7'; ctx.fillRect(x, y, W - PAD - x, h);
+    ctx.strokeStyle = col; ctx.lineWidth = isC ? 4 : 2; ctx.strokeRect(x, y, W - PAD - x, h);
+    ctx.fillStyle = col; ctx.fillRect(x, y, 10, h);
+    ctx.fillStyle = col; ctx.font = font(34, true); ctx.fillText(e.label, x + 24, y + 46);
+    ctx.fillStyle = '#111'; ctx.font = font(26);
+    r.lines.forEach((ln, k) => ctx.fillText(ln, x + 110, y + 40 + k * 34));
+    ctx.font = font(24, true); ctx.fillStyle = '#222';
+    const vr = book.name + ' ' + chapter + ':' + String(e.range).replace(/-/g, '–');
+    ctx.fillText(vr, W - PAD - 215, y + 40);
+    ctx.font = font(20); ctx.fillStyle = '#555';
+    const tag = (isC ? 'CENTER' : '') + (isK ? (isC ? ' · ' : '') + 'KEY VERSE' : '');
+    if (tag) ctx.fillText(tag, W - PAD - 215, y + 68);
+    mid.set(e, { y: y + h / 2, x });
+    y += h + 12;
+  });
+  // A colored bracket joins each pair on the left.
+  pairs.forEach((pr, k) => {
+    const a = mid.get(pr[0]), b = mid.get(pr[1]);
+    const bx = PAD + 6 + k * 26; // the outer pair outermost
+    ctx.strokeStyle = COLORS[k % COLORS.length]; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bx, a.y); ctx.lineTo(bx, b.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  });
+  y += 20;
+  ctx.strokeStyle = '#999'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+  y += 40;
+  footWrapped.forEach((f) => {
+    f.lines.forEach((ln, k) => {
+      ctx.fillStyle = '#111';
+      if (!k && ln.startsWith(f.k)) { ctx.font = font(24, true); ctx.fillText(f.k, PAD, y); const kw = ctx.measureText(f.k).width; ctx.font = font(24); ctx.fillText(ln.slice(f.k.length), PAD + kw, y); }
+      else { ctx.font = font(24); ctx.fillText(ln, PAD, y); }
+      y += 32;
+    });
+    y += 10;
+  });
+  return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
 }
 // The chapter's point is a statement, not a reference: "Key verse: Ezra 1:6." alone says nothing.
 const wrapIsRefOnly = (t) => !String(t || '').replace(/Key verse:?/gi, '').replace(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?[a-d]?|\bvv?\.\s*\d+/g, '').replace(/[^A-Za-z]+/g, '').trim();
 const wrapStatement = (t) => (String(t || '').match(/[^.!?\n]+[.!?]+["”’)]*|[^.!?\n]+$/g) || []).map((x) => x.trim())
   .find((x) => x.split(/\s+/).length >= 5 && !/^key verse/i.test(x) && !/^(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+/.test(x)) || '';
 async function wrapSaveGeneralNote(book, chapter, point) {
-  const study = await wrapNoteText(book, chapter);
+  // v8.11.5: the chapter map picture, made fresh each time; the one made last time is replaced.
+  let mapId = '';
+  try {
+    const sx = liveStructDraft();
+    const m0 = await commentaryModel(book.id, chapter, sx).catch(() => null);
+    const kvBox = m0 ? ((m0.overview.find((y) => y.i === 0) || {}).text || '') : '';
+    const vs = chapterVerses(book, Number(chapter));
+    const blob = sx ? await wrapMapBlob(sx, book, chapter, { keyVerse: gdcKeyVerseOf(kvBox, Math.max(0, ...vs.map((v) => Number(v.number) || 0))), point: String(point || '').trim() }) : null;
+    if (blob) { const rec = await storage.saveNoteImage(new File([blob], book.name + ' ' + chapter + ' chapter map.png', { type: 'image/png' })); mapId = rec.id; }
+  } catch (err) { console.warn('Chapter map:', err); }
+  const study = await wrapNoteText(book, chapter, { mapId });
   const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const block = WRAP_HEAD + ', wrapped up ' + when + ' ————\n\n' + (study || 'Nothing written in Chapter study yet.');
   const all = await storage.getAllGeneralNotes() || [];
@@ -24867,9 +24999,13 @@ async function wrapSaveGeneralNote(book, chapter, point) {
     // Your own writing in the note is kept; only the point line and the last wrap-up are replaced.
     const n = mine[0];
     const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').replace(ST_LINE, '').trim();
-    return storage.saveGeneralNote(Object.assign({}, n, { text: sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, sbStudyLine(book.id + ':' + chapter)) }));
+    const oldMap = n.wrapMapId && n.wrapMapId !== mapId ? n.wrapMapId : '';
+    const ids = (Array.isArray(n.imageIds) ? n.imageIds : []).filter((id) => id !== oldMap);
+    if (mapId) ids.unshift(mapId);
+    if (oldMap) { try { await storage.deleteNoteImages([oldMap]); } catch (_) {} }
+    return storage.saveGeneralNote(Object.assign({}, n, { imageIds: ids, wrapMapId: mapId || n.wrapMapId || '', text: sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, sbStudyLine(book.id + ':' + chapter)) }));
   }
-  return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', text: sbStudyIntoText(line + block, sbStudyLine(book.id + ':' + chapter)) });
+  return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', imageIds: mapId ? [mapId] : [], wrapMapId: mapId, text: sbStudyIntoText(line + block, sbStudyLine(book.id + ':' + chapter)) });
 }
 async function openWrapUp(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
