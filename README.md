@@ -1,3 +1,7 @@
+## New in 8.11.9 — A note's pictures, tidy
+
+- The row of pictures under a General Note (beside Add image) showed empty boxes with their × on top of each other: old chapter maps that were no longer on the device. A picture that is gone is now dropped, ✅ Update note also replaces any older map of the chapter, and the map shows as a small picture you can see, its × a small red corner.
+
 ## New in 8.11.8 — Check writing guesses less; fixes reach the study; a missing map says so
 
 - **Spelling asks only about typing slips**: a key beside the right one (Gpd → God), two letters swapped, a letter left out. A word the KJV simply does not use (map) is no longer "corrected" (it had turned map into man).

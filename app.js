@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.8';
+const APP_VERSION = '8.11.9';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -13557,6 +13557,8 @@ function mountNoteImages(root, imageIds) {
   const fileInput = block.querySelector('input[type="file"]');
 
   async function paint() {
+    // v8.11.9: a picture no longer on this device (an old chapter map) is dropped, not shown as an empty box.
+    for (const id of ids.slice()) { if (!(await noteImageObjectUrl(id).catch(() => ''))) ids.splice(ids.indexOf(id), 1); }
     if (!ids.length) {
       thumbs.innerHTML = '<p class="note-images-empty">No images yet.</p>';
       return;
@@ -25417,7 +25419,14 @@ async function wrapSaveGeneralNote(book, chapter, point) {
     const n = mine[0];
     const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').replace(ST_LINE, '').trim();
     const oldMap = n.wrapMapId && n.wrapMapId !== mapId ? n.wrapMapId : '';
-    const ids = (Array.isArray(n.imageIds) ? n.imageIds : []).filter((id) => id !== oldMap);
+    const ids = [];
+    for (const id of (Array.isArray(n.imageIds) ? n.imageIds : [])) {
+      const im = id !== oldMap ? await storage.getNoteImage(id).catch(() => null) : null;
+      if (!im) continue; // v8.11.9: gone pictures are dropped
+      // An older chapter map of this chapter (left when its id was not kept) is replaced too.
+      if (mapId && id !== mapId && String(im.name || '') === book.name + ' ' + chapter + ' chapter map.png') { try { await storage.deleteNoteImages([id]); } catch (_) {} continue; }
+      ids.push(id);
+    }
     if (mapId) ids.unshift(mapId);
     if (oldMap) { try { await storage.deleteNoteImages([oldMap]); } catch (_) {} }
     return storage.saveGeneralNote(Object.assign({}, n, { imageIds: ids, wrapMapId: mapId || n.wrapMapId || '', text: sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, sbStudyLine(book.id + ':' + chapter)) }));
