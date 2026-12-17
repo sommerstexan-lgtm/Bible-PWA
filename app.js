@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.6.1';
+const APP_VERSION = '8.7.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7622,6 +7622,7 @@ async function openRepeats(book, chapterNum) {
     '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Repeats — ' + escapeHtml(title) + '</h2>' +
     '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
     '<div class="search-body rep-body"></div></div>');
+  ov.dataset.glKey = book.id + '.' + chapterNum; // v8.7.0: Listen buttons know their chapter
   $('.search-close', ov).onclick = () => closeOverlay(ov);
   const body = $('.rep-body', ov);
   const spreadHtml = (it) => {
@@ -8933,6 +8934,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         '</div>' +
       '</div></div>');
   wsWatchMarks(ov, book.id, chapterNum); // v7.76.0: ✓ / ○ on the word buttons
+  ov.dataset.glKey = book.id + '.' + chapterNum; // v8.7.0: Listen buttons know their chapter
   $('#shape-close', ov).onclick = () => { setShapePlace(userKey, null); closeOverlay(ov); };
   $('#shape-edit', ov).onclick = () => {
     closeOverlay(ov);
@@ -21991,6 +21993,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
       '<div class="cm-scroll"><article class="cm-article">' + commentaryHtml(fm(), view.order) + '</article></div>' +
     '</div>'
   );
+  overlay.dataset.glKey = m.book.id + '.' + chapter; // v8.7.0: Listen buttons know their chapter
   const scroller = $('.cm-scroll', overlay);
   const article = $('.cm-article', overlay);
   const paint = () => {
@@ -23350,7 +23353,7 @@ async function paintChapterStudyBody(overlay) {
       s.elements.forEach((el, ei) => {
         const sid = 'el-' + ei;
         html += '<div class="struct-el" data-sect="' + sid + '" style="margin:0.45rem 0;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:8px">';
-        html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(el.label) + ' (' + escapeHtml(el.range) + ') — ' + escapeHtml(el.note || '') + '</h3>';
+        html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(el.label) + ' (' + escapeHtml(el.range) + ') — ' + escapeHtml(el.note || '') + ' ' + glBtnHtml(chapterStudy.bookId, chapterStudy.chapter, [el.range], el.label) + '</h3>';
         const partners = csWsSectionPartners(s, el.label);
         const base = csWsBase(el.label);
         const isCenter = !partners.length && !!(partNotes && partNotes.center) && !!(wsShape && wsShape.rows.some((r) => r.isCenter && r.el && r.el.label === el.label));
@@ -23374,7 +23377,7 @@ async function paintChapterStudyBody(overlay) {
             const ans = Array.isArray(s.partAnswers[it.label]) ? s.partAnswers[it.label] : [];
             const filled = ans.filter((a) => String(a || '').trim()).length;
             html += '<details class="struct-sub" data-sect="' + pid + '"' + (filled || lastPlace === pid ? ' open' : '') + '>' +
-              '<summary><b>' + escapeHtml(it.label) + '</b> <span class="struct-sub-range">(' + escapeHtml(it.range) + ')</span>' +
+              '<summary><b>' + escapeHtml(it.label) + '</b> <span class="struct-sub-range">(' + escapeHtml(it.range) + ')</span> ' + glBtnHtml(chapterStudy.bookId, chapterStudy.chapter, [it.range], it.label) +
               (it.note ? ' — ' + escapeHtml(it.note) : '') +
               '<span class="struct-sub-count" data-count-for="' + escapeHtml(pid) + '">' + (filled ? ' · ' + filled + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '') + '</span></summary>';
             // v7.86.0: and the parts matched in "Which parts match" (B′.3 with B), so the card compares them.
@@ -23395,7 +23398,7 @@ async function paintChapterStudyBody(overlay) {
       (s.groups || []).forEach((g, gi) => {
         const sid = 'grp-' + gi;
         html += '<div class="struct-group" data-sect="' + sid + '" style="margin:0.45rem 0;padding:0.4rem 0.5rem;border:1px solid var(--accent);border-radius:8px">';
-        html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(g.labels.join(' / ')) + ' together</h3>';
+        html += '<h3 style="margin:0 0 0.25rem;font-size:1rem">' + escapeHtml(g.labels.join(' / ')) + ' together ' + glBtnHtml(chapterStudy.bookId, chapterStudy.chapter, g.labels.map((l) => (findElByLabel(s, l) || {}).range).filter(Boolean), g.labels.join(' and ')) + '</h3>';
         // v7.69.0: the word study of the two, side by side, for writing the pair analysis.
         if (wsBook && g.labels.length === 2) html += '<details class="cs-ws-cmp-wrap" open><summary class="sn-q-label">Word study, side by side</summary><div class="cs-ws-cmp" data-a="' + attrEsc(g.labels[0]) + '" data-b="' + attrEsc(g.labels[1]) + '"></div></details>';
         // v7.67.0: the matched parts of this pair (chosen in Guided study), each with its own box.
@@ -27068,14 +27071,14 @@ function gdcFocusVersesHtml(overlay, r) {
     else if (d.kind === 'sub' && d.part) labs = [d.part];
     labs = labs.filter((l) => rangeOf(l));
     if (!labs.length) return '';
-    const col = (l) => '<div class="gfx-vcol"><div class="gfx-vh">' + escapeHtml(l) + ' <span>' + escapeHtml(cmRangeText(rangeOf(l))) + '</span></div>' +
+    const col = (l) => '<div class="gfx-vcol"><div class="gfx-vh">' + escapeHtml(l) + ' <span>' + escapeHtml(cmRangeText(rangeOf(l))) + '</span> ' + glBtnHtml(book.id, chapterStudy.chapter, [rangeOf(l)], l) + '</div>' +
       // v8.5.3: a half verse shows the other section's half dimmed, as Shape does.
       sectionVersesExact(book, chapterStudy.chapter, rangeOf(l), sx).map((v) => {
         const full = v.fullText || v.text || '';
         const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
         return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
       }).join('') + '</div>';
-    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side' : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
+    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }
 // v8.6.1: what the text around a box says. A question like "Connects — how it ties to what comes
@@ -27118,12 +27121,13 @@ function gdcAroundHtml(overlay, r, q) {
         const pickVs = dir === 'before' ? vs.slice(-NEAR) : vs.slice(0, NEAR);
         const lines = pickVs.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('');
         const where = (dir === 'before' ? 'the end of ' : 'the start of ') + xb.name + ' ' + x.chapter;
-        return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(where) + ' <span>' + (dir === 'before' ? 'last' : 'first') + ' ' + pickVs.length + ' verses</span></div>' + lines + '</div>';
+        return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(where) + ' <span>' + (dir === 'before' ? 'last' : 'first') + ' ' + pickVs.length + ' verses</span> ' +
+          glBtnHtml(xb.id, x.chapter, [pickVs[0].number + '-' + pickVs[pickVs.length - 1].number], '') + ' ' + glBtnHtml(xb.id, x.chapter, ['1-999'], 'the whole chapter', 'Whole chapter') + '</div>' + lines + '</div>';
       }
       const mp = mainOf(x.label, x.part);
       const near = gdcVerseLines(book, chapter, x.range, sx, { n: NEAR, from: dir === 'before' ? 'end' : 'start' });
       const rest = near.all > near.shown ? '<details class="gfx-nb-all"><summary>Show all ' + near.all + ' verses of ' + escapeHtml(x.label) + '</summary>' + gdcVerseLines(book, chapter, x.range, sx).html + '</details>' : '';
-      return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(x.label) + ' <span>' + escapeHtml(cmRangeText(x.range)) + '</span></div>' +
+      return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(x.label) + ' <span>' + escapeHtml(cmRangeText(x.range)) + '</span> ' + glBtnHtml(book.id, chapter, [x.range], x.label) + '</div>' +
         (mp ? '<div class="gfx-nb-mp"><b>Your main point:</b> ' + escapeHtml(mp).replace(/\n/g, '<br>') + '</div>'
           : '<div class="gfx-nb-mp gfx-nb-none">Not studied yet: the verses are here to read.</div>') +
         (near.all > near.shown ? '<div class="gfx-nb-cut">' + (dir === 'before' ? 'Its last ' : 'Its first ') + near.shown + ' of ' + near.all + ' verses:</div>' : '') +
@@ -27160,7 +27164,7 @@ function gdcAroundHtml(overlay, r, q) {
       if (c && structHasCenter(sx)) {
         const mp = mainOf(c.label, false);
         return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🎯 The center: ' + escapeHtml(c.label) + ' <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(c.range)) + '</span></summary>' +
-          '<div class="gfx-nb">' + (mp ? '<div class="gfx-nb-mp"><b>Your main point:</b> ' + escapeHtml(mp).replace(/\n/g, '<br>') + '</div>' : '<div class="gfx-nb-mp gfx-nb-none">Not studied yet: the verses are here to read.</div>') +
+          '<div class="gfx-nb"><div class="gl-row">' + glBtnHtml(book.id, chapter, [c.range], c.label) + '</div>' + (mp ? '<div class="gfx-nb-mp"><b>Your main point:</b> ' + escapeHtml(mp).replace(/\n/g, '<br>') + '</div>' : '<div class="gfx-nb-mp gfx-nb-none">Not studied yet: the verses are here to read.</div>') +
           gdcVerseLines(book, chapter, c.range, sx).html + '</div></details>';
       }
       // No center: the whole chapter, section by section, so its movement can be seen.
@@ -27169,9 +27173,9 @@ function gdcAroundHtml(overlay, r, q) {
         const first = gdcVerseLines(book, chapter, e.range, sx, { n: 1, from: 'start' });
         return '<details class="gfx-nb-all"><summary><b>' + escapeHtml(e.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(e.range)) + '</span> ' +
           (mp ? '— ' + escapeHtml(mp.length > 90 ? mp.slice(0, 88).replace(/\s+\S*$/, '') + '…' : mp) : '<span class="gfx-nb-none">— not studied yet</span>') + '</summary>' +
-          (first.all ? gdcVerseLines(book, chapter, e.range, sx).html : '') + '</details>';
+          (first.all ? '<div class="gl-row">' + glBtnHtml(book.id, chapter, [e.range], e.label) + '</div>' + gdcVerseLines(book, chapter, e.range, sx).html : '') + '</details>';
       }).join('');
-      return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🗺️ The whole chapter, section by section</summary><div class="gfx-nb">' + rows + '</div></details>';
+      return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🗺️ The whole chapter, section by section</summary><div class="gfx-nb"><div class="gl-row">' + glBtnHtml(book.id, chapter, ['1-999'], 'the whole chapter', 'Whole chapter') + '</div>' + rows + '</div></details>';
     }
     if (!sides || (!sides[0] && !sides[1])) return '';
     // Opens on its own for the questions that look past these verses; one tap away on the others.
@@ -27214,7 +27218,7 @@ function gdcSummaryAroundHtml(overlay, r, q) {
       const before = vs.filter((v) => Number(v.number) < key);
       const after = vs.filter((v) => Number(v.number) > key);
       const kv = vs.find((v) => Number(v.number) === key);
-      const part = (title, list, open) => list.length ? '<details class="gfx-nb-all"' + (open ? ' open' : '') + '><summary>' + title + ' <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(list[0].number + (list.length > 1 ? '-' + list[list.length - 1].number : ''))) + '</span></summary>' + list.map(line).join('') + '</details>'
+      const part = (title, list, open) => list.length ? '<details class="gfx-nb-all"' + (open ? ' open' : '') + '><summary>' + title + ' <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(list[0].number + (list.length > 1 ? '-' + list[list.length - 1].number : ''))) + '</span> ' + glBtnHtml(book.id, chapter, [list[0].number + '-' + list[list.length - 1].number], title.replace(/[◀▶]/g, '').trim()) + '</summary>' + list.map(line).join('') + '</details>'
         : '<div class="gfx-nb-mp gfx-nb-none">' + title + ': nothing, the key verse is at the ' + (title.indexOf('Before') === 0 ? 'start' : 'end') + ' of the chapter. Look at the chapter ' + (title.indexOf('Before') === 0 ? 'before' : 'after') + ' (below).</div>';
       // At the edge of the chapter, what lies across it (the chapter or book before / after).
       const bi = books.indexOf(book);
@@ -27222,15 +27226,16 @@ function gdcSummaryAroundHtml(overlay, r, q) {
       const prev = chapter > 1 ? { b: book, c: chapter - 1 } : (bi > 0 && nums(books[bi - 1]).length ? { b: books[bi - 1], c: Math.max(...nums(books[bi - 1])) } : null);
       const next = nums(book).some((n) => n > chapter) ? { b: book, c: chapter + 1 } : (bi >= 0 && books[bi + 1] && nums(books[bi + 1]).length ? { b: books[bi + 1], c: Math.min(...nums(books[bi + 1])) } : null);
       const across = (x, end) => { if (!x) return ''; const xv = chapterVerses(x.b, x.c); if (!xv.length) return ''; const pick = end ? xv.slice(-3) : xv.slice(0, 3);
-        return '<details class="gfx-nb-all"><summary>' + (end ? 'The end of ' : 'The start of ') + escapeHtml(x.b.name + ' ' + x.c) + '</summary>' + pick.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('') + '</details>'; };
-      inner = '<div class="gfx-nb-mp"><b>🔑 Your key verse, v. ' + key + ':</b> ' + escapeHtml(kv ? kv.text : '') + '</div>' +
+        return '<details class="gfx-nb-all"><summary>' + (end ? 'The end of ' : 'The start of ') + escapeHtml(x.b.name + ' ' + x.c) + ' ' + glBtnHtml(x.b.id, x.c, [pick[0].number + '-' + pick[pick.length - 1].number], '') + '</summary>' + pick.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('') + '</details>'; };
+      inner = '<div class="gl-row">' + glBtnHtml(book.id, chapter, ['1-999'], 'the whole chapter', 'Whole chapter') + '</div>' +
+        '<div class="gfx-nb-mp"><b>🔑 Your key verse, v. ' + key + ':</b> ' + escapeHtml(kv ? kv.text : '') + ' ' + glBtnHtml(book.id, chapter, [String(key)], 'the key verse') + '</div>' +
         (which === 'before' || !before.length ? across(prev, true) : '') +
         part('◀ Before the key', before, which === 'before') +
         part('After the key ▶', after, which === 'after') +
         (which === 'after' || !after.length ? across(next, false) : '') + outline;
     } else {
       inner = (which === 'before' || which === 'after' ? '<div class="gfx-nb-mp gfx-nb-none">Write the key verse first (the first box, e.g. “v. 3”): then the chapter is split here into before and after it.</div>' : '') +
-        outline + '<details class="gfx-nb-all"' + (which !== 'unresolved' || !els.length ? ' open' : '') + '><summary>The whole chapter <span class="gfx-nb-sub">' + vs.length + ' verses</span></summary>' + vs.map(line).join('') + '</details>';
+        outline + '<details class="gfx-nb-all"' + (which !== 'unresolved' || !els.length ? ' open' : '') + '><summary>The whole chapter <span class="gfx-nb-sub">' + vs.length + ' verses</span> ' + glBtnHtml(book.id, chapter, ['1-999'], 'the whole chapter') + '</summary>' + vs.map(line).join('') + '</details>';
     }
     return '<details class="gfx-vbox gfx-around" open><summary>📜 ' + escapeHtml(book.name + ' ' + chapter) + (key ? ', around your key verse' : ', the whole chapter') + '</summary><div class="gfx-nb">' + inner + '</div></details>';
   } catch (err) { console.error('Overview verses:', err); return ''; }
@@ -29274,6 +29279,116 @@ function narrHeardChapter(req) {
     gdcRefreshSoon(50);
   } catch (_) {}
 }
+// ----- Listen everywhere (v8.7.0) -----
+// Scripture was written to be heard. Every place the study shows verses has a 🔊 Listen button
+// beside them, read by the one narrator (same voice, speed, pause and skip as everywhere else).
+// Tapping it again while it reads pauses it, and again resumes. Screens the writer builds put the
+// button in themselves (glBtnHtml); the rest (Shape, Repeats, the story page, the word lists, Side
+// by side) get theirs from glScan, which looks for their verses as they appear.
+function glRanges(ranges) {
+  const out = [];
+  (ranges || []).forEach((r) => {
+    const t = String(r || '').trim();
+    if (!t) return;
+    const sp = parseVerseSpan(t);
+    if (sp) out.push([sp.start.v, sp.end.v || sp.start.v]);
+    else { const m = t.match(/(\d+)\D*(\d+)?/); if (m) out.push([Number(m[1]), Number(m[2] || m[1])]); }
+  });
+  return out.filter(([f, t]) => f > 0 && t >= f);
+}
+function glBtnHtml(bookId, chapter, ranges, what, text) {
+  const rs = glRanges(ranges);
+  if (!bookId || !chapter || !rs.length) return '';
+  const p = rs.map(([f, t]) => chapter + ':' + f + '-' + t).join(',');
+  return '<button type="button" class="gl-listen" data-gl-b="' + attrEsc(bookId) + '" data-gl-p="' + attrEsc(p) + '" title="Listen' + (what ? ' to ' + attrEsc(what) : '') + '">🔊 ' + escapeHtml(text || 'Listen') + '</button>';
+}
+function glKeyOf(b) { return b.dataset.glB + '|' + b.dataset.glP; }
+function glPlay(b) {
+  const bookId = b.dataset.glB;
+  const pieces = String(b.dataset.glP || '').split(',').map((x) => { const m = x.match(/^(\d+):(\d+)-(\d+)$/); return m ? { bookId, c: Number(m[1]), from: Number(m[2]), to: Number(m[3]) } : null; }).filter(Boolean);
+  if (!pieces.length) return;
+  const key = glKeyOf(b);
+  if (narrReq && narrReq._gl === key && (narr.state === 'playing' || narr.state === 'paused')) { narr.toggle(); return; }
+  const name = narrBookName(bookId);
+  const title = pieces.map((p) => name + ' ' + p.c + (p.from <= 1 && p.to >= 999 ? '' : ':' + p.from + (p.to > p.from ? '–' + Math.min(p.to, narrLastVerse(narrChapterObj(bookId, p.c)) || p.to) : ''))).join(' + ');
+  narrStart({ kind: 'pieces', pieces, title, missing: [], _gl: key });
+}
+function glPaint() {
+  const key = narrReq && narrReq._gl;
+  const st = narr.state;
+  document.querySelectorAll('.gl-listen').forEach((b) => {
+    const on = !!key && glKeyOf(b) === key && (st === 'playing' || st === 'paused');
+    b.classList.toggle('gl-on', on);
+    const label = b.dataset.glText || (b.dataset.glText = b.textContent.replace(/^\S+\s*/, ''));
+    b.textContent = (on ? (st === 'playing' ? '⏸ ' : '▶ ') : '🔊 ') + label;
+  });
+}
+// Where glScan finds verses: the block and its verse numbers. `one`: each verse on its own line
+// (word hits, which are not one passage), so each gets its own small button.
+const GL_BLOCKS = [
+  { sel: '.shape-card-text', num: '.shape-vn' },
+  { sel: '.rep-text', num: '.shape-vn' },
+  { sel: '.cm-verses', num: '.cm-vn' },
+  { sel: '.gd-verses', num: '.gd-vn' },
+  { sel: '.vsc-clip', num: '.vsc-v', one: true },
+  { sel: 'li', num: ':scope > .ws-vn', one: true },
+  { sel: 'p', num: ':scope > .ws-ed-vn', one: true },
+  { sel: '.study-cmp-outl', range: ':scope > p > b' }
+];
+function glChapterFor(node) {
+  const tag = node.closest && node.closest('[data-gl-key]');
+  if (tag) { const [bookId, c] = tag.dataset.glKey.split('.'); return { bookId, c: Number(c) }; }
+  if (chapterStudy && node.closest && node.closest('.overlay')) return { bookId: chapterStudy.bookId, c: Number(chapterStudy.chapter) };
+  return currentBookId ? { bookId: currentBookId, c: Number(currentChapter) } : null;
+}
+function glScan() {
+  GL_BLOCKS.forEach((d) => {
+    document.querySelectorAll(d.sel).forEach((box) => {
+      // A passage's button goes just above it (never inside text you tap words in); a word hit's
+      // and an outline line's inside it, beside the verse number or reference.
+      if (d.one || d.range ? box.querySelector('.gl-listen') : (box.previousElementSibling && box.previousElementSibling.classList.contains('gl-row'))) return;
+      let nums = [];
+      if (d.range) {
+        const b = box.querySelector(d.range);
+        const m = b && b.textContent.match(/\(([^)]*\d[^)]*)\)/);
+        if (!m) return;
+        const where = glChapterFor(box);
+        if (!where) return;
+        box.insertAdjacentHTML('afterbegin', glBtnHtml(where.bookId, where.c, [m[1]], b.textContent.trim()));
+        return;
+      }
+      const ns = box.querySelectorAll(d.num);
+      if (!ns.length) return;
+      ns.forEach((n) => { const v = parseInt(String(n.textContent).replace(/^\D+/, ''), 10); if (v > 0) nums.push(v); });
+      if (!nums.length) return;
+      const where = glChapterFor(box);
+      if (!where) return;
+      if (d.one) {
+        ns[0].insertAdjacentHTML('afterend', ' ' + glBtnHtml(where.bookId, where.c, [String(nums[0])], 'verse ' + nums[0], '').replace('class="gl-listen"', 'class="gl-listen gl-mini"'));
+        return;
+      }
+      const from = Math.min(...nums), to = Math.max(...nums);
+      box.insertAdjacentHTML('beforebegin', '<div class="gl-row">' + glBtnHtml(where.bookId, where.c, [from + '-' + to], 'these verses') + '</div>');
+    });
+  });
+  glPaint();
+}
+(function glWire() {
+  // Capture: a Listen button inside a summary or a tappable card does only its own job.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('.gl-listen');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    glPlay(b);
+  }, true);
+  let queued = false;
+  const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { glScan(); } catch (err) { console.error('Listen buttons:', err); } }); };
+  new MutationObserver((recs) => { if (recs.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && !(n.classList && n.classList.contains('gl-listen'))))) later(); })
+    .observe(document.body, { childList: true, subtree: true });
+  narr.onChange(glPaint);
+  later();
+})();
 function narrListenPieces(pieces, title, missing) {
   if (!pieces.length) {
     showAppStatus(missing && missing.length ? 'Not loaded on this device: ' + missing.join(', ') + '.' : 'Nothing to read.', 'fail');

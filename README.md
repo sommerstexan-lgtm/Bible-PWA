@@ -1,3 +1,9 @@
+## New in 8.7.0 — 🔊 Listen everywhere in Guided
+Scripture was written to be heard. Wherever Guided shows verses there is a **🔊 Listen** button beside them, read by the narrator (your voice, speed, pause and skip, as everywhere else). Tap it again to pause; again to go on. While it reads, its button shows ⏸.
+- **Chapter study cards:** every section (A, B …), every part (B.1 …), and every pair ("A / A′ together" reads both halves).
+- **The writing box:** the verses (each side of a pair, and both together), Before and after (each side, and the whole chapter next door), the center, the whole chapter section by section, and the overview (the whole chapter, your key verse, before the key, after the key, the end or start of the chapter next door).
+- **Shape, Repeats, the story page (Commentary), Side by side** (each outline line), **Against the whole chapter** and **Word study** (each verse a word is found in).
+
 ## New in 8.6.1 — Before and after, right under your box
 - Writing a section's or part's boxes, a **↔️ Before and after** panel sits under the verses: the section (or part) just before and just after, each with your Main point for it or "Not studied yet", and the verses nearest the join (tap to show them all). It opens by itself on **Connects — how it ties to what comes before or after**.
 - At the first or last section it shows the end of the chapter before or the start of the chapter after, crossing into the next book at a book's edge (Ezra 1 shows the end of 2 Chronicles 36).

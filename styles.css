@@ -6692,3 +6692,9 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gfx-nb-all { margin: 0.2rem 0 0.4rem; }
 .gfx-nb-all > summary { cursor: pointer; color: var(--accent, #4fc3f7); font-size: 0.92rem; padding: 0.15rem 0; }
 .gfx-v-key { background: rgba(244,196,48,0.18); border-radius: 4px; padding: 0 0.2rem; }
+/* v8.7.0: Listen everywhere */
+.gl-listen { display: inline-flex; align-items: center; gap: 0.2rem; min-height: 32px; padding: 0.15rem 0.6rem; margin: 0 0.2rem; border-radius: 999px; border: 1px solid var(--accent, #4fc3f7); background: transparent; color: var(--accent, #4fc3f7); font-size: 0.85rem; font-weight: 600; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.gl-listen:hover { background: rgba(79,195,247,0.12); }
+.gl-listen.gl-on { background: var(--accent, #4fc3f7); color: #0b1220; }
+.gl-listen.gl-mini { min-height: 26px; padding: 0 0.4rem; font-size: 0.78rem; margin: 0 0.15rem; }
+.gl-row { margin: 0.2rem 0 0.3rem; }
