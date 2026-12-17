@@ -1,7 +1,9 @@
 ## New in 8.6.1 — Before and after, right under your box
 - Writing a section's or part's boxes, a **↔️ Before and after** panel sits under the verses: the section (or part) just before and just after, each with your Main point for it or "Not studied yet", and the verses nearest the join (tap to show them all). It opens by itself on **Connects — how it ties to what comes before or after**.
 - At the first or last section it shows the end of the chapter before or the start of the chapter after, crossing into the next book at a book's edge (Ezra 1 shows the end of 2 Chronicles 36).
-- Writing a pair: **🎯 The center** (its verses and your main point) opens on **Toward the center**; a chapter with no center shows **🗺️ The whole chapter, section by section** on **In the whole chapter**.
+- It opens by itself on every question that looks past the verses: **Connects**, **Still open** (is it resolved later?) and **What it shows — about God, people, or the larger story**. On the other questions it is there, closed, one tap away.
+- Writing a pair, or matched parts (B.1 / B′.1): **🎯 The center** (its verses and your main point) opens on **Toward the center**; a chapter with no center shows **🗺️ The whole chapter, section by section** on **In the whole chapter**.
+- **Write the overview** (key verse, before the key, after the key, still unresolved) showed no verses before. Now it shows the whole chapter. Once the key verse is written ("v. 3", "1:3", "verse 3"), the chapter is split at it: your key verse highlighted, **Before the key** and **After the key** (the one being asked opens by itself), the chapter or book across the edge when the key sits at the start or end, and your outline with your main points.
 
 ## New in 8.6.0 — Guided: one action per line
 - Every Guided line is one thing to do, said as an instruction: "Read B", "Read B and B′ side by side", "Answer B.1’s questions", "Read B.1 beside B′", "Read B.1 against the chapter", "Write B.1 / B′ together", "Check B / B′ words against the chapter", "Look back: write about B / B′", "Write the overview". Under it, a short count ("1 of 4 written · next: Main point").

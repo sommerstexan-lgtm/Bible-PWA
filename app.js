@@ -27154,7 +27154,7 @@ function gdcAroundHtml(overlay, r, q) {
         at > 0 ? { label: subs[at - 1].label, range: subs[at - 1].range, part: true } : around[0],
         at >= 0 && at < subs.length - 1 ? { label: subs[at + 1].label, range: subs[at + 1].range, part: true } : around[1]
       ];
-    } else if (d.kind === 'group') {
+    } else if (d.kind === 'group' || d.kind === 'ppair') {
       const asks = /^(Toward the center|In the whole chapter)\b/.test(q || '');
       const c = sx.center ? findElByLabel(sx, sx.center) : null;
       if (c && structHasCenter(sx)) {
@@ -27174,11 +27174,66 @@ function gdcAroundHtml(overlay, r, q) {
       return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🗺️ The whole chapter, section by section</summary><div class="gfx-nb">' + rows + '</div></details>';
     }
     if (!sides || (!sides[0] && !sides[1])) return '';
-    const asks = /^Connects\b/.test(q || '');
+    // Opens on its own for the questions that look past these verses; one tap away on the others.
+    const asks = /^(Connects|Still open|What it shows)\b/.test(q || '');
     return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>↔️ Before and after ' + escapeHtml(me) + '</summary>' +
       '<div class="gfx-vcols gfx-two">' + ((sides[0] && side('before', sides[0])) || '<div class="gfx-nb gfx-nb-none">Nothing before this.</div>') +
       ((sides[1] && side('after', sides[1])) || '<div class="gfx-nb gfx-nb-none">Nothing after this.</div>') + '</div></details>';
   } catch (err) { console.error('Before and after:', err); return ''; }
+}
+// v8.6.1: the overview (key verse, before the key, after the key, still unresolved) is about the
+// whole chapter, so the writer shows the whole chapter: split at your key verse once it is written
+// (before it, the key, after it), with your main point for each section when you have an outline.
+function gdcKeyVerseOf(text, max) {
+  const t = String(text || '');
+  const m = t.match(/\d+\s*:\s*(\d+)/) || t.match(/\b(?:v{1,2}\.?|verse)\s*(\d+)/i) || t.match(/^\s*(\d+)\b/) || t.match(/\b(\d+)\b/);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= max ? n : 0;
+}
+function gdcSummaryAroundHtml(overlay, r, q) {
+  try {
+    const book = chapterStudyBook();
+    if (!book || !chapterStudy) return '';
+    const chapter = Number(chapterStudy.chapter);
+    const vs = chapterVerses(book, chapter);
+    if (!vs.length) return '';
+    const keyBox = overlay.querySelector('#cs-body textarea.cs-answer[data-i="0"]');
+    const key = gdcKeyVerseOf(keyBox ? keyBox.value : ((chapterStudy.summaryDraft || [])[0] || ''), Math.max(...vs.map((v) => Number(v.number) || 0)));
+    const qq = String(q || '');
+    const which = /before the key/i.test(qq) ? 'before' : /after the key/i.test(qq) ? 'after' : /key verse/i.test(qq) ? 'key' : 'unresolved';
+    const line = (v) => '<p class="gfx-v' + (Number(v.number) === key ? ' gfx-v-key' : '') + '"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>';
+    const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+    const els = sx && Array.isArray(sx.elements) ? sx.elements : [];
+    // Your outline, section by section, with your main points: the chapter's movement at a glance.
+    const outline = els.length ? '<details class="gfx-nb-all"' + (which === 'unresolved' ? ' open' : '') + '><summary>🗺️ Your outline, with your main points</summary>' + els.map((e) => {
+      const mp = String(((e.answers || [])[0]) || '').trim();
+      return '<div class="gfx-nb-mp"><b>' + escapeHtml(e.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(e.range)) + '</span> ' + (mp ? '— ' + escapeHtml(mp).replace(/\n/g, '<br>') : '<span class="gfx-nb-none">— not studied yet</span>') + '</div>';
+    }).join('') + '</details>' : '';
+    let inner;
+    if (key) {
+      const before = vs.filter((v) => Number(v.number) < key);
+      const after = vs.filter((v) => Number(v.number) > key);
+      const kv = vs.find((v) => Number(v.number) === key);
+      const part = (title, list, open) => list.length ? '<details class="gfx-nb-all"' + (open ? ' open' : '') + '><summary>' + title + ' <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(list[0].number + (list.length > 1 ? '-' + list[list.length - 1].number : ''))) + '</span></summary>' + list.map(line).join('') + '</details>'
+        : '<div class="gfx-nb-mp gfx-nb-none">' + title + ': nothing, the key verse is at the ' + (title.indexOf('Before') === 0 ? 'start' : 'end') + ' of the chapter. Look at the chapter ' + (title.indexOf('Before') === 0 ? 'before' : 'after') + ' (below).</div>';
+      // At the edge of the chapter, what lies across it (the chapter or book before / after).
+      const bi = books.indexOf(book);
+      const nums = (b) => (b.chapters || []).map((c) => Number(c.number) || 0).filter(Boolean);
+      const prev = chapter > 1 ? { b: book, c: chapter - 1 } : (bi > 0 && nums(books[bi - 1]).length ? { b: books[bi - 1], c: Math.max(...nums(books[bi - 1])) } : null);
+      const next = nums(book).some((n) => n > chapter) ? { b: book, c: chapter + 1 } : (bi >= 0 && books[bi + 1] && nums(books[bi + 1]).length ? { b: books[bi + 1], c: Math.min(...nums(books[bi + 1])) } : null);
+      const across = (x, end) => { if (!x) return ''; const xv = chapterVerses(x.b, x.c); if (!xv.length) return ''; const pick = end ? xv.slice(-3) : xv.slice(0, 3);
+        return '<details class="gfx-nb-all"><summary>' + (end ? 'The end of ' : 'The start of ') + escapeHtml(x.b.name + ' ' + x.c) + '</summary>' + pick.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('') + '</details>'; };
+      inner = '<div class="gfx-nb-mp"><b>🔑 Your key verse, v. ' + key + ':</b> ' + escapeHtml(kv ? kv.text : '') + '</div>' +
+        (which === 'before' || !before.length ? across(prev, true) : '') +
+        part('◀ Before the key', before, which === 'before') +
+        part('After the key ▶', after, which === 'after') +
+        (which === 'after' || !after.length ? across(next, false) : '') + outline;
+    } else {
+      inner = (which === 'before' || which === 'after' ? '<div class="gfx-nb-mp gfx-nb-none">Write the key verse first (the first box, e.g. “v. 3”): then the chapter is split here into before and after it.</div>' : '') +
+        outline + '<details class="gfx-nb-all"' + (which !== 'unresolved' || !els.length ? ' open' : '') + '><summary>The whole chapter <span class="gfx-nb-sub">' + vs.length + ' verses</span></summary>' + vs.map(line).join('') + '</details>';
+    }
+    return '<details class="gfx-vbox gfx-around" open><summary>📜 ' + escapeHtml(book.name + ' ' + chapter) + (key ? ', around your key verse' : ', the whole chapter') + '</summary><div class="gfx-nb">' + inner + '</div></details>';
+  } catch (err) { console.error('Overview verses:', err); return ''; }
 }
 function gdcFocusWordsHtml(overlay, r) {
   const ctx = overlay._csWsCtx;
@@ -27337,7 +27392,11 @@ function gdcFocus(overlay, real, opts) {
     vb.innerHTML = opts.summary ? '' : gdcFocusVersesHtml(overlay, r);
     if (vb.querySelector('details')) vb.querySelector('details').open = vWas;
     // v8.6.1: the text around it: before and after, or the center a pair is asked about.
-    $('.gfx-around-box', ov).innerHTML = opts.summary ? '' : gdcAroundHtml(overlay, r, gdcNoCenterQ(gdcFocusQuestion(r)));
+    // The overview's boxes (key verse, before, after, unresolved) get the whole chapter around the key.
+    const ab = $('.gfx-around-box', ov);
+    const abWas = ab.querySelector(':scope > details') ? ab.querySelector(':scope > details').open : null;
+    ab.innerHTML = opts.summary ? gdcSummaryAroundHtml(overlay, r, gdcFocusQuestion(r)) : gdcAroundHtml(overlay, r, gdcNoCenterQ(gdcFocusQuestion(r)));
+    if (opts.summary && abWas === false && ab.querySelector(':scope > details')) ab.querySelector(':scope > details').open = false;
     paintWords(r);
   };
   // v8.4.2: the words under the box (and the strip at the top), painted on their own so they can
