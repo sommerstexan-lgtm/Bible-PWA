@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.7';
+const APP_VERSION = '8.11.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -19417,6 +19417,13 @@ function openGeneralNoteEditor(existing, opts = {}) {
     for (const img of readEl.querySelectorAll('img[data-src-id]')) {
       const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
       if (url) img.src = url;
+      else if (img.parentElement && img.parentElement.classList.contains('note-inline-img')) {
+        // v8.11.8: a map that was replaced: say how to get it back, not a broken picture.
+        const p = document.createElement('p');
+        p.className = 'gn-read-missing';
+        p.textContent = 'The chapter map is not on this device any more. In Chapter study, tap ✅ Update note to draw it again.';
+        img.parentElement.replaceWith(p);
+      }
     }
     paintGnPicks();
     runFind(findScrollFirst);
@@ -20010,7 +20017,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
     };
     gnCheckEl.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at' : '✓ No slips found') + '</b>' +
-      (list.length > 1 ? '<button type="button" data-gc="all">Fix all</button>' : '') +
+      (list.filter((y) => !y.word).length > 1 ? '<button type="button" data-gc="all" title="Fixes all but spelling: a spelling is a guess, so tap Fix on each one you agree with">Fix all but spelling</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
         ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || '(nothing)').replace(/^ $/, '(one space)') + '</span> ' +
@@ -20045,7 +20052,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const ta = $('#gn-text', overlay);
       const act = b.dataset.gc;
       if (act === 'close') { gnCheckEl.hidden = true; gnCheckEl.innerHTML = ''; return; }
-      if (act === 'all') gnCheckApply(list);
+      if (act === 'all') gnCheckApply(list.filter((y) => !y.word)); // spelling is a guess: each one is yours to tap
       else if (act === 'fix' && x) gnCheckApply([x]);
       else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
       else if (act === 'skip' && x) gnCheckSkip.add(x.from + '|' + x.start);
@@ -20126,14 +20133,17 @@ function openGeneralNoteEditor(existing, opts = {}) {
     const title = ($('#gn-title', overlay).value || '').trim() || 'Untitled note';
     const text = $('#gn-text', overlay).value || '';
     const category = ($('#gn-category', overlay).value || '').trim();
-    const saved = await storage.saveGeneralNote({
+    // v8.11.8: what else the note keeps (which picture is its chapter map) is kept too.
+    let keep = {};
+    if (existing && existing.id) { try { keep = (await storage.getGeneralNote(existing.id)) || existing; } catch (_) { keep = existing; } }
+    const saved = await storage.saveGeneralNote(Object.assign({}, keep, {
       id: existing && existing.id,
       title,
       text,
       category: category || undefined,
       imageIds: gnImgs.getIds(),
       createdAt: existing && existing.createdAt
-    });
+    }));
     sealGeneralNoteDraft(true);
     if (saved && saved.id) gnSetLastId(saved.id);
     return saved;
@@ -20413,24 +20423,52 @@ function wcWholeRe(s, flags) {
 // What changed, word for word, between the saved note and the edited one: [{ from, to }].
 // Only words swapped for other words (a typo fixed), not text added or taken away.
 function wordChangePairs(oldT, newT) {
+  // Line by line first (fixes far apart in a long note), then word by word inside each changed line.
+  const A = String(oldT || '').split('\n'), B = String(newT || '').split('\n');
+  const n = A.length, m = B.length;
+  if (n > 3000 || m > 3000) return [];
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0, da = [], db = [];
+  const flush = () => { if (da.length && db.length) out.push(...wordChangePairsIn(da.join('\n'), db.join('\n'), newT)); da = []; db = []; };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { flush(); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) db.push(B[j++]);
+    else da.push(A[i++]);
+  }
+  flush();
+  return out;
+}
+function wordChangePairsIn(oldT, newT, wholeNew) {
   const a0 = String(oldT || '').split(/\s+/).filter(Boolean);
   const b0 = String(newT || '').split(/\s+/).filter(Boolean);
   let p = 0;
   while (p < a0.length && p < b0.length && a0[p] === b0[p]) p++;
   let s = 0;
   while (s < a0.length - p && s < b0.length - p && a0[a0.length - 1 - s] === b0[b0.length - 1 - s]) s++;
+  if (p > 0) p--; // keep a word either side, for a change that only takes out or puts in
+  if (s > 0) s--;
   const a = a0.slice(p, a0.length - s), b = b0.slice(p, b0.length - s);
   if (!a.length || !b.length || a.length > 400 || b.length > 400) return [];
   const n = a.length, m = b.length;
   const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const out = [];
-  let i = 0, j = 0, da = [], db = [];
-  const flush = () => { if (da.length && db.length && da.length <= 12) out.push({ from: da.join(' '), to: db.join(' ') }); da = []; db = []; };
+  let i = 0, j = 0, i0 = -1, j0 = -1;
+  // A change taken out or put in is carried with the word before and after it ("the the house" → "the house").
+  const flush = () => {
+    if (i0 < 0) return;
+    let ia = i0, ib = i, ja = j0, jb = j;
+    if (ia === ib || ja === jb) { if (ia > 0 && ja > 0) { ia--; ja--; } if (ib < n && jb < m) { ib++; jb++; } }
+    if (ib - ia <= 12) out.push({ from: a.slice(ia, ib).join(' '), to: b.slice(ja, jb).join(' ') });
+    i0 = j0 = -1;
+  };
   while (i < n || j < m) {
-    if (i < n && j < m && a[i] === b[j]) { flush(); i++; j++; }
-    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) db.push(b[j++]);
-    else da.push(a[i++]);
+    if (i < n && j < m && a[i] === b[j]) { flush(); i++; j++; continue; }
+    if (i0 < 0) { i0 = i; j0 = j; }
+    if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) j++;
+    else i++;
   }
   flush();
   return out.map(({ from, to }) => {
@@ -20438,7 +20476,7 @@ function wordChangePairs(oldT, newT) {
     while (f && t && f[0] === t[0] && !/[A-Za-z0-9]/.test(f[0])) { f = f.slice(1); t = t.slice(1); }
     while (f && t && f.slice(-1) === t.slice(-1) && !/[A-Za-z0-9]/.test(f.slice(-1))) { f = f.slice(0, -1); t = t.slice(0, -1); }
     return { from: f, to: t };
-  }).filter((x) => /[A-Za-z]/.test(x.from) && x.to && x.from !== x.to && x.from.length <= 120 && !wcWholeRe(x.from).test(String(newT || '')));
+  }).filter((x) => /[A-Za-z]/.test(x.from) && x.to && x.from !== x.to && x.from.length <= 120 && !wcWholeRe(x.from).test(String(wholeNew || '')));
 }
 function wcDeepReplace(o, re, to, cnt) {
   if (typeof o === 'string') return o.replace(re, () => { cnt.n++; return to; });
@@ -20489,6 +20527,26 @@ async function gnFixInStudy(bookId, chapter, pairs) {
 const WC_OK_KEY = 'kjv-check-ok';
 function wcOkWords() { try { return new Set(JSON.parse(localStorage.getItem(WC_OK_KEY) || '[]')); } catch (_) { return new Set(); } }
 function wcAddOk(w) { const s = wcOkWords(); s.add(String(w).toLowerCase()); try { localStorage.setItem(WC_OK_KEY, JSON.stringify([...s])); } catch (_) {} }
+// v8.11.8: a typing slip, not a word the KJV lacks (map is not "man"): a key beside the right one
+// (Gpd → God), two letters swapped (Lrod → Lord), or a letter left out (Lrd → Lord).
+const WC_KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+function wcNextKeys(a, b) {
+  const at = (c) => { for (let r = 0; r < 3; r++) { const x = WC_KEYS[r].indexOf(c); if (x >= 0) return [r, x]; } return null; };
+  const p = at(a), q = at(b);
+  return !!(p && q && Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1 && !(p[0] === q[0] && p[1] === q[1]));
+}
+function wcTypingSlip(typed, word) {
+  if (typed.length === word.length) {
+    const d = [];
+    for (let i = 0; i < typed.length; i++) if (typed[i] !== word[i]) d.push(i);
+    if (d.length === 1) return wcNextKeys(typed[d[0]], word[d[0]]);
+    return d.length === 2 && d[1] === d[0] + 1 && typed[d[0]] === word[d[1]] && typed[d[1]] === word[d[0]];
+  }
+  if (typed.length + 1 === word.length && typed.length >= 3) {
+    for (let i = 0; i < word.length; i++) if (word.slice(0, i) + word.slice(i + 1) === typed) return true;
+  }
+  return false;
+}
 function writingCheck(text) {
   const t = String(text || '');
   const out = [];
@@ -20506,7 +20564,7 @@ function writingCheck(text) {
     let best = null, bf = 0;
     v.lower.forEach((kw, l) => {
       const f = v.freq.get(l) || 0;
-      if (f >= 150 && f > bf && Math.abs(l.length - k.length) <= 1 && editDistanceAtMost(k, l, 1)) { best = kw; bf = f; }
+      if (f >= 150 && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
     });
     if (!best) continue;
     const cap = /^[A-Z]/.test(bare) ? best.charAt(0).toUpperCase() + best.slice(1) : best;
