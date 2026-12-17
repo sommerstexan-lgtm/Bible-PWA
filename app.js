@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.9.0';
+const APP_VERSION = '8.9.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22310,6 +22310,9 @@ function installSpellHelper() {
   }
   document.addEventListener('input', (e) => {
     if (skipNext) { skipNext = false; return; }
+    // v8.9.1: only real typing. The Guided writer copies what you type into Chapter study's box
+    // behind it; that copy took the help away from the box you see (and put the fix behind it).
+    if (!e.isTrusted) return;
     if (isWritingBox(e.target)) check(e.target);
   }, true);
   document.addEventListener('focusout', (e) => { if (e.target === target) setTimeout(() => { if (document.activeElement !== target) hide(); }, 150); }, true);
@@ -27041,7 +27044,9 @@ function gdcFocusWhere(real, summary) {
   const sub = real.closest('.struct-sub');
   const box = real.closest('.struct-el, .struct-group');
   const card = sub ? sub.querySelector(':scope > summary') : box ? box.querySelector(':scope > h3') : null;
-  return card ? card.textContent.replace(/\s+/g, ' ').replace(/\s*·\s*\d+ of \d+ answered/, '').trim() : chapterStudyTitle().trim();
+  // v8.9.1: the heading's words only, not its buttons (🔊 Listen).
+  const words = (el) => { const c = el.cloneNode(true); c.querySelectorAll('button').forEach((b) => b.remove()); return c.textContent; };
+  return card ? words(card).replace(/\s+/g, ' ').replace(/\s*·\s*\d+ of \d+ answered/, '').trim() : chapterStudyTitle().trim();
 }
 // v8.5.0: no center in this chapter: "Toward the center" becomes the pair's place in the whole.
 function gdcNoCenterQ(q) {

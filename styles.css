@@ -4978,7 +4978,7 @@ select.book-select-hidden { display: none !important; }
 .bs-list .cp-book-grid:empty { display: none; }
 
 /* Spelling help while writing (v7.21.0) */
-.spell-strip { position: fixed; z-index: 400; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.3rem 0.4rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-alt); box-shadow: 0 4px 16px rgba(0,0,0,0.45); }
+.spell-strip { position: fixed; z-index: 20010; /* v8.9.1: above Chapter study and the Guided writer (it was hidden behind them) */ display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.3rem 0.4rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-alt); box-shadow: 0 4px 16px rgba(0,0,0,0.45); }
 .spell-strip[hidden] { display: none; }
 .spell-label { font-size: 0.82rem; color: var(--text-dim); margin: 0 0.15rem; }
 .spell-word { min-height: 34px; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.95rem; }

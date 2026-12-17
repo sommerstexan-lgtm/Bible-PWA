@@ -1,3 +1,9 @@
+## New in 8.9.1 — Spelling help in Guided
+- Spelling help (Spellings: … while you type, Did you mean: … after a word) now shows in every Guided box. It was there, but hidden behind Chapter study and the writing box; it now sits on top of every screen.
+- In the writing box, a tapped spelling now goes into the box you see (and is saved). Before, the help followed the copy of your text kept in Chapter study's box behind it.
+- It suggests from the KJV's own words, so names are spelled as the KJV spells them (Nebu… → Nebuchadnezzar). Your browser's own red underlines still work too.
+- The writing box's title no longer reads "🔊 Listen" after the section's name.
+
 ## New in 8.9.0 — Add with full meaning
 - The word card in Guided has a second button, **📖 Add with full meaning**. It puts the word's study into your answer, on its own lines, where your cursor was:
   ```
