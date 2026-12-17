@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.6.0';
+const APP_VERSION = '8.6.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27078,6 +27078,108 @@ function gdcFocusVersesHtml(overlay, r) {
     return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side' : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }
+// v8.6.1: what the text around a box says. A question like "Connects — how it ties to what comes
+// before or after" cannot be answered from the box's own verses: under them, the section (or
+// part) just before and just after, with your main point for it when you have written one. At the
+// first or last section, the end of the chapter before or the start of the chapter after. For a
+// pair, the center it is asked about (or, with no center, the whole chapter's outline).
+function gdcVerseLines(book, chapter, range, sx, pick) {
+  let vs = sectionVersesExact(book, chapter, range, sx);
+  const all = vs.length;
+  if (pick && all > pick.n) vs = pick.from === 'end' ? vs.slice(-pick.n) : vs.slice(0, pick.n);
+  const html = vs.map((v) => {
+    const full = v.fullText || v.text || '';
+    const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
+    return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
+  }).join('');
+  return { html, all, shown: vs.length };
+}
+function gdcAroundHtml(overlay, r, q) {
+  try {
+    const book = chapterStudyBook();
+    const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+    if (!book || !sx || !chapterStudy || !Array.isArray(sx.elements) || !sx.elements.length) return '';
+    const chapter = Number(chapterStudy.chapter);
+    const d = r.dataset;
+    const els = sx.elements;
+    const ctx = overlay._csWsCtx || {};
+    const mainOf = (label, isPart) => {
+      const a = isPart ? ((sx.partAnswers || {})[label] || []) : ((findElByLabel(sx, label) || {}).answers || []);
+      return String(a[0] || '').trim();
+    };
+    const NEAR = 3;
+    // One side: its name, your main point (or that it is not studied yet), the verses nearest the join.
+    const side = (dir, x) => {
+      const head = (dir === 'before' ? '◀ Before: ' : 'After ▶: ');
+      if (x.chapter) {
+        const xb = x.book || book;
+        const vs = chapterVerses(xb, x.chapter);
+        if (!vs.length) return '';
+        const pickVs = dir === 'before' ? vs.slice(-NEAR) : vs.slice(0, NEAR);
+        const lines = pickVs.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('');
+        const where = (dir === 'before' ? 'the end of ' : 'the start of ') + xb.name + ' ' + x.chapter;
+        return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(where) + ' <span>' + (dir === 'before' ? 'last' : 'first') + ' ' + pickVs.length + ' verses</span></div>' + lines + '</div>';
+      }
+      const mp = mainOf(x.label, x.part);
+      const near = gdcVerseLines(book, chapter, x.range, sx, { n: NEAR, from: dir === 'before' ? 'end' : 'start' });
+      const rest = near.all > near.shown ? '<details class="gfx-nb-all"><summary>Show all ' + near.all + ' verses of ' + escapeHtml(x.label) + '</summary>' + gdcVerseLines(book, chapter, x.range, sx).html + '</details>' : '';
+      return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(x.label) + ' <span>' + escapeHtml(cmRangeText(x.range)) + '</span></div>' +
+        (mp ? '<div class="gfx-nb-mp"><b>Your main point:</b> ' + escapeHtml(mp).replace(/\n/g, '<br>') + '</div>'
+          : '<div class="gfx-nb-mp gfx-nb-none">Not studied yet: the verses are here to read.</div>') +
+        (near.all > near.shown ? '<div class="gfx-nb-cut">' + (dir === 'before' ? 'Its last ' : 'Its first ') + near.shown + ' of ' + near.all + ' verses:</div>' : '') +
+        near.html + rest + '</div>';
+    };
+    // The chapter before or after, crossing into the next book at a book's edge (Ezra 1 follows 2 Chronicles 36).
+    const chNums = (b) => (b.chapters || []).map((c) => Number(c.number) || 0).filter(Boolean);
+    const bi = books.indexOf(book);
+    const prevCh = () => { if (chapter > 1) return { chapter: chapter - 1 }; const pb = bi > 0 ? books[bi - 1] : null; return pb && chNums(pb).length ? { book: pb, chapter: Math.max(...chNums(pb)) } : null; };
+    const nextCh = () => { if (chNums(book).some((n) => n > chapter)) return { chapter: chapter + 1 }; const nb = bi >= 0 ? books[bi + 1] : null; return nb && chNums(nb).length ? { book: nb, chapter: Math.min(...chNums(nb)) } : null; };
+    const sectionSides = (ei) => [
+      ei > 0 ? { label: els[ei - 1].label, range: els[ei - 1].range } : prevCh(),
+      ei < els.length - 1 ? { label: els[ei + 1].label, range: els[ei + 1].range } : nextCh()
+    ];
+    let me = '', sides = null;
+    if (d.kind === 'el' && els[Number(d.ei)]) {
+      me = els[Number(d.ei)].label;
+      sides = sectionSides(Number(d.ei));
+    } else if (d.kind === 'sub' && d.part) {
+      me = d.part;
+      const base = String(d.part).replace(/\.\d+$/, '');
+      const ei = els.findIndex((e) => e.label === base);
+      const subs = (ctx.subs || []).filter((x) => String(x.label).replace(/\.\d+$/, '') === base && x.label !== base)
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      const at = subs.findIndex((x) => x.label === d.part);
+      const around = ei >= 0 ? sectionSides(ei) : [null, null];
+      sides = [
+        at > 0 ? { label: subs[at - 1].label, range: subs[at - 1].range, part: true } : around[0],
+        at >= 0 && at < subs.length - 1 ? { label: subs[at + 1].label, range: subs[at + 1].range, part: true } : around[1]
+      ];
+    } else if (d.kind === 'group') {
+      const asks = /^(Toward the center|In the whole chapter)\b/.test(q || '');
+      const c = sx.center ? findElByLabel(sx, sx.center) : null;
+      if (c && structHasCenter(sx)) {
+        const mp = mainOf(c.label, false);
+        return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🎯 The center: ' + escapeHtml(c.label) + ' <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(c.range)) + '</span></summary>' +
+          '<div class="gfx-nb">' + (mp ? '<div class="gfx-nb-mp"><b>Your main point:</b> ' + escapeHtml(mp).replace(/\n/g, '<br>') + '</div>' : '<div class="gfx-nb-mp gfx-nb-none">Not studied yet: the verses are here to read.</div>') +
+          gdcVerseLines(book, chapter, c.range, sx).html + '</div></details>';
+      }
+      // No center: the whole chapter, section by section, so its movement can be seen.
+      const rows = els.map((e) => {
+        const mp = mainOf(e.label, false);
+        const first = gdcVerseLines(book, chapter, e.range, sx, { n: 1, from: 'start' });
+        return '<details class="gfx-nb-all"><summary><b>' + escapeHtml(e.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(e.range)) + '</span> ' +
+          (mp ? '— ' + escapeHtml(mp.length > 90 ? mp.slice(0, 88).replace(/\s+\S*$/, '') + '…' : mp) : '<span class="gfx-nb-none">— not studied yet</span>') + '</summary>' +
+          (first.all ? gdcVerseLines(book, chapter, e.range, sx).html : '') + '</details>';
+      }).join('');
+      return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>🗺️ The whole chapter, section by section</summary><div class="gfx-nb">' + rows + '</div></details>';
+    }
+    if (!sides || (!sides[0] && !sides[1])) return '';
+    const asks = /^Connects\b/.test(q || '');
+    return '<details class="gfx-vbox gfx-around"' + (asks ? ' open' : '') + '><summary>↔️ Before and after ' + escapeHtml(me) + '</summary>' +
+      '<div class="gfx-vcols gfx-two">' + ((sides[0] && side('before', sides[0])) || '<div class="gfx-nb gfx-nb-none">Nothing before this.</div>') +
+      ((sides[1] && side('after', sides[1])) || '<div class="gfx-nb gfx-nb-none">Nothing after this.</div>') + '</div></details>';
+  } catch (err) { console.error('Before and after:', err); return ''; }
+}
 function gdcFocusWordsHtml(overlay, r) {
   const ctx = overlay._csWsCtx;
   const kept = (ctx && ctx.kept) || [];
@@ -27144,7 +27246,7 @@ function gdcFocus(overlay, real, opts) {
     '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><p class="gfx-q"></p>' +
     '<textarea class="gfx-text" rows="6"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
-    '<div class="gfx-verses"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
+    '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button>' +
     '<button type="button" class="gfx-top" hidden aria-label="Back to the top">↑ Top</button></div>';
   document.body.appendChild(ov);
@@ -27234,6 +27336,8 @@ function gdcFocus(overlay, real, opts) {
     const vWas = vb.querySelector('details') ? vb.querySelector('details').open : true;
     vb.innerHTML = opts.summary ? '' : gdcFocusVersesHtml(overlay, r);
     if (vb.querySelector('details')) vb.querySelector('details').open = vWas;
+    // v8.6.1: the text around it: before and after, or the center a pair is asked about.
+    $('.gfx-around-box', ov).innerHTML = opts.summary ? '' : gdcAroundHtml(overlay, r, gdcNoCenterQ(gdcFocusQuestion(r)));
     paintWords(r);
   };
   // v8.4.2: the words under the box (and the strip at the top), painted on their own so they can
