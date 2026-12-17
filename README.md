@@ -1,3 +1,7 @@
+## New in 8.5.5
+- Guided, **The parts** line: each part now shows all its steps in order (questions answered, comparisons read, written together), with finished ones ticked. Before, it showed only the current step, so when a part's questions were done the count seemed to jump to "1 of 3 comparisons read".
+- A part's **Words** question is answered by your word notes for that part, and the line now says so ("Words: from word study"). That is why working on a word can raise "questions answered" without your writing in the part's boxes.
+
 ## New in 8.5.4
 - **Chapters with no center (e.g. Ezra 1):** each pair's third box is now "In the whole chapter" wherever it shows: where you write it, Guided, Review, the story page, the Teaching point and the note Wrap up saves. Before, the note still said "Toward the center". The Teaching point reads the pairs from the outside in toward the key verse, and its first check is "The key verse says the same thing", so you can now complete it.
 - **One rule for "against the whole chapter":** a word is compared with the whole chapter for the pair it was kept for. Guided, Word study, the comparison screen and the Teaching point now all count the same way. Whole-chapter words (which already have a note across the chapter) are marked optional instead of showing as unfinished. The Teaching point for 2 Chronicles 35 now says 4 words, not 40.

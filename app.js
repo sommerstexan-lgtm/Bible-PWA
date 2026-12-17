@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.4';
+const APP_VERSION = '8.5.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26528,8 +26528,11 @@ async function gdcModel(overlay) {
         parts.forEach((lab) => {
           const el = elOf(lab);
           const left = PIS.filter((pi) => !qDone(lab, subA(lab, pi), pi));
+          // v8.5.4: Words is answered by the part's word notes: say so, or a word note seems to
+          // answer a question you never wrote in.
+          const byWords = PIS.includes(1) && !filled(subA(lab, 1)) && qDone(lab, subA(lab, 1), 1);
           // v8.3.1: these are the part's questions (boxes to write in), not words: say so.
-          stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: PIS.length - left.length, of: PIS.length,
+          stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: PIS.length - left.length, of: PIS.length, note: byWords ? 'Words: from word study' : '',
             done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
         });
         parts.forEach((lab) => {
@@ -26547,8 +26550,12 @@ async function gdcModel(overlay) {
         const label = pairLabs ? (pairLabs.every((x) => x.part) ? pairLabs.map((x) => x.label).join(' and ') : pairLabs.filter((x) => x.part).map((x) => x.label).join('') + ' beside ' + pairLabs.filter((x) => !x.part).map((x) => x.label).join(''))
           : parts[0];
         const st0 = stages.find((x) => !x.done);
+        // v8.5.4: every stage, in order, so a count never seems to jump: when the questions are done
+        // the line shows them ticked and the next stage after them.
+        const doneTxt = (x) => '✓ ' + x.name.replace(/^(\S*\d\S*) /, '$1: ');
+        const fullName = stages.map((x) => (x.done ? doneTxt(x) : stTxt(x)) + (x.note && !x.done ? ' (' + x.note + ')' : '')).join(', ');
         return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
-          nextName: st0 ? stTxt(st0) : '',
+          nextName: st0 ? stTxt(st0) : '', fullName,
           status: stages.map((x) => (x.done ? '✓ ' + x.name : stTxt(x))).join(' · '),
           auto: stages.every((x) => x.done), go: nextSt.go };
       };
@@ -26718,7 +26725,7 @@ function gdcMergeSteps(g, marks, old) {
       if (/^words:/.test(id)) return 'words' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^vs:/.test(id)) return 'against the chapter' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^el:/.test(id)) return id.slice(3) + (it.done ? '' : ': ' + String(it.status || '').replace(/ · next: .*$/, ''));
-      if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done ? '' : it.nextName ? ': ' + it.nextName : '');
+      if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done ? '' : it.fullName ? ': ' + it.fullName : it.nextName ? ': ' + it.nextName : '');
       return it.label + (it.done ? '' : it.status ? ' (' + it.status + ')' : '');
     };
     const label = x.k === 'look' ? (els.length > 1 ? 'Read ' + els.join(' and ') + ', then side by side' : 'Read ' + name)
