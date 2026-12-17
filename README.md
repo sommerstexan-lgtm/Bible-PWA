@@ -1,3 +1,7 @@
+## New in 8.11.10 — Draw the chapter map again, right in the note
+
+- When a General Note's chapter map is no longer on the device, the note now has **🗺 Draw the map again**: it is drawn from the chapter's saved structure and saved into the note on the spot, no trip to Chapter study. The map's heading is put right too, if a spelling "fix" had turned map into man.
+
 ## New in 8.11.9 — A note's pictures, tidy
 
 - The row of pictures under a General Note (beside Add image) showed empty boxes with their × on top of each other: old chapter maps that were no longer on the device. A picture that is gone is now dropped, ✅ Update note also replaces any older map of the chapter, and the map shows as a small picture you can see, its × a small red corner.

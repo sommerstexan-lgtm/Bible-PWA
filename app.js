@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.9';
+const APP_VERSION = '8.11.10';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -13552,7 +13552,7 @@ function noteImagesMarkup() {
 function mountNoteImages(root, imageIds) {
   const ids = Array.isArray(imageIds) ? imageIds.slice() : [];
   const block = root.querySelector('.note-images-block');
-  if (!block) return { getIds: () => ids.slice() };
+  if (!block) return { getIds: () => ids.slice(), swap: (a, b) => { const i = ids.indexOf(a); if (i >= 0) ids.splice(i, 1); if (b && !ids.includes(b)) ids.unshift(b); } };
   const thumbs = block.querySelector('[data-role="thumbs"]');
   const fileInput = block.querySelector('input[type="file"]');
 
@@ -13612,7 +13612,7 @@ function mountNoteImages(root, imageIds) {
     };
   }
   paint();
-  return { getIds: () => ids.slice() };
+  return { getIds: () => ids.slice(), swap: (a, b) => { const i = ids.indexOf(a); if (i >= 0) ids.splice(i, 1); if (b && !ids.includes(b)) ids.unshift(b); } };
 }
 
 
@@ -19423,7 +19423,34 @@ function openGeneralNoteEditor(existing, opts = {}) {
         // v8.11.8: a map that was replaced: say how to get it back, not a broken picture.
         const p = document.createElement('p');
         p.className = 'gn-read-missing';
-        p.textContent = 'The chapter map is not on this device any more. In Chapter study, tap ✅ Update note to draw it again.';
+        const psg = gnPassage(($('#gn-title', overlay).value || '').trim());
+        const pbook = psg && books.find((bk) => bk.id === psg.bookId);
+        if (!pbook) {
+          p.textContent = 'This picture is not on this device any more.';
+        } else {
+          // v8.11.10: drawn again right here, no need to go to Chapter study.
+          p.innerHTML = 'The chapter map is not on this device any more. <button type="button" class="gn-redraw-map">🗺 Draw the map again</button>';
+          const oldId = img.getAttribute('data-src-id');
+          p.querySelector('button').onclick = async (ev) => {
+            ev.currentTarget.disabled = true;
+            ev.currentTarget.textContent = 'Drawing…';
+            const ta = $('#gn-text', overlay);
+            const txt = String(ta.value || '');
+            const pm = txt.match(/📌 Point:\s*([^\n]+)/);
+            const newId = await wrapMakeMap(pbook, psg.chapter, pm ? pm[1] : '');
+            if (!newId) { showAppStatus('Could not draw the map: ' + pbook.name + ' ' + psg.chapter + ' has no structure saved yet.', 'fail'); paintRead(); return; }
+            // The map's own words back too, if a spelling "fix" turned map into man.
+            ta.value = txt.replace(new RegExp('\\[picture:\\s*' + wcEsc(oldId) + '\\]', 'g'), '[picture: ' + newId + ']')
+              .replace(/## The chapter man \(print it to study with\)/g, '## The chapter map (print it to study with)')
+              .replace(/With the chapter man above/g, 'With the chapter map above');
+            gnImgs.swap(oldId, newId);
+            let saved = null;
+            try { saved = await doSave(); saved = await storage.saveGeneralNote(Object.assign({}, saved, { wrapMapId: newId }), { touch: false }); } catch (_) { showAppStatus('Could not save the note.', 'fail'); return; }
+            showAppStatus('The chapter map is drawn again and saved in the note.', 'ok');
+            close();
+            openGeneralNoteEditor(saved, Object.assign({ mode: 'read', fromList, at: { needle: 'The chapter map', k: 0 } }, onDoneRef ? { onDone: onDoneRef } : {}));
+          };
+        }
         img.parentElement.replaceWith(p);
       }
     }
@@ -25396,17 +25423,25 @@ async function wrapMapBlob(sx, book, chapter, info = {}) {
 const wrapIsRefOnly = (t) => !String(t || '').replace(/Key verse:?/gi, '').replace(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?[a-d]?|\bvv?\.\s*\d+/g, '').replace(/[^A-Za-z]+/g, '').trim();
 const wrapStatement = (t) => (String(t || '').match(/[^.!?\n]+[.!?]+["”’)]*|[^.!?\n]+$/g) || []).map((x) => x.trim())
   .find((x) => x.split(/\s+/).length >= 5 && !/^key verse/i.test(x) && !/^(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+/.test(x)) || '';
-async function wrapSaveGeneralNote(book, chapter, point) {
-  // v8.11.5: the chapter map picture, made fresh each time; the one made last time is replaced.
-  let mapId = '';
+// The chapter map picture, drawn and saved; returns its id ('' when the chapter has no structure).
+// v8.11.10: from the saved structure too, so a General Note can draw it again without Chapter study open.
+async function wrapMakeMap(book, chapter, point) {
   try {
-    const sx = liveStructDraft();
-    const m0 = await commentaryModel(book.id, chapter, sx).catch(() => null);
+    const live = liveStructDraft();
+    const m0 = await commentaryModel(book.id, chapter, live).catch(() => null);
+    const sx = live || (m0 && m0.s);
+    if (!sx) return '';
     const kvBox = m0 ? ((m0.overview.find((y) => y.i === 0) || {}).text || '') : '';
     const vs = chapterVerses(book, Number(chapter));
-    const blob = sx ? await wrapMapBlob(sx, book, chapter, { keyVerse: gdcKeyVerseOf(kvBox, Math.max(0, ...vs.map((v) => Number(v.number) || 0))), point: String(point || '').trim() }) : null;
-    if (blob) { const rec = await storage.saveNoteImage(new File([blob], book.name + ' ' + chapter + ' chapter map.png', { type: 'image/png' })); mapId = rec.id; }
-  } catch (err) { console.warn('Chapter map:', err); }
+    const blob = await wrapMapBlob(sx, book, chapter, { keyVerse: gdcKeyVerseOf(kvBox, Math.max(0, ...vs.map((v) => Number(v.number) || 0))), point: String(point || '').trim() });
+    if (!blob) return '';
+    const rec = await storage.saveNoteImage(new File([blob], book.name + ' ' + chapter + ' chapter map.png', { type: 'image/png' }));
+    return rec.id;
+  } catch (err) { console.warn('Chapter map:', err); return ''; }
+}
+async function wrapSaveGeneralNote(book, chapter, point) {
+  // v8.11.5: the chapter map picture, made fresh each time; the one made last time is replaced.
+  const mapId = await wrapMakeMap(book, chapter, point);
   const study = await wrapNoteText(book, chapter, { mapId });
   const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const block = WRAP_HEAD + ', wrapped up ' + when + ' ————\n\n' + (study || 'Nothing written in Chapter study yet.');
