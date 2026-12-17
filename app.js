@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.10.0';
+const APP_VERSION = '8.11.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24221,6 +24221,7 @@ function wsCoverPlain(kept, e) {
 }
 function wsgNeeds(e, w, hasOutline, kept) {
   if (wsCounted(e)) return [];
+  if (gdLean()) return wsHasWhy(e) ? [] : ['']; // v8.11.0: one note per key word
   const sc = e.scope || {};
   if (sc.type === 'sect') return wsHasNoteHere(kept, e, sc.label) ? [] : [sc.label];
   const found = w.per.filter((x) => x.hits.length).map((x) => x.label);
@@ -24367,7 +24368,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     const nextBtn = (which) => '<button type="button" class="gdc-go wsg-next-btn wsg-next-top" data-which="' + which + '">Next word ›</button>';
     return '<ol class="wsg-steps">' +
       step(1, cwDone, 'The whole chapter: its leading words',
-        (reps ? 'Repeats looked at ✓ · ' : 'Start with Repeats · ') + (cw.length ? dn(cw) + ' of ' + cw.length + ' done — a note for each section a word is in, and why it matters across the chapter' : 'no whole-chapter words yet'),
+        (reps ? 'Repeats looked at ✓ · ' : 'Start with Repeats · ') + (cw.length ? dn(cw) + ' of ' + cw.length + ' done — ' + (gdLean() ? 'one note each: why it matters (3–5 key words are plenty)' : 'a note for each section a word is in, and why it matters across the chapter') : 'no whole-chapter words yet'),
         '<span class="wsg-btns"><button type="button" class="gdc-go wsg-reps">Repeats</button><button type="button" class="gdc-go wsg-shape">Add words</button>' + (cw.length && !cwDone ? nextBtn('chapter') : '') + '</span>') +
       step(2, pwDone, 'Pair by pair: the words that tie them',
         (pw.length ? dn(pw) + ' of ' + pw.length + ' done' : 'none kept yet') + ' — look under each pair for the words found only in its two sections, and keep the ones that matter',
@@ -26318,7 +26319,7 @@ function csGateFor(overlay, s, notes) {
   try {
     if (!s || !Array.isArray(s.elements) || !chapterStudy) return none;
     const key = chapterStudyUserKey();
-    if (gdState(key).order === 'story') return none;
+    if (gdState(key).order === 'story' || gdLean()) return none; // v8.11.0: Lean opens every box
     const data = studyStepsData(overlay);
     const marks = data.marks || {};
     const units = studyStepUnits(s);
@@ -26395,6 +26396,12 @@ function aimSteps(s, notes, part, el, other, partsOf) {
     { n: 3, with: '*chapter' }
   ];
 }
+// v8.11.0: Lean Guided is the default; "Full" brings back every question of the older Guided.
+const GD_LEAN_KEY = 'kjv-guided-full';
+function gdLean() { try { return localStorage.getItem(GD_LEAN_KEY) !== '1'; } catch (_) { return true; } }
+function gdSetLean(on) { try { if (on) localStorage.removeItem(GD_LEAN_KEY); else localStorage.setItem(GD_LEAN_KEY, '1'); } catch (_) {} }
+// A key word has its note when it has any note at all: why it matters, or a note for any section.
+const wsLeanNoted = (e) => wsHasWhy(e);
 function gdcData(overlay) {
   const d = studyStepsData(overlay);
   if (!d.marks || typeof d.marks !== 'object') d.marks = {};
@@ -26607,6 +26614,76 @@ async function gdcModel(overlay) {
     return items;
   };
   const units = studyStepUnits(s);
+  // v8.11.0: Lean Guided (the default). One pass through the chapter, nothing asked twice: each
+  // section's main point and what it shows, each pair once together, 3–5 key words with one note
+  // each, and a short finish. Parts, matched parts, "aim small" comparisons, words against the
+  // chapter and Look back are gone from the list (what you wrote there is kept and still shown).
+  if (gdLean()) {
+    const LEAN_EL = [0, 4];
+    const start = groups[0];
+    start.items = start.items.filter((it) => it.id === 'read' || it.id === 'outline' || it.id === 'brackets');
+    start.items.forEach((it) => { if (it.id === 'brackets') it.optional = true; });
+    {
+      const key5 = kept.filter((e) => !wsCounted(e));
+      const noted = key5.filter((e) => wsLeanNoted(e)).length;
+      const need = Math.min(3, key5.length);
+      const nx = key5.find((e) => !wsLeanNoted(e));
+      start.items.push({ id: 'lean-words', label: 'Key words: choose 3–5, one note each', barLabel: 'Key words',
+        status: !key5.length ? 'none yet: in Shape or Repeats, keep the 3–5 words that carry the chapter'
+          : key5.length + ' key word' + (key5.length === 1 ? '' : 's') + ' · ' + noted + ' with a note' +
+            (key5.length > 5 ? ' · more than 5: the rest can be marked “just counted” (no note needed)' : '') +
+            (noted < need && nx ? ' · next: ' + nx.text : ''),
+        auto: key5.length > 0 && noted >= need, manual: true,
+        go: nx && noted < need ? { kind: 'wsg', id: nx.id } : { kind: 'wsg', chapter: true }, goLabel: noted < need ? 'Go' : 'Open' });
+    }
+    const leanEl = (el) => Object.assign(elItem(el, LEAN_EL), { label: el.label + ': main point, and what it shows' });
+    const leanPair = (u) => {
+      const name = u.els.map((e) => e.label).join(' / ');
+      const v = grpA(u.groupIdx, 1);
+      return { id: 'grp:' + u.key, label: 'Write ' + name + ' together: what is clearer side by side', status: filled(v) ? 'written' : 'one box',
+        auto: filled(v), manual: true, go: { kind: 'group', gi: u.groupIdx, pis: [1] } };
+    };
+    const sideItem = (u) => ({ id: 'side:' + u.key, label: 'Read ' + u.els.map((e) => e.label).join(' and ') + ' side by side', status: 'in Shape',
+      auto: false, preMarked: !!((data.units[u.key] || {}).shape), manual: true, go: 'shape-pair', unit: u, markUnit: 'shape' });
+    const readIt = (el) => ({ id: 'rd:' + el.label, label: 'Read ' + el.label, status: el.range ? cmRangeText(el.range) : '', manual: true, go: { kind: 'read', label: el.label, range: el.range }, goLabel: 'Read' });
+    const partsOpt = (el) => partsOf(el).length ? [Object.assign({}, {
+      id: 'lean-parts:' + el.label, label: 'Parts of ' + el.label + ': a line each', optional: true, indent: true, manual: false, auto: false,
+      status: partsOf(el).map((it) => it.label + (filled(subA(it.label, 0)) ? ' ✓' : '')).join(' · ') + ' — only if it helps',
+      go: { kind: 'sub', label: partsOf(el)[0].label, ei: s.elements.indexOf(el), pis: [0] } })] : [];
+    const firstEi = (u) => Math.min(...u.els.map((e) => s.elements.indexOf(e)));
+    if (order === 'story') {
+      const items = [];
+      s.elements.forEach((el) => { items.push(readIt(el), leanEl(el), ...partsOpt(el)); });
+      groups.push({ id: 'story', title: 'The story, in order', items });
+      units.filter((u) => u.groupIdx >= 0).sort((a, b) => firstEi(a) - firstEi(b)).forEach((u) => {
+        groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / '), items: [sideItem(u), leanPair(u)] });
+      });
+    } else {
+      const ordered = units.slice().sort((a, b) => (a.center ? 1 : 0) - (b.center ? 1 : 0) || firstEi(a) - firstEi(b));
+      ordered.forEach((u) => {
+        const items = [];
+        if (u.groupIdx >= 0 && u.els.length === 2) items.push(sideItem(u));
+        else u.els.forEach((el) => items.push(readIt(el)));
+        u.els.forEach((el) => items.push(leanEl(el), ...partsOpt(el)));
+        if (u.groupIdx >= 0) items.push(leanPair(u));
+        groups.push({ id: 'u:' + u.key, title: u.els.map((e) => e.label).join(' / ') + (u.center ? ' — the center' : ''), items });
+      });
+    }
+    const loadedL = chapterStudy.summaryLoaded || await loadChapterStudySummary().catch(() => ({ answers: [] }));
+    chapterStudy.summaryLoaded = loadedL;
+    const sumL = (chapterStudy.summaryDraft || loadedL.answers || []);
+    const snL = [0, 3].filter((i) => filled(sumL[i])).length;
+    const tp = tpData(s);
+    groups.push({ id: 'finish', title: 'Finish', items: [
+      { id: 'overview', label: 'Key verse, and what is still open', status: snL + ' of 2 written', auto: snL === 2, manual: true, go: 'summary', summaryPis: [0, 3] },
+      { id: 'teach', label: 'Write the one teaching point', status: filled(tp.text) ? 'written' : 'not written yet', auto: filled(tp.text), manual: true, go: 'teaching', goLabel: 'Open' },
+      { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
+        status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
+        auto: !!data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
+      { id: 'story', label: 'Read it as a story', optional: true, auto: false, manual: true, go: 'commentary' }
+    ] });
+    return gdcFinish({ groups, marks, old, key });
+  }
   if (order === 'story') {
     const items = [];
     s.elements.forEach((el) => {
@@ -27040,7 +27117,7 @@ async function gdcGo(overlay, it) {
   if (g === 'summary') {
     await switchChapterStudyView(overlay, 'summary');
     setTimeout(() => {
-      const list = () => [...overlay.querySelectorAll('#cs-body textarea.cs-answer')];
+      const list = () => [...overlay.querySelectorAll('#cs-body textarea.cs-answer')].filter((b) => !it.summaryPis || it.summaryPis.includes(Number(b.dataset.i)));
       const boxes = list();
       const t = boxes.find((b) => !b.value.trim()) || boxes[0];
       if (t) gdcFocus(overlay, t, { list, back: it.back, summary: true });
@@ -27971,6 +28048,7 @@ async function openGuidedChecklist(overlay) {
   ov.className = 'overlay center gdc-overlay';
   ov.innerHTML = '<div class="panel gdc-panel"><div class="gdc-head"><h2 class="gdc-title">🧭 ' + escapeHtml(chapterStudyTitle().trim()) + '</h2><span class="gdc-count"></span>' +
     '<span class="gdc-order" role="group" aria-label="Order"><button type="button" data-o="pairs">Pairs</button><button type="button" data-o="story">Story</button></span>' +
+    '<span class="gdc-order gdc-lean" role="group" aria-label="How much"><button type="button" data-l="1" title="The essentials: main point and what it shows, each pair once, 3–5 key words">Lean</button><button type="button" data-l="0" title="Every question of the older Guided: parts, matched parts, comparisons, words against the chapter">Full</button></span>' +
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
     '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"></div></div>';
@@ -27981,14 +28059,18 @@ async function openGuidedChecklist(overlay) {
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
   ov.querySelector('.gdc-wrap').onclick = () => { ov.remove(); openWrapUp(overlay); };
-  ov.querySelectorAll('.gdc-order button').forEach((b) => {
+  ov.querySelectorAll('.gdc-order button[data-o]').forEach((b) => {
     b.onclick = () => { gdSetState(key, { order: b.dataset.o }); paint(); renderStudySteps(overlay); };
+  });
+  ov.querySelectorAll('.gdc-lean button').forEach((b) => {
+    b.onclick = () => { gdSetLean(b.dataset.l === '1'); paint(); renderStudySteps(overlay); };
   });
   const paint = async () => {
     const m = await gdcModel(overlay);
     if (!m || !ov.isConnected) return;
     const order = gdState(key).order === 'story' ? 'story' : 'pairs';
-    ov.querySelectorAll('.gdc-order button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === order)));
+    ov.querySelectorAll('.gdc-order button[data-o]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === order)));
+    ov.querySelectorAll('.gdc-lean button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.l === '1') === gdLean())));
     ov.querySelector('.gdc-count').textContent = m.done + ' of ' + m.total + ' ✓';
     const items = [];
     body.innerHTML = m.groups.map((g) => {
@@ -28127,7 +28209,7 @@ function renderStudySteps(overlay) {
     (m.groups || []).forEach((g) => (g.items || []).forEach((it) => { all.push(it); (it.subs || []).forEach((x) => all.push(x)); }));
     const tally = (test) => { const xs = all.filter((it) => !it.optional && !/^step:/.test(String(it.id || '')) && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
     const isShape = (id) => /^side:|^step:look:/.test(id) || id === 'outline';
-    const isWords = (id) => /^words:|^step:words:/.test(id) || id === 'wsg' || id === 'sort';
+    const isWords = (id) => /^words:|^step:words:/.test(id) || id === 'wsg' || id === 'sort' || id === 'lean-words';
     const isTp = (id) => id === 'teach';
     const nid = nx && !wrapped ? String(nx.id || '') : '';
     const nextTile = !nid ? '' : isWords(nid) ? 'ws' : isShape(nid) || nx.go === 'shape-pair' || nx.go === 'shape' ? 'shape' : isTp(nid) || nx.go === 'teaching' ? 'tp' : '';

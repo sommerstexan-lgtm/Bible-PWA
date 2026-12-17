@@ -1,3 +1,17 @@
+## New in 8.11.0 — Lean Guided: one pass, nothing asked twice
+
+Guided asked the same thing from too many angles. For one chapter it could ask 80 boxes (5 per
+section, 4 per pair, 5 per part, 4 per matched part) plus notes on every word for every section and
+again against the whole chapter. Lean Guided is now the default:
+
+- **Each section: 2 boxes**, its main point and what it shows (the before and after verses are beside you).
+- **Each pair: 1 box**, what is clearer side by side.
+- **Key words: 3–5 for the chapter, one note each.** No note per section, no "against the chapter".
+- **Finish:** key verse and what is still open, the one teaching point, Wrap up.
+- Parts are an optional line; matched parts, the compare-everything steps, Leading words and Look back are gone.
+- No box waits on another: every one is open.
+- Nothing you wrote is lost. **Full** (top of Guided, beside Pairs / Story) brings back every question.
+
 ## New in 8.10.0 — The alarm says what it is for
 - The alarm panel (time bar, and the sidebar) has a box for **what you need to do**: a few words, up to 40 letters ("Lunch with Mary"). Set the alarm as before; the words go with it. Change them any time while it is set.
 - The time bar shows them beside the alarm the whole time you study: **Lunch with Mary 1:30 PM · 1 h 5 min left**.
