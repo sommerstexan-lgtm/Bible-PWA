@@ -1,3 +1,7 @@
+## New in 8.5.7
+- Word lists everywhere (Guided writer, Chapter study, Word study, Teaching point): a group holding a word you still need to study is never hidden by the group filter.
+- Words the filter hides (all done) are one tap away where the list ends: "Show 2 more words, all done (Whole chapter 2) ›", which replaces "4 more in other groups — tap All to see everything".
+
 ## New in 8.5.6
 - Every Guided line that counts a section's or part's questions says when **Words** was answered by your word notes: "B and B′, each on its own", "X as a whole", "Parts of X" (Story order), as well as "The parts".
 - A step you ticked done by hand keeps its count: "✓ 1 of 5 questions answered (ticked done)", not "✓ questions answered", so a tick never reads as all written. Pairs and Story order now agree on these counts.

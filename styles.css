@@ -6673,3 +6673,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 
 /* v8.5.3: the other section's half of a split verse, in the Guided writer */
 .gfx-vother { opacity: 0.4; }
+/* v8.5.7: hidden words, one tap away where the list ends */
+.wsx-more { display: block; width: 100%; margin: 0.4rem 0; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.95rem;
+  background: transparent; color: var(--accent); border: 1px dashed var(--accent); border-radius: 8px; cursor: pointer; }
+.wsx-more[hidden] { display: none; }

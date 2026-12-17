@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.6';
+const APP_VERSION = '8.5.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6983,12 +6983,21 @@ function wsxGroupsHtml(groups, opts) {
     '<button type="button" data-c="all" aria-pressed="' + allOn + '">All (' + present.reduce((n, g) => n + g.n, 0) + ')</button>' +
     chipList.map((g) => '<button type="button" data-c="' + g.c + '" aria-pressed="' + (!pref.all && pref.keys.includes(g.c)) + '">' + escapeHtml(g.name) + ' (' + g.n + ')</button>').join('') +
     '<span class="wsx-hint">Tap a group to see only it · tap more to add · All for everything</span></div>' : '';
-  const hiddenN = multi ? present.filter((g) => !show[g.c]).reduce((n, g) => n + g.n, 0) : 0;
+  // v8.5.7: a group holding a word still to study is never hidden by the filter, and what is
+  // hidden is one tap away, right here (not the All chip at the top of the list).
+  const todo = (g) => /wsc-todo|wsg-need|wsc-todo-pill/.test(g.html || '');
+  const off = (g) => multi && !show[g.c] && !todo(g);
+  const hidden = present.filter(off);
   return '<div class="wsx">' + chips + (opts.before || '') +
-    present.map((g) => '<div class="wsx-g" data-c="' + g.c + '" data-n="' + g.n + '"' + (multi && !show[g.c] ? ' hidden' : '') + '>' +
+    present.map((g) => '<div class="wsx-g" data-c="' + g.c + '" data-n="' + g.n + '" data-t="' + attrEsc(g.chip || g.title) + '"' + (todo(g) ? ' data-todo="1"' : '') + (off(g) ? ' hidden' : '') + '>' +
       (present.length > 1 ? '<div class="wsc-grp-h">' + escapeHtml(g.title) + '</div>' : '') + g.html + '</div>').join('') +
-    '<p class="wsc-none wsx-note"' + (hiddenN ? '' : ' hidden') + '>' + (!hiddenN ? '' : present.some((g) => show[g.c]) ? hiddenN + ' more in other groups — tap All to see everything.' : 'None of the groups you chose has words here — tap All.') + '</p>' +
+    '<button type="button" class="wsx-note wsx-more"' + (hidden.length ? '' : ' hidden') + '>' + escapeHtml(wsxMoreText(hidden.map((g) => ({ n: g.n, t: g.chip || g.title })))) + '</button>' +
     (opts.after || '') + '</div>';
+}
+// "Show 4 more words (Whole chapter 4) ›": hidden by the group filter, all of them done.
+function wsxMoreText(hid) {
+  const n = hid.reduce((a, g) => a + (Number(g.n) || 0), 0);
+  return 'Show ' + n + ' more word' + (n === 1 ? '' : 's') + ', all done (' + hid.map((g) => g.t + ' ' + g.n).join(', ') + ') ›';
 }
 // Show the chosen groups in every list on screen, without redrawing them.
 function wsxApply(root) {
@@ -6997,7 +7006,8 @@ function wsxApply(root) {
     let hidden = 0;
     const gs = [...w.querySelectorAll(':scope > .wsx-g, :scope > * > .wsx-g')].filter((g) => g.closest('.wsx') === w);
     const multi = new Set(gs.map((g) => g.dataset.c)).size > 1;
-    gs.forEach((g) => { const off = multi && !show[g.dataset.c]; g.hidden = off; if (off) hidden += Number(g.dataset.n) || 0; });
+    const hid = [];
+    gs.forEach((g) => { const off = multi && !show[g.dataset.c] && !g.dataset.todo; g.hidden = off; if (off) { hidden += Number(g.dataset.n) || 0; hid.push({ n: g.dataset.n, t: g.dataset.t || g.dataset.c }); } });
     const pref = wsxPref();
     w.querySelectorAll('.wsx-chips button').forEach((b) => {
       if (b.closest('.wsx') !== w) return;
@@ -7005,10 +7015,13 @@ function wsxApply(root) {
     });
     const note = [...w.querySelectorAll('.wsx-note')].find((n) => n.closest('.wsx') === w);
     const shownN = gs.filter((g) => !g.hidden).length;
-    if (note) { note.hidden = !hidden; note.textContent = !hidden ? '' : shownN ? hidden + ' more in other groups — tap All to see everything.' : 'None of the groups you chose has words here — tap All.'; }
+    if (note) { note.hidden = !hidden; note.textContent = hidden ? wsxMoreText(hid) : ''; }
+    void shownN;
   });
 }
 document.addEventListener('click', (ev) => {
+  const more = ev.target.closest && ev.target.closest('.wsx-more');
+  if (more) { ev.preventDefault(); ev.stopPropagation(); try { localStorage.removeItem(WSX_PREF); } catch (_) {} wsxApply(document); return; }
   const b = ev.target.closest && ev.target.closest('.wsx-chips button');
   if (!b) return;
   ev.preventDefault();
