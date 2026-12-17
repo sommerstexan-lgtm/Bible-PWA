@@ -1,3 +1,9 @@
+## New in 8.11.1 — 📌 My key verse
+
+In Guided's key verse box, every verse of the chapter has a **📌 My key verse** button. One tap puts
+the verse in your answer ("Ezra 1:6 — And all they that..."); tapping another verse replaces it and
+keeps what you wrote under it. The verses before and after then split around it.
+
 ## New in 8.11.0 — Lean Guided: one pass, nothing asked twice
 
 Guided asked the same thing from too many angles. For one chapter it could ask 80 boxes (5 per

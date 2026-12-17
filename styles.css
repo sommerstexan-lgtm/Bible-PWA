@@ -6737,3 +6737,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gdc-overlay .gdc-panel .gdc-count, .gdc-overlay .gdc-panel .gdc-order, .gdc-overlay .gdc-panel .gdc-review, .gdc-overlay .gdc-panel .gdc-wrap { order: 2; }
 .gdc-panel .gdc-order button { min-width: 0; width: auto; white-space: nowrap; flex: none; }
 .gdc-panel .gdc-order { flex: none; }
+
+/* v8.11.1: "📌 My key verse" beside each verse in the key verse box */
+.gfx-overlay .gfx-v button.gfx-pick-key { margin-left: 0.4rem; min-height: 28px; min-width: 0; width: auto; padding: 0.1rem 0.55rem; font-size: 0.8rem; border-radius: 999px; background: var(--accent); color: #111; font-weight: 700; vertical-align: middle; }
+.gfx-overlay .gfx-v-key button.gfx-pick-key { background: #2e8b57; color: #fff; }

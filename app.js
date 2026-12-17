@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.0';
+const APP_VERSION = '8.11.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27366,7 +27366,9 @@ function gdcSummaryAroundHtml(overlay, r, q) {
     const key = gdcKeyVerseOf(keyBox ? keyBox.value : ((chapterStudy.summaryDraft || [])[0] || ''), Math.max(...vs.map((v) => Number(v.number) || 0)));
     const qq = String(q || '');
     const which = /before the key/i.test(qq) ? 'before' : /after the key/i.test(qq) ? 'after' : /key verse/i.test(qq) ? 'key' : 'unresolved';
-    const line = (v) => '<p class="gfx-v' + (Number(v.number) === key ? ' gfx-v-key' : '') + '"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>';
+    // v8.11.1: in the key verse box, every verse has "📌 My key verse": one tap puts it in your answer.
+    const pick = (v) => which === 'key' ? ' <button type="button" class="gfx-pick-key" data-v="' + v.number + '" title="Put this verse in your answer as the key verse">' + (Number(v.number) === key ? '📌 your key verse' : '📌 My key verse') + '</button>' : '';
+    const line = (v) => '<p class="gfx-v' + (Number(v.number) === key ? ' gfx-v-key' : '') + '"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + pick(v) + '</p>';
     const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
     const els = sx && Array.isArray(sx.elements) ? sx.elements : [];
     // Your outline, section by section, with your main points: the chapter's movement at a glance.
@@ -27472,6 +27474,27 @@ function gdcFocus(overlay, real, opts) {
     '<button type="button" class="gfx-top" hidden aria-label="Back to the top">↑ Top</button></div>';
   document.body.appendChild(ov);
   const ta = $('.gfx-text', ov);
+  // v8.11.1: "📌 My key verse" on a verse of the chapter: it goes into the key verse box, in place of
+  // a key verse already at its start ("v. 5 — ..."), above anything else you wrote.
+  ov.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.gfx-pick-key');
+    if (!b || !ov.contains(b)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const book = chapterStudyBook();
+    if (!book || !chapterStudy) return;
+    const n = Number(b.dataset.v);
+    const v = chapterVerses(book, Number(chapterStudy.chapter)).find((x) => Number(x.number) === n);
+    if (!v) return;
+    const lineTxt = book.name + ' ' + chapterStudy.chapter + ':' + n + ' — ' + String(v.text || '').trim();
+    const cur = ta.value;
+    const first = cur.split('\n')[0];
+    const startsWithKey = /^\s*(?:v{1,2}\.?\s*\d+|verse\s*\d+|[1-3]?\s?[A-Za-z][A-Za-z ]*\s\d+\s*:\s*\d+|\d+)\b\s*[—–:-]/i.test(first);
+    ta.value = !cur.trim() ? lineTxt : startsWithKey ? lineTxt + cur.slice(first.length) : lineTxt + '\n' + cur;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
+    ov.querySelectorAll('.gfx-pick-key').forEach((x) => { const on = Number(x.dataset.v) === n; x.textContent = on ? '📌 your key verse' : '📌 My key verse'; x.closest('.gfx-v').classList.toggle('gfx-v-key', on); });
+    showAppStatus('Key verse: ' + book.name + ' ' + chapterStudy.chapter + ':' + n + ' is in your answer. Add a line on why, if you like.', 'ok');
+  });
   let cur = real;
   let saveT = 0;
   const realNow = () => {
