@@ -6670,3 +6670,6 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gfx-wt-ok { color: #6fdc8c; }
 .gfx-wt-w small { opacity: 0.75; font-size: 0.75em; }
 .gfx-wt-all { background: none; border: none; color: var(--accent, #4fc3f7); text-decoration: underline; cursor: pointer; font-size: 0.85rem; }
+
+/* v8.5.3: the other section's half of a split verse, in the Guided writer */
+.gfx-vother { opacity: 0.4; }

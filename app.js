@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.2';
+const APP_VERSION = '8.5.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6088,6 +6088,9 @@ function chapterVerses(book, chapterNum) {
   const ch = book && book.chapters ? book.chapters.find((c) => c.number === Number(chapterNum)) : null;
   return (ch && ch.verses) || [];
 }
+// The verses a range touches, WHOLE: for showing verses and moving to them. To find, count or
+// compare words in a section use sectionVersesExact, which keeps only the section's half of a
+// split verse (B′ 5b). Using this one for words counts the other section's half too (v8.5.3).
 function sectionVerses(book, chapterNum, range) {
   const r = String(range || '');
   const sp = parseVerseSpan(r);
@@ -6306,10 +6309,14 @@ function clearEchoMarks(root) {
     parent.normalize();
   });
 }
+// v8.5.3: text in the dimmed half of a split verse (a card for B′ 5b shows 5a dimmed) belongs to
+// the other section: words there are neither marked nor counted for this one.
+const OTHER_HALF_SEL = '[data-keep="b"] .vhalf-a, [data-keep="a"] .vhalf-b';
+function inOtherHalf(n) { const p = n && n.parentNode; return !!(p && p.closest && p.closest(OTHER_HALF_SEL)); }
 function markEchoWord(textEl, stemKey, cls) {
   const nodes = [];
   const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') || inOtherHalf(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   });
   while (walker.nextNode()) nodes.push(walker.currentNode);
   let count = 0;
@@ -6343,7 +6350,7 @@ function markEchoPhrase(textEl, phraseKey, cls) {
   if (!want.length) return 0;
   const nodes = [];
   const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest('.shape-vn, .lens-skip') || inOtherHalf(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   });
   while (walker.nextNode()) nodes.push(walker.currentNode);
   const toks = [];
@@ -7386,7 +7393,8 @@ function markStrongsIn(el, ck, id, cls) {
     const starts = [];
     let joined = '';
     sg.nodes.forEach((n) => { starts.push(joined.length); joined += n.nodeValue; });
-    const hits = strongsHitsIn(joined, ck + '.' + sg.verse, id);
+    const nodeAt = (x) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= x) k++; return sg.nodes[k]; };
+    const hits = strongsHitsIn(joined, ck + '.' + sg.verse, id).filter(([a]) => !inOtherHalf(nodeAt(a)));
     if (!hits.length) return;
     count += hits.length;
     const per = new Map();
@@ -7561,7 +7569,7 @@ function chapterRepeats(book, chapterNum, structure) {
     const hits = wsFind(match, verses);
     if (hits.length < 2) return null;
     const vs = [...new Set(hits.map((h) => h.n))];
-    const per = els.map((el) => ({ label: el.label, n: wsFind(match, sectionVerses(book, chapterNum, el.range)).length }));
+    const per = els.map((el) => ({ label: el.label, n: wsFind(match, sectionVersesExact(book, chapterNum, el.range, structure)).length }));
     const notes = [];
     if (vs[0] - firstN < edge && lastN - vs[vs.length - 1] < edge && vs.length >= 2) notes.push('start and end');
     groups.forEach((g) => {
@@ -7810,7 +7818,7 @@ function wsMountPanel(cmp, panel, ctx) {
   };
   // v7.89.0: aim small. The counts are for the texts on screen (B′.3 and B′.1), not the chapter.
   const hereUnits = wsScopeSections(structure, myScope, subs);
-  const hereHits = (e) => hereUnits.map((u) => ({ label: u.label, hits: wsFind(e, sectionVerses(book, chapterNum, u.range), book.id + '.' + chapterNum) }));
+  const hereHits = (e) => hereUnits.map((u) => ({ label: u.label, hits: wsFind(e, sectionVersesExact(book, chapterNum, u.range, structure), book.id + '.' + chapterNum) }));
   const entryHtml = (e) => {
     const w = where(e);
     const open = openId === e.id;
@@ -8117,7 +8125,7 @@ function csWsKeptFor(kept, unit, book, chapter, structure, subs) {
     if (sc.type === 'sect' && sc.label === label) return { e, per: w.per };
     if (!sc.type || sc.type === 'chapter') {
       // Counted in this section (or part) itself: a part is not one of the chapter's sections.
-      const mine = { label, hits: wsFind(e, sectionVerses(book, chapter, unit.range)) };
+      const mine = { label, hits: wsFind(e, sectionVersesExact(book, chapter, unit.range, structure)) };
       if (mine.hits.length) return { e, per: [mine], chapterTotal: w.total };
     }
     return null;
@@ -8284,7 +8292,10 @@ function wshIdsIn(ck, verses) {
     const re = new RegExp(TAP_WORD_SRC, 'g');
     let m;
     let i = 0;
-    while ((m = re.exec(String(v.text || '')))) {
+    // v8.5.3: Hebrew numbers go by word position from the start of the verse: count in the whole
+    // verse, keep only the words inside this section's half.
+    while ((m = re.exec(String(v.fullText || v.text || '')))) {
+      if (v.keep && (m.index < v.keep[0] || m.index + m[0].length > v.keep[1])) { i++; continue; }
       (tags.get(i) || []).forEach((id) => {
         if (wshSmall(id)) return;
         if (!out.has(id)) out.set(id, { en: new Map(), vs: new Set() });
@@ -8305,8 +8316,8 @@ function wshEnHtml(r) {
 // opts: { a, b, book, chapter, kept }. Returns the inner html.
 function wshCompareHtml(book, chapter, a, b, kept) {
   const ck = book.id + '.' + chapter;
-  const A = wshIdsIn(ck, sectionVerses(book, chapter, a.range));
-  const B = wshIdsIn(ck, sectionVerses(book, chapter, b.range));
+  const A = wshIdsIn(ck, sectionVersesExact(book, chapter, a.range, liveStructDraft()));
+  const B = wshIdsIn(ck, sectionVersesExact(book, chapter, b.range, liveStructDraft()));
   if (!A.size && !B.size) return '<p class="wsc-none">No Hebrew tags are available for these verses.</p>';
   const keptIds = new Set((kept || []).filter((e) => e.strong).map((e) => e.strong));
   // Compared by stem: "divide" and "divided" are the same English; "heaven" and "air" are not.
@@ -8414,7 +8425,7 @@ document.addEventListener('click', async (ev) => {
 }, true);
 function csWsBlockHtml(ctx, unit) {
   const { book, chapter, s, notes, kept, subs } = ctx;
-  const vv = sectionVerses(book, chapter, unit.range);
+  const vv = sectionVersesExact(book, chapter, unit.range, s);
   const keptHere = csWsKeptFor(kept, unit, book, chapter, s, subs);
   const keptRel = kept.filter((e) => {
     const sc = e.scope || {};
@@ -8432,7 +8443,7 @@ function csWsBlockHtml(ctx, unit) {
   if (keptHere.length) {
     // v7.83.0: grouped like every word list (kept for the pair, this section only, whole chapter).
     // v7.86.0: aim small. Where the word is here and in its partner, not yet the whole chapter.
-    const mateHits = (e, m) => wsFind(e, sectionVerses(book, chapter, m.range), book.id + '.' + chapter);
+    const mateHits = (e, m) => wsFind(e, sectionVersesExact(book, chapter, m.range, s), book.id + '.' + chapter);
     const rowOf = ({ e, per }) =>
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.concat(unit.partners.filter((m) => !per.some((x) => x.label === m.label)).map((m) => ({ label: m.label, hits: mateHits(e, m) })))
@@ -8482,7 +8493,7 @@ function csWsBlockHtml(ctx, unit) {
   };
   let found = '';
   unit.partners.forEach((p) => {
-    const pv = sectionVerses(book, chapter, p.range);
+    const pv = sectionVersesExact(book, chapter, p.range, s);
     const phrases = sharedPhrases(vv.map((v) => v.text || ''), pv.map((v) => v.text || '')).slice(0, 10);
     const words = echoWords(vv.map((v) => v.text || '').join(' '), pv.map((v) => v.text || '').join(' '), 14);
     const pairSc = { type: 'pair', labels: unit.pairOrder(unit.label, p.label) };
@@ -8946,7 +8957,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       return '<span class="shape-vn">' + v.number + (keep ? keep : '') + '</span> ' +
         (keep ? '<span class="shape-vtext" data-n="' + v.number + '" data-keep="' + keep + '">' + escapeHtml(v.text || '') + '</span>' : escapeHtml(v.text || ''));
     }).join(' ');
-    const reps = repeatedWords(vv.map((v) => v.text || '').join(' '), 8);
+    const reps = repeatedWords(sectionVersesExact(book, chapterNum, el.range, structure).map((v) => v.text || '').join(' '), 8);
     return '<div class="shape-card" data-label="' + escapeHtml(el.label) + '" style="border-top-color:' + color + '">' +
       '<div class="shape-card-head"><span class="shape-lab" style="color:' + color + '">' + escapeHtml(el.label) + '</span> ' +
       '<span class="shape-range">' + escapeHtml(String(el.range || '').replace(/-/g, '–')) + '</span>' +
@@ -8976,12 +8987,12 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     } else if (partnerPos >= 0) {
       const a = row.index < shape.rows[partnerPos].index ? row : shape.rows[partnerPos];
       const b = a === row ? shape.rows[partnerPos] : row;
-      const echoes = echoWords(sectionVerses(book, chapterNum, a.el.range).map((v) => v.text).join(' '),
-        sectionVerses(book, chapterNum, b.el.range).map((v) => v.text).join(' '));
+      const echoes = echoWords(sectionVersesExact(book, chapterNum, a.el.range, structure).map((v) => v.text).join(' '),
+        sectionVersesExact(book, chapterNum, b.el.range, structure).map((v) => v.text).join(' '));
       const pairNote = notes.pairs[row.base] || '';
       html = '<div class="shape-sub">' + escapeHtml(a.el.label) + ' and ' + escapeHtml(b.el.label) + ' side by side</div>' +
         (pairNote ? '<p class="shape-why"><b>What ties them:</b> ' + escapeHtml(pairNote) + '</p>' : '') +
-        sharedPhrasesHtml(sectionVerses(book, chapterNum, a.el.range), sectionVerses(book, chapterNum, b.el.range)) +
+        sharedPhrasesHtml(sectionVersesExact(book, chapterNum, a.el.range, structure), sectionVersesExact(book, chapterNum, b.el.range, structure)) +
         '<div class="shape-echo"><b>Words both share:</b> ' + (echoes.length ? echoes.map((w) => '<button type="button" class="shape-chip" data-stem="' + escapeHtml(wordStem(w)) + '" aria-pressed="false">' + escapeHtml(w) + '</button>').join(' ') : '<i>none of note — the link may be an idea rather than a word.</i>') + '</div>' +
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word, or any word in the verses (or select a few words for a phrase), to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="ws-panel" data-pair="' + attrEsc(a.el.label + '/' + b.el.label) + '"></div>' +
@@ -9175,7 +9186,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       const tgt = { el: { label: target.label, range: target.range, note: target.note }, colorIndex: target.colorIndex };
       const own = { el: partEl, colorIndex: row.colorIndex };
       const [L, R] = firstOf(target.range) < firstOf(it.range) ? [tgt, own] : [own, tgt];
-      const versesOf = (x) => sectionVerses(book, chapterNum, x.el.range);
+      const versesOf = (x) => sectionVersesExact(book, chapterNum, x.el.range, structure);
       const textOf = (x) => versesOf(x).map((v) => v.text || '').join(' ');
       const echoes = echoWords(textOf(L), textOf(R), 60);
       body = sharedPhrasesHtml(versesOf(L), versesOf(R)) +
@@ -26923,7 +26934,12 @@ function gdcFocusVersesHtml(overlay, r) {
     labs = labs.filter((l) => rangeOf(l));
     if (!labs.length) return '';
     const col = (l) => '<div class="gfx-vcol"><div class="gfx-vh">' + escapeHtml(l) + ' <span>' + escapeHtml(cmRangeText(rangeOf(l))) + '</span></div>' +
-      sectionVerses(book, chapterStudy.chapter, rangeOf(l)).map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text) + '</p>').join('') + '</div>';
+      // v8.5.3: a half verse shows the other section's half dimmed, as Shape does.
+      sectionVersesExact(book, chapterStudy.chapter, rangeOf(l), sx).map((v) => {
+        const full = v.fullText || v.text || '';
+        const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
+        return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
+      }).join('') + '</div>';
     return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side' : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }

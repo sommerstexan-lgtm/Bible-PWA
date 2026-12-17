@@ -1,3 +1,9 @@
+## New in 8.5.3
+- **Half verses are counted as half everywhere.** Where a verse is split between two sections (5a / 5b), Shape's words both share, echoes and shared phrases, Repeats, the Chapter study word chips, the Hebrew word list and the Guided writer's word lists now count only the half that belongs to each section. Before, some of these read the whole verse, so a word from 5a could show up as a word of 5b.
+- Tapping a shared word in Shape counts and highlights only the section's own half.
+- In the Guided writer, the other half of a split verse is shown dimmed, so you can see where each section starts and ends.
+- Added a check (checks/half-verses.js) that stops anyone counting words on whole verses again.
+
 ## New in 8.5.2
 - **Split verses follow your outline quotes.** Where a verse is shared (A′ 5a, B′ 5b), the break is set from the quotes in your outline lines: after the first section's last quote and before the second section's first quote, at the only full stop, colon or semicolon there. Your answers can no longer move it, so a word of 5a (spirit) is no longer asked for in 5b. 2 Chronicles 29:35 now breaks before "So the service of the house of the Lord…".
 - Words matched by their Hebrew number (spirit, H7307 ruwach) are found in the right half of a split verse.
