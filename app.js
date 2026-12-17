@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.8.0';
+const APP_VERSION = '8.9.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29543,6 +29543,61 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   openWordStudy(hit.word, hit.key, hit.start, { guided: true });
 });
+// v8.9.0: the word's meaning, clean enough to stand in your commentary. Strong's definition without
+// its derivation notes and KJV rendering list; BDB's headline sense and how often the word is used
+// (BDB's own count); and where else this book uses the same Hebrew word.
+function glStrongDef(gl) {
+  let t = String(gl || '').split(':--')[0].replace(/«0*(\d+)»/g, 'H$1').replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ');
+  const LEAD = /^\s*(a primitive (root|word)( \([^)]*\))?|from H\d+[^;]*|of uncertain derivation[^;]*|(the )?same as H\d+[^;]*|probably (from|akin to) H\d+[^;]*|(masculine|feminine|plural|intensive|causative|active participle|passive participle|denominative|a collateral form) of H\d+[^;]*|or \S+ \([^)]*\)[^;]*|properly|literally|apparently)\s*[;,]\s*/i;
+  let k = 0;
+  while (LEAD.test(t) && k++ < 6) t = t.replace(LEAD, '');
+  return t.trim().replace(/[;,:\s]+$/, '');
+}
+function glBdbHead(raw) {
+  const dec = (s) => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, '&');
+  let t = dec(String(raw || '')).replace(/[\u200e\u200f]/g, '').replace(/^[HG]\d+\.\s*/, '').replace(/[\u0590-\u05FF\uFB1D-\uFB4F]+/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^\S+\s+/, '').replace(/^or \S+\s+/i, '').replace(/^[IVX]+\.\s+/, '');
+  let count = 0;
+  const cm = t.match(/^(?:c\.\s*)?(\d+)\s+/);
+  if (cm) { count = Number(cm[1]); t = t.slice(cm[0].length); }
+  t = t.replace(/^i\.\s?e\.\s*/i, '');
+  const POS = /^(verb|noun|adjective|adverb|particle|preposition|conjunction|interjection|proper name|pronoun|substantive|adj\.|n\.|vb\.|masculine|feminine|plural|singular|dual|collective|of deity|,|\[\s*\])\s*/i;
+  let k = 0;
+  while (POS.test(t) && k++ < 8) t = t.replace(POS, '');
+  t = t.replace(/\b[1-3]?\s?[A-Z][a-z]{1,5}\.?\s\d+:\d+(?:\s?,\s?\d+)*/g, '').replace(/\s+/g, ' ').trim();
+  if (/^[(\[]/.test(t)) t = '';
+  t = t.split(/\s\(|\s—|;|\s\[|\s‖|\s=|\s\+/)[0].replace(/^[,;:.\s]+|[,;:.\s]+$/g, '').replace(/\s+,/g, ',').trim();
+  return { count, head: t.length > 2 ? t.slice(0, 140) : '' };
+}
+async function glFullMeaning(info, line) {
+  const id = info.ids && info.ids[0];
+  if (!id) return line;
+  const e = (info.packs && info.packs.gloss && info.packs.gloss[id]) || {};
+  const out = [line];
+  const def = glStrongDef(e.gloss);
+  if (def) out.push('• Meaning (Strong’s): ' + def + '.');
+  let bdb = { count: 0, head: '' };
+  try { bdb = glBdbHead(await fullerLexiconFor(id)); } catch (_) {}
+  if (bdb.head || bdb.count) out.push('• ' + (String(id).startsWith('H') ? 'Brown-Driver-Briggs' : 'Thayer') + ': ' + (bdb.head || '') + (bdb.count ? (bdb.head ? ' ' : '') + '(used ' + bdb.count + ' times)' : '') + '.');
+  // Where else this book uses the same Hebrew word: often the best help in a commentary.
+  try {
+    const pk = bible.parseKey(info.verseKey);
+    const seen = new Set();
+    const refs = [];
+    (info.packs.byNum.get(id) || []).forEach((h) => {
+      if (h.key === info.verseKey || seen.has(h.key)) return;
+      const p = bible.parseKey(h.key);
+      if (p.bookId !== pk.bookId) return;
+      seen.add(h.key);
+      refs.push(p);
+    });
+    refs.sort((x, y) => x.chapter - y.chapter || x.verse - y.verse);
+    const name = narrBookName(pk.bookId);
+    out.push(refs.length ? '• Also in ' + name + ': ' + refs.slice(0, 12).map((p) => p.chapter + ':' + p.verse).join('; ') + (refs.length > 12 ? '; and ' + (refs.length - 12) + ' more' : '') + '.'
+      : '• Only here in ' + name + '.');
+  } catch (_) {}
+  return out.join('\n');
+}
 function glWordPopupGuided(overlay, info) {
   overlay.classList.add('gl-heb-pop');
   overlay.style.zIndex = '10080'; // above the one-box writer and Word study
@@ -29559,25 +29614,34 @@ function glWordPopupGuided(overlay, info) {
   const bar = document.createElement('div');
   bar.className = 'gl-heb-bar';
   bar.innerHTML = '<span class="gl-heb-where">' + escapeHtml(where) + '</span>' +
-    (box ? '<button type="button" class="gl-heb-use" title="Put this in the box you were writing in, where your cursor was">✍️ Add to my answer</button>' : '') +
+    (box ? '<button type="button" class="gl-heb-use" title="Put the word and its Hebrew in the box you were writing in, where your cursor was">✍️ Add to my answer</button>' +
+      (e ? '<button type="button" class="gl-heb-use gl-heb-full" title="The word, its Hebrew, its meaning (Strong’s and Brown-Driver-Briggs), and where else this book uses it">📖 Add with full meaning</button>' : '') : '') +
     '<button type="button" class="gl-heb-back">↩ Back to my study</button>';
   const head = panel.firstElementChild;
   if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.appendChild(bar);
-  if (e) bar.insertAdjacentHTML('afterend', '<p class="gl-heb-line">' + escapeHtml(line) + '</p>');
+  if (e) bar.insertAdjacentHTML('afterend', '<p class="gl-heb-line">' + escapeHtml(line) + '</p>' + (box ? '<details class="gl-heb-prev"><summary>What “Add with full meaning” puts in your answer</summary><pre class="gl-heb-pre">…</pre></details>' : ''));
   $('.gl-heb-back', bar).onclick = () => closeOverlay(overlay);
-  const use = $('.gl-heb-use', bar);
-  if (use) use.onclick = () => {
+  const full = e && box ? glFullMeaning(info, line) : null;
+  if (full) full.then((t) => { const pre = overlay.querySelector('.gl-heb-pre'); if (pre) pre.textContent = t; });
+  const put = (text, block) => {
     const ta = box.ta;
     const at = Math.max(0, Math.min(ta.value.length, Number.isFinite(box.at) ? box.at : ta.value.length));
     const before = ta.value.slice(0, at), after = ta.value.slice(at);
-    const ins = (before && !/\s$/.test(before) ? ' ' : '') + line + (after && !/^\s/.test(after) ? ' ' : '');
+    // A short line goes in with the sentence; the full meaning is a block of its own lines.
+    const ins = block
+      ? (before && !/\n$/.test(before) ? '\n' : '') + text + (after && !/^\n/.test(after) ? '\n' : '')
+      : (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
     ta.value = before + ins + after;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     glLastBox.at = at + ins.length;
     closeOverlay(overlay);
     try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {}
-    showAppStatus('Added to your answer: ' + line, 'ok');
+    showAppStatus(block ? 'Added the full meaning of “' + info.word + '” to your answer.' : 'Added to your answer: ' + text, 'ok');
   };
+  const use = $('.gl-heb-use:not(.gl-heb-full)', bar);
+  if (use) use.onclick = () => put(line, false);
+  const useFull = $('.gl-heb-full', bar);
+  if (useFull) useFull.onclick = async () => { useFull.disabled = true; put(await full, true); };
 }
 // The other verses with the same Hebrew word open right here, to read or hear, instead of taking
 // you away from your study.

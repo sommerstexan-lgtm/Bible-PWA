@@ -6708,3 +6708,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gl-heb-line { margin: 0 0 0.6rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--accent, #4fc3f7); background: rgba(255,255,255,0.04); border-radius: 6px; }
 .gl-occ-peek { margin: 0.2rem 0 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; }
 .tray-heb { margin-left: 0.4rem; }
+.gl-heb-full { background: #1565c0 !important; }
+.gl-heb-prev { margin: 0 0 0.6rem; font-size: 0.9rem; }
+.gl-heb-prev > summary { cursor: pointer; color: var(--text-dim); }
+.gl-heb-pre { white-space: pre-wrap; font-family: inherit; margin: 0.3rem 0 0; padding: 0.4rem 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.04); line-height: 1.5; }

@@ -1,3 +1,14 @@
+## New in 8.9.0 — Add with full meaning
+- The word card in Guided has a second button, **📖 Add with full meaning**. It puts the word's study into your answer, on its own lines, where your cursor was:
+  ```
+  strengthened (H2388 חָזַק chazaq, “to strengthen”)
+  • Meaning (Strong’s): to fasten upon; hence, to seize, be strong (…); to bind, restrain, conquer.
+  • Brown-Driver-Briggs: be or grow firm, strong, strengthen (used 291 times).
+  • Also in Ezra: 6:22; 7:28; 9:12; 10:4.
+  ```
+- Strong's definition comes without its derivation notes and its list of KJV renderings; BDB gives its headline sense and its count of uses; "Also in" lists the other verses of the same book with the same Hebrew word.
+- **What “Add with full meaning” puts in your answer** (under the buttons) shows it before you add it. **✍️ Add to my answer** still adds just the one line.
+
 ## New in 8.8.0 — Hebrew at a tap, without leaving your study
 - **Tap any word** in the verses Guided shows: the writing box (The verses, Before and after, the center, the overview), Chapter study's verse list, the story page, Repeats, the read-through step, and the word lines in Word study and Against the whole chapter. The same word card as the main page opens on top: the Hebrew word and its Strong's number, its meaning, Brown-Driver-Briggs, and the other verses with the same Hebrew word.
 - At the top of the card: the verse, a one-line summary (strengthened (H2388 חָזַק chazaq, “to strengthen”)), **✍️ Add to my answer** (puts that line in the box you were writing in, where your cursor was) and **↩ Back to my study**. × also goes back: your box is just as you left it.
