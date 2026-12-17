@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.8';
+const APP_VERSION = '8.5.9';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27546,7 +27546,12 @@ async function openVsChapter(overlay, opts) {
   ov.className = 'overlay center gfx-overlay vsc-overlay';
   ov.innerHTML = '<div class="panel gfx-panel vsc-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
-    '<p class="vsc-intro">Aim small, miss small: you have studied this word in its section and beside its partner. Now set its use here against the whole chapter.</p>' +
+    // v8.5.9: say plainly what this screen asks for. When every word is optional, nothing is
+    // required: opening it was the step (Guided ticked it), and Done goes back.
+    (tasks.some((t) => t.needed)
+      ? '<p class="vsc-intro">Aim small, miss small: you have studied this word in its section and beside its partner. Now set its use here against the whole chapter.' +
+        (tasks.some((t) => !t.needed) ? ' Words marked <b>optional</b> are whole-chapter words that already have a note across the chapter: compare them only if you like.' : '') + '</p>'
+      : '<p class="vsc-intro vsc-none-needed">✓ <b>Nothing is required here.</b> No word kept for this pair is used anywhere else in the chapter. Every word below is a whole-chapter word that already has its note across the chapter. This step is done; read or compare any of them if you like, or tap <b>Done ✓</b> to go back.</p>') +
     '<div class="gfx-step"></div><div class="vsc-word"></div><div class="vsc-cols"></div>' +
     '<p class="gfx-q"></p><textarea class="gfx-text" rows="5"></textarea>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back</button><button type="button" class="gfx-next">Next ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +

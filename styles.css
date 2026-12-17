@@ -6677,3 +6677,5 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .wsx-more { display: block; width: 100%; margin: 0.4rem 0; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.95rem;
   background: transparent; color: var(--accent); border: 1px dashed var(--accent); border-radius: 8px; cursor: pointer; }
 .wsx-more[hidden] { display: none; }
+/* v8.5.9: nothing required on the against-the-chapter screen */
+.vsc-none-needed { opacity: 1 !important; padding: 0.55rem 0.7rem; border: 1px solid #3fb950; border-radius: 8px; background: rgba(63,185,80,0.12); }

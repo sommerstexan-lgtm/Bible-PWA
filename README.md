@@ -1,3 +1,6 @@
+## New in 8.5.9
+- "Against the whole chapter" screen: when every word is optional, a green note at the top says **Nothing is required here**: no word kept for the pair is used elsewhere in the chapter, the words shown are whole-chapter words that already have their notes, the step is done, and Done ✓ goes back. When only some are optional, it explains what optional means.
+
 ## New in 8.5.8
 - Guided, **The parts** line now starts with what Go opens, in plain words: "Go → read B.1 beside B.2 (in Shape)", "Go → read B.2 against the whole chapter", "Go → answer D.1’s Main point", "Go → write B.1 / B′ together".
 - Each part names its comparisons instead of counting them: "read beside ✓ B′, B.2, the chapter" (✓ = read), then "write B.1 / B′ together (0 of 3)".
