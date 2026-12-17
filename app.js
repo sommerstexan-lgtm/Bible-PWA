@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.5';
+const APP_VERSION = '8.5.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26370,13 +26370,16 @@ async function gdcModel(overlay) {
   // for that section on any word you keep (the word's "In A:" note), so it is never asked twice.
   const wordNoted = (label) => kept.some((e) => !!wsOwnNote(e, label) || (/\.\d+$/.test(label) && !!wsOwnNote(e, label.replace(/\.\d+$/, ''))));
   const qDone = (label, val, pi) => filled(val) || (pi === 1 && wordNoted(label));
+  // v8.5.5: when Words counts as answered by word notes (not by its box), every line that counts
+  // it says so, or a word note seems to answer a question you never wrote in.
+  const byWordsNote = (label, val, pis) => (pis.includes(1) && !filled(val) && wordNoted(label) ? ' (Words: from word study)' : '');
   // "2 of 5 · next: Connects" — which question Go takes you to, not just a count.
   const elItem = (el, pisIn) => {
     const pis = pisIn || GDC_ORDER;
     const ei = s.elements.indexOf(el);
     const left = pis.filter((pi) => !qDone(el.label, elA(ei, pi), pi));
     const done = pis.filter((pi) => !left.includes(pi));
-    return { id: 'el:' + el.label, label: (partsOf(el).length ? el.label + ' as a whole' : 'Section ' + el.label), status: done.length + ' of ' + pis.length + ' question' + (pis.length === 1 ? '' : 's') + ' answered' + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : ''), auto: !left.length, manual: true,
+    return { id: 'el:' + el.label, label: (partsOf(el).length ? el.label + ' as a whole' : 'Section ' + el.label), status: done.length + ' of ' + pis.length + ' question' + (pis.length === 1 ? '' : 's') + ' answered' + byWordsNote(el.label, elA(ei, 1), pis) + (left.length ? ' · next: ' + GDC_SHORT[left[0]] : ''), auto: !left.length, manual: true,
       go: { kind: 'el', ei, pis: left.length ? left : pis }, missing: left.map((pi) => GDC_SHORT[pi]) };
   };
   const partsItem = (el, pisIn) => {
@@ -26386,7 +26389,7 @@ async function gdcModel(overlay) {
     const lefts = ps.map((it) => pis.filter((pi) => !qDone(it.label, subA(it.label, pi), pi)));
     const k0 = Math.max(0, lefts.findIndex((l) => l.length));
     const firstOpen = ps[k0];
-    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ': ' + (pis.length - lefts[k].length) + ' of ' + pis.length + ' answered').join(' · '), indent: true,
+    return { id: 'parts:' + el.label, label: 'Parts of ' + el.label, status: ps.map((it, k) => it.label + ': ' + (pis.length - lefts[k].length) + ' of ' + pis.length + ' answered' + byWordsNote(it.label, subA(it.label, 1), pis)).join(' · '), indent: true,
       auto: lefts.every((l) => !l.length), manual: true, go: { kind: 'sub', label: firstOpen.label, ei: s.elements.indexOf(el), pis: lefts[k0].length ? lefts[k0] : pis } };
   };
   const touches = (l, X) => l === X || String(l).indexOf(X + '.') === 0;
@@ -26530,19 +26533,19 @@ async function gdcModel(overlay) {
           const left = PIS.filter((pi) => !qDone(lab, subA(lab, pi), pi));
           // v8.5.4: Words is answered by the part's word notes: say so, or a word note seems to
           // answer a question you never wrote in.
-          const byWords = PIS.includes(1) && !filled(subA(lab, 1)) && qDone(lab, subA(lab, 1), 1);
+          const byWords = !!byWordsNote(lab, subA(lab, 1), PIS);
           // v8.3.1: these are the part's questions (boxes to write in), not words: say so.
           stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: PIS.length - left.length, of: PIS.length, note: byWords ? 'Words: from word study' : '',
-            done: !left.length || !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
+            done: !left.length || !!marks['parts:' + el.label], ticked: !!left.length && !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
         });
         parts.forEach((lab) => {
           const a = aims.find((x) => x.id === 'aim:' + lab);
-          if (a) stages.push({ name: parts.length > 1 ? lab + ' comparisons read' : 'comparisons read', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], go: a.go });
+          if (a) stages.push({ name: parts.length > 1 ? lab + ' comparisons read' : 'comparisons read', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], ticked: !a.auto && !!marks[a.id], go: a.go });
         });
         if (pk) {
           const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
           stages.push({ name: 'written together', n: PAIR_NOW.length - left.length, of: PAIR_NOW.length,
-            done: !left.length || !!marks['pp:' + pk], go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
+            done: !left.length || !!marks['pp:' + pk], ticked: !!left.length && !!marks['pp:' + pk], go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
         }
         const nextSt = stages.find((x) => !x.done) || stages[0];
         // "2 of 4 questions answered", not "notes 2/4" (which read like a count of words).
@@ -26552,8 +26555,9 @@ async function gdcModel(overlay) {
         const st0 = stages.find((x) => !x.done);
         // v8.5.4: every stage, in order, so a count never seems to jump: when the questions are done
         // the line shows them ticked and the next stage after them.
-        const doneTxt = (x) => '✓ ' + x.name.replace(/^(\S*\d\S*) /, '$1: ');
-        const fullName = stages.map((x) => (x.done ? doneTxt(x) : stTxt(x)) + (x.note && !x.done ? ' (' + x.note + ')' : '')).join(', ');
+        // v8.5.5: ticked by hand before every box was written: the tick and what is really there.
+        const doneTxt = (x) => '✓ ' + (x.ticked ? stTxt(x) : x.name.replace(/^(\S*\d\S*) /, '$1: '));
+        const fullName = stages.map((x) => (x.done ? doneTxt(x) : stTxt(x)) + ((t) => (t.length ? ' (' + t.join('; ') + ')' : ''))([x.ticked ? 'ticked done' : '', x.note && (!x.done || x.ticked) ? x.note : ''].filter(Boolean))).join(', ');
         return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
           nextName: st0 ? stTxt(st0) : '', fullName,
           status: stages.map((x) => (x.done ? '✓ ' + x.name : stTxt(x))).join(' · '),
@@ -26720,12 +26724,15 @@ function gdcMergeSteps(g, marks, old) {
     const els = name.split(' / ');
     const short = (it) => {
       const id = String(it.id);
+      // v8.5.5: ticked by hand while not finished: keep the count, so ✓ never reads as all written.
+      const tick = it.done && !it.auto && marks[it.id] && it.status && /\d+ of \d+/.test(it.status) ? ' (ticked done; ' + String(it.status).replace(/ · next: .*$/, '') + ')' : '';
+      if (tick && /^(el|vs|words):/.test(id)) return (/^el:/.test(id) ? id.slice(3) : /^vs:/.test(id) ? 'against the chapter' : 'words') + tick;
       if (/^rd:/.test(id)) return 'read ' + id.slice(3);
       if (/^side:/.test(id)) return 'side by side';
       if (/^words:/.test(id)) return 'words' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^vs:/.test(id)) return 'against the chapter' + (it.done ? '' : it.status ? ': ' + it.status : '');
       if (/^el:/.test(id)) return id.slice(3) + (it.done ? '' : ': ' + String(it.status || '').replace(/ · next: .*$/, ''));
-      if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done ? '' : it.fullName ? ': ' + it.fullName : it.nextName ? ': ' + it.nextName : '');
+      if (/^part:/.test(id)) return it.label.replace(/ beside .*$/, '') + (it.done && it.auto ? '' : it.fullName ? ': ' + it.fullName + (it.done ? ' (ticked done)' : '') : it.nextName ? ': ' + it.nextName : '');
       return it.label + (it.done ? '' : it.status ? ' (' + it.status + ')' : '');
     };
     const label = x.k === 'look' ? (els.length > 1 ? 'Read ' + els.join(' and ') + ', then side by side' : 'Read ' + name)

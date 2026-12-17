@@ -1,3 +1,8 @@
+## New in 8.5.6
+- Every Guided line that counts a section's or part's questions says when **Words** was answered by your word notes: "B and B′, each on its own", "X as a whole", "Parts of X" (Story order), as well as "The parts".
+- A step you ticked done by hand keeps its count: "✓ 1 of 5 questions answered (ticked done)", not "✓ questions answered", so a tick never reads as all written. Pairs and Story order now agree on these counts.
+- Added checks/guided-counts.js, which fails if a Guided count stops saying where it comes from.
+
 ## New in 8.5.5
 - Guided, **The parts** line: each part now shows all its steps in order (questions answered, comparisons read, written together), with finished ones ticked. Before, it showed only the current step, so when a part's questions were done the count seemed to jump to "1 of 3 comparisons read".
 - A part's **Words** question is answered by your word notes for that part, and the line now says so ("Words: from word study"). That is why working on a word can raise "questions answered" without your writing in the part's boxes.
