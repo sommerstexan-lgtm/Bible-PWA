@@ -6773,3 +6773,9 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gn-check-to { font-weight: 600; white-space: nowrap; }
 .gn-check button { min-height: 34px; padding: 4px 10px; margin: 2px 4px 2px 0; font-size: 0.9rem; }
 .gn-check-note { margin: 0; opacity: 0.85; }
+/* v8.11.7: while the check list is open it keeps its room (it was squeezed out of sight on a laptop screen);
+   the note box gets smaller and Insert verses / images wait until Close. */
+.gn-split-panel .gn-check { flex: 0 0 auto; max-height: 32vh; margin: 6px 0 0; }
+.gn-editor:has(.gn-check:not([hidden])) textarea#gn-text { min-height: 4.5rem; }
+.gn-editor:has(.gn-check:not([hidden])) .insert-verses-btn,
+.gn-editor:has(.gn-check:not([hidden])) .note-images-block { display: none; }

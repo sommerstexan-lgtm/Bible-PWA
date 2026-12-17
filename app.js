@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.6';
+const APP_VERSION = '8.11.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20019,6 +20019,11 @@ function openGeneralNoteEditor(existing, opts = {}) {
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an), not every grammar rule. Reading the note aloud with ▶ Listen catches the rest.</p>');
     gnCheckEl._list = list;
+    // v8.11.7: the list is under the note: bring it into view, and say what was found.
+    if (fresh) {
+      requestAnimationFrame(() => { try { gnCheckEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} });
+      showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the note.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
+    }
   }
   function gnCheckApply(xs) {
     const ta = $('#gn-text', overlay);
@@ -20041,8 +20046,8 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const act = b.dataset.gc;
       if (act === 'close') { gnCheckEl.hidden = true; gnCheckEl.innerHTML = ''; return; }
       if (act === 'all') gnCheckApply(list);
-      else if (act === 'fix' && x) { gnCheckApply([x]); taSelectAt(ta, x.start, x.start + x.to.length); }
-      else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
+      else if (act === 'fix' && x) gnCheckApply([x]);
+      else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
       else if (act === 'skip' && x) gnCheckSkip.add(x.from + '|' + x.start);
       else if (act === 'ok' && x) wcAddOk(x.word);
       gnCheckPaint(false);

@@ -1,3 +1,7 @@
+## New in 8.11.7 — ✓ Check writing shows its list
+
+- On a laptop screen the list of findings opened squeezed shut under the note, so it looked as if nothing happened. Now the list keeps its room (the note box gets smaller, Insert verses and images wait until Close) and a message says how many things were found.
+
 ## New in 8.11.6 — Fix a slip where you see it; ✓ Check writing
 
 - **Edit goes to the spot.** While reading a General Note, tap a word (or select some words, or Find them) and tap **Edit**: the note opens with those words selected and in view. Type the fix.
