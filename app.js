@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.7.1';
+const APP_VERSION = '8.8.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8715,6 +8715,12 @@ function wireEchoChips(cmp) {
       escapeHtml(parts.map((p) => p.label + ': ' + p.n + (p.n === 1 ? ' time' : ' times')).join(' · ')) + '</span>' +
       '<button type="button" class="tray-x tray-done" aria-label="Done" title="Your notes save as you type. Done closes this and clears the marks.">Done ✓</button></div>';
     summary.hidden = false;
+    // v8.8.0: the word you tapped: its Hebrew, without leaving Shape.
+    const ht = cmp._hebTap;
+    if (ht && ht.word && String(pick.text || '').toLowerCase() === ht.word.toLowerCase()) {
+      $('.tray-top', summary).insertAdjacentHTML('beforeend', '<button type="button" class="tray-heb">🔤 Hebrew</button>');
+      $('.tray-heb', summary).onclick = (ev) => { ev.stopPropagation(); openWordStudy(ht.word, ht.key, ht.start, { guided: true }); };
+    }
     $('.tray-x', summary).onclick = (ev) => { ev.stopPropagation(); reset(); };
     if (cmp._wsOffer) cmp._wsOffer(summary, pick.text, sectLabel, pick);
   };
@@ -8795,6 +8801,7 @@ function wireEchoChips(cmp) {
     textEl.classList.add('shape-tappable');
     textEl.addEventListener('click', (ev) => {
       if (ev.target.closest && ev.target.closest('.shape-vn')) return;
+      try { cmp._hebTap = glWordAt(ev, textEl); } catch (_) { cmp._hebTap = null; } // v8.8.0
       const sel = selectedIn(textEl);
       pickText(sel || wordAt(ev.clientX, ev.clientY), label);
     });
@@ -27078,7 +27085,7 @@ function gdcFocusVersesHtml(overlay, r) {
         const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
         return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
       }).join('') + '</div>';
-    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + '</summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
+    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + ' <span class="gl-heb-hint">· tap a word for its Hebrew</span></summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }
 // v8.6.1: what the text around a box says. A question like "Connects — how it ties to what comes
@@ -27121,7 +27128,7 @@ function gdcAroundHtml(overlay, r, q) {
         const pickVs = dir === 'before' ? vs.slice(-NEAR) : vs.slice(0, NEAR);
         const lines = pickVs.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('');
         const where = (dir === 'before' ? 'the end of ' : 'the start of ') + xb.name + ' ' + x.chapter;
-        return '<div class="gfx-nb"><div class="gfx-vh">' + head + escapeHtml(where) + ' <span>' + (dir === 'before' ? 'last' : 'first') + ' ' + pickVs.length + ' verses</span> ' +
+        return '<div class="gfx-nb" data-gl-key="' + attrEsc(xb.id + '.' + x.chapter) + '"><div class="gfx-vh">' + head + escapeHtml(where) + ' <span>' + (dir === 'before' ? 'last' : 'first') + ' ' + pickVs.length + ' verses</span> ' +
           glBtnHtml(xb.id, x.chapter, [pickVs[0].number + '-' + pickVs[pickVs.length - 1].number], '') + ' ' + glBtnHtml(xb.id, x.chapter, ['1-999'], 'the whole chapter', 'Whole chapter') + '</div>' + lines + '</div>';
       }
       const mp = mainOf(x.label, x.part);
@@ -27226,7 +27233,7 @@ function gdcSummaryAroundHtml(overlay, r, q) {
       const prev = chapter > 1 ? { b: book, c: chapter - 1 } : (bi > 0 && nums(books[bi - 1]).length ? { b: books[bi - 1], c: Math.max(...nums(books[bi - 1])) } : null);
       const next = nums(book).some((n) => n > chapter) ? { b: book, c: chapter + 1 } : (bi >= 0 && books[bi + 1] && nums(books[bi + 1]).length ? { b: books[bi + 1], c: Math.min(...nums(books[bi + 1])) } : null);
       const across = (x, end) => { if (!x) return ''; const xv = chapterVerses(x.b, x.c); if (!xv.length) return ''; const pick = end ? xv.slice(-3) : xv.slice(0, 3);
-        return '<details class="gfx-nb-all"><summary>' + (end ? 'The end of ' : 'The start of ') + escapeHtml(x.b.name + ' ' + x.c) + ' ' + glBtnHtml(x.b.id, x.c, [pick[0].number + '-' + pick[pick.length - 1].number], '') + '</summary>' + pick.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('') + '</details>'; };
+        return '<details class="gfx-nb-all" data-gl-key="' + attrEsc(x.b.id + '.' + x.c) + '"><summary>' + (end ? 'The end of ' : 'The start of ') + escapeHtml(x.b.name + ' ' + x.c) + ' ' + glBtnHtml(x.b.id, x.c, [pick[0].number + '-' + pick[pick.length - 1].number], '') + '</summary>' + pick.map((v) => '<p class="gfx-v"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('') + '</details>'; };
       inner = '<div class="gl-row">' + glBtnHtml(book.id, chapter, ['1-999'], 'the whole chapter', 'Whole chapter') + '</div>' +
         '<div class="gfx-nb-mp"><b>🔑 Your key verse, v. ' + key + ':</b> ' + escapeHtml(kv ? kv.text : '') + ' ' + glBtnHtml(book.id, chapter, [String(key)], 'the key verse') + '</div>' +
         (which === 'before' || !before.length ? across(prev, true) : '') +
@@ -29434,6 +29441,165 @@ function glScan() {
   narr.onChange(glPaint);
   later();
 })();
+// ----- Hebrew at a tap (v8.8.0) -----
+// Studying in Guided, a word's Hebrew is one tap away: tap any word in the verses Guided shows
+// and the same word card as the main page opens on top (the Hebrew word, its meaning, BDB, the
+// other verses with that Hebrew word). × brings you back to your box as you left it. In the card,
+// ✍️ Add to my answer puts the word and its Hebrew where your cursor was, and the other verses open
+// in place (with Listen) instead of taking you away to the reader.
+const GL_NUM_SEL = 'sup, .shape-vn, .cm-vn, .gd-vn, .vsc-v, .ws-vn, .ws-ed-vn';
+function glHebBlock(t) {
+  const b = t.closest && t.closest('.gfx-v, .cm-verses, .gd-verses p, .cs-verse-text, .rep-text, .vsc-clip, .shape-card-text');
+  if (b) return b;
+  // A word-hit line: a list item or paragraph that starts with its verse number.
+  const li = t.closest && t.closest('li, p');
+  if (li && li.querySelector(':scope > .ws-vn, :scope > .ws-ed-vn')) return li;
+  return null;
+}
+// The word under a tap in a block of verses: { word, key, start } (start: where the word begins
+// in the verse's own text), or null.
+function glWordAt(ev, block) {
+  let node = null, off = 0;
+  if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(ev.clientX, ev.clientY); if (p) { node = p.offsetNode; off = p.offset; } }
+  else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(ev.clientX, ev.clientY); if (r) { node = r.startContainer; off = r.startOffset; } }
+  if (!node || node.nodeType !== 3 || !block.contains(node)) return null;
+  if (node.parentElement.closest(GL_NUM_SEL + ', button')) return null;
+  // Walk the block's text: a verse number starts a new verse; the tapped verse's text is gathered.
+  const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  let n = 0, R = '', local = -1;
+  while (w.nextNode()) {
+    const tn = w.currentNode;
+    const pe = tn.parentElement;
+    if (pe.closest('button')) continue;
+    const numEl = pe.closest(GL_NUM_SEL);
+    if (numEl && block.contains(numEl)) {
+      if (local >= 0) break;
+      const v = parseInt(String(tn.nodeValue).replace(/^\D+/, ''), 10);
+      if (v > 0) { n = v; R = ''; }
+      continue;
+    }
+    if (tn === node) local = R.length + off;
+    R += tn.nodeValue;
+  }
+  if (local < 0) return null;
+  if (!n) { const row = block.closest('[data-verse]'); n = row ? Number(row.dataset.verse) : 0; }
+  const rowKey = block.closest('.cs-row[data-key]');
+  let key = rowKey ? rowKey.dataset.key : '';
+  if (!key) { const where = glChapterFor(block); if (!where || !n) return null; key = bible.verseKey(where.bookId, where.c, n); }
+  const pk = bible.parseKey(key);
+  const T = bible.getVerseText(books, pk.bookId, pk.chapter, pk.verse) || '';
+  if (!T) return null;
+  // Where the tap falls in the verse's own text (a clip is found inside it).
+  const lead = R.length - R.replace(/^\s+/, '').length;
+  const shown = R.trim().replace(/^…\s*/, '').replace(/\s*…$/, '');
+  const cut = R.trim().startsWith('…') ? (R.trim().match(/^…\s*/)[0].length) : 0;
+  let at = -1;
+  const base = shown ? T.indexOf(shown) : -1;
+  if (base >= 0) at = base + (local - lead - cut);
+  const isW = (ch) => /[A-Za-z’']/.test(ch || '');
+  if (at < 0 || at > T.length || (!isW(T[at]) && !isW(T[at - 1]))) {
+    // Fall back on the word itself, the nearest place it stands in the verse.
+    let a = local, b = local;
+    while (a > 0 && isW(R[a - 1])) a--;
+    while (b < R.length && isW(R[b])) b++;
+    const wd = R.slice(a, b).replace(/^['’]+|['’]+$/g, '');
+    if (!wd) return null;
+    const re = new RegExp('\\b' + wd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g');
+    let best = -1, m;
+    while ((m = re.exec(T))) { if (best < 0 || Math.abs(m.index - (local - lead)) < Math.abs(best - (local - lead))) best = m.index; }
+    if (best < 0) return null;
+    return { word: wd, key, start: best };
+  }
+  let s = at, e = at;
+  if (!isW(T[s]) && isW(T[s - 1])) s--;
+  while (s > 0 && isW(T[s - 1])) s--;
+  while (e < T.length && isW(T[e])) e++;
+  const word = T.slice(s, e).replace(/^['’]+|['’]+$/g, '');
+  if (!word) return null;
+  return { word, key, start: s + (T.slice(s, e).length - T.slice(s, e).replace(/^['’]+/, '').length) };
+}
+// The box you were writing in: Add to my answer puts the word there, at the cursor.
+let glLastBox = null;
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'TEXTAREA' && t.closest('.overlay') && !t.closest('.gl-heb-pop')) glLastBox = { ta: t, at: t.selectionStart };
+});
+document.addEventListener('selectionchange', () => {
+  const t = document.activeElement;
+  if (glLastBox && t === glLastBox.ta) glLastBox.at = t.selectionStart;
+});
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (!t || !t.closest || e.defaultPrevented) return;
+  if (t.closest('button, a, textarea, input, select, summary, label, .gl-listen')) return;
+  const block = glHebBlock(t);
+  if (!block || block.closest('.shape-card-text')) return; // Shape: a tap marks repeats; its tray has 🔤 Hebrew
+  if (!block.closest('.overlay')) return; // the main page has its own word taps
+  const sel = window.getSelection && window.getSelection();
+  if (sel && !sel.isCollapsed && String(sel).trim()) return; // selecting text (to color it): leave it be
+  let hit = null;
+  try { hit = glWordAt(e, block); } catch (err) { console.error('Hebrew tap:', err); }
+  if (!hit) return;
+  e.preventDefault();
+  openWordStudy(hit.word, hit.key, hit.start, { guided: true });
+});
+function glWordPopupGuided(overlay, info) {
+  overlay.classList.add('gl-heb-pop');
+  overlay.style.zIndex = '10080'; // above the one-box writer and Word study
+  const panel = overlay.querySelector('.panel');
+  if (!panel) return;
+  const e = info.ids && info.ids[0] && info.packs && info.packs.gloss ? (info.packs.gloss[info.ids[0]] || {}) : null;
+  const pk = info.verseKey ? bible.parseKey(info.verseKey) : null;
+  const where = pk ? narrBookName(pk.bookId) + ' ' + pk.chapter + ':' + pk.verse : '';
+  // The first sense, past Strong's lead-in words ("properly, an expanse" -> "an expanse").
+  const short = e ? String(strongsShortGloss(info.ids[0]) || e.gloss || '').replace(/^\s*((properly|literally|figuratively|by implication|by extension|i\.\s?e\.|a primitive root|from H\d+)[,;:]?\s*)+/i, '')
+    .split(/[;,(]/)[0].replace(/[…\s]+$/, '').trim() : '';
+  const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', “' + short + '”' : '') + ')' : '');
+  const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
+  const bar = document.createElement('div');
+  bar.className = 'gl-heb-bar';
+  bar.innerHTML = '<span class="gl-heb-where">' + escapeHtml(where) + '</span>' +
+    (box ? '<button type="button" class="gl-heb-use" title="Put this in the box you were writing in, where your cursor was">✍️ Add to my answer</button>' : '') +
+    '<button type="button" class="gl-heb-back">↩ Back to my study</button>';
+  const head = panel.firstElementChild;
+  if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.appendChild(bar);
+  if (e) bar.insertAdjacentHTML('afterend', '<p class="gl-heb-line">' + escapeHtml(line) + '</p>');
+  $('.gl-heb-back', bar).onclick = () => closeOverlay(overlay);
+  const use = $('.gl-heb-use', bar);
+  if (use) use.onclick = () => {
+    const ta = box.ta;
+    const at = Math.max(0, Math.min(ta.value.length, Number.isFinite(box.at) ? box.at : ta.value.length));
+    const before = ta.value.slice(0, at), after = ta.value.slice(at);
+    const ins = (before && !/\s$/.test(before) ? ' ' : '') + line + (after && !/^\s/.test(after) ? ' ' : '');
+    ta.value = before + ins + after;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    glLastBox.at = at + ins.length;
+    closeOverlay(overlay);
+    try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {}
+    showAppStatus('Added to your answer: ' + line, 'ok');
+  };
+}
+// The other verses with the same Hebrew word open right here, to read or hear, instead of taking
+// you away from your study.
+function glWordPopupOcc(overlay) {
+  $$('.strong-occ', overlay).forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.preventDefault();
+      const key = btn.dataset.key;
+      if (!key) return;
+      const host = btn.closest('.occ-with-collect') || btn;
+      const nx = host.nextElementSibling;
+      if (nx && nx.classList.contains('gl-occ-peek')) { nx.remove(); return; }
+      const pk = bible.parseKey(key);
+      const text = bible.getVerseText(books, pk.bookId, pk.chapter, pk.verse) || '';
+      const hl = btn.dataset.hl || '';
+      let html = escapeHtml(text);
+      if (hl) { const i = text.toLowerCase().indexOf(hl.toLowerCase()); if (i >= 0) html = escapeHtml(text.slice(0, i)) + '<mark>' + escapeHtml(text.slice(i, i + hl.length)) + '</mark>' + escapeHtml(text.slice(i + hl.length)); }
+      host.insertAdjacentHTML('afterend', '<div class="gl-occ-peek"><b>' + escapeHtml(narrBookName(pk.bookId) + ' ' + pk.chapter + ':' + pk.verse) + '</b> ' +
+        glBtnHtml(pk.bookId, pk.chapter, [String(pk.verse)], 'this verse') + '<div>' + html + '</div></div>');
+    };
+  });
+}
 function narrListenPieces(pieces, title, missing) {
   if (!pieces.length) {
     showAppStatus(missing && missing.length ? 'Not loaded on this device: ' + missing.join(', ') + '.' : 'Nothing to read.', 'fail');
@@ -32760,7 +32926,7 @@ function openSubjectList(opts) {
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 
-async function openWordStudy(word, verseKey, startOffset) {
+async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
   const clean = (word || '').trim();
   if (!clean) return;
 
@@ -32775,8 +32941,10 @@ async function openWordStudy(word, verseKey, startOffset) {
   const markStart = look && hasStartOffset && verseText.slice(look.start, look.end) === look.text ? look.start : (hasStartOffset ? startOffset : -1);
   const markEnd = look && markStart === look.start ? look.end : (hasStartOffset ? startOffset + clean.length : -1);
 
-  const bookMeta = currentBookId ? books.find(b => b.id === currentBookId) : null;
-  const bookName = bookMeta ? bookMeta.name : (currentBookId || 'this book');
+  // v8.8.0: the book of the tapped verse (in Guided it is not always the chapter in the reader).
+  const homeBookId = (verseKey && bible.parseKey(verseKey).bookId) || currentBookId;
+  const bookMeta = homeBookId ? books.find(b => b.id === homeBookId) : null;
+  const bookName = bookMeta ? bookMeta.name : (homeBookId || 'this book');
 
   let title = clean;
   if (look && /\s/.test(look.text)) title = look.text;
@@ -32811,7 +32979,7 @@ async function openWordStudy(word, verseKey, startOffset) {
         verse: parsed.verse,
         snippet: surface
       };
-      if (parsed.bookId === currentBookId) bookHits.push(row);
+      if (parsed.bookId === homeBookId) bookHits.push(row);
       else otherHits.push(row);
     }
     bookHits.sort((a, b) => noteCanonRank(a.key) - noteCanonRank(b.key));
@@ -32914,8 +33082,9 @@ async function openWordStudy(word, verseKey, startOffset) {
     </div>
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
-  bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset) });
-  bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset) });
+  bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
+  bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
+  if (wsOpts.guided) glWordPopupGuided(overlay, { word: clean, verseKey, ids, packs });
 
   const importBtn = $('#strong-import-now', overlay);
   if (importBtn) importBtn.onclick = () => { closeOverlay(overlay); openImportLexicon(); };
@@ -32939,6 +33108,7 @@ async function openWordStudy(word, verseKey, startOffset) {
     };
   }
   bindOccClicks(overlay);
+  if (wsOpts.guided) glWordPopupOcc(overlay);
 }
 
 // v7.9.0: key words from the structure. The phrases your outline and its study notes quote

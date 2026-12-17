@@ -1,3 +1,10 @@
+## New in 8.8.0 — Hebrew at a tap, without leaving your study
+- **Tap any word** in the verses Guided shows: the writing box (The verses, Before and after, the center, the overview), Chapter study's verse list, the story page, Repeats, the read-through step, and the word lines in Word study and Against the whole chapter. The same word card as the main page opens on top: the Hebrew word and its Strong's number, its meaning, Brown-Driver-Briggs, and the other verses with the same Hebrew word.
+- At the top of the card: the verse, a one-line summary (strengthened (H2388 חָזַק chazaq, “to strengthen”)), **✍️ Add to my answer** (puts that line in the box you were writing in, where your cursor was) and **↩ Back to my study**. × also goes back: your box is just as you left it.
+- The other verses with the same Hebrew word open **in place** in the card (with 🔊 Listen) instead of taking you away to the reader.
+- **Shape:** a tap still marks the word's repeats; the tray at the bottom now has **🔤 Hebrew** for the word you tapped.
+- Under "The verses": "tap a word for its Hebrew", so it is easy to remember.
+
 ## New in 8.7.1 — Listen reads only what is shown
 - A section that holds half a verse (B′ 5b) is read **only that half**: the bright words, never the dimmed half, and not the other half "for context". The same on every Listen button: Chapter study cards, the writing box, Before and after, the center, the overview, Shape, Repeats, the story page, and Side by side.
 - A word's line in Word study and Against the whole chapter reads exactly the words on that line.
