@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.9.1';
+const APP_VERSION = '8.10.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1930,6 +1930,7 @@ function sbClockHtml() {
     '<div class="sb-clock-panel" id="sb-alarm-panel" hidden>' +
       '<div class="sb-panel-h">' + SB_ICON.alarm + ' Alarm</div>' +
       '<div class="sb-alarm-state" id="sb-alarm-state" hidden></div>' +
+      '<input type="text" id="sb-alarm-note" class="alarm-note-in" maxlength="' + ALARM_NOTE_MAX + '" placeholder="What you need to do" aria-label="What you need to do when the alarm rings" autocomplete="off" data-nospell>' +
       '<div class="sb-clock-presets">' + [[15, 'In 15m'], [30, 'In 30m'], [60, 'In 1h']].map(([m, l]) => '<button type="button" class="sb-clock-chip" data-in="' + m + '">' + l + '</button>').join('') + '</div>' +
       // Plain choices, not the browser's time box: it can look filled in while holding no time,
       // and it may show 24-hour time (02:30 = 2:30 AM).
@@ -2011,8 +2012,52 @@ function sbClockRing(msg) {
 }
 function sbClockStop() {
   clearInterval(sbClock.ringTimer); sbClock.ringTimer = null;
+  clearInterval(sbClock.sayTimer); sbClock.sayTimer = null;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (_) {}
   const ring = document.getElementById('sb-clock-ring');
   if (ring) ring.hidden = true;
+  const big = document.getElementById('alarm-card');
+  if (big) big.remove();
+}
+// v8.10.0: when the alarm rings: a big card in the middle of the screen with the time and what you
+// need to do, read aloud. The beeping stops after a minute, as before, but the card stays (and
+// says it again every two minutes) until you tap Stop: deep in study, a beep alone is easy to miss.
+// "5 more min" rings again in five minutes with the same words.
+function sbAlarmSay(text) {
+  try {
+    if (!window.speechSynthesis || !text) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const want = localStorage.getItem('kjv-narrator-voice') || '';
+    const v = speechSynthesis.getVoices().find((x) => x.name === want) || speechSynthesis.getVoices().find((x) => /^en/i.test(x.lang));
+    if (v) u.voice = v;
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+function sbAlarmRing(at, note) {
+  sbClockRing('⏰ Alarm: ' + sbAlarmLabel(at) + (note ? ' — ' + note : ''));
+  const small = document.getElementById('sb-clock-ring');
+  if (small) small.hidden = true; // the big card takes its place
+  document.querySelectorAll('#alarm-card').forEach((x) => x.remove());
+  const card = document.createElement('div');
+  card.id = 'alarm-card';
+  card.className = 'alarm-card';
+  card.setAttribute('role', 'alertdialog');
+  card.setAttribute('aria-modal', 'true');
+  card.innerHTML = '<div class="alarm-card-box"><div class="alarm-card-time">⏰ ' + escapeHtml(sbAlarmLabel(at)) + '</div>' +
+    (note ? '<div class="alarm-card-lead">Time to</div><div class="alarm-card-note">' + escapeHtml(note) + '</div>' : '<div class="alarm-card-note">Time to stop</div>') +
+    '<div class="alarm-card-btns"><button type="button" class="alarm-card-more">5 more min</button><button type="button" class="alarm-card-stop">Stop</button></div></div>';
+  document.body.appendChild(card);
+  const spoken = 'It is ' + sbAlarmLabel(at).replace(/:00(?=\s)/, '') + '. ' + (note ? 'Time to: ' + note + '.' : 'Time to stop.');
+  sbAlarmSay(spoken);
+  clearInterval(sbClock.sayTimer);
+  let says = 0;
+  sbClock.sayTimer = setInterval(() => { if (++says > 5 || !document.getElementById('alarm-card')) { clearInterval(sbClock.sayTimer); return; } sbClockBeep(); sbAlarmSay(spoken); }, 120000);
+  card.querySelector('.alarm-card-stop').onclick = () => sbClockStop();
+  card.querySelector('.alarm-card-more').onclick = () => { sbClockStop(); sbAlarmSet(sbHHMM(new Date(Date.now() + 5 * 60000)), note); };
+  const stopBtn = card.querySelector('.alarm-card-stop');
+  try { stopBtn.focus(); } catch (_) {}
 }
 
 function sbClockTick() {
@@ -2066,8 +2111,10 @@ function sbClockTick() {
       localStorage.removeItem('kjv-alarm-set');
       if (aSpan) aSpan.textContent = '';
       aBtn && aBtn.classList.remove('is-on');
+      const note = sbAlarmNote();
+      sbAlarmNoteSet('');
       sbClockSyncPanels();
-      sbClockRing('⏰ Alarm: ' + sbAlarmLabel(at));
+      sbAlarmRing(at, note);
     } else if (setOn && now.getTime() - due.getTime() >= 12 * 3600e3) {
       localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
     }
@@ -2127,7 +2174,7 @@ function sbAlarmStatePaint() {
   const due = sbAlarmDue(at);
   const tomorrow = due.getDate() !== new Date().getDate();
   el.hidden = false;
-  el.textContent = '● Set for ' + sbAlarmLabel(at) + (tomorrow ? ' tomorrow' : '') + ' · ' + sbInFmt(due.getTime() - Date.now());
+  el.textContent = '● Set for ' + sbAlarmLabel(at) + (tomorrow ? ' tomorrow' : '') + ' · ' + sbInFmt(due.getTime() - Date.now()) + (sbAlarmNote() ? ' · ' + sbAlarmNote() : '');
 }
 // Fill the hour/minute/AM-PM choices: the alarm if one is set, else 5 minutes from now (to the next 5).
 function sbAlarmFill(pre = 'sb') {
@@ -2138,6 +2185,8 @@ function sbAlarmFill(pre = 'sb') {
   const H = document.getElementById(pre + '-alarm-h'), M = document.getElementById(pre + '-alarm-m'), A = document.getElementById(pre + '-alarm-ap');
   if (!H || !M || !A) return;
   H.value = String(h % 12 || 12); M.value = String(m); A.value = h < 12 ? 'AM' : 'PM';
+  const N = document.getElementById(pre + '-alarm-note');
+  if (N) N.value = at ? sbAlarmNote() : (N.value || '');
 }
 
 // The timer and alarm actions, shared by the sidebar and the time bar (v8.3.0).
@@ -2173,17 +2222,26 @@ function sbTimerCancel() {
   showAppStatus('Timer cancelled.', 'done');
 }
 function sbHHMM(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-function sbAlarmSet(v) {
+// v8.10.0: a few words with the alarm: what you need to do when it rings ("Lunch with Mary").
+// Shown beside the alarm in the time bar the whole time, and big (and spoken) when it rings.
+const ALARM_NOTE_MAX = 40;
+function sbAlarmNote() { try { return localStorage.getItem('kjv-alarm-note') || ''; } catch (_) { return ''; } }
+function sbAlarmNoteSet(t) {
+  const v = String(t || '').replace(/\s+/g, ' ').trim().slice(0, ALARM_NOTE_MAX);
+  try { if (v) localStorage.setItem('kjv-alarm-note', v); else localStorage.removeItem('kjv-alarm-note'); } catch (_) {}
+}
+function sbAlarmSet(v, note) {
+  if (note !== undefined) sbAlarmNoteSet(note);
   localStorage.setItem('kjv-alarm', v);
   localStorage.setItem('kjv-alarm-set', String(Date.now()));
   sbClockBeepPrime();
   sbClockTick(); sbClockSyncPanels();
   // Nothing left to ring in: it was set for this very minute, and has just rung.
   if (!localStorage.getItem('kjv-alarm')) return;
-  showAppStatus('Alarm set for ' + sbAlarmLabel(v) + ' (' + sbInFmt(sbAlarmDue(v).getTime() - Date.now()) + ').', 'done');
+  showAppStatus('Alarm set for ' + sbAlarmLabel(v) + (sbAlarmNote() ? ': ' + sbAlarmNote() : '') + ' (' + sbInFmt(sbAlarmDue(v).getTime() - Date.now()) + ').', 'done');
 }
 function sbAlarmClear() {
-  localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set');
+  localStorage.removeItem('kjv-alarm'); localStorage.removeItem('kjv-alarm-set'); sbAlarmNoteSet('');
   sbClockTick(); sbClockSyncPanels();
   showAppStatus('Alarm cleared.', 'done');
 }
@@ -2211,7 +2269,12 @@ function wireSidebarClock() {
   document.getElementById('sb-st-save').addEventListener('click', sbStudySaveToNote);
   document.getElementById('sb-st-reset').addEventListener('click', sbStudyReset);
   document.getElementById('sb-timer-cancel').addEventListener('click', () => { tPanel.hidden = true; sbTimerCancel(); });
-  const setAlarmAt = (v) => { aPanel.hidden = true; sbAlarmSet(v); };
+  const setAlarmAt = (v) => { aPanel.hidden = true; sbAlarmSet(v, (document.getElementById('sb-alarm-note') || {}).value || ''); };
+  const sbNote = document.getElementById('sb-alarm-note');
+  if (sbNote) {
+    sbNote.addEventListener('input', () => { if (localStorage.getItem('kjv-alarm')) { sbAlarmNoteSet(sbNote.value); sbClockTick(); } });
+    sbNote.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setAlarm(); } });
+  }
   const setAlarm = () => {
     let h = Number(document.getElementById('sb-alarm-h').value) % 12;
     if (document.getElementById('sb-alarm-ap').value === 'PM') h += 12;
@@ -2245,7 +2308,7 @@ function installTimeBar() {
   bar.setAttribute('aria-label', 'Clock, study time, timer and alarm');
   const group = (k, name, acts) => '<div class="tb-group" data-g="' + k + '">' +
     '<button type="button" class="tb-main" data-tb-open="' + k + '" aria-expanded="false" aria-controls="tb-pop">' + SB_ICON[k] +
-    '<span class="tb-name">' + name + '</span><span class="tb-val"></span><span class="tb-state"></span></button>' + acts + '</div>';
+    '<span class="tb-name">' + name + '</span>' + (k === 'alarm' ? '<span class="tb-note"></span>' : '') + '<span class="tb-val"></span><span class="tb-state"></span></button>' + acts + '</div>';
   const act = (k, cls) => '<button type="button" class="tb-act ' + (cls || '') + '" data-tb="' + k + '"><span class="tb-sym" aria-hidden="true"></span><span class="tb-txt"></span></button>';
   bar.innerHTML = '<span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
     group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
@@ -2271,8 +2334,11 @@ function installTimeBar() {
     // Nothing done here counts as a tap or a key in the window underneath.
     ['click', 'mousedown', 'pointerdown', 'touchstart', 'keydown'].forEach((t) => el.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
   });
+  // v8.10.0: changing the words of an alarm already set keeps them at once.
+  pop.addEventListener('input', (e) => { if (e.target.id === 'tb-alarm-note' && localStorage.getItem('kjv-alarm')) { sbAlarmNoteSet(e.target.value); timeBarPaint(); } });
   pop.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.id === 'tb-timer-min') { e.preventDefault(); timeBarDo('timer-set', e.target); }
+    if (e.key === 'Enter' && e.target.id === 'tb-alarm-note') { e.preventDefault(); timeBarDo('alarm-set', e.target); }
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && timeBar.open) { e.stopPropagation(); e.preventDefault(); timeBarClose(); }
@@ -2290,12 +2356,13 @@ async function timeBarDo(what, btn) {
   else if (what === 'timer-go') sbTimerToggle();
   else if (what === 'timer-stop') { timeBarClose(); sbTimerCancel(); }
   else if (what === 'timer-set') { if (sbTimerStart(btn.dataset.min || document.getElementById('tb-timer-min').value)) timeBarClose(); }
-  else if (what === 'alarm-in') { timeBarClose(); sbAlarmSet(sbHHMM(new Date(Date.now() + Number(btn.dataset.min) * 60000))); }
+  else if (what === 'alarm-in') { const note = (document.getElementById('tb-alarm-note') || {}).value || ''; timeBarClose(); sbAlarmSet(sbHHMM(new Date(Date.now() + Number(btn.dataset.min) * 60000)), note); }
   else if (what === 'alarm-set') {
     const h = Number(document.getElementById('tb-alarm-h').value) % 12 + (document.getElementById('tb-alarm-ap').value === 'PM' ? 12 : 0);
     const v = String(h).padStart(2, '0') + ':' + String(document.getElementById('tb-alarm-m').value).padStart(2, '0');
+    const note = (document.getElementById('tb-alarm-note') || {}).value || '';
     timeBarClose();
-    sbAlarmSet(v);
+    sbAlarmSet(v, note);
   } else if (what === 'alarm-clear') { timeBarClose(); sbAlarmClear(); }
   timeBarPaint();
 }
@@ -2323,7 +2390,8 @@ function timeBarOpen(k) {
       '<div class="tb-row" data-when="on">' + btn('timer-go', '', 'primary') + btn('timer-stop', '■ Stop') + '</div>';
   } else {
     const opts = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
-    h += '<div class="tb-row">' + [[15, 'In 15 min'], [30, 'In 30 min'], [60, 'In 1 hour']].map(([m, l]) => btn('alarm-in', l, 'tb-chip', m)).join('') + '</div>' +
+    h += '<div class="tb-row"><input type="text" id="tb-alarm-note" class="alarm-note-in" maxlength="' + ALARM_NOTE_MAX + '" placeholder="What you need to do (e.g. Lunch with Mary)" aria-label="What you need to do when the alarm rings" autocomplete="off" data-nospell></div>' +
+      '<div class="tb-row">' + [[15, 'In 15 min'], [30, 'In 30 min'], [60, 'In 1 hour']].map(([m, l]) => btn('alarm-in', l, 'tb-chip', m)).join('') + '</div>' +
       '<div class="tb-row"><select id="tb-alarm-h" aria-label="Hour">' + opts(12, (i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>') + '</select><b>:</b>' +
       '<select id="tb-alarm-m" aria-label="Minute">' + opts(60, (i) => '<option value="' + i + '">' + String(i).padStart(2, '0') + '</option>') + '</select>' +
       '<select id="tb-alarm-ap" aria-label="AM or PM"><option value="AM">AM</option><option value="PM">PM</option></select></div>' +
@@ -2385,7 +2453,9 @@ function timeBarPaint() {
   const aMs = at ? sbAlarmDue(at).getTime() - now.getTime() : 0;
   const aM = Math.ceil(aMs / 60000);
   const aLeft = !at ? '' : aMs < 60000 ? 'under 1 min left' : aM < 60 ? aM + ' min left' : Math.floor(aM / 60) + ' h ' + (aM % 60) + ' min left';
-  paint('alarm', at ? 'is-run' : 'is-none', 'Alarm', at ? sbAlarmLabel(at) : '', aLeft.replace(/ left$/, ''), at ? 'Alarm at ' + sbAlarmLabel(at) + ', ' + aLeft : 'Set an alarm');
+  const aNote = at ? sbAlarmNote() : '';
+  paint('alarm', at ? 'is-run' : 'is-none', 'Alarm', at ? sbAlarmLabel(at) : '', aLeft.replace(/ left$/, ''), at ? 'Alarm at ' + sbAlarmLabel(at) + (aNote ? ': ' + aNote : '') + ', ' + aLeft : 'Set an alarm');
+  put(bar.querySelector('[data-g="alarm"] .tb-note'), aNote);
   if (timeBar.el.classList.contains('is-soon') !== !!(at && aMs < 5 * 60000)) timeBar.el.classList.toggle('is-soon');
   // The open panel
   if (!timeBar.open) return;
@@ -2402,6 +2472,8 @@ function timeBarPaint() {
     put($p('[data-tb="timer-go"]'), tp ? '▶ Resume' : '⏸ Pause');
   } else {
     put($p('#tb-pop-state'), at ? 'Set for ' + sbAlarmLabel(at) + ' · ' + aLeft : 'No alarm set');
+    const noteIn = $p('#tb-alarm-note');
+    if (noteIn && document.activeElement !== noteIn && at && noteIn.value !== sbAlarmNote()) noteIn.value = sbAlarmNote();
     hide($p('[data-tb="alarm-clear"]'), !at);
   }
 }
@@ -2509,7 +2581,7 @@ function sbClockStatusPaint() {
   if (tPaused) items.push(['timer', sbLeftFmt(tPaused) + ' paused', 'is-paused', 'Timer paused']);
   else if (tEnd && tEnd > Date.now()) items.push(['timer', sbLeftFmt(tEnd - Date.now()), 'is-on', 'Timer running']);
   const at = localStorage.getItem('kjv-alarm') || '';
-  if (at) items.push(['alarm', sbAlarmLabel(at), 'is-on', 'Alarm set for ' + sbAlarmLabel(at) + ', ' + sbInFmt(sbAlarmDue(at).getTime() - Date.now())]);
+  if (at) items.push(['alarm', sbAlarmLabel(at) + (sbAlarmNote() ? ' · ' + sbAlarmNote() : ''), 'is-on', 'Alarm set for ' + sbAlarmLabel(at) + (sbAlarmNote() ? ': ' + sbAlarmNote() : '') + ', ' + sbInFmt(sbAlarmDue(at).getTime() - Date.now())]);
   const key = sbStudyKey();
   const run = sbStudyRun();
   const ms = key ? sbStudyMs(key) : 0;

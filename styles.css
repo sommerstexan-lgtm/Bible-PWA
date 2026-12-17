@@ -6712,3 +6712,20 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gl-heb-prev { margin: 0 0 0.6rem; font-size: 0.9rem; }
 .gl-heb-prev > summary { cursor: pointer; color: var(--text-dim); }
 .gl-heb-pre { white-space: pre-wrap; font-family: inherit; margin: 0.3rem 0 0; padding: 0.4rem 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.04); line-height: 1.5; }
+/* v8.10.0: the alarm's words */
+.tb-note { font-weight: 800; color: #f4c430; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-note:empty { display: none; }
+.time-bar [data-g="alarm"]:has(.tb-note:not(:empty)) .tb-name { display: none; }
+@media (max-width: 860px) { .tb-note { max-width: 110px; } }
+.alarm-note-in { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #f4c430; background: var(--bg); color: var(--text); margin: 0.2rem 0 0.4rem; }
+.alarm-card { position: fixed; inset: 0; z-index: 20005; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(0,0,0,0.7); }
+.alarm-card-box { width: min(560px, 100%); text-align: center; padding: 1.6rem 1.4rem 1.3rem; border-radius: 18px; background: var(--bg-alt, #1b2333); border: 3px solid #f4c430; box-shadow: 0 12px 40px rgba(0,0,0,0.6); animation: alarm-pulse 1.6s ease-in-out infinite; }
+@keyframes alarm-pulse { 0%, 100% { box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 0 0 rgba(244,196,48,0.55); } 50% { box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 0 14px rgba(244,196,48,0); } }
+@media (prefers-reduced-motion: reduce) { .alarm-card-box { animation: none; } }
+.alarm-card-time { font-size: 1.5rem; font-weight: 800; color: #f4c430; margin-bottom: 0.6rem; }
+.alarm-card-lead { font-size: 1.05rem; color: var(--text-dim); }
+.alarm-card-note { font-size: clamp(2rem, 6vw, 3rem); font-weight: 800; line-height: 1.15; color: var(--text); margin: 0.2rem 0 1.2rem; word-break: break-word; }
+.alarm-card-btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+.alarm-card-btns button { min-height: 52px; min-width: 140px; font-size: 1.1rem; font-weight: 700; border-radius: 10px; cursor: pointer; }
+.alarm-card-stop { background: #f4c430; color: #111; border: 0; }
+.alarm-card-more { background: transparent; color: var(--text); border: 2px solid var(--border); }

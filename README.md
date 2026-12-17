@@ -1,3 +1,9 @@
+## New in 8.10.0 — The alarm says what it is for
+- The alarm panel (time bar, and the sidebar) has a box for **what you need to do**: a few words, up to 40 letters ("Lunch with Mary"). Set the alarm as before; the words go with it. Change them any time while it is set.
+- The time bar shows them beside the alarm the whole time you study: **Lunch with Mary 1:30 PM · 1 h 5 min left**.
+- When it rings, a **big card** fills the middle of the screen: the time, "Time to", and your words in large letters, read aloud ("It is 1:30 PM. Time to: Lunch with Mary."). The beeping stops after a minute as before, but **the card stays until you tap Stop**, and says it again every two minutes (up to five times), so it is not missed while you are deep in study.
+- **5 more min** on the card rings again in five minutes with the same words.
+
 ## New in 8.9.1 — Spelling help in Guided
 - Spelling help (Spellings: … while you type, Did you mean: … after a word) now shows in every Guided box. It was there, but hidden behind Chapter study and the writing box; it now sits on top of every screen.
 - In the writing box, a tapped spelling now goes into the box you see (and is saved). Before, the help followed the copy of your text kept in Chapter study's box behind it.
