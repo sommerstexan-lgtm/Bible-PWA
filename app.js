@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.2';
+const APP_VERSION = '8.11.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24958,10 +24958,28 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     if (lean) {
       const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
       const kvT = (m.overview.find((y) => y.i === 0) || {}).text || '';
+      // v8.11.3: your own words in full, each with ⬆ Use: it goes into the teaching point box.
       const brief = [];
-      if (kvT) brief.push('<li><b>🔑 Key verse</b> — ' + escapeHtml(first(kvT)) + '</li>');
-      m.sections.forEach((x) => { const t = first(main(x)); brief.push('<li><b>' + escapeHtml(x.label) + '</b> — ' + (t ? escapeHtml(t) : '<span class="cm-none">no main point yet</span>') + '</li>'); });
-      m.pairs.forEach((p) => { const a1 = p.answers.find((y) => y.i === 1) || p.answers.find((y) => y.i === 3); if (a1) brief.push('<li><b>' + escapeHtml(p.label) + ' together</b> — ' + escapeHtml(first(a1.text)) + '</li>'); });
+      const useTxt = [];
+      const row = (lab, text, quoteHtml) => {
+        const k = useTxt.push(String(text || '').trim()) - 1;
+        return '<li><b>' + lab + '</b> — ' + (quoteHtml || '') + (text ? '<span class="tp-brief-t">' + escapeHtml(String(text).trim()).replace(/\n/g, '<br>') + '</span> <button type="button" class="tp-use" data-k="' + k + '" title="Put this in the teaching point box">⬆ Use</button>' : '') + '</li>';
+      };
+      if (kvT) {
+        // The key verse box: the verse (its first line, when it starts with a reference), then what you wrote about it.
+        const lines = String(kvT).trim().split('\n');
+        const hasRef = /^\s*(?:[1-3]?\s?[A-Za-z][A-Za-z ]*\s\d+\s*:\s*\d+|vv?\.?\s*\d+)/.test(lines[0]) && lines.length > 1;
+        const comm = hasRef ? lines.slice(1).join('\n').trim() : '';
+        brief.push(row('🔑 Key verse', comm || kvT, comm ? '<span class="tp-brief-v">' + escapeHtml(lines[0]) + '</span><br><i>Your commentary:</i> ' : ''));
+      }
+      m.sections.forEach((x) => {
+        const t = main(x);
+        brief.push(t ? row(escapeHtml(x.label), t) : '<li><b>' + escapeHtml(x.label) + '</b> — <span class="cm-none">no main point yet</span></li>');
+        const sh = (x.answers.find((y) => y.i === 4) || {}).text || '';
+        if (sh) brief.push(row(escapeHtml(x.label) + ' shows', sh));
+      });
+      m.pairs.forEach((p) => { const a1 = p.answers.find((y) => y.i === 1) || p.answers.find((y) => y.i === 3); if (a1) brief.push(row(escapeHtml(p.label) + ' together', a1.text)); });
+      ov._tpUse = useTxt;
       html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
         '<textarea class="tp-text" rows="4" placeholder="Tap “Draft it from my notes”, or write: The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
         '<div class="tp-point-row"><button type="button" class="tp-draft-main">✍️ Draft it from my notes</button><span class="tp-note">a start made only from your own sentences: change it, shorten it, make it yours</span></div>' +
@@ -25072,6 +25090,20 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     $('.tp-point-all', body).onclick = () => openChapterPoints();
     // v8.11.2: a draft of the one teaching point, made only from your own sentences: the two that
     // speak most of God and carry the most of your key words, in chapter order, then the key verse.
+    $$('.tp-use', body).forEach((b) => {
+      b.onclick = () => {
+        const t = (ov._tpUse || [])[Number(b.dataset.k)] || '';
+        if (!t) return;
+        const cur = ta.value.replace(/\s+$/, '');
+        ta.value = cur ? cur + '\n' + t : t;
+        save({ text: ta.value }, true);
+        ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+        showAppStatus('Added to your teaching point. Shape it into one sentence in your words.', 'ok');
+        renderStudySteps(overlay);
+      };
+    });
     const dm = $('.tp-draft-main', body);
     if (dm) dm.onclick = () => {
       const sents = (t) => (String(t || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).map((x) => x.trim()).filter((x) => x.split(' ').length >= 5);

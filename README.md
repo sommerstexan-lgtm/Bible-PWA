@@ -1,3 +1,9 @@
+## New in 8.11.3 — ⬆ Use: your own words into the teaching point
+
+In the Teaching point's "Your work in brief", every line now shows what you wrote in full: your key
+verse with the commentary you wrote under it, each section's main point and what it shows, and each
+pair together. **⬆ Use** beside any of them puts it in the teaching point box, under what is there.
+
 ## New in 8.11.2 — Teaching point: the box first, and a draft from your notes
 
 The Teaching point page now opens with the box to write in. **✍️ Draft it from my notes** puts a first

@@ -6751,3 +6751,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .tp-brief ul { margin: 0.3rem 0 0 1.1rem; padding: 0; }
 .tp-brief li { margin: 0.25rem 0; }
 .tp-long { margin: 0.8rem 0; border-top: 1px solid var(--border); padding-top: 0.4rem; }
+
+/* v8.11.3: ⬆ Use beside each line of your work in brief */
+.tp-panel button.tp-use { min-height: 26px; min-width: 0; width: auto; padding: 0.05rem 0.55rem; font-size: 0.8rem; border-radius: 999px; background: var(--accent); color: #111; font-weight: 700; margin-left: 0.3rem; vertical-align: middle; }
+.tp-brief-v { color: var(--text-dim); }
