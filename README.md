@@ -1,7 +1,11 @@
 ## New in 8.11.4 — The General Note, written for a reader with a Bible open
 
 Wrap up now writes the General Note for someone else to read beside their Bible:
-- It opens with "Read Ezra 1 (KJV) with these notes beside it."
+- It opens with **How this chapter was studied** (heard and read, then set section beside section), the
+  chapter's **shape** in one line ("A B C A′ B′ C′ D: answered in the same order", or mirrored around a
+  center), and **The chapter at a glance**: a table of each section's verses, its words, and what echoes it.
+  All made from your outline.
+- Each part has a heading. Listen reads the table as plain words, not the marks.
 - Every heading names its verses in full: **A · Ezra 1:1**, not "A · v. 1".
 - Bible words pasted into a note get their reference ("…which is in Jerusalem" (Ezra 1:5)), and a bare
   "v. 5b" becomes "Ezra 1:5b".

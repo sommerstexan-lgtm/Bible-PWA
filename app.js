@@ -24810,8 +24810,46 @@ async function wrapNoteText(book, chapter) {
     }
   }
   const blocks = wrapDedupe(page.blocks);
-  const intro = 'Read ' + book.name + ' ' + chapter + ' (KJV) with these notes beside it. Each part names its verses; Bible words quoted in the notes give their reference.';
-  return [intro].concat(blocks.map((b) => [b.heading, b.body].filter((x) => String(x || '').trim()).join('\n'))).filter(Boolean).join('\n\n');
+  const intro = wrapIntro(m.s, book, chapter);
+  return [intro].concat(blocks.map((b) => [b.heading ? '## ' + b.heading : '', b.body].filter((x) => String(x || '').trim()).join('\n'))).filter(Boolean).join('\n\n');
+}
+// v8.11.4: the opening of the General Note: how the chapter was studied, why it was heard, its
+// shape in one line, and a table of which verses are in which section and what echoes each one.
+function wrapIntro(sx, book, chapter) {
+  const name = book.name + ' ' + chapter;
+  const ref = (r) => book.name + ' ' + chapter + ':' + String(r || '').replace(/-/g, '–');
+  const short = (r) => chapter + ':' + String(r || '').replace(/-/g, '–');
+  const els = (sx && Array.isArray(sx.elements)) ? sx.elements : [];
+  const how = '## How this chapter was studied\n' + name + ' was read and listened to several times. Scripture was first heard, not read, and hearing it brings out the repeated words and echoes the writer built in. ' +
+    'The chapter was then divided into sections, and each section was set beside the one that echoes it. The writer often says a thing twice, and seeing the two together shows what he is stressing. ' +
+    'Read ' + name + ' (KJV) with these notes beside it: each part names its verses, and Bible words quoted in the notes give their reference.';
+  if (!els.length) return how;
+  let units = [];
+  try { units = studyStepUnits(sx); } catch (_) {}
+  const pairs = units.filter((u) => u.groupIdx >= 0 && u.els.length === 2);
+  const partner = new Map();
+  pairs.forEach((u) => { partner.set(u.els[0], u.els[1]); partner.set(u.els[1], u.els[0]); });
+  const centers = new Set(units.filter((u) => u.center).flatMap((u) => u.els));
+  // The shape in one line: the same order (A B C … A′ B′ C′) or mirrored (A B … B′ A′).
+  const idx = (e) => els.indexOf(e);
+  const firsts = pairs.map((u) => u.els.slice().sort((a, b) => idx(a) - idx(b))).sort((a, b) => idx(a[0]) - idx(b[0]));
+  const seconds = firsts.map((x) => idx(x[1]));
+  const same = seconds.every((v, i) => !i || v > seconds[i - 1]);
+  const mirror = seconds.every((v, i) => !i || v < seconds[i - 1]);
+  const lone = els.filter((e) => !partner.has(e));
+  const loneTxt = lone.map((e) => e.label + (centers.has(e) ? ' is the center' : idx(e) === els.length - 1 ? ' closes the chapter' : idx(e) === 0 ? ' opens the chapter' : ' stands on its own')).join('; ');
+  const shape = '**The shape of ' + name + ':** ' + els.map((e) => e.label).join(' ') + '. ' +
+    (firsts.length < 2 ? (firsts.length ? 'Two sections echo each other.' : 'Each section is read on its own.')
+      : same ? 'The first sections are answered, in the same order, by the ones that follow.'
+      : mirror ? 'The sections are mirrored: the last answers the first, working in toward the center.'
+      : 'Sections echo each other, as the table shows.') + (loneTxt ? ' ' + loneTxt + '.' : '');
+  const cell = (t) => String(t || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  const rows = els.map((e) => {
+    const p = partner.get(e);
+    const echo = p ? p.label + ' · ' + short(p.range) : centers.has(e) ? '(the center)' : idx(e) === els.length - 1 ? '(closes the chapter)' : idx(e) === 0 ? '(opens the chapter)' : '—';
+    return '| ' + cell(ref(e.range)) + ' | ' + cell(e.label) + ' | ' + (cell(e.note) || '—') + ' | ' + cell(echo) + ' |';
+  });
+  return how + '\n\n' + shape.replace(/\*\*/g, '') + '\n\n## The chapter at a glance\n| Verses | Section | In the writer’s words | Echoed by |\n|---|---|---|---|\n' + rows.join('\n');
 }
 // The chapter's point is a statement, not a reference: "Key verse: Ezra 1:6." alone says nothing.
 const wrapIsRefOnly = (t) => !String(t || '').replace(/Key verse:?/gi, '').replace(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?[a-d]?|\bvv?\.\s*\d+/g, '').replace(/[^A-Za-z]+/g, '').trim();
