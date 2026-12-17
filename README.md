@@ -1,3 +1,9 @@
+## New in 8.6.0 — Guided: one action per line
+- Every Guided line is one thing to do, said as an instruction: "Read B", "Read B and B′ side by side", "Answer B.1’s questions", "Read B.1 beside B′", "Read B.1 against the chapter", "Write B.1 / B′ together", "Check B / B′ words against the chapter", "Look back: write about B / B′", "Write the overview". Under it, a short count ("1 of 4 written · next: Main point").
+- Lines are no longer merged ("The parts, each beside B′" and "B and B′, each on its own" are now their single steps).
+- Whatever a line opens, finishing it brings you back to Guided at that line: Done, Back to Guided, or ×. After reading a section in the reader, tap **🧭 Done reading — back to Guided**.
+- A line ticked by hand while boxes are still empty says "ticked done" beside its count.
+
 ## New in 8.5.9
 - "Against the whole chapter" screen: when every word is optional, a green note at the top says **Nothing is required here**: no word kept for the pair is used elsewhere in the chapter, the words shown are whole-chapter words that already have their notes, the step is done, and Done ✓ goes back. When only some are optional, it explains what optional means.
 
