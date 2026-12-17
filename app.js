@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.5.7';
+const APP_VERSION = '8.5.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26420,6 +26420,7 @@ async function gdcModel(overlay) {
         const status = [1, 2, 3].map((n) => { const ss = steps.filter((st) => st.n === n); return ss.length ? n + ' ' + ss.map(nm).join(', ') : ''; }).filter(Boolean).join(' · ');
         out.push({ id: 'aim:' + part.label, label: part.label + ': compare, aim small', barLabel: part.label + ' compared', status, indent: true,
           auto: !nextSt, manual: true, goLabel: 'Go', seenN: steps.filter(seen).length, ofN: steps.length,
+          list: steps.map((st) => ({ name: st.with === '*chapter' ? 'the chapter' : st.with, seen: seen(st) })),
           go: { kind: 'aim', sect: el.label, part: part.label, with: nextSt ? nextSt.with : steps[0].with } });
       });
     });
@@ -26548,16 +26549,27 @@ async function gdcModel(overlay) {
           // answer a question you never wrote in.
           const byWords = !!byWordsNote(lab, subA(lab, 1), PIS);
           // v8.3.1: these are the part's questions (boxes to write in), not words: say so.
-          stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: PIS.length - left.length, of: PIS.length, note: byWords ? 'Words: from word study' : '',
+          const qn = PIS.length - left.length;
+          stages.push({ name: (parts.length > 1 ? lab + ' ' : '') + 'questions answered', n: qn, of: PIS.length, note: byWords ? 'Words: from word study' : '',
+            txt: (parts.length > 1 ? lab + ' ' : '') + (left.length ? qn + ' of ' + PIS.length + ' questions answered' : 'questions'),
+            act: 'answer ' + lab + '’s ' + (left.length ? GDC_SHORT[left[0]] : 'questions'),
             done: !left.length || !!marks['parts:' + el.label], ticked: !!left.length && !!marks['parts:' + el.label], go: { kind: 'sub', label: lab, ei: s.elements.indexOf(el), pis: left.length ? left : PIS } });
         });
         parts.forEach((lab) => {
           const a = aims.find((x) => x.id === 'aim:' + lab);
-          if (a) stages.push({ name: parts.length > 1 ? lab + ' comparisons read' : 'comparisons read', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], ticked: !a.auto && !!marks[a.id], go: a.go });
+          if (a) {
+            // v8.5.8: name each comparison ("read beside ✓ B′, B.2, the chapter") and say what Go opens.
+            const nx = (a.list || []).find((x) => !x.seen);
+            stages.push({ name: parts.length > 1 ? lab + ' comparisons read' : 'comparisons read', n: a.seenN, of: a.ofN, done: a.auto || !!marks[a.id], ticked: !a.auto && !!marks[a.id], go: a.go,
+              txt: (parts.length > 1 ? lab + ' ' : '') + 'read beside ' + (a.list || []).map((x) => (x.seen ? '✓ ' : '') + x.name).join(', '),
+              act: !nx ? 'read ' + lab + ' beside its matches' : nx.name === 'the chapter' ? 'read ' + lab + ' against the whole chapter' : 'read ' + lab + ' beside ' + nx.name + ' (in Shape)' });
+          }
         });
         if (pk) {
           const left = PAIR_NOW.filter((pi) => !filled(ppA(pk, pi)));
           stages.push({ name: 'written together', n: PAIR_NOW.length - left.length, of: PAIR_NOW.length,
+            txt: 'write ' + pk + ' together (' + (PAIR_NOW.length - left.length) + ' of ' + PAIR_NOW.length + ')',
+            act: 'write ' + pk + ' together' + (left.length ? ': ' + pairNamesFor(s)[left[0]] : ''),
             done: !left.length || !!marks['pp:' + pk], ticked: !!left.length && !!marks['pp:' + pk], go: { kind: 'ppair', pk, pis: left.length ? left : PAIR_NOW } });
         }
         const nextSt = stages.find((x) => !x.done) || stages[0];
@@ -26569,10 +26581,11 @@ async function gdcModel(overlay) {
         // v8.5.4: every stage, in order, so a count never seems to jump: when the questions are done
         // the line shows them ticked and the next stage after them.
         // v8.5.5: ticked by hand before every box was written: the tick and what is really there.
-        const doneTxt = (x) => '✓ ' + (x.ticked ? stTxt(x) : x.name.replace(/^(\S*\d\S*) /, '$1: '));
-        const fullName = stages.map((x) => (x.done ? doneTxt(x) : stTxt(x)) + ((t) => (t.length ? ' (' + t.join('; ') + ')' : ''))([x.ticked ? 'ticked done' : '', x.note && (!x.done || x.ticked) ? x.note : ''].filter(Boolean))).join(', ');
+        // v8.5.8: each stage in plain words; a ✓ stage ticked by hand still shows its count.
+        const doneTxt = (x) => '✓ ' + (x.ticked ? stTxt(x) : x.txt || x.name.replace(/^(\S*\d\S*) /, '$1: '));
+        const fullName = stages.map((x) => (x.done ? doneTxt(x) : x.txt || stTxt(x)) + ((t) => (t.length ? ' (' + t.join('; ') + ')' : ''))([x.ticked ? 'ticked done' : '', x.note && (!x.done || x.ticked) ? x.note : ''].filter(Boolean))).join(' — ');
         return { id: 'part:' + (pk || parts.join('+')), label, barLabel: label, indent: true, manual: true,
-          nextName: st0 ? stTxt(st0) : '', fullName,
+          nextName: st0 ? stTxt(st0) : '', nextAct: st0 ? (st0.act || stTxt(st0)) : '', fullName,
           status: stages.map((x) => (x.done ? '✓ ' + x.name : stTxt(x))).join(' · '),
           auto: stages.every((x) => x.done), go: nextSt.go };
       };
@@ -26756,7 +26769,8 @@ function gdcMergeSteps(g, marks, old) {
     const words = subs.find((it) => /^words:/.test(String(it.id)));
     return { id: 'step:' + x.k + ':' + g.id.slice(2), label, barLabel: label, subs, unit: first.unit, go: first.go, goLabel: first.done ? 'Open' : 'Go', manual: true,
       auto: subs.every((it) => it.done), holes: words && !words.done ? words.holes : null,
-      status: subs.map((it) => (it.done ? '✓ ' : '') + short(it)).join(' · ') };
+      // v8.5.8: the parts line starts with what Go opens, in plain words.
+      status: (x.k === 'parts' && !first.done && first.nextAct ? 'Go → ' + first.nextAct + ' · ' : '') + subs.map((it) => (it.done ? '✓ ' : '') + short(it)).join(' · ') };
   });
 }
 function gdcFinish(m) {

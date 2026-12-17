@@ -1,3 +1,7 @@
+## New in 8.5.8
+- Guided, **The parts** line now starts with what Go opens, in plain words: "Go → read B.1 beside B.2 (in Shape)", "Go → read B.2 against the whole chapter", "Go → answer D.1’s Main point", "Go → write B.1 / B′ together".
+- Each part names its comparisons instead of counting them: "read beside ✓ B′, B.2, the chapter" (✓ = read), then "write B.1 / B′ together (0 of 3)".
+
 ## New in 8.5.7
 - Word lists everywhere (Guided writer, Chapter study, Word study, Teaching point): a group holding a word you still need to study is never hidden by the group filter.
 - Words the filter hides (all done) are one tap away where the list ends: "Show 2 more words, all done (Whole chapter 2) ›", which replaces "4 more in other groups — tap All to see everything".
