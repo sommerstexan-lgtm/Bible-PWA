@@ -1,3 +1,8 @@
+## New in 8.5.4
+- **Chapters with no center (e.g. Ezra 1):** each pair's third box is now "In the whole chapter" wherever it shows: where you write it, Guided, Review, the story page, the Teaching point and the note Wrap up saves. Before, the note still said "Toward the center". The Teaching point reads the pairs from the outside in toward the key verse, and its first check is "The key verse says the same thing", so you can now complete it.
+- **One rule for "against the whole chapter":** a word is compared with the whole chapter for the pair it was kept for. Guided, Word study, the comparison screen and the Teaching point now all count the same way. Whole-chapter words (which already have a note across the chapter) are marked optional instead of showing as unfinished. The Teaching point for 2 Chronicles 35 now says 4 words, not 40.
+- Review's outline check shows Shape's warnings as text (it showed "[object Object]").
+
 ## New in 8.5.3
 - **Half verses are counted as half everywhere.** Where a verse is split between two sections (5a / 5b), Shape's words both share, echoes and shared phrases, Repeats, the Chapter study word chips, the Hebrew word list and the Guided writer's word lists now count only the half that belongs to each section. Before, some of these read the whole verse, so a word from 5a could show up as a word of 5b.
 - Tapping a shared word in Shape counts and highlights only the section's own half.
