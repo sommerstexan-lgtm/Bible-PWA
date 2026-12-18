@@ -1,6 +1,6 @@
-## New in 8.11.14 — Lean Guided reaches what you already wrote
+## New in 8.11.15 — Lean Guided back as it was
 
-- Lean asks only each section's main point and what it shows, but anything you wrote earlier to Connects, Still open or Words is still there. Now a section's **Go** steps through those answers too (its line says "also written: Connects"), and **Parts of D** steps through every part (D.1, D.2, D.3), so you can correct them without switching to Full.
+- 8.11.14 is taken back out: Lean lists only each section's main point and what it shows. To correct something in your study, fix it in the General Note (Find → Edit → Save, and say yes to fixing it in the study too).
 
 ## New in 8.11.13 — A half verse shows as a half verse
 
