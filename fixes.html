@@ -24,13 +24,26 @@
   var m = document.getElementById('m');
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var h = String(location.hash || '');
+  // v8.16.1: a short link names a list kept on the site: fixes.html#list=ezra-2 reads studies/fixes/ezra-2.json.
+  if (h.indexOf('#list=') === 0) {
+    var name = h.slice(6).replace(/[^a-z0-9-]/gi, '');
+    fetch('studies/fixes/' + name + '.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('missing'); return r.json(); })
+      .then(function (data) { save(data); })
+      .catch(function () { m.innerHTML = '<h1 class="bad">That list could not be found</h1><p>Check your connection and open the link again.</p><a class="go" href="./">Open the app</a>'; });
+    return;
+  }
   if (h.indexOf('#fixes=') !== 0) { m.innerHTML = '<h1 class="bad">No fixes in this link</h1><p>The link should end with #fixes=… Copy the whole link and open it again.</p><a class="go" href="./">Open the app</a>'; return; }
   try {
     var b64 = h.slice(7).replace(/-/g, '+').replace(/_/g, '/');
     var bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
     var bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    var data = JSON.parse(new TextDecoder().decode(bytes));
+    save(JSON.parse(new TextDecoder().decode(bytes)));
+  } catch (e) {
+    m.innerHTML = '<h1 class="bad">That link could not be read</h1><p>Copy the whole link (it is long) and open it again.</p><a class="go" href="./">Open the app</a>';
+  }
+  function save(data) {
+   try {
     if (!data || !data.key || !data.fixes || !data.fixes.length) throw new Error('empty');
     var k = 'kjv-study-fixes:' + data.key;
     var old = null;
@@ -46,8 +59,9 @@
       '<p>Open the app, go to ' + esc(data.label || data.key) + ', and open Guided study.</p>' +
       '<a class="go" href="./">Open the app</a>' +
       '<p class="small">Saved on this device only. If the app was already open, close it and open it again.</p>';
-  } catch (e) {
-    m.innerHTML = '<h1 class="bad">That link could not be read</h1><p>Copy the whole link (it is long) and open it again.</p><a class="go" href="./">Open the app</a>';
+   } catch (e) {
+    m.innerHTML = '<h1 class="bad">That list could not be saved</h1><p>Open the link again.</p><a class="go" href="./">Open the app</a>';
+   }
   }
 })();
 </script>

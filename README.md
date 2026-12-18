@@ -1,3 +1,8 @@
+## New in 8.16.1 — Short links for fixes lists
+
+- **A fixes list can be kept on the site** (studies/fixes/<name>.json) and opened with a short link: fixes.html#list=ezra-2. Long links broke when copied; the short one can't.
+- **Ezra 2 corrections** (28 fixes) added.
+
 ## New in 8.16.0 — Keep the Hebrew meaning that fits
 
 - **Choose the meaning on the Hebrew card.** When you tap a Hebrew word (for example ʿiyr, H5892, behind “city”) in a word you are studying, the card asks “Which meaning fits “city” here?” and lists its senses. Tap the one that fits (city, town), or write the meaning in your own words and tap **Keep**. It is saved with the word.
