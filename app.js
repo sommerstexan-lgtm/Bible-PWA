@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.16';
+const APP_VERSION = '8.11.17';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15645,9 +15645,10 @@ function notesReadingPlain(blocks) {
  */
 function filterMatcher(q) {
   // v7.51.0: commas and "quotes" work here as in every search (Jeroboam, son of Nebat).
-  if (hl.hasItemCommas(hl.normalizeQuery(q)) || /"/.test(hl.normalizeQuery(q))) return hl.createMatcher(hl.itemsToQuery(q), { wholeWord: false, minLength: 1 });
+  // v8.11.17: a number also finds it in words, as quoted from the KJV (2,172 = "two thousand an hundred seventy and two").
+  if (hl.hasItemCommas(hl.normalizeQuery(q)) || /"/.test(hl.normalizeQuery(q))) return hl.createMatcher(hl.itemsToQuery(q), { wholeWord: false, minLength: 1, extraHits: bible.kjvNumberHits });
   const t = hl.normalizeQuery(q).replace(/"/g, '');
-  return hl.createMatcher(/\s/.test(t) ? '"' + t + '"' : t, { wholeWord: false, minLength: 1 });
+  return hl.createMatcher(/\s/.test(t) ? '"' + t + '"' : t, { wholeWord: false, minLength: 1, extraHits: bible.kjvNumberHits });
 }
 
 /** Mark filter hits inside an already-drawn list. Any new list screen can call this. */

@@ -1,3 +1,7 @@
+## New in 8.11.17 — Find in a note finds numbers in words too
+
+- **Find** in a General Note (and the other note filters) now finds a number written in words, as quoted from the KJV: 2,172 marks “two thousand an hundred seventy and two”.
+
 ## New in 8.11.16 — Search finds numbers as the KJV writes them
 
 - Type a number, with or without commas (42,360 or 42360), and Search finds it in the KJV's own words: “forty and two thousand three hundred and threescore” (Ezra 2:64), “two thousand an hundred seventy and two” (Ezra 2:3), “threescore and ten”, “five and twenty”. Before, only numbers up to 9,999 in modern wording were found.
