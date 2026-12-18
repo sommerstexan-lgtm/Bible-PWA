@@ -6910,3 +6910,11 @@ button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }
 /* v8.15.2: which of two boxes with the same words to change */
 .rc-dup { margin: 0.2rem 0 0.4rem; font-size: 0.95rem; }
 .rc-dup button { min-width: 0; width: auto; font-size: 0.88rem; min-height: 32px; padding: 0.25rem 0.7rem; margin-top: 0.3rem; }
+/* v8.15.3: the fix for this box, above it */
+.gfx-fix { border: 1px solid #c9a227; border-radius: 10px; padding: 0.5rem 0.8rem; margin: 0.4rem 0 0.6rem; background: rgba(201,162,39,0.08); }
+.gfx-fix-h { margin: 0.1rem 0 0.3rem; font-weight: 600; }
+.gfx-fix-why { margin: 0.1rem 0 0.3rem; font-style: italic; color: var(--text-dim); font-size: 0.92rem; }
+.gfx-fix-new { margin: 0.2rem 0 0.5rem; }
+.gfx-fix-new span { color: var(--text-dim); font-size: 0.88rem; }
+.gfx-fix button { min-width: 0; width: auto; min-height: 34px; padding: 0.3rem 0.8rem; }
+.gfx-fix-note { color: var(--text-dim); font-size: 0.85rem; }

@@ -1,3 +1,8 @@
+## New in 8.15.3 — The fix shows in the box it is for
+
+- **When you open a box that has a fix in your fixes list**, the fix is right above the box: why, the words to put in its place, and **✍️ Put these words in this box**. **↶ Undo** puts back what was there. However you reach the box (Go in the list, Go to in Check your writing, or Guided), the fix is there.
+- **Key-word notes too**: in Word study, a note with a fix shows the same card above it.
+
 ## New in 8.15.2 — The same words in two boxes: which one to change
 
 - **Check your writing says which box to change** when the same words are in two boxes. When a fix in your fixes list covers one of them, it says so (“Fix 1 in your fixes list changes Overview — Before the key: that is the box to change. This box stays as it is.”), with a **Go to** button for that box.

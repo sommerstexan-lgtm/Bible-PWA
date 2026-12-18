@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.2';
+const APP_VERSION = '8.15.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7344,6 +7344,31 @@ function wsEditor(box, o) {
     };
     ta.addEventListener('keydown', (ev) => ev.stopPropagation());
     ta.addEventListener('input', () => { clearTimeout(t); const v = ta.value; t = setTimeout(() => { if (box._wsGen === gen) write(v); }, 700); });
+    // v8.15.3: a fix in your fixes list for this note: shown above it, with a button that puts it in.
+    try {
+      const fx = chapterStudy && studyFixForBox('Key word “' + String(e.text || '') + '”' + (f ? ' — in ' + f : ''), ta.value);
+      if (fx && !fx.done) {
+        ta.insertAdjacentHTML('beforebegin', '<div class="gfx-fix ws-fix"><p class="gfx-fix-h">📝 Fix ' + (fx.k + 1) + ' from your list is for this note</p>' +
+          (fx.f.why ? '<p class="gfx-fix-why">' + escapeHtml(fx.f.why) + '</p>' : '') +
+          '<p class="gfx-fix-new"><span>Put in its place:</span> ' + escapeHtml(fx.f.text) + '</p>' +
+          '<button type="button" class="gfx-fix-put">✍️ Put these words in this note</button> <span class="gfx-fix-note">replaces the note; you can Undo</span></div>');
+        const card = ta.previousElementSibling;
+        let old = null;
+        const putB = card.querySelector('.gfx-fix-put');
+        putB.onclick = (ev) => {
+          ev.stopPropagation();
+          if (old == null) {
+            old = ta.value; ta.value = fx.f.text; write(ta.value);
+            card.querySelector('.gfx-fix-h').textContent = '✓ Fix ' + (fx.k + 1) + ' put in. Saved.';
+            putB.textContent = '↶ Undo';
+          } else {
+            ta.value = old; old = null; write(ta.value);
+            card.querySelector('.gfx-fix-h').textContent = '📝 Fix ' + (fx.k + 1) + ' from your list is for this note';
+            putB.textContent = '✍️ Put these words in this note';
+          }
+        };
+      }
+    } catch (_) {}
     ta.addEventListener('blur', () => { clearTimeout(t); if (box._wsGen === gen && ta.value !== cur()) write(ta.value); });
   });
   // v7.70.5: remember whether "Notes by section" is open, so tapping a verse line inside it
@@ -28820,6 +28845,31 @@ function gdcFocusWordsHtml(overlay, r) {
   if (!inner) return '';
   return '<details class="gfx-words" open><summary>📖 Word study' + (A && B ? ', side by side — ' + escapeHtml(A) + ' and ' + escapeHtml(B) : ' — ' + escapeHtml(one)) + '</summary>' + inner + '</details>';
 }
+// v8.15.3: a box's name as Check your writing and the fixes list give it ("Overview — Before the key").
+function gdcBoxName(r) {
+  const d = (r && r.dataset) || {};
+  const sx = liveStructDraft() || ((chapterStudyOverlayEl() || {})._csStruct) || null;
+  const pi = Number(d.pi);
+  const pairName = (i) => (sx ? String(pairPromptsFor(sx)[i] || '').split(' — ')[0] : '');
+  if (d.kind === 'el' && sx && sx.elements[Number(d.ei)]) return sx.elements[Number(d.ei)].label + ' — ' + (SECT_NAMES[pi] || 'Answer');
+  if (d.kind === 'sub') return (d.part || '') + ' — ' + (SECT_NAMES[pi] || 'Answer');
+  if (d.kind === 'group' && sx && sx.groups[Number(d.gi)]) return (sx.groups[Number(d.gi)].labels || []).join(' / ') + ' together — ' + pairName(pi);
+  if (d.kind === 'ppair') return (d.pp || '') + ' together — ' + pairName(pi);
+  if (d.i != null && r.classList.contains('cs-answer')) return 'Overview — ' + (['Key verse', 'Before the key', 'After the key', 'Still unresolved'][Number(d.i)] || 'Answer');
+  return '';
+}
+// The fix in your fixes list for this box, if any: { k, f, done }.
+function studyFixForBox(name, text) {
+  if (!name) return null;
+  let d = null;
+  try { d = studyFixesLoad(studyFixesKeyFor(chapterStudyUserKey())); } catch (_) {}
+  if (!d || !d.fixes) return null;
+  const k = d.fixes.findIndex((f) => fixNorm(name).startsWith(fixNorm(f.box)));
+  if (k < 0) return null;
+  const f = d.fixes[k];
+  const done = fixNorm(text).includes(fixNorm(f.text)) || !fixNorm(text).includes(fixNorm(f.find));
+  return { k, f, done };
+}
 function gdcFocus(overlay, real, opts) {
   opts = opts || {};
   document.querySelectorAll('.gfx-overlay').forEach((o) => o.remove());
@@ -28827,7 +28877,7 @@ function gdcFocus(overlay, real, opts) {
   ov.className = 'overlay center gfx-overlay';
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
-    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><p class="gfx-q"></p>' +
+    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p>' +
     '<textarea class="gfx-text" rows="6"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
@@ -28950,7 +29000,40 @@ function gdcFocus(overlay, real, opts) {
     paintWords(r);
     paintRefs();
     paintShared(r);
+    paintFix(r);
   };
+  // v8.15.3: a box with a fix in your fixes list shows the fix above it: why, the new words, and a
+  // button that puts them in (Undo puts back what was there).
+  let fixOld = null;
+  function paintFix(r) {
+    const box = $('.gfx-fix', ov);
+    if (!box) return;
+    const name = gdcBoxName(r);
+    const fx = studyFixForBox(name, ta.value);
+    if (!fx) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = fx.done
+      ? '<p class="gfx-fix-h">✓ Fix ' + (fx.k + 1) + ' from your list is done in this box.' + (fixOld != null ? ' <button type="button" class="gfx-fix-undo">↶ Undo</button>' : '') + '</p>'
+      : '<p class="gfx-fix-h">📝 Fix ' + (fx.k + 1) + ' from your list is for this box</p>' +
+        (fx.f.why ? '<p class="gfx-fix-why">' + escapeHtml(fx.f.why) + '</p>' : '') +
+        '<p class="gfx-fix-new"><span>Put in its place:</span> ' + escapeHtml(fx.f.text) + '</p>' +
+        '<button type="button" class="gfx-fix-put">✍️ Put these words in this box</button> <span class="gfx-fix-note">replaces what is in the box now; you can Undo</span>';
+    const put = $('.gfx-fix-put', box);
+    if (put) put.onclick = () => {
+      fixOld = ta.value;
+      ta.value = fx.f.text;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      showAppStatus('Fix ' + (fx.k + 1) + ' put in. Tap Done ✓ when you are happy with it.', 'ok');
+      paintFix(r);
+    };
+    const un = $('.gfx-fix-undo', box);
+    if (un) un.onclick = () => {
+      ta.value = fixOld;
+      fixOld = null;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      paintFix(r);
+    };
+  }
   // v8.14.3: the words the pair shares, under the box: tap one to put a sentence with its verses in it.
   tpTrackCursor(ta);
   let shSeq = 0;
