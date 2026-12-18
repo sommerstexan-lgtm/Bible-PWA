@@ -1,3 +1,8 @@
+## New in 8.13.1 — Guided shows what to look at as it opens; a chapter with no verse is found
+
+- **Guided checks your writing as it opens**: under its title, “⚠ 2 things to look at in your writing — Show them”, or “✓ nothing found”. No scrolling to Finish and tapping Check to see it.
+- **A chapter with no verse** is found where a verse is wanted: “Ezra 1:” with the verse left out, “(Ezra 1)” as a citation, or “Ezra 1” beside words in “quotes” — and, when the quote is in that chapter, which verse has it: **Use Ezra 1:5**. “In Ezra 1 the writer…” names the chapter rightly and is left alone.
+
 ## New in 8.13.0 — Check your writing: unfinished sentences, names, typing slips
 
 - The check under every box, and Guided's Finish line (now **Check your writing**), also find: a **sentence that does not end** (“…taken by Nebu”); a **name cut off or misspelled** (Nebu → Nebuchadnezzar, Athalia → Athaliah, Nebuchadnezer → Nebuchadnezzar), from the names the KJV writes; and the **typing slips** ✓ Check writing finds (ro → to, makeing → making, the the). Each has its fix to tap, and **It is right** for a word spelled that way on purpose.

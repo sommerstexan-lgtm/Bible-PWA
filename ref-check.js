@@ -31,6 +31,7 @@ function bookRe(books) {
 const SHORT_RE = /(?<![\w:.–—-])(\d{1,3}):(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(?:(\d{1,3}):)?(\d{1,3})([a-d]?))?(?![\w:]|\s*(?:am|pm|a\.m|p\.m)\b)/gi;
 const V_RE = /(?<![A-Za-z])(?:vv?\.?\s*|verses?\s+)(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(\d{1,3})([a-d]?))?(?![\d:])/gi;
 let BOOK_RE_CACHE = null;
+let CH_RE_CACHE = null;
 
 /**
  * Every verse named in text. ctx: { books: [{ id, name }], bookId, bookName, chapter }.
@@ -129,7 +130,6 @@ export async function checkText(text, ctx) {
   const t = String(text || '');
   const refs = findRefs(t, ctx);
   const issues = [];
-  if (!refs.length) return { refs, issues };
   const nameOf = (id) => ((ctx.books || []).find((b) => b.id === id) || {}).name || id;
   const pos = orderOf(ctx.books || []);
   // The verses of each reference, and whether they are there.
@@ -258,6 +258,45 @@ export async function checkText(text, ctx) {
           fixes: fixesFor(r, keys) }, keys);
       }
     }
+  }
+  // v8.13.1: a chapter with no verse where a verse is wanted: "Ezra 1:" (the verse left out),
+  // "(Ezra 1)" as a citation, or "Ezra 1" beside words in "quotes" (and which verse has them).
+  if (!CH_RE_CACHE || CH_RE_CACHE.books !== ctx.books) {
+    const names = (ctx.books || []).map((b) => b.name).concat(['Psalm']).sort((a, b) => b.length - a.length)
+      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+    CH_RE_CACHE = { books: ctx.books, re: new RegExp('(?<![A-Za-z])(' + names.join('|') + ')\\s+(\\d{1,3})(:?)(?![\\d])', 'g') };
+  }
+  const chRe = CH_RE_CACHE.re;
+  chRe.lastIndex = 0;
+  let cm;
+  const sns = sentences(t);
+  while ((cm = chRe.exec(t))) {
+    const start = cm.index, end = cm.index + cm[0].length;
+    if (refs.some((r) => start < r.end && end > r.start)) continue;
+    const after = t.slice(end, end + 12);
+    if (/^\s*[–—-]\s*\d/.test(after)) continue; // Ezra 1–2: chapters
+    const colon = cm[3] === ':';
+    if (colon && /^\s*[A-Za-z"“(]/.test(after)) continue; // "The shape of Ezra 1: A B C" — a colon in a sentence
+    const b = (ctx.books || []).find((x) => x.name.toLowerCase() === cm[1].replace(/\s+/g, ' ').toLowerCase()) || (ctx.books || []).find((x) => x.name === 'Psalms');
+    if (!b) continue;
+    const ch = +cm[2];
+    const sn = sns.find((x) => start >= x.start && start < x.end) || { start: 0, end: t.length };
+    const qs = quotesIn(t, sn.start, sn.end);
+    const cited = /\(\s*$/.test(t.slice(Math.max(0, start - 3), start)) && /^\s*\)/.test(t.slice(end - (colon ? 1 : 0), end + 3));
+    const nearQuote = qs.some((q) => Math.abs(q.end - start) <= 4 || Math.abs(end - q.start) <= 4);
+    if (!colon && !cited && !nearQuote) continue; // "In Ezra 1 the writer…" names the chapter, rightly
+    const label = b.name + ' ' + ch;
+    let keys = [];
+    if (qs.length) {
+      const vs = await verses();
+      const pre = b.id + '.' + ch + '.';
+      keys = sortHere(vs.filter((x) => x.k.startsWith(pre) && qs.some((q) => q.parts.every((p) => x.n.includes(' ' + p + ' ')))).map((x) => x.k));
+    }
+    const raw = t.slice(start, end);
+    const fixes = keys.slice(0, 4).map((k) => { const [, c, v] = k.split('.'); return { label: 'Use ' + b.name + ' ' + c + ':' + v, start, end, raw, with: b.name + ' ' + c + ':' + v, key: k }; });
+    issues.push({ kind: 'chapter', severity: 'error', refIdx: -1, at: start, keys,
+      msg: '“' + raw.trim() + '” has no verse number.' + (keys.length ? ' The words in quotes are in ' + keys.slice(0, 4).map((k) => { const [, c, v] = k.split('.'); return b.name + ' ' + c + ':' + v; }).join(', ') + '.' : ' Which verse of ' + label + ' do you mean?'),
+      fixes });
   }
   // "v3": a reader of the note has only the note.
   refs.forEach((r, i) => {

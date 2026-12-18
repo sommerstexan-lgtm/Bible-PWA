@@ -6828,3 +6828,8 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .rc-wrap-go { margin-left: 0.4rem; }
 .rc-more { padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.9rem; min-height: 0; color: #7bd88f; }
 .rc-strip { margin-top: 0.35rem; text-align: left; }
+.gdc-rc { padding: 0 1rem; }
+.rc-gbar { margin: 0.5rem 0 0.2rem; padding: 0.45rem 0.7rem; border-radius: 8px; color: var(--text-dim); font-size: 0.95rem; }
+.rc-gbar-bad { color: #ffb74d; border: 1px solid rgba(255,183,77,0.7); background: rgba(255,183,77,0.08); font-weight: 600; }
+.rc-gbar-ok { color: #7bd88f; border: 1px solid rgba(123,216,143,0.4); }
+.rc-gbar-go { margin-left: 0.5rem; padding: 0.2rem 0.7rem; }

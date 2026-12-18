@@ -27,7 +27,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.0';
+const APP_VERSION = '8.13.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29271,10 +29271,22 @@ async function openGuidedChecklist(overlay) {
     '<span class="gdc-order gdc-lean" role="group" aria-label="How much"><button type="button" data-l="1" title="The essentials: main point and what it shows, each pair once, 3–5 key words">Lean</button><button type="button" data-l="0" title="Every question of the older Guided: parts, matched parts, comparisons, words against the chapter">Full</button></span>' +
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
     '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
-    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"></div></div>';
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div><div class="gdc-body"></div></div>';
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
   const body = ov.querySelector('.gdc-body');
+  // v8.13.1: what a reader would trip on, found as Guided opens: no tapping Check to see it.
+  rcCheckStudy(overlay).then(() => {
+    const bar = ov.querySelector('.gdc-rc');
+    if (!bar || !ov.isConnected || !rcLast) return;
+    const e = rcLast.errors, t = rcLast.tips;
+    bar.innerHTML = e
+      ? '<p class="rc-gbar rc-gbar-bad">⚠ ' + e + ' thing' + (e === 1 ? '' : 's') + ' to look at in your writing' + (t ? ' (and ' + t + ' small thing' + (t === 1 ? '' : 's') + ' to tidy)' : '') + ' <button type="button" class="rc-gbar-go">Show them</button></p>'
+      : '<p class="rc-gbar rc-gbar-ok">✓ Check your writing: nothing found' + (t ? ' · ' + t + ' small thing' + (t === 1 ? '' : 's') + ' to tidy <button type="button" class="rc-gbar-go">Show</button>' : '') + '</p>';
+    const go = bar.querySelector('.rc-gbar-go');
+    if (go) go.onclick = () => { ov.remove(); rcOpenCheck(overlay); };
+    paint();
+  }).catch(() => { const bar = ov.querySelector('.gdc-rc'); if (bar) bar.innerHTML = ''; });
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
