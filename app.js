@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.0';
+const APP_VERSION = '8.15.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29654,6 +29654,24 @@ function attachStudyFind(ov, overlay, onGo, opts) {
 // the box it names: done when the box has the new words, or no longer has the words to change.
 const FIX_KEY = (k) => 'kjv-study-fixes:' + k;
 function studyFixesLoad(k) { try { return JSON.parse(localStorage.getItem(FIX_KEY(k)) || 'null'); } catch (_) { return null; } }
+// The list is kept under the chapter's key (ezr.1); found by its chapter name too (Ezra 1), so a
+// different book id on this device still finds it.
+function studyFixesKeyFor(key) {
+  if (studyFixesLoad(key)) return key;
+  const want = String((typeof chapterStudyTitle === 'function' && chapterStudyTitle()) || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const lk = localStorage.key(i);
+      if (!lk || !lk.startsWith('kjv-study-fixes:')) continue;
+      const k = lk.slice(16);
+      const d = studyFixesLoad(k);
+      const lab = String((d && d.label) || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const tit = String((d && d.title) || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (k.toLowerCase() === String(key).toLowerCase() || (lab && want && want === lab) || (want && (tit === want || tit.startsWith(want + ' ')))) return k;
+    }
+  } catch (_) {}
+  return key;
+}
 function studyFixesSave(k, v) { try { if (v) localStorage.setItem(FIX_KEY(k), JSON.stringify(v)); else localStorage.removeItem(FIX_KEY(k)); } catch (_) {} }
 function studyFixesImportFromHash() {
   const h = String(location.hash || '');
@@ -29664,7 +29682,7 @@ function studyFixesImportFromHash() {
     const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     if (!data || !data.key || !Array.isArray(data.fixes) || !data.fixes.length) throw new Error('empty');
     const old = studyFixesLoad(data.key);
-    studyFixesSave(data.key, { title: data.title || 'Fixes to make', fixes: data.fixes, state: (old && old.title === data.title && old.state) || {} });
+    studyFixesSave(data.key, { title: data.title || 'Fixes to make', label: data.label || '', fixes: data.fixes, state: (old && old.title === data.title && old.state) || {} });
     setTimeout(() => showAppStatus('📝 ' + data.fixes.length + ' fixes added to Guided for ' + (data.label || data.key) + ': open the chapter and Guided study.', 'ok'), 2500);
   } catch (_) {
     setTimeout(() => showAppStatus('That fixes link could not be read.', 'todo'), 2500);
@@ -29853,7 +29871,8 @@ async function openGuidedChecklist(overlay) {
       const r = /^u:/.test(g.id) && shared.get(String(g.title).replace(/ — the center$/, ''));
       return r ? '<p class="gdc-shared"><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r) + '</p>' : '';
     };
-    const fx = await studyFixesHtml(overlay, key, openSet).catch(() => ({ html: '', rows: [] }));
+    const fxKey = studyFixesKeyFor(key);
+    const fx = await studyFixesHtml(overlay, fxKey, openSet).catch(() => ({ html: '', rows: [] }));
     if (!ov.isConnected) return;
     body.innerHTML = fx.html + m.groups.map((g) => {
       const isOpen = openSet[g.id] !== undefined ? openSet[g.id] : !(g.total && g.done === g.total);
@@ -29881,7 +29900,7 @@ async function openGuidedChecklist(overlay) {
     body.querySelectorAll('.gdc-gh').forEach((b) => {
       b.onclick = () => { openSet[b.dataset.g] = b.getAttribute('aria-expanded') !== 'true'; paint(); };
     });
-    studyFixesWire(ov, overlay, key, fx, paint);
+    studyFixesWire(ov, overlay, fxKey, fx, paint);
     body.querySelectorAll('.gdc-chk:not([disabled])').forEach((b) => {
       b.onclick = async () => {
         const it = items[Number(b.dataset.k)];

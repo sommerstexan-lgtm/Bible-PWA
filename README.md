@@ -1,3 +1,8 @@
+## New in 8.15.1 — Fixes lists load every time
+
+- **A fixes link now opens its own small page** (fixes.html) that saves the list and says so: “✓ 13 fixes saved for Ezra 1”, with the boxes listed and an Open the app button. It works whichever version of the app is loaded.
+- **Guided finds the list by its chapter name too**, so it shows even if this device names the book differently.
+
 ## New in 8.15.0 — Fixes to make, at the top of Guided
 
 - **A list of fixes can be sent to the app by a link.** It shows at the top of Guided as “📝 Fixes to make”, kept on this device.
