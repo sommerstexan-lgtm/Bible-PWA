@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.11';
+const APP_VERSION = '8.11.12';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -19417,7 +19417,10 @@ function openGeneralNoteEditor(existing, opts = {}) {
     readEl.querySelectorAll('.gn-read-img').forEach(btn => {
       btn.onclick = async () => openNoteImageViewer(await noteImageObjectUrl(btn.dataset.id), 'Saved image');
     });
-    gnLinkRefs(readEl.querySelector('.gn-read-text')); // v8.11.11: a verse named in the note opens right here
+    // v8.11.11: a verse named in the note opens right here (v8.11.12: "1:5a" too, in the note's own book).
+    const ownPsg = gnPassage(title);
+    const ownBook = ownPsg && bible.CANONICAL_BOOKS.find((bk) => bk.id === ownPsg.bookId);
+    gnLinkRefs(readEl.querySelector('.gn-read-text'), ownBook ? ownBook.name : '');
     for (const img of readEl.querySelectorAll('img[data-src-id]')) {
       const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
       if (url) img.src = url;
@@ -20714,9 +20717,14 @@ function gnRefRe() {
   GN_REF_RE = new RegExp('(?<![A-Za-z])(?:' + names.join('|') + ')\\s+\\d+:\\d+[a-d]?(?:\\s*[–-]\\s*\\d+(?::\\d+)?[a-d]?)?(?![\\d:])', 'g');
   return GN_REF_RE;
 }
-function gnLinkRefs(box) {
+// v8.11.12: a short one ("1:5a", "B · 1:2–3") is in the note's own book (its title: Ezra 1 → Ezra).
+const GN_SHORT_REF_RE = /(?<![\w:.–-])\d{1,3}:\d{1,3}[a-d]?(?:\s*[–-]\s*\d{1,3}(?::\d{1,3})?[a-d]?)?(?![\w:]|\s*(?:am|pm|a\.m|p\.m)\b)/gi;
+function gnLinkRefs(box, bookName) {
   if (!box) return;
-  const re = gnRefRe();
+  gnLinkRefsWith(box, gnRefRe(), (t) => t);
+  if (bookName) gnLinkRefsWith(box, GN_SHORT_REF_RE, (t) => bookName + ' ' + t);
+}
+function gnLinkRefsWith(box, re, refOf) {
   const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   const nodes = [];
   let n;
@@ -20734,7 +20742,7 @@ function gnLinkRefs(box) {
       sp.className = 'gn-vref';
       sp.setAttribute('role', 'button');
       sp.tabIndex = 0;
-      sp.dataset.ref = m[0].replace(/\s+/g, ' ');
+      sp.dataset.ref = refOf(m[0].replace(/\s+/g, ' '));
       sp.title = 'Show ' + sp.dataset.ref + ' here';
       sp.textContent = m[0];
       frag.appendChild(sp);

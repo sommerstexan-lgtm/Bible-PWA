@@ -1,3 +1,7 @@
+## New in 8.11.12 — Short references tap too
+
+- A short reference in a General Note ("1:5a", "B · 1:2–3" in the table) can be tapped too: it is read as the note's own book (in the Ezra 1 note, 1:5a is Ezra 1:5a). A time such as 6:44 PM is left alone.
+
 ## New in 8.11.11 — Tap a verse in a note to see it there
 
 - Every reference in a General Note (Ezra 1:2–3, Romans 10:17 …) is underlined with dots. Tap it and the verses show in a small box right over the note, with 🔊 Listen (your narrator, only the verses or half verse named). Tap anywhere else, or ×, and you are where you were: no going to look for the verse and no finding the way back.
