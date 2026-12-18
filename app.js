@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.5';
+const APP_VERSION = '8.15.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20297,11 +20297,19 @@ function openGeneralNoteEditor(existing, opts = {}) {
   }
   async function doSave() {
     const title = ($('#gn-title', overlay).value || '').trim() || 'Untitled note';
-    const text = $('#gn-text', overlay).value || '';
+    let text = $('#gn-text', overlay).value || '';
     const category = ($('#gn-category', overlay).value || '').trim();
     // v8.11.8: what else the note keeps (which picture is its chapter map) is kept too.
     let keep = {};
     if (existing && existing.id) { try { keep = (await storage.getGeneralNote(existing.id)) || existing; } catch (_) { keep = existing; } }
+    // v8.15.6: a pasted note whose map line names a picture this note does not have ([picture: old id])
+    // gets this note's own chapter map in its place, so a pasted note never shows a broken map.
+    try {
+      const have = new Set(gnImgs.getIds() || []);
+      const mapId = keep.wrapMapId && have.has(keep.wrapMapId) ? keep.wrapMapId : '';
+      const fixed = text.replace(/\[picture:\s*([\w-]+)\]/g, (m, id) => (have.has(id) || !mapId ? m : '[picture: ' + mapId + ']'));
+      if (fixed !== text) { text = fixed; $('#gn-text', overlay).value = fixed; }
+    } catch (_) {}
     const saved = await storage.saveGeneralNote(Object.assign({}, keep, {
       id: existing && existing.id,
       title,

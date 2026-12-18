@@ -1,3 +1,8 @@
+## New in 8.15.6 — A pasted note keeps its map; Ezra 1 study page updated
+
+- **Pasting a whole note keeps its chapter map.** When the map line ([picture: …]) names a picture this note does not have, saving puts the note’s own chapter map in its place, so the map never shows broken.
+- **Study site:** Ezra 1 now has the final note, with all 13 Round 2 fixes and the new point (God stirs spirits to keep his word; key verse Ezra 1:5).
+
 ## New in 8.15.5 — The exact spot, shown and selected
 
 - **Check your writing marks the exact spot** in each sentence in yellow. Spaces show as ␣, so two spaces in a row can be seen (items␣␣in).
