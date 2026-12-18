@@ -6796,3 +6796,33 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gn-vpop-body p { margin: 0 0 6px; }
 .gn-vpop-body sup { color: #ffd54f; font-weight: 700; margin-right: 2px; }
 .gn-vpop-head button.gn-vpop-x { min-width: 38px; min-height: 38px; font-size: 1.3rem; line-height: 1; }
+
+/* v8.12.0: Check the verses you named */
+.gfx-refs { margin: 0.4rem 0 0.2rem; padding: 0.4rem 0.55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-alt, rgba(255,255,255,0.03)); font-size: 0.95rem; }
+.rc-head { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.rc-h { font-weight: 700; margin-right: 0.2rem; }
+.rc-chip { padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.9rem; min-height: 0; border: 1px solid var(--border); }
+.rc-chip.rc-ok { color: #7bd88f; border-color: rgba(123,216,143,0.5); }
+.rc-chip.rc-bad { color: #ffb74d; border-color: rgba(255,183,77,0.7); }
+.rc-chip.is-on { background: rgba(79,195,247,0.18); }
+.rc-show { margin: 0.4rem 0 0.1rem; padding: 0.35rem 0.5rem; border-left: 3px solid #4fc3f7; }
+.rc-vh { margin: 0 0 0.2rem; font-weight: 700; }
+.rc-vt { margin: 0.15rem 0; line-height: 1.45; }
+.rc-issue { margin: 0.45rem 0 0.1rem; padding: 0.35rem 0.5rem; border-radius: 6px; }
+.rc-issue p { margin: 0 0 0.3rem; }
+.rc-err { border: 1px solid rgba(255,183,77,0.6); background: rgba(255,183,77,0.08); }
+.rc-tip { border: 1px dashed var(--border); color: var(--text-dim); }
+.rc-fixes { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.rc-fix { padding: 0.25rem 0.6rem; font-size: 0.9rem; font-weight: 600; }
+.rc-sugg { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--text-dim); line-height: 1.4; }
+.rc-intro { color: var(--text-dim); margin: 0 0 0.6rem; }
+.rc-sec { margin: 0.6rem 0 0.3rem; font-size: 1rem; }
+.rc-allok { color: #7bd88f; font-weight: 600; }
+.rc-box { margin: 0.5rem 0; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; }
+.rc-box-h { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+.rc-snip { margin: 0.3rem 0 0.15rem; font-style: italic; color: var(--text-dim); line-height: 1.4; }
+.rc-err-t { margin: 0 0 0.3rem; color: #ffb74d; }
+.rc-tip-t { margin: 0 0 0.3rem; color: var(--text-dim); }
+.rc-tips > summary { cursor: pointer; font-weight: 700; margin: 0.6rem 0 0.3rem; }
+.rc-wrap { padding: 0.45rem 0.6rem; border: 1px solid rgba(255,183,77,0.6); border-radius: 8px; background: rgba(255,183,77,0.08); }
+.rc-wrap-go { margin-left: 0.4rem; }

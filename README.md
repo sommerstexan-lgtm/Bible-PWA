@@ -1,3 +1,10 @@
+## New in 8.12.0 — Check the verses you named
+
+- **As you write**, every verse you name in a box (Ezra 2:3, 1:5a, v3, vv. 7–11) shows under it: tap one to read it. A verse that is not there (Ezra 1:12), words in “quotes” that are not in it, a name that is not in it (Parosh in Ezra 1:3), or a number that is not in it (42,360) is marked ⚠, with where they really are: **Use Ezra 2:3** puts it in your box. A verse is suggested only when the quote, name or number puts it there.
+- **v3** is shown as Ezra 1:3, with a tap to write it out, so a reader of your note knows which chapter.
+- **Guided → Finish → Check the verses you named** checks every box of the chapter study at once; **Fix it in its box** opens that box. **Wrap up** says so if any verse may not say what you wrote, before it goes to your General Note.
+- Nothing is changed unless you tap a fix.
+
 ## New in 8.11.17 — Find in a note finds numbers in words too
 
 - **Find** in a General Note (and the other note filters) now finds a number written in words, as quoted from the KJV: 2,172 marks “two thousand an hundred seventy and two”.

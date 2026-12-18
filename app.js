@@ -20,13 +20,14 @@ import { getLiteraryStructure } from './literary-structures.js';
 import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, phraseTokens, repeatedWords, isCommonWord, stem as wordStem, balanceSummary, chapterPrompt, bookPrompt, fixPrompt, stripCenterWord, subsectionsFor, subPatternLabel } from './structure-shape.js';
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
+import * as rc from './ref-check.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.17';
+const APP_VERSION = '8.12.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25598,6 +25599,129 @@ async function wrapSaveGeneralNote(book, chapter, point) {
   }
   return storage.saveGeneralNote({ title: book.name + ' ' + chapter, category: 'Chapter overviews', imageIds: mapId ? [mapId] : [], wrapMapId: mapId, text: sbStudyIntoText(line + block, sbStudyLine(book.id + ':' + chapter)) });
 }
+// ---------- v8.12.0: Check the verses you named ----------
+// Each box you write in checks its verses as you write (the one-box writer), and Guided's
+// "Check the verses you named" checks every box of the chapter study, before Wrap up puts them
+// in the General Note. What is checked is in ref-check.js; nothing is changed until you tap a fix.
+let rcAllCache = null;
+async function rcAllVerses() {
+  await Promise.all([ensureBundledKjv('OT'), ensureBundledKjv('NT')]);
+  if (!rcAllCache || rcAllCache.size !== kjvBundledText.size) rcAllCache = { size: kjvBundledText.size, list: [...kjvBundledText.entries()] };
+  return rcAllCache.list;
+}
+function rcCtx() {
+  const book = chapterStudyBook();
+  return { books: bible.CANONICAL_BOOKS, bookId: book ? book.id : '', bookName: book ? book.name : '', chapter: chapterStudy ? Number(chapterStudy.chapter) : 0,
+    getText: verseTextAny, allVerses: rcAllVerses, numberHits: bible.kjvNumberHits };
+}
+async function rcCheck(text) {
+  try { return await rc.checkText(text, rcCtx()); } catch (err) { console.error('Check verses:', err); return { refs: [], issues: [] }; }
+}
+const rcVerseLine = (k, tx) => { const p = bible.parseKey(k); return '<p class="rc-vt"><b>' + p.verse + '</b> ' + escapeHtml(String(tx || '')) + '</p>'; };
+// The strip under a box: each verse named (tap to read it), then anything to look at, with its fix.
+async function rcPaintStrip(box, res, onFix) {
+  if (!res.refs.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const bad = new Set(res.issues.filter((x) => x.severity === 'error').map((x) => x.refIdx));
+  const fixText = {};
+  for (const iss of res.issues) for (const f of iss.fixes) if (f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => '');
+  box.hidden = false;
+  box.innerHTML = '<div class="rc-head"><span class="rc-h">📖 Verses you named:</span> ' + res.refs.map((r, i) =>
+      '<button type="button" class="rc-chip ' + (bad.has(i) ? 'rc-bad' : 'rc-ok') + '" data-r="' + i + '" title="Show ' + attrEsc(r.label) + '">' + escapeHtml(r.label) + (bad.has(i) ? ' ⚠' : ' ✓') + '</button>').join(' ') + '</div>' +
+    '<div class="rc-show" hidden></div>' +
+    res.issues.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err' : 'rc-tip') + '"><p>' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
+      (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
+      (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
+      '</div>').join('');
+  const show = $('.rc-show', box);
+  $$('.rc-chip', box).forEach((b) => {
+    b.onclick = () => {
+      const r = res.refs[Number(b.dataset.r)];
+      const on = !show.hidden && show.dataset.r === b.dataset.r;
+      show.hidden = on;
+      show.dataset.r = b.dataset.r;
+      $$('.rc-chip', box).forEach((x) => x.classList.toggle('is-on', !on && x === b));
+      if (on) return;
+      show.innerHTML = r.missing ? '<p class="rc-vt">There is no ' + escapeHtml(r.label) + '. ' + escapeHtml(r.missing) + '</p>'
+        : '<p class="rc-vh">' + escapeHtml(r.label) + '</p>' + r.keys.slice(0, 12).map((k, i) => rcVerseLine(k, r.texts[i])).join('') + (r.keys.length > 12 ? '<p class="rc-vt">… and ' + (r.keys.length - 12) + ' more verses</p>' : '');
+    };
+  });
+  $$('.rc-fix', box).forEach((b) => { b.onclick = () => onFix(res.issues[Number(b.dataset.i)].fixes[Number(b.dataset.f)]); });
+}
+// Every box of the chapter study, with where it is and how Guided opens it.
+async function rcStudyBoxes(overlay) {
+  const out = [];
+  const s = liveStructDraft() || overlay._csStruct || null;
+  const add = (where, text, it) => { if (String(text || '').trim()) out.push({ where, text: String(text), it }); };
+  if (s) {
+    (s.elements || []).forEach((el, ei) => (el.answers || []).forEach((t, pi) => add(el.label + ' — ' + (SECT_NAMES[pi] || 'Answer'), t, { go: { kind: 'el', ei, pis: [pi], any: true } })));
+    Object.keys(s.partAnswers || {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).forEach((l) => (s.partAnswers[l] || []).forEach((t, pi) => add(l + ' — ' + (SECT_NAMES[pi] || 'Answer'), t, { go: { kind: 'sub', label: l, pis: [pi], any: true } })));
+    const pp = pairPromptsFor(s);
+    (s.groups || []).forEach((g, gi) => (g.answers || []).forEach((t, pi) => add((g.labels || []).join(' / ') + ' together — ' + String(pp[pi] || '').split(' — ')[0], t, { go: { kind: 'group', gi, pis: [pi], any: true } })));
+    Object.keys(s.partPairAnswers || {}).forEach((pk) => (s.partPairAnswers[pk] || []).forEach((t, pi) => add(pk + ' together — ' + String(pp[pi] || '').split(' — ')[0], t, { go: { kind: 'ppair', pk, pis: [pi], any: true } })));
+    const tp = tpData(s);
+    add('Teaching point', tp.text, { go: 'teaching' });
+    add('The chapter’s point', tp.point, { go: 'point' });
+  }
+  let sum = chapterStudy.summaryDraft;
+  if (!sum) { try { sum = (await loadChapterStudySummary()).answers; } catch (_) { sum = []; } }
+  const SUMN = ['Key verse', 'Before the key', 'After the key', 'Still unresolved'];
+  (sum || []).forEach((t, i) => add('Overview — ' + (SUMN[i] || 'Answer'), t, { go: 'summary', summaryPis: [i] }));
+  return out;
+}
+let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
+async function rcCheckStudy(overlay) {
+  const boxes = await rcStudyBoxes(overlay);
+  const found = [];
+  for (const b of boxes) {
+    const res = await rcCheck(b.text);
+    if (res.issues.length) found.push(Object.assign({ res }, b));
+  }
+  rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
+  return found;
+}
+function rcStatusText() {
+  if (!rcLast || rcLast.key !== chapterStudyUserKey()) return 'lists any verse that does not say what you wrote, before it goes to your General Note';
+  return (rcLast.errors ? rcLast.errors + ' to look at' : '✓ every verse checked says what you wrote') + (rcLast.tips ? ' · ' + rcLast.tips + ' short reference' + (rcLast.tips === 1 ? '' : 's') + ' (v3) to write out' : '');
+}
+function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey() && !rcLast.errors); }
+async function rcOpenCheck(overlay) {
+  document.querySelectorAll('.rc-overlay').forEach((o) => o.remove());
+  const ov = document.createElement('div');
+  ov.className = 'overlay center rc-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check the verses you named</h2>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"><p class="rc-busy">Checking every box of ' + escapeHtml(chapterStudyTitle().trim()) + '…</p></div></div>';
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  $('.gdc-close', ov).onclick = close;
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
+  const found = await rcCheckStudy(overlay);
+  if (!ov.isConnected) return;
+  const errs = found.filter((b) => b.res.issues.some((x) => x.severity === 'error'));
+  const tips = found.filter((b) => !b.res.issues.some((x) => x.severity === 'error'));
+  const snippet = (b, iss) => {
+    const r = b.res.refs[iss.refIdx];
+    if (!r) return '';
+    const sn = rc.sentences(b.text).find((x) => r.start >= x.start && r.start < x.end) || { start: 0, end: b.text.length };
+    let t = b.text.slice(sn.start, sn.end).trim();
+    if (t.length > 220) t = t.slice(0, 218).replace(/\s+\S*$/, '') + '…';
+    return '<p class="rc-snip">' + escapeHtml(t) + '</p>';
+  };
+  const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
+    b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>').join('') + '</div>';
+  const all = errs.concat(tips);
+  const nRefs = rcLast ? rcLast.boxes : 0;
+  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Every verse named in your ' + nRefs + ' written box' + (nRefs === 1 ? '' : 'es') + ' is read against the KJV: that it is there, and that the words in “quotes”, the names and the numbers beside it are in it. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it.</p>' +
+    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Every verse you named says what you wrote beside it.</p>') +
+    (tips.length ? '<details class="rc-tips"><summary>💡 Short references to write out (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+  $$('.rc-open', ov).forEach((btn) => {
+    btn.onclick = () => {
+      const b = all[Number(btn.dataset.b)];
+      close();
+      gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+    };
+  });
+  try { renderStudySteps(overlay); } catch (_) {}
+}
 async function openWrapUp(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -25625,6 +25749,7 @@ async function openWrapUp(overlay) {
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body">' +
     '<p class="wrap-intro">Everything you have written goes to your General Note for ' + escapeHtml(book.name + ' ' + chapter) + ', as you wrote it: <b>' + st.boxes + '</b> answers and <b>' + st.notes + '</b> word notes. ' +
     'The ' + st.empty + ' empty boxes are simply left out — nothing is written for you. Your own writing already in that note is kept.</p>' +
+    '<div class="wrap-rc"></div>' +
     '<p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
     '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it. ' + (hasPoint ? 'This is the point you wrote; change it if you like.' : tp.point.trim() ? 'What was saved here was only the key verse reference, so here is a fresh start from your teaching point.' : draft ? 'Started from your own teaching point and key verse — rewrite it in your words.' : 'Write it in your own words.') + '</p>' +
     '<textarea class="tp-point wrap-point" rows="4" placeholder="The writer shows that … It is seen in …">' + escapeHtml(hasPoint ? tp.point.trim() : draft) + '</textarea>' +
@@ -25641,6 +25766,14 @@ async function openWrapUp(overlay) {
   const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : 'No point yet — you can wrap up without one and add it later in Chapter points.'; pn.classList.toggle('tp-point-over', n > 2); };
   pt.addEventListener('input', count);
   count();
+  // v8.12.0: before it goes to the General Note: any verse named that does not say what you wrote.
+  rcCheckStudy(overlay).then((found) => {
+    const box = $('.wrap-rc', ov);
+    const errs = found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0);
+    if (!box || !errs) return;
+    box.innerHTML = '<p class="rc-wrap">⚠ ' + errs + ' verse' + (errs === 1 ? '' : 's') + ' you named may not say what you wrote. <button type="button" class="rc-wrap-go">Check them first</button></p>';
+    $('.rc-wrap-go', box).onclick = () => { close(); rcOpenCheck(overlay); };
+  }).catch(() => {});
   $('.wrap-go', ov).onclick = async () => {
     const btn = $('.wrap-go', ov);
     btn.disabled = true;
@@ -27631,6 +27764,7 @@ async function gdcModel(overlay) {
     groups.push({ id: 'finish', title: 'Finish', items: [
       { id: 'overview', label: 'Key verse, and what is still open', status: snL + ' of 2 written', auto: snL === 2, manual: true, go: 'summary', summaryPis: [0, 3] },
       { id: 'teach', label: 'Write the one teaching point', status: filled(tp.text) ? 'written' : 'not written yet', auto: filled(tp.text), manual: true, go: 'teaching', goLabel: 'Open' },
+      { id: 'refs', label: 'Check the verses you named', barLabel: 'Check verses', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
       { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
         status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
         auto: !!data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
@@ -27872,6 +28006,7 @@ async function gdcModel(overlay) {
       return { id: 'teach', label: 'Write the one teaching point', status: filled(tp.text) ? 'written · checked ' + nc + ' of ' + TP_CHECKS.length : 'not written yet',
         auto: filled(tp.text) && nc === TP_CHECKS.length, manual: true, go: 'teaching', goLabel: 'Open' };
     })(),
+    { id: 'refs', label: 'Check the verses you named', barLabel: 'Check verses', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
     { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
       status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
       auto: !!data.wrapped, optional: !data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
@@ -28058,6 +28193,7 @@ async function gdcGo(overlay, it) {
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
   if (g === 'point') { openTeachingPoint(overlay, { focus: 'point' }); return; }
   if (g === 'wrap') { openWrapUp(overlay); return; }
+  if (g === 'refcheck') { rcOpenCheck(overlay); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
   if (g === 'shape') { openStructureShape(book, chapter, { studyOverlay: overlay }); return; }
   if (g === 'structure-view') { await switchChapterStudyView(overlay, 'structure'); const sv = overlay.querySelector('#cs-save-struct'); if (sv) { sv.scrollIntoView({ block: 'center' }); sv.classList.add('gdc-flash'); setTimeout(() => sv.classList.remove('gdc-flash'), 2200); } return; }
@@ -28421,7 +28557,7 @@ function gdcFocus(overlay, real, opts) {
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
     '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><p class="gfx-q"></p>' +
-    '<textarea class="gfx-text" rows="6"></textarea>' +
+    '<textarea class="gfx-text" rows="6"></textarea><div class="gfx-refs" hidden></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button>' +
@@ -28541,7 +28677,25 @@ function gdcFocus(overlay, real, opts) {
     ab.innerHTML = opts.summary ? gdcSummaryAroundHtml(overlay, r, gdcFocusQuestion(r)) : gdcAroundHtml(overlay, r, gdcNoCenterQ(gdcFocusQuestion(r)));
     if (opts.summary && abWas === false && ab.querySelector(':scope > details')) ab.querySelector(':scope > details').open = false;
     paintWords(r);
+    paintRefs();
   };
+  // v8.12.0: the verses named in this box, checked as you write (see ref-check.js).
+  let rcT = 0, rcSeq = 0;
+  async function paintRefs() {
+    const box = $('.gfx-refs', ov);
+    if (!box) return;
+    const seq = ++rcSeq;
+    const res = await rcCheck(ta.value);
+    if (seq !== rcSeq || !ov.isConnected) return;
+    await rcPaintStrip(box, res, (fix) => {
+      ta.value = rc.applyFix(ta.value, fix);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      clearTimeout(rcT);
+      paintRefs();
+      showAppStatus(fix.with + ' is in your box.', 'ok');
+    });
+  }
+  ta.addEventListener('input', () => { clearTimeout(rcT); rcT = setTimeout(paintRefs, 700); });
   // v8.4.2: the words under the box (and the strip at the top), painted on their own so they can
   // follow what you write in Word study without touching the box you are writing in.
   function paintWords(r) {
