@@ -6924,3 +6924,19 @@ button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }
 /* v8.15.5: the exact spot, marked in Check your writing and flashed in its box */
 .rc-mark { background: #ffd54f; color: #111; border-radius: 3px; padding: 0 2px; font-style: normal; font-weight: 600; }
 textarea.rc-flash { outline: 3px solid #ffd54f; outline-offset: 2px; transition: outline-color 0.3s; }
+
+/* v8.16.0: the Hebrew meaning kept with a word study word */
+.ws-meaning { margin: 0.2rem 0 0.1rem; font-size: 0.92rem; padding: 0.25rem 0.5rem; border-left: 3px solid #b48cff; background: rgba(180, 140, 255, 0.08); border-radius: 4px; }
+.ws-meaning-heb { color: #d9c4ff; font-weight: 600; }
+.ws-meaning-own { opacity: 0.75; font-size: 0.85em; }
+.ws-ed-meanrow { margin: 0 0 0.5rem; }
+.ws-ed-meanrow .ws-meaning { display: inline-block; margin-right: 0.3rem; }
+.ws-ed-meannone { font-size: 0.9rem; margin: 0.2rem 0 0.4rem; }
+.panel button.ws-ed-mean-change, button.ws-ed-mean-change, .panel button.ws-ed-mean-x, button.ws-ed-mean-x { width: auto; min-height: 30px; padding: 0 0.7rem; border-radius: 999px; font-size: 0.85rem; border: 1px solid rgba(255,255,255,0.25); background: transparent; color: var(--text); }
+.ws-ed-lex-pick { margin: 0.35rem 0 0.45rem; padding: 0.45rem 0.55rem; border: 1px solid #b48cff; border-radius: 8px; background: rgba(180, 140, 255, 0.08); }
+.ws-ed-lex-pickh { margin: 0 0 0.35rem; font-weight: 600; }
+.panel button.ws-ed-lex-sense, button.ws-ed-lex-sense { display: block; width: 100%; text-align: left; min-height: 36px; padding: 0.3rem 0.6rem; margin: 0.2rem 0; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.04); color: var(--text); font-size: 0.92rem; }
+.panel button.ws-ed-lex-sense.ws-on, button.ws-ed-lex-sense.ws-on { border-color: #7ee2a8; background: rgba(126, 226, 168, 0.14); }
+.ws-ed-lex-ownrow { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
+.ws-ed-lex-own { flex: 1; min-height: 34px; padding: 0 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.2); color: var(--text); font-size: 0.92rem; }
+.panel button.ws-ed-lex-ownok, button.ws-ed-lex-ownok { width: auto; min-height: 34px; padding: 0 0.8rem; border-radius: 6px; font-size: 0.88rem; }

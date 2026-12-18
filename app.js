@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.6';
+const APP_VERSION = '8.16.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6677,7 +6677,31 @@ function wsLexBtn(id, at) {
     escapeHtml(wsSidName(id)) + '<span class="ws-ed-lex-i" aria-hidden="true">ⓘ</span></button>';
 }
 const wsLexNums = (t, id) => String(t || '').replace(/«0*(\d+)»/g, (_, n) => (String(id)[0] || 'H') + n);
-function wsLexCardHtml(id) {
+// v8.16.0: the meaning kept with a word study word: { sid, text, own }. Shown wherever the word is.
+function wsMeaningHtml(e, cls) {
+  const m = e && e.meaning;
+  if (!m || !String(m.text || '').trim()) return '';
+  return '<div class="ws-meaning' + (cls ? ' ' + cls : '') + '"><span class="ws-note-lab">Meaning here:</span> ' +
+    (m.sid ? '<span class="ws-meaning-heb">' + escapeHtml(wsSidName(m.sid)) + '</span> — ' : '') + escapeHtml(m.text) + (m.own ? ' <span class="ws-meaning-own">(your words)</span>' : '') + '</div>';
+}
+// The senses to choose from: the outline's lines, or the short gloss when there is no outline.
+function wsLexSenses(id) {
+  const g = (strongsGlossMap && strongsGlossMap[id]) || null;
+  if (!g) return [];
+  const out = String(g.outline || '').split('\n').map((l) => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean);
+  const list = out.length ? out : [strongsShortGloss(id)].filter(Boolean);
+  return [...new Set(list)];
+}
+function wsLexPickHtml(id, pick) {
+  const cur = pick.cur || null;
+  const senses = wsLexSenses(id);
+  const on = (t) => cur && cur.sid === id && !cur.own && cur.text === t;
+  return '<div class="ws-ed-lex-pick"><p class="ws-ed-lex-pickh">Which meaning fits “' + escapeHtml(pick.word) + '” here? Tap it to keep it with the word.</p>' +
+    senses.map((t) => '<button type="button" class="ws-ed-lex-sense' + (on(t) ? ' ws-on' : '') + '" data-sid="' + attrEsc(id) + '" data-sense="' + attrEsc(t) + '">' + (on(t) ? '✓ ' : '') + escapeHtml(t) + '</button>').join('') +
+    '<div class="ws-ed-lex-ownrow"><input type="text" class="ws-ed-lex-own" data-sid="' + attrEsc(id) + '" placeholder="Or write the meaning in your own words" value="' + attrEsc(cur && cur.own && cur.sid === id ? cur.text : '') + '">' +
+    '<button type="button" class="ws-ed-lex-ownok" data-sid="' + attrEsc(id) + '">Keep</button></div></div>';
+}
+function wsLexCardHtml(id, pick) {
   const g = (strongsGlossMap && strongsGlossMap[id]) || null;
   const isHeb = String(id)[0] === 'H';
   const lang = isHeb ? 'Hebrew' : 'Greek';
@@ -6691,8 +6715,9 @@ function wsLexCardHtml(id) {
       '<span class="ws-ed-lex-meta">' + escapeHtml([lang, g.pos, 'Strong’s ' + id].filter(Boolean).join(' · ')) + '</span>' +
       '<button type="button" class="ws-ed-lex-x" aria-label="Close the definition">×</button>' +
     '</div>' +
+    (pick ? wsLexPickHtml(id, pick) : '') +
     (sp.meaning ? '<p class="ws-ed-lex-mean"><span class="ws-ed-lex-lab">Means:</span> ' + escapeHtml(sp.meaning) + '</p>' : '') +
-    (outline.length > 1 ? '<ul class="ws-ed-lex-out">' + outline.map((l) => '<li>' + escapeHtml(l) + '</li>').join('') + '</ul>' : '') +
+    (outline.length > 1 && !pick ? '<ul class="ws-ed-lex-out">' + outline.map((l) => '<li>' + escapeHtml(l) + '</li>').join('') + '</ul>' : '') +
     (sp.kjv ? '<p class="ws-ed-lex-kjv"><span class="ws-ed-lex-lab">The KJV translates it:</span> ' + escapeHtml(sp.kjv) + '</p>' : '') +
     '<details class="ws-ed-lex-more"><summary>' + (isHeb ? 'Full Brown-Driver-Briggs entry' : 'Full Thayer’s entry') + '</summary><div class="ws-ed-lex-full">Loading…</div></details>' +
     '<button type="button" class="ws-ed-lex-dict" data-sid="' + attrEsc(id) + '">Open in Dictionary ›</button>' +
@@ -7166,6 +7191,17 @@ function wsEditor(box, o) {
   const nearCount = {};
   untagged.forEach((h) => (h.near || []).forEach((x) => { const c = nearCount[x.id] || (nearCount[x.id] = { n: 0, w: new Set(), vv: new Set() }); c.n++; c.w.add(x.w.toLowerCase()); c.vv.add(h.n); }));
   const nearIds = Object.keys(nearCount).sort((a, b) => nearCount[b].n - nearCount[a].n);
+  // v8.16.0: the Hebrew meaning kept with this word: chosen on the definition card, shown here.
+  const pick = { word: e.text, cur: e.meaning || null };
+  const meanIds = e.strong ? [e.strong] : hebIds;
+  const meanHtml = e.meaning && String(e.meaning.text || '').trim()
+    ? '<div class="ws-ed-meanrow">' + wsMeaningHtml(e) + ' <button type="button" class="ws-ed-mean-change">Change</button> <button type="button" class="ws-ed-mean-x">Remove</button>' +
+      (o.meanChange ? '<p class="ws-ed-meannone">Tap the Hebrew word: ' + (meanIds.length ? meanIds.map((id) => wsLexBtn(id, 'mean')).join(' · ') : (e.meaning.sid ? wsLexBtn(e.meaning.sid, 'mean') : '')) + '</p>' : '') +
+      (o.lexOpen && o.lexOpen.at === 'mean' ? wsLexCardHtml(o.lexOpen.id, pick) : '') + '</div>'
+    : meanIds.length
+      ? '<div class="ws-ed-meanrow ws-ed-meannone"><span class="ws-note-lab">Meaning here:</span> not chosen yet. Tap the Hebrew word ' + meanIds.map((id) => wsLexBtn(id, 'mean')).join(' · ') + ' and tap the meaning that fits.' +
+        (o.lexOpen && o.lexOpen.at === 'mean' ? wsLexCardHtml(o.lexOpen.id, pick) : '') + '</div>'
+      : '';
   const nearHtml = !strongsVerses || e.strong || !untagged.length ? '' : '<p class="ws-ed-hebnear">' +
     (hebIds.length ? 'Where it is not traced: ' : '“' + escapeHtml(e.text) + '” has <b>no Hebrew word of its own</b> in this chapter. ') +
     'Small words like this usually translate a Hebrew prefix (for example <i>k-</i>, “as, like, according to”) joined to the word after it' +
@@ -7176,7 +7212,7 @@ function wsEditor(box, o) {
     (untagged.length && hebIds.length ? ' · <span class="ws-ed-hebnone">' + untagged.length + ' not traced to Hebrew (' + escapeHtml([...new Set(untagged.map((h) => (h.n ? 'v. ' + h.n : h.label)))].join(', ')) + ')</span>' : '') + nearHtml +
     (hebIds.length > 1 ? '<p class="ws-ed-hebwarn">Different Hebrew words stand behind this one English word, so they may not mean the same thing. You can follow each Hebrew word on its own: ' +
       hebIds.map((id) => '<button type="button" class="ws-ed-hebkeep" data-sid="' + attrEsc(id) + '">＋ ' + escapeHtml(wsSidName(id)) + '</button>').join(' ') + '</p>' : '') +
-    (o.lexOpen && o.lexOpen.at === 'sum' && (hebIds.includes(o.lexOpen.id) || nearIds.includes(o.lexOpen.id)) ? wsLexCardHtml(o.lexOpen.id) : '') + '</div>';
+    (o.lexOpen && o.lexOpen.at === 'sum' && (hebIds.includes(o.lexOpen.id) || nearIds.includes(o.lexOpen.id)) ? wsLexCardHtml(o.lexOpen.id, pick) : '') + '</div>';
   const clipOf = (x) => (x.hits.length
     ? x.hits.slice(0, 2).map((h) => (h.n ? 'v. ' + h.n + ' ' : '') + '“' + h.clip + '”').join(' · ') + (x.hits.length > 2 ? ' · …' : '')
     : 'not found here');
@@ -7216,7 +7252,7 @@ function wsEditor(box, o) {
   // v7.78.0: the Hebrew behind the word in each section, and whether it carries the same sense there.
   const sidsOf = (x) => [...new Set(x.hits.flatMap((h) => h.sid || []))];
   const hebLine = (x) => { const ids = sidsOf(x); return ids.length ? ' <span class="ws-ed-heb">' + ids.map((id) => wsLexBtn(id, 's:' + x.label)).join(' · ') + '</span>' : ''; };
-  const lexHere = (x) => (o.lexOpen && o.lexOpen.at === 's:' + x.label && sidsOf(x).includes(o.lexOpen.id) ? wsLexCardHtml(o.lexOpen.id) : '');
+  const lexHere = (x) => (o.lexOpen && o.lexOpen.at === 's:' + x.label && sidsOf(x).includes(o.lexOpen.id) ? wsLexCardHtml(o.lexOpen.id, pick) : '');
   const senseBy = e.senseBy || {};
   const senseSel = (l) => (senseOn ? '<select class="ws-ed-sense" data-f="' + attrEsc(l) + '" title="Does the word carry the same sense here as elsewhere in the chapter?">' +
     [['', 'Sense here?'], ['same', 'Same sense as elsewhere'], ['diff', 'A different sense here'], ['unsure', 'Not sure yet']].map(([v, t]) => '<option value="' + v + '"' + ((senseBy[l] || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '');
@@ -7255,7 +7291,7 @@ function wsEditor(box, o) {
     others.map((x) => '<div class="ws-ed-other"><span class="ws-ed-other-sc">Kept for ' + escapeHtml(wsScopeName(x.scope)) + '</span>' +
       wsNoteLines(x, []).map((n) => '<p><span class="ws-note-lab">' + escapeHtml(wsNoteLab(x, n) + ':') + '</span> ' + escapeHtml(n.text).replace(/\n/g, '<br>') + '</p>').join('') + '</div>').join('') +
     '</details>' : '';
-  box.innerHTML = othersHtml + hebHtml + '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
+  box.innerHTML = othersHtml + meanHtml + hebHtml + '<div class="ws-ed-row"><span class="ws-in">✓ ' + (o.justAdded ? 'Added' : 'In word study') + '</span>' +
     '<label>for ' + wsScopeSelectHtml(choices, e.scope, 'ws-ed-scope') + '</label>' +
     '<label>Tag <select class="ws-ed-tag">' + WS_TAGS.map(([k, l]) => '<option value="' + k + '"' + ((e.tag || '') === k ? ' selected' : '') + (k ? ' title="' + attrEsc(WS_TAG_DEF[k]) + '"' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     (o.justAdded ? '<button type="button" class="ws-ed-undo" title="Take it back out">Undo</button>'
@@ -7291,14 +7327,53 @@ function wsEditor(box, o) {
       o.lexOpen = was ? null : { id, at };
       if (was) return;
       b.setAttribute('aria-expanded', 'true');
-      const host = at === 'sum' ? b.closest('.ws-ed-hebsum') : b.closest('.ws-ed-sect-h');
+      const host = at === 'sum' ? b.closest('.ws-ed-hebsum') : at === 'mean' ? b.closest('.ws-ed-meanrow') : b.closest('.ws-ed-sect-h');
       if (!host) return;
-      if (at === 'sum') host.insertAdjacentHTML('beforeend', wsLexCardHtml(id));
-      else host.insertAdjacentHTML('afterend', wsLexCardHtml(id));
+      if (at === 'sum' || at === 'mean') host.insertAdjacentHTML('beforeend', wsLexCardHtml(id, pick));
+      else host.insertAdjacentHTML('afterend', wsLexCardHtml(id, pick));
       wsLexBind(box);
+      bindPick();
     };
   });
   wsLexBind(box);
+  // v8.16.0: keep (or change, or remove) the meaning that fits; it is saved with the word.
+  const setMeaning = async (m) => {
+    if (m) e.meaning = m; else delete e.meaning;
+    if (o.ck) await wsPatch(o.ck, e.id, (x) => { if (m) x.meaning = Object.assign({}, m); else delete x.meaning; });
+    o.lexOpen = null;
+    o.meanChange = false;
+    wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+    showAppStatus(m ? 'Kept with “' + e.text + '”: ' + (m.sid ? wsSidName(m.sid) + ' — ' : '') + m.text : 'Meaning removed from “' + e.text + '”.', 'done');
+  };
+  function bindPick() {
+    $$('.ws-ed-lex-sense', box).forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); setMeaning({ sid: b.dataset.sid, text: b.dataset.sense, own: false }); };
+    });
+    $$('.ws-ed-lex-own', box).forEach((inp) => {
+      inp.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); const ok = inp.parentNode.querySelector('.ws-ed-lex-ownok'); if (ok) ok.click(); } };
+      inp.onclick = (ev) => ev.stopPropagation();
+    });
+    $$('.ws-ed-lex-ownok', box).forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const inp = b.parentNode.querySelector('.ws-ed-lex-own');
+        const t = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim();
+        if (!t) { showAppStatus('Write the meaning in the box first, then tap Keep.', 'fail'); if (inp) inp.focus(); return; }
+        setMeaning({ sid: b.dataset.sid, text: t, own: true });
+      };
+    });
+  }
+  bindPick();
+  const mx = $('.ws-ed-mean-x', box);
+  if (mx) mx.onclick = (ev) => { ev.stopPropagation(); setMeaning(null); };
+  const mc = $('.ws-ed-mean-change', box);
+  if (mc) mc.onclick = (ev) => {
+    ev.stopPropagation();
+    o.meanChange = !o.meanChange;
+    const ids = meanIds.length ? meanIds : (e.meaning && e.meaning.sid ? [e.meaning.sid] : []);
+    o.lexOpen = o.meanChange && ids.length === 1 ? { id: ids[0], at: 'mean' } : null;
+    wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
+  };
   $$('.ws-ed-hebkeep', box).forEach((b) => {
     b.onclick = async () => {
       if (!o.ck) return;
@@ -8572,6 +8647,7 @@ function csWsBlockHtml(ctx, unit) {
       '<li><button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" title="Tag it and write why it matters">' + escapeHtml(e.text) + '</button>' + (e.tag && WS_TAG_NAME[e.tag] ? ' ' + wsTagPill(e.tag) : '') +
       ' <span class="cs-ws-where">' + escapeHtml(per.concat(unit.partners.filter((m) => !per.some((x) => x.label === m.label)).map((m) => ({ label: m.label, hits: mateHits(e, m) })))
         .map((x) => x.label + ' ×' + x.hits.length + (x.hits.length ? ' (' + wsVerseList(x.hits) + ')' : '')).join(' · ')) + '</span>' +
+      wsMeaningHtml(e, 'cs-ws-meaning') +
       // v7.69.0: only this card's own note. The partner's and the Together note are read on the
       // pair's card, side by side, where the two are compared.
       (() => {
@@ -27097,7 +27173,7 @@ async function openGuidedStudy(opts = {}) {
       wsLoad(book.id, chapter).then((list) => {
         const mine = list.filter((e) => { const sc = e.scope || {}; return sc.label === st.label || (sc.labels || []).includes(st.label); });
         if (!kept.isConnected) return;
-        kept.innerHTML = mine.length ? '<p class="gd-note-q">In your word study for ' + escapeHtml(st.label) + ':</p><ul>' + mine.map((e) => '<li><b>' + escapeHtml(e.text) + '</b>' +
+        kept.innerHTML = mine.length ? '<p class="gd-note-q">In your word study for ' + escapeHtml(st.label) + ':</p><ul>' + mine.map((e) => '<li><b>' + escapeHtml(e.text) + '</b>' + wsMeaningHtml(e, 'gd-ws-meaning') +
           (() => { const n = wsNoteHere(list, e, st.label); return n ? '<div class="gd-ws-why">' + '' + escapeHtml(n.text) + '</div>'
             : wsCounted(e) ? '<div class="gd-ws-why ws-note-dim">Just counted — no note needed.</div>' : '<div class="gd-ws-why ws-note-none">No note for ' + escapeHtml(st.label) + ' yet.</div>'; })() + '</li>').join('') + '</ul>' : '';
       });

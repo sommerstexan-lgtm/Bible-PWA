@@ -1,3 +1,9 @@
+## New in 8.16.0 — Keep the Hebrew meaning that fits
+
+- **Choose the meaning on the Hebrew card.** When you tap a Hebrew word (for example ʿiyr, H5892, behind “city”) in a word you are studying, the card asks “Which meaning fits “city” here?” and lists its senses. Tap the one that fits (city, town), or write the meaning in your own words and tap **Keep**. It is saved with the word.
+- **It shows where you write.** The kept meaning (“Meaning here: `iyr H5892 — city, town”) is on the word in Chapter study’s Word study box, above Main point, and in Guided’s word list. A word kept for a pair shows it on both cards (A and A′), so both halves use the same meaning.
+- **Change or Remove** it at the top of the word’s editor. A word with Hebrew behind it and no meaning yet says so, with the Hebrew word to tap.
+
 ## New in 8.15.6 — A pasted note keeps its map; Ezra 1 study page updated
 
 - **Pasting a whole note keeps its chapter map.** When the map line ([picture: …]) names a picture this note does not have, saving puts the note’s own chapter map in its place, so the map never shows broken.
