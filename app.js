@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.1';
+const APP_VERSION = '8.15.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25725,8 +25725,8 @@ async function rcCheckStudy(overlay) {
   const found = [];
   const res = [];
   for (const b of boxes) res.push(await rcCheckAll(b.text));
-  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [],
-    msg: 'The same words are also in ' + d.other + ': “' + d.snip + '”. Is it meant for both boxes?' }));
+  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other,
+    msg: 'The same words are also in ' + d.other + ': “' + d.snip + '”. They belong in only one of the two boxes: change the box they do not belong in, and this warning goes from both.' }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
   rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
   return found;
@@ -25759,8 +25759,26 @@ async function rcOpenCheck(overlay) {
     if (t.length > 220) t = t.slice(0, 218).replace(/\s+\S*$/, '') + '…';
     return '<p class="rc-snip">' + escapeHtml(t) + '</p>';
   };
+  // v8.15.2: the same words in two boxes: which box to change. A fix in your fixes list names it;
+  // either way there is a button to the other box.
+  const allBoxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []);
+  let fxList = [];
+  try { const fd = studyFixesLoad(studyFixesKeyFor(chapterStudyUserKey())); fxList = (fd && fd.fixes) || []; } catch (_) {}
+  const fixFor = (where) => {
+    const bx = allBoxes.find((x) => x.where === where);
+    const k = fxList.findIndex((f) => bx && fixNorm(where).startsWith(fixNorm(f.box)) && fixNorm(bx.text).includes(fixNorm(f.find)));
+    return k;
+  };
+  const dupHtml = (b, iss) => {
+    if (iss.kind !== 'dup' || !iss.other) return '';
+    const kOther = fixFor(iss.other), kHere = fixFor(b.where);
+    const say = kOther >= 0 ? '📝 Fix ' + (kOther + 1) + ' in your fixes list changes <b>' + escapeHtml(iss.other) + '</b>: that is the box to change. This box stays as it is.'
+      : kHere >= 0 ? '📝 Fix ' + (kHere + 1) + ' in your fixes list changes this box.' : '';
+    if (kHere >= 0 && kOther < 0) return '<p class="rc-dup">' + say + ' Tap <b>Fix it in its box</b>, or ✍️ Put it in from the list in Guided.</p>';
+    return '<p class="rc-dup">' + say + ' <button type="button" class="rc-open-other" data-w="' + attrEsc(iss.other) + '">Go to ' + escapeHtml(iss.other) + '</button></p>';
+  };
   const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
-    b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>').join('') + '</div>';
+    b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' + dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
   $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
@@ -25769,6 +25787,14 @@ async function rcOpenCheck(overlay) {
   $$('.rc-open', ov).forEach((btn) => {
     btn.onclick = () => {
       const b = all[Number(btn.dataset.b)];
+      close();
+      gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+    };
+  });
+  $$('.rc-open-other', ov).forEach((btn) => {
+    btn.onclick = () => {
+      const b = allBoxes.find((x) => x.where === btn.dataset.w);
+      if (!b) return;
       close();
       gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
     };
@@ -29819,7 +29845,8 @@ async function openGuidedChecklist(overlay) {
   document.body.appendChild(ov);
   const body = ov.querySelector('.gdc-body');
   // v8.13.1: what a reader would trip on, found as Guided opens: no tapping Check to see it.
-  rcCheckStudy(overlay).then(() => {
+  // v8.15.2: painted again after every change made from Guided (Put it in, Undo, Replace), not only on open.
+  const paintRc = () => rcCheckStudy(overlay).then(() => {
     const bar = ov.querySelector('.gdc-rc');
     if (!bar || !ov.isConnected || !rcLast) return;
     const e = rcLast.errors, t = rcLast.tips;
@@ -29830,6 +29857,7 @@ async function openGuidedChecklist(overlay) {
     if (go) go.onclick = () => { ov.remove(); rcOpenCheck(overlay); };
     paint();
   }).catch(() => { const bar = ov.querySelector('.gdc-rc'); if (bar) bar.innerHTML = ''; });
+  paintRc();
   // v8.13.3: Find: search every box you wrote in this study (v8.13.6: also key-word notes).
   attachStudyFind(ov, overlay, async (h, select) => {
     ov.remove();
@@ -29846,7 +29874,7 @@ async function openGuidedChecklist(overlay) {
     if (b) b.onclick = () => { ov.remove(); openWrapUp(overlay); };
   }).catch(() => {});
   paintNoteSt();
-  ov._afterReplace = () => { paintNoteSt(); rcCheckStudy(overlay).catch(() => {}); };
+  ov._afterReplace = () => { paintNoteSt(); paintRc(); };
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };

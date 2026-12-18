@@ -1,3 +1,8 @@
+## New in 8.15.2 — The same words in two boxes: which one to change
+
+- **Check your writing says which box to change** when the same words are in two boxes. When a fix in your fixes list covers one of them, it says so (“Fix 1 in your fixes list changes Overview — Before the key: that is the box to change. This box stays as it is.”), with a **Go to** button for that box.
+- **Guided’s warning bar updates as soon as you fix something** from Guided (✍️ Put it in, Undo, Replace). Before, it kept the old count until Guided was opened again.
+
 ## New in 8.15.1 — Fixes lists load every time
 
 - **A fixes link now opens its own small page** (fixes.html) that saves the list and says so: “✓ 13 fixes saved for Ezra 1”, with the boxes listed and an Open the app button. It works whichever version of the app is loaded.
