@@ -1,3 +1,7 @@
+## New in 8.11.13 — A half verse shows as a half verse
+
+- Tapping Ezra 1:5a or 1:5b in a General Note now shows the verse as the Bible view does: its parts marked ᵃ | ᵇ and the other half faded, so you see exactly the half named. 🔊 Listen reads only that half.
+
 ## New in 8.11.12 — Short references tap too
 
 - A short reference in a General Note ("1:5a", "B · 1:2–3" in the table) can be tapped too: it is read as the note's own book (in the Ezra 1 note, 1:5a is Ezra 1:5a). A time such as 6:44 PM is left alone.

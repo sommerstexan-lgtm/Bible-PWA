@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.12';
+const APP_VERSION = '8.11.13';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20788,10 +20788,33 @@ async function gnShowVersePop(anchor, ref) {
   if (!pop.isConnected) return;
   const show = keys.slice(0, 40);
   const texts = await Promise.all(show.map((k) => verseTextAny(k).catch(() => '')));
+  // v8.11.13: a half verse (5a, 5b) shows as in the Bible: the whole verse, its parts marked ᵃ | ᵇ,
+  // the other half faded. The chapter's split points are loaded first (they come with its structure),
+  // so this box and 🔊 Listen both know where the verse divides.
+  const first = show.length ? bible.parseKey(show[0]) : null;
+  const ends = String(ref).replace(/\s+/g, '').match(/:(\d+)([a-d]?)(?:[–-](?:\d+:)?(\d+)([a-d]?))?$/);
+  const fromPart = ends ? (ends[2] || '').toLowerCase() : '', toPart = ends ? ((ends[3] ? ends[4] : ends[2]) || '').toLowerCase() : '';
+  if (first && (fromPart || toPart)) { try { await getStructureRec(first.bookId + '.' + first.chapter); } catch (_) {} }
+  if (!pop.isConnected) return;
   const body = pop.querySelector('.gn-vpop-body');
-  body.innerHTML = show.length
-    ? show.map((k, i) => '<p><sup>' + bible.parseKey(k).verse + '</sup> ' + escapeHtml(texts[i] || '') + '</p>').join('') + (keys.length > show.length ? '<p>…</p>' : '')
-    : '<p>This verse is not on this device.</p>';
+  body.innerHTML = '';
+  if (!show.length) body.innerHTML = '<p>This verse is not on this device.</p>';
+  show.forEach((k, i) => {
+    const pk = bible.parseKey(k);
+    const p = document.createElement('p');
+    p.innerHTML = '<sup>' + pk.verse + '</sup> ';
+    const t = document.createElement('span');
+    t.className = 'gn-vpop-text';
+    t.textContent = texts[i] || '';
+    p.appendChild(t);
+    const part = i === 0 && fromPart === 'b' ? 'b' : (i === show.length - 1 && toPart === 'a' ? 'a' : (show.length === 1 ? fromPart : ''));
+    if (markVerseParts(t, texts[i] || '', pk.bookId + '.' + pk.chapter, pk.verse) && (part === 'a' || part === 'b')) {
+      tagVerseHalves(t);
+      p.setAttribute('data-keep', part);
+    }
+    body.appendChild(p);
+  });
+  if (keys.length > show.length) body.insertAdjacentHTML('beforeend', '<p>…</p>');
   place();
 }
 
