@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.14.3';
+const APP_VERSION = '8.14.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29574,6 +29574,10 @@ function studyFindHtml() {
 function attachStudyFind(ov, overlay, onGo, opts) {
   const fin = ov.querySelector('.gdc-find-in'), fres = ov.querySelector('.gdc-find-res');
   if (!fin || !fres) return;
+  // v8.14.4: while Find lists results, they get the window (the list steps aside), so the last one
+  // can always be scrolled to, however short the screen.
+  const pan = fres.closest('.panel');
+  if (pan) new MutationObserver(() => pan.classList.toggle('study-finding', !fres.hidden)).observe(fres, { attributes: true, attributeFilter: ['hidden'] });
   const norm = (x) => String(x || '').toLowerCase().replace(/[‘’′]/g, "'").replace(/[“”]/g, '"');
   let ft = 0;
   const run = async () => {

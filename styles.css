@@ -6883,3 +6883,11 @@ button.tp-sh-ins:hover, button.tp-sh-ins:focus-visible { border-color: currentCo
 .gfx-shared p { margin: 4px 0; line-height: 1.9; }
 button.tp-sh-ins { background: rgba(120,120,120,.15); padding: 2px 9px; margin: 2px; border-radius: 10px; min-height: 0; }
 button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }
+/* v8.14.4: Find results always reachable: the window scrolls when space is short, and while Find
+   lists results they take the room the checklist had. */
+.panel.gdc-panel { overflow-y: auto; }
+.panel.gdc-panel > :not(.gdc-body) { flex-shrink: 0; }
+.panel.gdc-panel > .gdc-body { min-height: 10rem; }
+.panel.gdc-panel.study-finding > .gdc-body { display: none; }
+.panel.gdc-panel.study-finding > .gdc-find { flex: 1 1 auto; min-height: 16rem; display: flex; flex-direction: column; }
+.panel.gdc-panel.study-finding .gdc-find-res { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 1rem; }

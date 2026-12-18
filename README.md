@@ -1,3 +1,7 @@
+## New in 8.14.4 — Find results always reach the bottom
+
+- **Find in Guided and Word study: every result can be scrolled to**, however short the screen. While Find lists results, they take the room the checklist had, and the checklist comes back when you clear Find. The window itself also scrolls when the bars at the top take up the room.
+
 ## New in 8.14.3 — Tap a shared word to put it in your box
 
 - **Tap a shared word, and a sentence with its verses goes into your box** where your cursor is. A gold chip gives: “stirred up” (Ezra 1:1) and “raised” (Ezra 1:5) are one Hebrew word, `uwr (H5782). A word chip gives: “go up” is in both B (Ezra 1:3) and B′ (Ezra 1:5).
