@@ -275,3 +275,130 @@ export function applyFix(text, fix) {
   const i = t.indexOf(fix.raw);
   return i < 0 ? t : t.slice(0, i) + fix.with + t.slice(i + fix.raw.length);
 }
+
+// ---------- v8.13.0: Check your writing — what a reader would trip on besides verses ----------
+const HEADING_SKIP = (line) => {
+  const ws = line.match(/[A-Za-z][A-Za-z'’]*/g) || [];
+  const long = ws.filter((w) => w.length >= 4);
+  return /^\s*(#|\||[-–—=]{3,})/.test(line) || (long.length >= 2 && long.filter((w) => /^[A-Z]/.test(w)).length / long.length >= 0.6);
+};
+/**
+ * A paragraph that stops without ending: "…originally taken by Nebu". Only a paragraph of 5 words
+ * or more that ends on a letter (not . ? ! : ; ) ” or a verse, number or heading).
+ * Returns [{ start, end, msg }].
+ */
+export function unfinishedSentences(text) {
+  const t = String(text || '');
+  const out = [];
+  let at = 0;
+  for (const line of t.split('\n')) {
+    const start = at;
+    at += line.length + 1;
+    const s = line.replace(/\s+$/, '');
+    if (!s.trim()) continue;
+    const words = s.trim().split(/\s+/);
+    if (words.length < 5 || HEADING_SKIP(s)) continue;
+    if (!/[A-Za-z]$/.test(s)) continue;
+    const lastTok = words[words.length - 1];
+    if (/^\d+[a-d]$/.test(lastTok) || /\d:\d+[a-d]$/.test(lastTok)) continue; // "1:5b", "5a"
+    const tail = words.slice(-6).join(' ');
+    out.push({ start: start + s.length - lastTok.length, end: start + s.length,
+      msg: 'This sentence does not end: “…' + tail + '”. Finish it, or end it with a full stop.' });
+  }
+  return out;
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < low) low = cur[j];
+    }
+    if (low > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const INDEX_CACHE = new WeakMap();
+/**
+ * From the whole KJV ([[key, text], ...]): every word it uses (lower case), and its names — words
+ * it writes with a capital in the middle of a sentence and never in lower case (Parosh, Nebuchadnezzar).
+ */
+export function kjvWordIndex(verses) {
+  let ix = INDEX_CACHE.get(verses);
+  if (ix) return ix;
+  const words = new Set();
+  const midCap = new Map();
+  const lowerSeen = new Set();
+  for (const [, tx] of verses) {
+    const toks = String(tx || '').match(/[A-Za-z][A-Za-z']*[A-Za-z]|[A-Za-z]|[.!?:;]/g) || [];
+    for (let i = 0; i < toks.length; i++) {
+      const w = toks[i];
+      if (!/[A-Za-z]/.test(w)) continue;
+      const k = w.toLowerCase().replace(/'s$/, '');
+      words.add(k);
+      if (w[0] === w[0].toLowerCase()) { lowerSeen.add(k); continue; }
+      const prev = toks[i - 1];
+      if (prev && /[A-Za-z]/.test(prev)) midCap.set(k, (midCap.get(k) || 0) + 1);
+    }
+  }
+  const names = [];
+  midCap.forEach((f, k) => { if (!lowerSeen.has(k) && k.length >= 3) names.push({ l: k, w: k.charAt(0).toUpperCase() + k.slice(1), f }); });
+  names.sort((a, b) => b.f - a.f);
+  ix = { words, names };
+  INDEX_CACHE.set(verses, ix);
+  return ix;
+}
+const SUFFIX_FORM = /(ian|ians|ite|ites|ish|ic|an|ans|ese|ism)$/;
+/**
+ * A name cut off or misspelled: a capitalised word, not at the start of a sentence, that the KJV
+ * does not have, and that is the start of a KJV name (Nebu → Nebuchadnezzar, Athalia → Athaliah)
+ * or a letter or two from one (Nebuchadnezer → Nebuchadnezzar).
+ * index: kjvWordIndex(...). ok: words you said are fine. Returns [{ start, end, from, to: [names], msg }].
+ */
+export function nameSlips(text, index, ok, bookNames) {
+  const t = String(text || '');
+  if (!index || !index.words || !index.words.size) return [];
+  const books = (bookNames || []).map((b) => b.toLowerCase().replace(/\s+/g, ''));
+  const quoted = [];
+  for (const m of t.matchAll(/"[^"\n]*"|“[^”\n]*”/g)) quoted.push([m.index, m.index + m[0].length]);
+  const out = [];
+  const seen = new Set();
+  for (const m of t.matchAll(/(?<![A-Za-z'’])([A-Z][a-z]{3,})(?:['’]s)?(?![A-Za-z])/g)) {
+    const w = m[1], k = w.toLowerCase();
+    if (seen.has(k) || index.words.has(k) || (ok && ok.has(k))) continue;
+    if (quoted.some(([s, e]) => m.index >= s && m.index < e)) continue;
+    // the first word of a sentence, a line, or after "—", "•" or ":" has a capital anyway
+    // (a long name is still checked there: Nebuchadnezer is no English word)
+    const starts = /(^|[.!?]["”’)]*\s+|\n[\s•*\-–—]*|[—–]\s*|[•*]\s*|:\s*|\(\s*)$/.test(t.slice(Math.max(0, m.index - 6), m.index));
+    if (starts && k.length < 9) continue;
+    if (books.some((b) => b.startsWith(k))) continue; // Chron, Deut: a book, shortened
+    seen.add(k);
+    // cut off: the start of a name (not only a plural: Babylonian / Babylonians)
+    let to = starts ? [] : index.names.filter((n) => n.l.startsWith(k) && n.l !== k + 's' && n.l !== k + 'es').slice(0, 3).map((n) => n.w);
+    let why = 'cut off';
+    if (!to.length && k.length >= 6) {
+      const max = k.length >= 9 ? 2 : 1;
+      let best = max + 1;
+      const close = [];
+      for (const n of index.names) {
+        if (k.startsWith(n.l)) continue;
+        let pre = 0;
+        while (pre < k.length && k[pre] === n.l[pre]) pre++;
+        if (pre >= Math.min(k.length, n.l.length) - 3 && (SUFFIX_FORM.test(k) || SUFFIX_FORM.test(n.l))) continue; // a different ending: Babylonian / Babylonish
+        const d = editDistance(k, n.l, max);
+        if (d < best) { best = d; close.length = 0; }
+        if (d === best && d <= max) close.push(n.w);
+      }
+      to = close.slice(0, 3);
+      why = 'spelled';
+    }
+    if (!to.length) continue;
+    out.push({ start: m.index, end: m.index + w.length, from: w, to,
+      msg: why === 'cut off' ? '“' + w + '” is not a name in the KJV. Did you mean ' + to.join(' or ') + '?' : '“' + w + '” is not how the KJV spells it: ' + to.join(' or ') + '?' });
+  }
+  return out;
+}

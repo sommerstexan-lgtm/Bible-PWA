@@ -27,7 +27,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.12.1';
+const APP_VERSION = '8.13.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20628,6 +20628,7 @@ function wcAddOk(w) { const s = wcOkWords(); s.add(String(w).toLowerCase()); try
 // v8.11.8: a typing slip, not a word the KJV lacks (map is not "man"): a key beside the right one
 // (Gpd → God), two letters swapped (Lrod → Lord), or a letter left out (Lrd → Lord).
 const WC_KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const WC_TWO = new Set('to of in is it he we me be by my so no do go up us an as at or on if am ye'.split(' '));
 function wcNextKeys(a, b) {
   const at = (c) => { for (let r = 0; r < 3; r++) { const x = WC_KEYS[r].indexOf(c); if (x >= 0) return [r, x]; } return null; };
   const p = at(a), q = at(b);
@@ -20658,12 +20659,17 @@ function writingCheck(text) {
   const ok = wcOkWords();
   for (mm of t.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)) {
     const w = mm[0], bare = w.replace(/['’]s$/i, ''), k = bare.toLowerCase();
-    if (k.length < 3 || v.lower.has(k) || ok.has(k)) continue;
+    if (k.length < 2 || v.lower.has(k) || ok.has(k)) continue;
+    // v8.13.0: a two-letter slip (ro → to) only for the small words, and not KJV, NT and the like
+    if (k.length === 2 && (/^[A-Z]{2}$/.test(bare) || !/^[a-z]/.test(k))) continue;
     let best = null, bf = 0;
     v.lower.forEach((kw, l) => {
       const f = v.freq.get(l) || 0;
+      if (k.length === 2 && !WC_TWO.has(l)) return;
       if (f >= 150 && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
     });
+    // v8.13.0: an e kept before -ing (makeing → making, comeing → coming)
+    if (!best && /eing$/.test(k) && v.lower.has(k.replace(/eing$/, 'ing'))) best = v.lower.get(k.replace(/eing$/, 'ing'));
     if (!best) continue;
     const cap = /^[A-Z]/.test(bare) ? best.charAt(0).toUpperCase() + best.slice(1) : best;
     add(mm.index, mm.index + bare.length, cap, 'Spelling?', k);
@@ -25617,6 +25623,33 @@ function rcCtx() {
 async function rcCheck(text, ctx) {
   try { return await rc.checkText(text, ctx || rcCtx()); } catch (err) { console.error('Check verses:', err); return { refs: [], issues: [] }; }
 }
+// v8.13.0: Check your writing: the verses, and what else a reader would trip on — a sentence
+// that does not end, a name cut off or misspelled (Nebu → Nebuchadnezzar), and the typing slips
+// of ✓ Check writing (ro → to, makeing → making, the the). Each with its fix to tap.
+const WC_ERRORS = /^(Spelling\?|Word twice)$/;
+async function rcCheckAll(text, ctx) {
+  const res = await rcCheck(text, ctx);
+  try {
+    const t = String(text || '');
+    const add = [];
+    rc.unfinishedSentences(t).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
+    const ix = rc.kjvWordIndex(await rcAllVerses());
+    const ok = wcOkWords();
+    const names = rc.nameSlips(t, ix, ok, bible.CANONICAL_BOOKS.map((b) => b.name));
+    names.forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg,
+      fixes: x.to.map((n) => ({ label: 'Use ' + n, start: x.start, end: x.end, raw: x.from, with: n })).concat([{ label: 'It is right', ok: x.from.toLowerCase() }]) }));
+    writingCheck(t).forEach((x) => {
+      if (names.some((n) => x.start < n.end && x.end > n.start)) return;
+      const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
+      add.push({ kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start,
+        msg: x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to),
+        fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
+    });
+    add.sort((a, b) => a.at - b.at);
+    res.issues = res.issues.concat(add);
+  } catch (err) { console.error('Check writing:', err); }
+  return res;
+}
 // v8.12.1: every box you write in checks its verses the same way, not only the one-box writer.
 // Which book "1:5" or "v3" means: a General Note's own title (Ezra 1 …), else the chapter study
 // that is open, else the chapter you are reading.
@@ -25639,16 +25672,18 @@ function rcAttach(ta) {
   const run = async () => {
     if (!ta.isConnected) return;
     const n = ++seq;
-    const res = await rcCheck(ta.value, rcCtxFor(ta));
+    const res = await rcCheckAll(ta.value, rcCtxFor(ta));
     if (n !== seq || !ta.isConnected) return;
-    if (!res.refs.length) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
+    if (!res.refs.length && !res.issues.length) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
     if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
     await rcPaintStrip(strip, res, (fix) => {
-      ta.value = rc.applyFix(ta.value, fix);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      if (fix) {
+        ta.value = rc.applyFix(ta.value, fix);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        showAppStatus('Fixed in your text.', 'ok');
+      }
       clearTimeout(t);
       run();
-      showAppStatus(fix.with + ' is in your text.', 'ok');
     });
   };
   ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 700); });
@@ -25658,7 +25693,7 @@ document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName =
 const rcVerseLine = (k, tx) => { const p = bible.parseKey(k); return '<p class="rc-vt"><b>' + p.verse + '</b> ' + escapeHtml(String(tx || '')) + '</p>'; };
 // The strip under a box: each verse named (tap to read it), then anything to look at, with its fix.
 async function rcPaintStrip(box, res, onFix) {
-  if (!res.refs.length) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!res.refs.length && !res.issues.length) { box.hidden = true; box.innerHTML = ''; return; }
   const bad = new Set(res.issues.filter((x) => x.severity === 'error').map((x) => x.refIdx));
   const fixText = {};
   for (const iss of res.issues) for (const f of iss.fixes) if (f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => '');
@@ -25666,9 +25701,9 @@ async function rcPaintStrip(box, res, onFix) {
   // A long note names many verses: the ⚠ ones show, the ✓ ones are a tap away.
   const many = res.refs.length > 12;
   const nOk = res.refs.filter((r, i) => !bad.has(i)).length;
-  box.innerHTML = '<div class="rc-head"><span class="rc-h">📖 Verses you named:</span> ' + res.refs.map((r, i) =>
+  box.innerHTML = (!res.refs.length ? '' : '<div class="rc-head"><span class="rc-h">📖 Verses you named:</span> ' + res.refs.map((r, i) =>
       '<button type="button" class="rc-chip ' + (bad.has(i) ? 'rc-bad' : 'rc-ok') + '" data-r="' + i + '" title="Show ' + attrEsc(r.label) + '"' + (many && !bad.has(i) ? ' hidden' : '') + '>' + escapeHtml(r.label) + (bad.has(i) ? ' ⚠' : ' ✓') + '</button>').join(' ') +
-      (many && nOk ? ' <button type="button" class="rc-more">✓ ' + nOk + ' checked — show</button>' : '') + '</div>' +
+      (many && nOk ? ' <button type="button" class="rc-more">✓ ' + nOk + ' checked — show</button>' : '') + '</div>') +
     '<div class="rc-show" hidden></div>' +
     res.issues.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err' : 'rc-tip') + '"><p>' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
       (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
@@ -25687,7 +25722,14 @@ async function rcPaintStrip(box, res, onFix) {
         : '<p class="rc-vh">' + escapeHtml(r.label) + '</p>' + r.keys.slice(0, 12).map((k, i) => rcVerseLine(k, r.texts[i])).join('') + (r.keys.length > 12 ? '<p class="rc-vt">… and ' + (r.keys.length - 12) + ' more verses</p>' : '');
     };
   });
-  $$('.rc-fix', box).forEach((b) => { b.onclick = () => onFix(res.issues[Number(b.dataset.i)].fixes[Number(b.dataset.f)]); });
+  $$('.rc-fix', box).forEach((b) => {
+    b.onclick = () => {
+      const f = res.issues[Number(b.dataset.i)].fixes[Number(b.dataset.f)];
+      // "It is right": a name or word spelled that way on purpose is not asked about again
+      if (f.ok) { wcAddOk(f.ok); showAppStatus('“' + f.ok + '” will not be asked about again.', 'ok'); onFix(null); return; }
+      onFix(f);
+    };
+  });
   const more = $('.rc-more', box);
   if (more) more.onclick = () => { $$('.rc-chip[hidden]', box).forEach((c) => { c.hidden = false; }); more.remove(); };
 }
@@ -25717,22 +25759,22 @@ async function rcCheckStudy(overlay) {
   const boxes = await rcStudyBoxes(overlay);
   const found = [];
   for (const b of boxes) {
-    const res = await rcCheck(b.text);
+    const res = await rcCheckAll(b.text);
     if (res.issues.length) found.push(Object.assign({ res }, b));
   }
   rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
   return found;
 }
 function rcStatusText() {
-  if (!rcLast || rcLast.key !== chapterStudyUserKey()) return 'lists any verse that does not say what you wrote, before it goes to your General Note';
-  return (rcLast.errors ? rcLast.errors + ' to look at' : '✓ every verse checked says what you wrote') + (rcLast.tips ? ' · ' + rcLast.tips + ' short reference' + (rcLast.tips === 1 ? '' : 's') + ' (v3) to write out' : '');
+  if (!rcLast || rcLast.key !== chapterStudyUserKey()) return 'lists what a reader would trip on, before it goes to your General Note';
+  return (rcLast.errors ? rcLast.errors + ' to look at' : '✓ nothing found') + (rcLast.tips ? ' · ' + rcLast.tips + ' small thing' + (rcLast.tips === 1 ? '' : 's') + ' to tidy' : '');
 }
 function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey() && !rcLast.errors); }
 async function rcOpenCheck(overlay) {
   document.querySelectorAll('.rc-overlay').forEach((o) => o.remove());
   const ov = document.createElement('div');
   ov.className = 'overlay center rc-overlay';
-  ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check the verses you named</h2>' +
+  ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check your writing</h2>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"><p class="rc-busy">Checking every box of ' + escapeHtml(chapterStudyTitle().trim()) + '…</p></div></div>';
   document.body.appendChild(ov);
   const close = () => ov.remove();
@@ -25744,8 +25786,9 @@ async function rcOpenCheck(overlay) {
   const tips = found.filter((b) => !b.res.issues.some((x) => x.severity === 'error'));
   const snippet = (b, iss) => {
     const r = b.res.refs[iss.refIdx];
-    if (!r) return '';
-    const sn = rc.sentences(b.text).find((x) => r.start >= x.start && r.start < x.end) || { start: 0, end: b.text.length };
+    const at = r ? r.start : iss.at;
+    if (at == null) return '';
+    const sn = rc.sentences(b.text).find((x) => at >= x.start && at < x.end) || { start: 0, end: b.text.length };
     let t = b.text.slice(sn.start, sn.end).trim();
     if (t.length > 220) t = t.slice(0, 218).replace(/\s+\S*$/, '') + '…';
     return '<p class="rc-snip">' + escapeHtml(t) + '</p>';
@@ -25754,9 +25797,9 @@ async function rcOpenCheck(overlay) {
     b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>').join('') + '</div>';
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
-  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Every verse named in your ' + nRefs + ' written box' + (nRefs === 1 ? '' : 'es') + ' is read against the KJV: that it is there, and that the words in “quotes”, the names and the numbers beside it are in it. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it.</p>' +
-    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Every verse you named says what you wrote beside it.</p>') +
-    (tips.length ? '<details class="rc-tips"><summary>💡 Short references to write out (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
+    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>') +
+    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   $$('.rc-open', ov).forEach((btn) => {
     btn.onclick = () => {
       const b = all[Number(btn.dataset.b)];
@@ -25815,7 +25858,7 @@ async function openWrapUp(overlay) {
     const box = $('.wrap-rc', ov);
     const errs = found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0);
     if (!box || !errs) return;
-    box.innerHTML = '<p class="rc-wrap">⚠ ' + errs + ' verse' + (errs === 1 ? '' : 's') + ' you named may not say what you wrote. <button type="button" class="rc-wrap-go">Check them first</button></p>';
+    box.innerHTML = '<p class="rc-wrap">⚠ ' + errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing (a verse, a name, an unfinished sentence or a typing slip). <button type="button" class="rc-wrap-go">Check them first</button></p>';
     $('.rc-wrap-go', box).onclick = () => { close(); rcOpenCheck(overlay); };
   }).catch(() => {});
   $('.wrap-go', ov).onclick = async () => {
@@ -27808,7 +27851,7 @@ async function gdcModel(overlay) {
     groups.push({ id: 'finish', title: 'Finish', items: [
       { id: 'overview', label: 'Key verse, and what is still open', status: snL + ' of 2 written', auto: snL === 2, manual: true, go: 'summary', summaryPis: [0, 3] },
       { id: 'teach', label: 'Write the one teaching point', status: filled(tp.text) ? 'written' : 'not written yet', auto: filled(tp.text), manual: true, go: 'teaching', goLabel: 'Open' },
-      { id: 'refs', label: 'Check the verses you named', barLabel: 'Check verses', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
+      { id: 'refs', label: 'Check your writing: verses, names, unfinished sentences, typing slips', barLabel: 'Check writing', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
       { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
         status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
         auto: !!data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
@@ -28050,7 +28093,7 @@ async function gdcModel(overlay) {
       return { id: 'teach', label: 'Write the one teaching point', status: filled(tp.text) ? 'written · checked ' + nc + ' of ' + TP_CHECKS.length : 'not written yet',
         auto: filled(tp.text) && nc === TP_CHECKS.length, manual: true, go: 'teaching', goLabel: 'Open' };
     })(),
-    { id: 'refs', label: 'Check the verses you named', barLabel: 'Check verses', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
+    { id: 'refs', label: 'Check your writing: verses, names, unfinished sentences, typing slips', barLabel: 'Check writing', status: rcStatusText(), auto: rcStatusOk(), optional: true, manual: true, go: 'refcheck', goLabel: 'Check' },
     { id: 'wrap', label: 'Wrap up: save it all to General Notes and move on', barLabel: 'Wrap up',
       status: data.wrapped ? 'wrapped up ' + new Date(data.wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · Go saves it again' : 'any time you are ready — what is written is saved as it is',
       auto: !!data.wrapped, optional: !data.wrapped, manual: false, go: 'wrap', goLabel: data.wrapped ? 'Update' : 'Wrap up' },
@@ -28729,14 +28772,16 @@ function gdcFocus(overlay, real, opts) {
     const box = $('.gfx-refs', ov);
     if (!box) return;
     const seq = ++rcSeq;
-    const res = await rcCheck(ta.value);
+    const res = await rcCheckAll(ta.value);
     if (seq !== rcSeq || !ov.isConnected) return;
     await rcPaintStrip(box, res, (fix) => {
-      ta.value = rc.applyFix(ta.value, fix);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      if (fix) {
+        ta.value = rc.applyFix(ta.value, fix);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        showAppStatus('Fixed in your box.', 'ok');
+      }
       clearTimeout(rcT);
       paintRefs();
-      showAppStatus(fix.with + ' is in your box.', 'ok');
     });
   }
   ta.addEventListener('input', () => { clearTimeout(rcT); rcT = setTimeout(paintRefs, 700); });

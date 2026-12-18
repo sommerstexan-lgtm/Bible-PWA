@@ -1,3 +1,9 @@
+## New in 8.13.0 — Check your writing: unfinished sentences, names, typing slips
+
+- The check under every box, and Guided's Finish line (now **Check your writing**), also find: a **sentence that does not end** (“…taken by Nebu”); a **name cut off or misspelled** (Nebu → Nebuchadnezzar, Athalia → Athaliah, Nebuchadnezer → Nebuchadnezzar), from the names the KJV writes; and the **typing slips** ✓ Check writing finds (ro → to, makeing → making, the the). Each has its fix to tap, and **It is right** for a word spelled that way on purpose.
+- ✓ Check writing in the General Note now also finds two-letter slips (ro → to) and an e kept before -ing (makeing → making).
+- A wrong word that is still a real word (things for thinks, prophesy for prophecy) is not found: read it through too.
+
 ## New in 8.12.1 — Every box you write in checks its verses
 
 - The line of checks under the box (📖 Verses you named, ✓ and ⚠, with a fix to tap) is now under every box you write in: the teaching point, the chapter's point, Wrap up, the Key verse summary, Chapter study's own boxes, word study notes, verse notes and the General Note editor. Not in the outline boxes, which are not writing.
