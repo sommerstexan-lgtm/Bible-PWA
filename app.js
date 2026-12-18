@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.10';
+const APP_VERSION = '8.11.11';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -18856,6 +18856,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
   const panelEl = $('.gn-split-panel', overlay);
   const gnImgs = mountNoteImages(overlay, existing && existing.imageIds);
   const close = () => {
+    gnCloseVersePop();
     if (narr.opts && narr.opts.source === 'gnote' && narr.opts.overlay === overlay) narrClose();
     closeOverlay(overlay);
   };
@@ -19416,6 +19417,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     readEl.querySelectorAll('.gn-read-img').forEach(btn => {
       btn.onclick = async () => openNoteImageViewer(await noteImageObjectUrl(btn.dataset.id), 'Saved image');
     });
+    gnLinkRefs(readEl.querySelector('.gn-read-text')); // v8.11.11: a verse named in the note opens right here
     for (const img of readEl.querySelectorAll('img[data-src-id]')) {
       const url = await noteImageObjectUrl(img.getAttribute('data-src-id'));
       if (url) img.src = url;
@@ -19991,6 +19993,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     } catch (_) {}
   }
   function setMode(m) {
+    gnCloseVersePop();
     if (m === 'read' && mode === 'edit' && !gnBackAt) gnBackAt = gnCaretTarget();
     mode = m;
     if (panelEl) panelEl.dataset.mode = m;
@@ -20040,6 +20043,15 @@ function openGeneralNoteEditor(existing, opts = {}) {
     return { needle, k };
   }
   if (readEl) {
+    const vrefGo = (e) => {
+      const v = e.target && e.target.closest && e.target.closest('.gn-vref');
+      if (!v || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      gnShowVersePop(v, v.dataset.ref);
+    };
+    readEl.addEventListener('click', vrefGo);
+    readEl.addEventListener('keydown', vrefGo);
+    readEl.addEventListener('scroll', () => gnCloseVersePop(), { passive: true });
     readEl.addEventListener('pointerup', (e) => {
       setTimeout(() => {
         const sel = window.getSelection && window.getSelection();
@@ -20691,6 +20703,90 @@ function writingCheck(text) {
   out.forEach((x) => { if (x.start >= last && !skip.some(([s, e]) => x.start < e && x.end > s)) { kept.push(x); last = x.end; } });
   return kept;
 }
+// ---------- v8.11.11: a verse named in a note shows right there ----------
+// "Ezra 1:2–3" in a General Note is a link: a tap shows the verses in a small box over the note,
+// so there is no going to look for them and no finding the way back.
+let GN_REF_RE = null;
+function gnRefRe() {
+  if (GN_REF_RE) return GN_REF_RE;
+  const names = bible.CANONICAL_BOOKS.map((b) => b.name).concat(['Psalm']).sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  GN_REF_RE = new RegExp('(?<![A-Za-z])(?:' + names.join('|') + ')\\s+\\d+:\\d+[a-d]?(?:\\s*[–-]\\s*\\d+(?::\\d+)?[a-d]?)?(?![\\d:])', 'g');
+  return GN_REF_RE;
+}
+function gnLinkRefs(box) {
+  if (!box) return;
+  const re = gnRefRe();
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let n;
+  while ((n = w.nextNode())) if (n.parentElement && !n.parentElement.closest('button, a, .gn-vref')) nodes.push(n);
+  nodes.forEach((node) => {
+    const t = node.textContent;
+    re.lastIndex = 0;
+    if (!re.test(t)) return;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    while ((m = re.exec(t))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(t.slice(last, m.index)));
+      const sp = document.createElement('span');
+      sp.className = 'gn-vref';
+      sp.setAttribute('role', 'button');
+      sp.tabIndex = 0;
+      sp.dataset.ref = m[0].replace(/\s+/g, ' ');
+      sp.title = 'Show ' + sp.dataset.ref + ' here';
+      sp.textContent = m[0];
+      frag.appendChild(sp);
+      last = m.index + m[0].length;
+    }
+    if (last < t.length) frag.appendChild(document.createTextNode(t.slice(last)));
+    node.replaceWith(frag);
+  });
+}
+// 🔊 Listen, by the one narrator (your voice and speed), only the verses (or half verse) named.
+function gnVpopListen(ref) {
+  const r = (subj.parseRefs(ref) || [])[0];
+  const part = (String(ref).match(/:(.+)$/) || [])[1];
+  return r && part && r.c1 === r.c2 ? glBtnHtml(r.book, r.c1, [part.replace(/\s+/g, '')], ref, 'Listen') : '';
+}
+function gnCloseVersePop() { document.querySelectorAll('.gn-vpop').forEach((x) => { if (x._off) x._off(); x.remove(); }); }
+async function gnShowVersePop(anchor, ref) {
+  gnCloseVersePop();
+  const pop = document.createElement('div');
+  pop.className = 'gn-vpop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', ref);
+  pop.innerHTML = '<div class="gn-vpop-head"><b>' + escapeHtml(ref) + '</b>' + gnVpopListen(ref) + '<button type="button" class="gn-vpop-x" aria-label="Close">×</button></div><div class="gn-vpop-body"><p>Loading…</p></div>';
+  document.body.appendChild(pop);
+  const place = () => {
+    const r = anchor.getBoundingClientRect();
+    const W = Math.min(560, window.innerWidth - 24);
+    pop.style.width = W + 'px';
+    pop.style.left = Math.max(12, Math.min(r.left, window.innerWidth - W - 12)) + 'px';
+    const h = pop.offsetHeight;
+    const below = r.bottom + 8;
+    pop.style.top = (below + h < window.innerHeight - 8 ? below : Math.max(8, r.top - h - 8)) + 'px';
+  };
+  place();
+  const onDown = (e) => { if (!pop.contains(e.target) && !(e.target.closest && e.target.closest('.gn-vref'))) gnCloseVersePop(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); gnCloseVersePop(); } };
+  document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('keydown', onKey, true);
+  pop._off = () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); };
+  pop.querySelector('.gn-vpop-x').onclick = gnCloseVersePop;
+  let keys = [];
+  try { keys = (await refsToVerseKeys(ref)).keys; } catch (_) {}
+  if (!pop.isConnected) return;
+  const show = keys.slice(0, 40);
+  const texts = await Promise.all(show.map((k) => verseTextAny(k).catch(() => '')));
+  const body = pop.querySelector('.gn-vpop-body');
+  body.innerHTML = show.length
+    ? show.map((k, i) => '<p><sup>' + bible.parseKey(k).verse + '</sup> ' + escapeHtml(texts[i] || '') + '</p>').join('') + (keys.length > show.length ? '<p>…</p>' : '')
+    : '<p>This verse is not on this device.</p>';
+  place();
+}
+
 function gnPassage(title) {
   const p = parseChapterFromTitle(title);
   if (!p) return null;

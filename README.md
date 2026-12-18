@@ -1,3 +1,7 @@
+## New in 8.11.11 — Tap a verse in a note to see it there
+
+- Every reference in a General Note (Ezra 1:2–3, Romans 10:17 …) is underlined with dots. Tap it and the verses show in a small box right over the note, with 🔊 Listen (your narrator, only the verses or half verse named). Tap anywhere else, or ×, and you are where you were: no going to look for the verse and no finding the way back.
+
 ## New in 8.11.10 — Draw the chapter map again, right in the note
 
 - When a General Note's chapter map is no longer on the device, the note now has **🗺 Draw the map again**: it is drawn from the chapter's saved structure and saved into the note on the spot, no trip to Chapter study. The map's heading is put right too, if a spelling "fix" had turned map into man.
