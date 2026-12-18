@@ -1,3 +1,7 @@
+## New in 8.16.2 — A link straight to one box
+
+- **A link can open one box** of a chapter study (…/#go=…): the app opens that chapter's Chapter study and the box, ready to paste into. Used by correction lists so each correction has an **Open the box** link.
+
 ## New in 8.16.1 — Short links for fixes lists
 
 - **A fixes list can be kept on the site** (studies/fixes/<name>.json) and opened with a short link: fixes.html#list=ezra-2. Long links broke when copied; the short one can't.

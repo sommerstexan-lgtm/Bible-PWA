@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.16.1';
+const APP_VERSION = '8.16.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -37371,5 +37371,34 @@ function openCollectedVerses(opts = {}) {
   setTimeout(() => { try { if (!collectedVerses().length || keep) refInput.focus(); } catch (_) {} }, 60);
   return overlay;
 }
+// v8.16.2: a link straight to one box: #go=<base64url of { key: 'ezr.2', box: 'A — What it shows', find: 'words in it' }>.
+// Opens the chapter's Chapter study and that box, as Go does in a fixes list.
+async function studyGoFromHash() {
+  const h = String(location.hash || '');
+  if (!h.startsWith('#go=')) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+  let d = null;
+  try {
+    const b64 = h.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+    d = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+  } catch (_) { showAppStatus('That box link could not be read.', 'todo'); return; }
+  if (!d || !d.key || !d.box) return;
+  const [bid, ch] = String(d.key).split('.');
+  const wait = async (ok, ms) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 150)); return ok(); };
+  if (!(await wait(() => books.some((b) => b.id === bid && (b.chapters || []).length), 20000))) { showAppStatus('Could not open ' + d.key + ': the book has not loaded.', 'fail'); return; }
+  const here = () => chapterStudy && chapterStudy.bookId === bid && Number(chapterStudy.chapter) === Number(ch) && chapterStudyOverlayEl();
+  if (!here()) await openChapterStudyFromVerse(bid + '.' + ch + '.1');
+  if (!(await wait(here, 15000))) { showAppStatus('Could not open Chapter study for ' + d.key + '.', 'fail'); return; }
+  const overlay = chapterStudyOverlayEl();
+  await new Promise((r) => setTimeout(r, 400));
+  const boxes = await rcStudyBoxes(overlay, { words: true });
+  const cands = boxes.filter((b) => fixNorm(b.where).startsWith(fixNorm(d.box)));
+  const box = (d.find && cands.find((b) => fixNorm(b.text).includes(fixNorm(d.find)))) || cands[0];
+  if (!box) { showAppStatus('No box “' + d.box + '” in ' + d.key + ' yet.', 'todo'); return; }
+  await gdcGo(overlay, Object.assign({}, box.it));
+  showAppStatus('Opened: ' + box.where + '. Paste the correction here.', 'info');
+}
+try { studyGoFromHash(); window.addEventListener('hashchange', () => { try { studyGoFromHash(); } catch (_) {} }); } catch (_) {}
 // v8.15.0: a fixes list sent by link (#fixes=…).
 try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { try { studyFixesImportFromHash(); } catch (_) {} }); } catch (_) {}
