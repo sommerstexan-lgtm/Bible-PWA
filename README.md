@@ -1,3 +1,8 @@
+## New in 8.13.7 — A way back from every window, and Find in Shape
+
+- **🧭 Back to Guided** at the top of **Word study** and the **Teaching point** whenever you opened them from Guided or from Find. It keeps what you wrote and returns you to where you were.
+- **Shape has Find too**, and its **🧭 Back to Guided** now sits at the top beside – and ×, where it is always seen. A box opened from Shape's Find brings you back to Shape when you are done.
+
 ## New in 8.13.6 — One Find for the whole study, also in Word study
 
 - **🔍 Find in what you wrote** now searches your **key-word notes** too, and box names: type “spirit” to find that key word, or “Still open” to list every Still open box. **Go** opens the box, or the key word in Word study, with the words selected.

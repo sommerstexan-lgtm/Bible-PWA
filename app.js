@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.6';
+const APP_VERSION = '8.13.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9002,8 +9002,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   const ov = showOverlay(
     '<div class="panel shape-panel shape-big">' +
       '<div class="search-header"><div class="search-header-top"><h2 class="search-title">Shape — ' + escapeHtml(title) + '</h2>' +
+      (opts.studyOverlay ? '<button type="button" class="win-back shape-guided">🧭 Back to Guided</button>' : '') +
       '<button type="button" class="close search-close" id="shape-min" aria-label="Minimize" title="Minimize — tap Shape to come back right here">–</button>' +
-      '<button type="button" class="close search-close" id="shape-close" aria-label="Close">×</button></div></div>' +
+      '<button type="button" class="close search-close" id="shape-close" aria-label="Close">×</button></div>' +
+      (opts.studyOverlay && chapterStudy ? studyFindHtml() : '') + '</div>' +
       '<div class="search-body shape-body">' +
         placeHtml +
         shapeIssuesHtml(shape) +
@@ -9347,6 +9349,15 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   $$('.shape-subrow[data-subof]', ov).forEach((b) => { b.onclick = () => pickSub(Number(b.getAttribute('data-subof')), Number(b.getAttribute('data-subk'))); });
   const backBtn = $('#shape-back', ov);
   if (backBtn) backBtn.onclick = () => closeOverlay(ov);
+  // v8.13.7: Find, as in Guided and Word study. The box opens in its place, with a way back to Shape.
+  if (opts.studyOverlay && $('.gdc-find', ov)) {
+    attachStudyFind(ov, opts.studyOverlay, async (h, select) => {
+      setShapePlace(userKey, snapshot());
+      closeOverlay(ov);
+      await gdcGo(opts.studyOverlay, Object.assign({}, h.b.it, { back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '◆ Back to Shape' }));
+      select();
+    }, { quiet: true });
+  }
   // v7.90.0: back to the study order from anywhere in Shape.
   ov.addEventListener('click', (ev) => {
     const g = ev.target.closest && ev.target.closest('.shape-guided');
@@ -24844,6 +24855,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     wsgOv.classList.remove('is-minimized');
     wsgOv.style.zIndex = ''; // raised only when opened from the writer (v8.3.2)
     document.body.appendChild(wsgOv); // on top again
+    wsgOv._setBack(opts.back, opts.backLabel);
     wsgOv._go(opts);
     return;
   }
@@ -24855,6 +24867,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
   ov.className = 'overlay center wsg-overlay';
   ov.innerHTML = '<div class="panel gdc-panel wsg-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Word study · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
     '<span class="gdc-count wsg-count"></span>' +
+    '<button type="button" class="win-back" hidden></button>' +
     '<button type="button" class="wsg-min" aria-label="Minimize" title="Hide it — tap Word study to come back right here">–</button>' +
     '<button type="button" class="close gdc-close wsg-close" aria-label="Close" title="Close — Word study opens again at this word">×</button></div>' +
     studyFindHtml() +
@@ -24875,6 +24888,14 @@ async function openWordStudyGuide(overlay, opts = {}) {
   const close = () => { wsgPlace(key, { top: body.scrollTop }); ov.remove(); if (wsgOv === ov) wsgOv = null; window.removeEventListener('ws-changed', onChanged); };
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   $('.wsg-close', ov).onclick = close;
+  // v8.13.7: opened from Guided (or Find), a way back there, at the top where it is always seen.
+  ov._setBack = (fn, label) => {
+    const b = $('.win-back', ov);
+    b.hidden = !fn;
+    b.textContent = label || '🧭 Back to Guided';
+    b.onclick = fn ? () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(() => { close(); fn(); }, 120); } : null;
+  };
+  ov._setBack(opts.back, opts.backLabel);
   $('.wsg-min', ov).onclick = () => { wsgPlace(key, { top: body.scrollTop }); ov.classList.add('is-minimized'); showAppStatus('Word study is minimized. Tap Word study to come back right here.', 'info'); };
   let scrollT = null;
   body.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => wsgPlace(key, { top: body.scrollTop }), 250); });
@@ -25885,7 +25906,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   tpHideReturn();
   if (tpOv && tpOv.isConnected && tpOv._key === key) {
     tpOv.classList.remove('is-minimized');
-    tpOv._setBack(tpOpts.back);
+    tpOv._setBack(tpOpts.back, tpOpts.backLabel);
     document.body.appendChild(tpOv);
     await tpOv._paint();
     if (tpOpts.focus === 'point') tpOv._focusPoint();
@@ -25901,17 +25922,18 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   ov._key = key;
   ov.className = 'overlay center tp-overlay';
   ov.innerHTML = '<div class="panel gdc-panel wsg-panel tp-panel"><div class="gdc-head"><h2 class="gdc-title">🎯 Teaching point · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
-    '<button type="button" class="tp-back" hidden>🧭 Back to Guided</button>' +
+    '<button type="button" class="tp-back win-back" hidden>🧭 Back to Guided</button>' +
     '<button type="button" class="wsg-min" aria-label="Minimize" title="Hide it — tap Teaching point to come back right here">–</button>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body tp-body"></div></div>';
   document.body.appendChild(ov);
   // v8.13.5: opened from Guided (or its Find), a way back there, with what you wrote kept.
-  ov._setBack = (fn) => {
+  ov._setBack = (fn, label) => {
     const b = $('.tp-back', ov);
     b.hidden = !fn;
+    b.textContent = label || '🧭 Back to Guided';
     b.onclick = fn ? () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(() => { close(); fn(); }, 120); } : null;
   };
-  ov._setBack(tpOpts.back);
+  ov._setBack(tpOpts.back, tpOpts.backLabel);
   const body = $('.tp-body', ov);
   const hide = () => ov.classList.add('is-minimized');
   const close = () => { ov.remove(); if (tpOv === ov) tpOv = null; tpHideReturn(); };
@@ -28166,10 +28188,10 @@ async function gdcGo(overlay, it) {
     });
     if (n) await wsSave(book.id, chapter, list);
     showAppStatus(n ? n + ' leading word' + (n === 1 ? '' : 's') + ' added for the whole chapter. Write why each matters across the chapter.' : 'Already kept for the whole chapter.', 'done');
-    openWordStudyGuide(overlay, {});
+    openWordStudyGuide(overlay, { back: it.back || (() => openGuidedChecklist(overlay)) });
     return;
   }
-  if (g === 'teaching') { openTeachingPoint(overlay, { back: it.back || (() => openGuidedChecklist(overlay)) }); return; }
+  if (g === 'teaching') { openTeachingPoint(overlay, { back: it.back || (() => openGuidedChecklist(overlay)), backLabel: it.backLabel }); return; }
   if (g && typeof g === 'object' && g.kind === 'vsch') { openVsChapter(overlay, { labels: g.labels, back: it.back }); return; }
   if (g === 'brackets') {
     const s = studyEnsureDraft(overlay) || overlay._csStruct;
@@ -28198,7 +28220,7 @@ async function gdcGo(overlay, it) {
     return;
   }
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
-  if (g === 'point') { openTeachingPoint(overlay, { focus: 'point', back: it.back || (() => openGuidedChecklist(overlay)) }); return; }
+  if (g === 'point') { openTeachingPoint(overlay, { focus: 'point', back: it.back || (() => openGuidedChecklist(overlay)), backLabel: it.backLabel }); return; }
   if (g === 'wrap') { openWrapUp(overlay); return; }
   if (g === 'refcheck') { rcOpenCheck(overlay); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
@@ -28234,7 +28256,7 @@ async function gdcGo(overlay, it) {
     else openStructureShape(book, chapter, { focusLabel: g.sect, focusPart: g.part, focusCmp: g.with, studyOverlay: overlay });
     return;
   }
-  if (g && typeof g === 'object' && g.kind === 'wsg') { openWordStudyGuide(overlay, { id: g.id, unit: g.unit, label: g.label || '', chapter: !!g.chapter }); return; }
+  if (g && typeof g === 'object' && g.kind === 'wsg') { openWordStudyGuide(overlay, { id: g.id, unit: g.unit, label: g.label || '', chapter: !!g.chapter, back: it.back || (() => openGuidedChecklist(overlay)), backLabel: it.backLabel }); return; }
   if (g && typeof g === 'object' && g.kind === 'ws') {
     // The word's editor on the card of the section that needs the note, its box for that section ready.
     if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');

@@ -6849,3 +6849,8 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 /* v8.13.5: Teaching point opened from Guided: the way back */
 .tp-panel .tp-back { min-width: 0; width: auto; margin-left: auto; font-size: 0.95rem; padding: 0.45rem 0.9rem; }
 .tp-panel .tp-back[hidden] { display: none; }
+
+/* v8.13.7: the way back, at the top of Word study, Teaching point and Shape */
+.win-back { min-width: 0; width: auto; margin-left: auto; font-size: 0.95rem; padding: 0.45rem 0.9rem; white-space: nowrap; }
+.win-back[hidden] { display: none; }
+.shape-panel .search-header .gdc-find { padding: 0.4rem 0 0.2rem; }
