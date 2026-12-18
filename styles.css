@@ -6826,3 +6826,5 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .rc-tips > summary { cursor: pointer; font-weight: 700; margin: 0.6rem 0 0.3rem; }
 .rc-wrap { padding: 0.45rem 0.6rem; border: 1px solid rgba(255,183,77,0.6); border-radius: 8px; background: rgba(255,183,77,0.08); }
 .rc-wrap-go { margin-left: 0.4rem; }
+.rc-more { padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.9rem; min-height: 0; color: #7bd88f; }
+.rc-strip { margin-top: 0.35rem; text-align: left; }

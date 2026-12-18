@@ -27,7 +27,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.12.0';
+const APP_VERSION = '8.12.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25614,9 +25614,47 @@ function rcCtx() {
   return { books: bible.CANONICAL_BOOKS, bookId: book ? book.id : '', bookName: book ? book.name : '', chapter: chapterStudy ? Number(chapterStudy.chapter) : 0,
     getText: verseTextAny, allVerses: rcAllVerses, numberHits: bible.kjvNumberHits };
 }
-async function rcCheck(text) {
-  try { return await rc.checkText(text, rcCtx()); } catch (err) { console.error('Check verses:', err); return { refs: [], issues: [] }; }
+async function rcCheck(text, ctx) {
+  try { return await rc.checkText(text, ctx || rcCtx()); } catch (err) { console.error('Check verses:', err); return { refs: [], issues: [] }; }
 }
+// v8.12.1: every box you write in checks its verses the same way, not only the one-box writer.
+// Which book "1:5" or "v3" means: a General Note's own title (Ezra 1 …), else the chapter study
+// that is open, else the chapter you are reading.
+const RC_SKIP = '#struct-input, #struct-edit-input, #book-input, #theme-paste, .gn-ref-editbox, [data-rc="off"]';
+function rcCtxFor(ta) {
+  const base = { books: bible.CANONICAL_BOOKS, getText: verseTextAny, allVerses: rcAllVerses, numberHits: bible.kjvNumberHits, bookId: '', bookName: '', chapter: 0 };
+  const at = (id, ch) => { const b = bible.CANONICAL_BOOKS.find((x) => x.id === id); return b ? Object.assign(base, { bookId: b.id, bookName: b.name, chapter: Number(ch) || 0 }) : base; };
+  const ov = ta.closest('.overlay');
+  const gt = ov && ov.querySelector('#gn-title');
+  if (gt) { const p = gnPassage(gt.value || ''); return p ? at(p.bookId, p.chapter) : base; }
+  if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return at(chapterStudyBook().id, chapterStudy.chapter);
+  return currentBookId ? at(currentBookId, currentChapter) : base;
+}
+function rcAttach(ta) {
+  if (!ta || ta._rc || ta.matches(RC_SKIP)) return;
+  // the one-box writer has its own line of checks
+  if (ta.nextElementSibling && ta.nextElementSibling.classList.contains('gfx-refs')) return;
+  ta._rc = true;
+  let strip = null, t = 0, seq = 0;
+  const run = async () => {
+    if (!ta.isConnected) return;
+    const n = ++seq;
+    const res = await rcCheck(ta.value, rcCtxFor(ta));
+    if (n !== seq || !ta.isConnected) return;
+    if (!res.refs.length) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
+    if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
+    await rcPaintStrip(strip, res, (fix) => {
+      ta.value = rc.applyFix(ta.value, fix);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      clearTimeout(t);
+      run();
+      showAppStatus(fix.with + ' is in your text.', 'ok');
+    });
+  };
+  ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 700); });
+  run();
+}
+document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') rcAttach(e.target); }, true);
 const rcVerseLine = (k, tx) => { const p = bible.parseKey(k); return '<p class="rc-vt"><b>' + p.verse + '</b> ' + escapeHtml(String(tx || '')) + '</p>'; };
 // The strip under a box: each verse named (tap to read it), then anything to look at, with its fix.
 async function rcPaintStrip(box, res, onFix) {
@@ -25625,8 +25663,12 @@ async function rcPaintStrip(box, res, onFix) {
   const fixText = {};
   for (const iss of res.issues) for (const f of iss.fixes) if (f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => '');
   box.hidden = false;
+  // A long note names many verses: the ⚠ ones show, the ✓ ones are a tap away.
+  const many = res.refs.length > 12;
+  const nOk = res.refs.filter((r, i) => !bad.has(i)).length;
   box.innerHTML = '<div class="rc-head"><span class="rc-h">📖 Verses you named:</span> ' + res.refs.map((r, i) =>
-      '<button type="button" class="rc-chip ' + (bad.has(i) ? 'rc-bad' : 'rc-ok') + '" data-r="' + i + '" title="Show ' + attrEsc(r.label) + '">' + escapeHtml(r.label) + (bad.has(i) ? ' ⚠' : ' ✓') + '</button>').join(' ') + '</div>' +
+      '<button type="button" class="rc-chip ' + (bad.has(i) ? 'rc-bad' : 'rc-ok') + '" data-r="' + i + '" title="Show ' + attrEsc(r.label) + '"' + (many && !bad.has(i) ? ' hidden' : '') + '>' + escapeHtml(r.label) + (bad.has(i) ? ' ⚠' : ' ✓') + '</button>').join(' ') +
+      (many && nOk ? ' <button type="button" class="rc-more">✓ ' + nOk + ' checked — show</button>' : '') + '</div>' +
     '<div class="rc-show" hidden></div>' +
     res.issues.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err' : 'rc-tip') + '"><p>' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
       (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
@@ -25646,6 +25688,8 @@ async function rcPaintStrip(box, res, onFix) {
     };
   });
   $$('.rc-fix', box).forEach((b) => { b.onclick = () => onFix(res.issues[Number(b.dataset.i)].fixes[Number(b.dataset.f)]); });
+  const more = $('.rc-more', box);
+  if (more) more.onclick = () => { $$('.rc-chip[hidden]', box).forEach((c) => { c.hidden = false; }); more.remove(); };
 }
 // Every box of the chapter study, with where it is and how Guided opens it.
 async function rcStudyBoxes(overlay) {

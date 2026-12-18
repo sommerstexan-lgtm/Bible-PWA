@@ -1,3 +1,9 @@
+## New in 8.12.1 — Every box you write in checks its verses
+
+- The line of checks under the box (📖 Verses you named, ✓ and ⚠, with a fix to tap) is now under every box you write in: the teaching point, the chapter's point, Wrap up, the Key verse summary, Chapter study's own boxes, word study notes, verse notes and the General Note editor. Not in the outline boxes, which are not writing.
+- “1:5” and “v3” are read in a General Note's own chapter (its title), else the chapter study that is open, else the chapter you are reading.
+- A long note that names many verses shows the ⚠ ones; the ✓ ones are a tap away.
+
 ## New in 8.12.0 — Check the verses you named
 
 - **As you write**, every verse you name in a box (Ezra 2:3, 1:5a, v3, vv. 7–11) shows under it: tap one to read it. A verse that is not there (Ezra 1:12), words in “quotes” that are not in it, a name that is not in it (Parosh in Ezra 1:3), or a number that is not in it (42,360) is marked ⚠, with where they really are: **Use Ezra 2:3** puts it in your box. A verse is suggested only when the quote, name or number puts it there.
