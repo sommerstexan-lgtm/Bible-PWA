@@ -6921,3 +6921,6 @@ button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }
 /* v8.15.4: one-tap fixes in Check your writing */
 .rc-here { margin: 0.2rem 0 0.4rem; }
 .rc-here button { min-width: 0; width: auto; min-height: 32px; padding: 0.25rem 0.8rem; font-size: 0.9rem; }
+/* v8.15.5: the exact spot, marked in Check your writing and flashed in its box */
+.rc-mark { background: #ffd54f; color: #111; border-radius: 3px; padding: 0 2px; font-style: normal; font-weight: 600; }
+textarea.rc-flash { outline: 3px solid #ffd54f; outline-offset: 2px; transition: outline-color 0.3s; }

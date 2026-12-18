@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.4';
+const APP_VERSION = '8.15.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25761,6 +25761,37 @@ function rcStatusText() {
   return (rcLast.errors ? rcLast.errors + ' to look at' : '✓ nothing found') + (rcLast.tips ? ' · ' + rcLast.tips + ' small thing' + (rcLast.tips === 1 ? '' : 's') + ' to tidy' : '');
 }
 function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey() && !rcLast.errors); }
+// v8.15.5: where an issue is in its box: [start, end], or null.
+function rcIssueSpan(b, iss) {
+  if (!iss) return null;
+  const f = (iss.fixes || []).find((x) => x.with != null && x.start != null && x.end != null);
+  if (f && b.text.slice(f.start, f.end) === f.raw) return [f.start, f.end];
+  const r = b.res && b.res.refs && b.res.refs[iss.refIdx];
+  if (r && r.start != null && r.end != null) return [r.start, r.end];
+  if (iss.at != null) { const m = b.text.slice(iss.at).match(/^\S+/); return [iss.at, iss.at + (m ? m[0].length : 1)]; }
+  return null;
+}
+// Select the issue's spot in the box that has just opened, and say what is selected.
+function rcSelectInBox(b, iss) {
+  const span = rcIssueSpan(b, iss);
+  if (!span) return;
+  const c0 = Math.max(0, span[0] - 30), c1 = Math.min(b.text.length, span[1] + 30);
+  const ctx = b.text.slice(c0, c1);
+  const tryIt = (n) => setTimeout(() => {
+    const tas = [...document.querySelectorAll('textarea')].filter((x) => x.offsetParent && x.value.includes(ctx));
+    const ta = tas[tas.length - 1];
+    if (!ta) { if (n < 6) tryIt(n + 1); return; }
+    const i = ta.value.indexOf(ctx) + (span[0] - c0);
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(i, i + (span[1] - span[0]));
+    ta.classList.add('rc-flash');
+    setTimeout(() => ta.classList.remove('rc-flash'), 2500);
+    const hit = b.text.slice(span[0], span[1]);
+    showAppStatus(hit.trim() ? 'Selected in the box: “' + hit.trim() + '”' : 'Selected in the box: the ' + hit.length + ' spaces' + ((b.text.slice(0, span[0]).match(/(\S+)\s*$/) || [])[1] ? ' after “' + b.text.slice(0, span[0]).match(/(\S+)\s*$/)[1] + '”' : '') + '. Type one space to replace them.', 'info');
+  }, n ? 300 : 500);
+  tryIt(0);
+}
 async function rcOpenCheck(overlay) {
   document.querySelectorAll('.rc-overlay').forEach((o) => o.remove());
   const ov = document.createElement('div');
@@ -25780,9 +25811,21 @@ async function rcOpenCheck(overlay) {
     const at = r ? r.start : iss.at;
     if (at == null) return '';
     const sn = rc.sentences(b.text).find((x) => at >= x.start && at < x.end) || { start: 0, end: b.text.length };
-    let t = b.text.slice(sn.start, sn.end).trim();
-    if (t.length > 220) t = t.slice(0, 218).replace(/\s+\S*$/, '') + '…';
-    return '<p class="rc-snip">' + escapeHtml(t) + '</p>';
+    // v8.15.5: the exact spot marked in the sentence; spaces shown as ␣ so two of them can be seen.
+    const span = rcIssueSpan(b, iss);
+    const raw = b.text.slice(sn.start, sn.end);
+    const lead = raw.length - raw.trimStart().length;
+    const t0 = sn.start + lead, t1 = sn.start + raw.trimEnd().length;
+    if (!span || span[0] < t0 || span[1] > t1 + 1) {
+      let t = raw.trim();
+      if (t.length > 220) t = t.slice(0, 218).replace(/\s+\S*$/, '') + '…';
+      return '<p class="rc-snip">' + escapeHtml(t) + '</p>';
+    }
+    const before = b.text.slice(Math.max(t0, span[0] - 110), span[0]);
+    const hit = b.text.slice(span[0], span[1]);
+    const after = b.text.slice(span[1], Math.min(t1, span[1] + 110));
+    const shownHit = hit.trim() ? escapeHtml(hit) : hit.replace(/ /g, '␣').replace(/\t/g, '⇥').replace(/\n/g, '⏎');
+    return '<p class="rc-snip">' + (span[0] - 110 > t0 ? '…' : '') + escapeHtml(before) + '<mark class="rc-mark">' + shownHit + '</mark>' + escapeHtml(after) + (span[1] + 110 < t1 ? '…' : '') + '</p>';
   };
   // v8.15.2: the same words in two boxes: which box to change. A fix in your fixes list names it;
   // either way there is a button to the other box.
@@ -25813,10 +25856,13 @@ async function rcOpenCheck(overlay) {
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>') +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   $$('.rc-open', ov).forEach((btn) => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       const b = all[Number(btn.dataset.b)];
       close();
-      gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+      await gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+      // v8.15.5: the first thing to look at, selected in the box.
+      const iss = b.res.issues.find((x) => x.severity === 'error') || b.res.issues[0];
+      rcSelectInBox(b, iss);
     };
   });
   $$('.rc-fix-here', ov).forEach((btn) => {

@@ -1,3 +1,8 @@
+## New in 8.15.5 — The exact spot, shown and selected
+
+- **Check your writing marks the exact spot** in each sentence in yellow. Spaces show as ␣, so two spaces in a row can be seen (items␣␣in).
+- **Fix it in its box selects that spot in the box** once it opens, outlines the box, and says what is selected (“the 2 spaces after “items”. Type one space to replace them.”). It works in key-word notes too.
+
 ## New in 8.15.4 — Small fixes in one tap
 
 - **✓ Fix it here** in Check your writing: a fix the check is sure of (two spaces, a typing slip, a name) is made in one tap, in any box, key-word notes included. No hunting for the box.
