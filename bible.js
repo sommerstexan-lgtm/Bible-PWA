@@ -273,10 +273,79 @@ export async function loadBundledTestament(testament, loadedBooks) {
 
 // Helpers to insert before wordHit or after it.
 
-/** The Bible-text matcher every screen uses: whole words, "phrases", 40 = forty. */
+/** The Bible-text matcher every screen uses: whole words, "phrases", 40 = forty, 42,360 = "forty and two thousand three hundred and threescore". */
 export function bibleMatcher(query, extra) {
   // v7.53.0: word endings count (sharpen finds sharpeneth, bless finds blessed); "quotes" stay exact.
-  return createMatcher(query, Object.assign({ wholeWord: true, variants: numberVariants, stems: true, exactPhrases: true }, extra || {}));
+  return createMatcher(query, Object.assign({ wholeWord: true, variants: numberVariants, stems: true, exactPhrases: true, extraHits: kjvNumberHits }, extra || {}));
+}
+
+// ---------- v8.11.16: numbers as the KJV writes them ----------
+// The KJV writes every number in words, and in its own ways: "threescore and ten" (70), "five and
+// twenty" (25), "two thousand an hundred seventy and two" (2,172), "forty and two thousand three
+// hundred and threescore" (42,360). No list of spellings covers them all, so each run of number
+// words in a verse is read for its value, and a typed number (42360 or 42,360) finds the runs with
+// that value.
+const KJV_NUM_UNIT = {
+  one: 1, two: 2, twain: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  score: 20, twoscore: 40, threescore: 60, fourscore: 80, sixscore: 120,
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17,
+  eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30, fortieth: 40, fiftieth: 50, sixtieth: 60
+};
+const KJV_NUM_MULT = { hundred: 100, hundredth: 100, thousand: 1000, thousandth: 1000 };
+/** Every run of number words in text: [{ start, end, value }]. "and", "a", "an" join a run. */
+export function kjvNumberRuns(text) {
+  const t = String(text || '');
+  const re = /[A-Za-z]+|[^A-Za-z\s-]+/g;
+  const toks = [];
+  let m;
+  while ((m = re.exec(t)) !== null) toks.push({ w: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length });
+  const isNum = (w) => w in KJV_NUM_UNIT || w in KJV_NUM_MULT;
+  const out = [];
+  let i = 0;
+  while (i < toks.length) {
+    const first = toks[i].w;
+    const aStart = (first === 'a' || first === 'an') && toks[i + 1] && toks[i + 1].w in KJV_NUM_MULT;
+    if (!isNum(first) && !aStart) { i++; continue; }
+    // the run: number words, with "and"/"a"/"an" between them (not at its end)
+    let j = i, lastNum = i;
+    while (j < toks.length) {
+      const w = toks[j].w;
+      if (isNum(w)) { lastNum = j; j++; continue; }
+      if ((w === 'and' || w === 'a' || w === 'an') && toks[j + 1] && (isNum(toks[j + 1].w) || ((toks[j + 1].w === 'a' || toks[j + 1].w === 'an') && toks[j + 2] && toks[j + 2].w in KJV_NUM_MULT))) { j++; continue; }
+      break;
+    }
+    let total = 0, cur = 0, ok = true;
+    for (let k = i; k <= lastNum; k++) {
+      const w = toks[k].w;
+      if (w in KJV_NUM_UNIT) {
+        const v = KJV_NUM_UNIT[w];
+        const low = cur % 100;
+        if (w === 'score') { cur = (cur || 1) * 20; continue; }
+        // a place already filled means two numbers side by side ("two and two"), not one number
+        if (v < 10 ? low % 10 !== 0 : v < 20 ? low % 20 !== 0 : v < 100 ? low >= 10 : low !== 0) { ok = false; break; }
+        cur += v;
+      } else if (w === 'hundred' || w === 'hundredth') {
+        const low = cur % 100;
+        cur = cur - low + (low || 1) * 100;
+      } else if (w === 'thousand' || w === 'thousandth') {
+        total += (cur || 1) * 1000; cur = 0;
+      } else if (w !== 'and' && w !== 'a' && w !== 'an') { ok = false; }
+    }
+    if (ok) out.push({ start: toks[i].start, end: toks[lastNum].end, value: total + cur });
+    i = lastNum + 1;
+  }
+  return out;
+}
+/** For a typed number (42360, 42,360, 70th): where the KJV text has that number in words. */
+export function kjvNumberHits(unit) {
+  const m = String(unit || '').trim().match(/^(\d{1,3}(?:,\d{3})+|\d+)(st|nd|rd|th)?$/i);
+  if (!m) return null;
+  const n = parseInt(m[1].replace(/,/g, ''), 10);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return (text) => kjvNumberRuns(text).filter((r) => r.value === n).map((r) => ({ start: r.start, end: r.end }));
 }
 
 function escapeReg(s) {
@@ -346,9 +415,9 @@ function spellNumber(n) {
 
 export function numberVariants(q) {
   const s = String(q || '').trim();
-  const m = s.match(/^(\d+)(st|nd|rd|th)?$/i);
+  const m = s.match(/^(\d{1,3}(?:,\d{3})+|\d+)(st|nd|rd|th)?$/i);
   if (!m) return [];
-  const n = parseInt(m[1], 10);
+  const n = parseInt(m[1].replace(/,/g, ''), 10);
   if (!Number.isFinite(n) || n < 1 || n > 9999) return [];
   return spellNumber(n);
 }

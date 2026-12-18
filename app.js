@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.15';
+const APP_VERSION = '8.11.16';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15050,7 +15050,9 @@ async function openSearch() {
         bindKjvSuggest();
         return;
       }
-      resultsEl.innerHTML = q.length >= 2 ? kjvSuggestHtml(q) + '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + itemCountsHtml() + dym : '';
+      // v8.11.16: a number not found: say how the KJV writes numbers, so it is not a dead end.
+      const numTip = /\d/.test(q) ? '<p style="color:var(--text-dim);padding:0 0 0.5rem;font-size:0.92em">The KJV writes numbers in words, often its own way: 60 is “threescore”, 25 is “five and twenty”, 42,360 is “forty and two thousand three hundred and threescore”. A number is found only when a verse has exactly that number; try a word from it instead, such as threescore.</p>' : '';
+      resultsEl.innerHTML = q.length >= 2 ? kjvSuggestHtml(q) + '<p style="color:var(--text-dim);padding:0.5rem 0">No matches for “' + escapeHtml(q) + '”.</p>' + numTip + itemCountsHtml() + dym : '';
       bindDidYouMean();
       bindItemCounts();
       bindKjvSuggest();
@@ -18565,7 +18567,7 @@ function openSearchHelp() {
         <tr><td>"bless"</td><td>only the exact word (quotes turn endings off)</td></tr>
         <tr><td>worry</td><td>not a KJV word: Search suggests the KJV's own words (take no thought, careful for nothing). Tap one to search it.</td></tr>
       </table>
-      <p>Capitals and accents do not matter. Punctuation inside a phrase does not matter (“Lord God” finds “Lord, God”). A number such as 1,000 is not split by its comma, and 40 also finds forty.</p>
+      <p>Capitals and accents do not matter. Punctuation inside a phrase does not matter (“Lord God” finds “Lord, God”). A number such as 1,000 is not split by its comma, and a number finds it as the KJV writes it: 40 finds forty, 70 finds threescore and ten, 42,360 (or 42360) finds “forty and two thousand three hundred and threescore” (Ezra 2:64).</p>
       <p>When a search with several items finds nothing, Search shows each item's own count, so you can see which one is misspelt or that they never meet in one verse.</p>
       <p>A few boxes (Study index, Chapter study search, the note filters) read plain text as one phrase. Add a comma, quotes or <em>or</em> there to search items.</p>
     </div>`);
@@ -35622,7 +35624,7 @@ function openHelp() {
 
         <p style="margin-bottom:1rem"><strong>Search</strong><br>
         Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
-        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and 40 also finds forty. <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. In Bible search, word endings count (sharpen also finds sharpeneth, sin finds sinned and sinneth); a word in quotes is matched exactly. A modern word the KJV does not use (worry, anxious, honor, Holy Spirit) shows the KJV's own wording to tap (take no thought, careful for nothing, honour, Holy Ghost). When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
+        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and a number finds it as the KJV writes it: 40 finds forty, 70 finds threescore and ten, 42,360 (or 42360) finds “forty and two thousand three hundred and threescore” (Ezra 2:64). <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. In Bible search, word endings count (sharpen also finds sharpeneth, sin finds sinned and sinneth); a word in quotes is matched exactly. A modern word the KJV does not use (worry, anxious, honor, Holy Spirit) shows the KJV's own wording to tap (take no thought, careful for nothing, honour, Holy Ghost). When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
         Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
         <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
         Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.

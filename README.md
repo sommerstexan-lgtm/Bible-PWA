@@ -1,3 +1,8 @@
+## New in 8.11.16 — Search finds numbers as the KJV writes them
+
+- Type a number, with or without commas (42,360 or 42360), and Search finds it in the KJV's own words: “forty and two thousand three hundred and threescore” (Ezra 2:64), “two thousand an hundred seventy and two” (Ezra 2:3), “threescore and ten”, “five and twenty”. Before, only numbers up to 9,999 in modern wording were found.
+- When a number finds nothing, a line says how the KJV writes numbers and suggests searching a word from it.
+
 ## New in 8.11.15 — Lean Guided back as it was
 
 - 8.11.14 is taken back out: Lean lists only each section's main point and what it shows. To correct something in your study, fix it in the General Note (Find → Edit → Save, and say yes to fixing it in the study too).

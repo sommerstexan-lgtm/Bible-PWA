@@ -128,7 +128,9 @@ export function describeQuery(q, opts) {
       units = [{ kind: /\s/.test(t) ? 'phrase' : 'word', text: t }];
     } else units = parseQuery(br);
     if (!units.length) return '';
-    const one = (u) => (u.kind === 'phrase' ? 'the phrase “' + u.text + '”' : 'the word ' + u.text);
+    // v8.11.16: in the Bible a number is in words: say so ("forty and two thousand…" for 42,360).
+    const isNum = (u) => opts.stems && u.kind === 'word' && /^(\d{1,3}(,\d{3})+|\d+)(st|nd|rd|th)?$/i.test(u.text);
+    const one = (u) => (u.kind === 'phrase' ? 'the phrase “' + u.text + '”' : isNum(u) ? 'the number ' + u.text + ', written in words as the KJV does' : 'the word ' + u.text);
     if (units.length === 1) return one(units[0]);
     const words = units.filter((u) => u.kind === 'word');
     const phrases = units.filter((u) => u.kind === 'phrase');
@@ -311,7 +313,11 @@ export function createMatcher(query, opts) {
     }
     // v7.53.0 exactPhrases: endings count for plain words only; a "quoted" word or a phrase is exact.
     const uo = (opts.exactPhrases && u.kind === 'phrase') ? Object.assign({}, opts, { stems: false }) : opts;
-    return { unit: u, re: buildRegex([...new Set(alts)], uo) };
+    // v8.11.16 extraHits: more places a unit is found that a word list cannot give (42,360 in
+    // "forty and two thousand three hundred and threescore").
+    let extra = null;
+    if (typeof opts.extraHits === 'function') { try { extra = opts.extraHits(u.text) || null; } catch (_) { extra = null; } }
+    return { unit: u, re: buildRegex([...new Set(alts)], uo), extra };
   }).filter((x) => x.re);
   if (!unitRes.length) return EMPTY;
 
@@ -325,9 +331,16 @@ export function createMatcher(query, opts) {
     exactRe = unitRes[0].re;
   }
 
+  const unitHits = (u, t) => {
+    const h = findAll(u.re, t, opts.wholeWord);
+    if (!u.extra) return h;
+    let more = [];
+    try { more = u.extra(t) || []; } catch (_) { more = []; }
+    return more.length ? h.concat(more) : h;
+  };
   function hitsFor(text) {
     const t = String(text || '');
-    return unitRes.map((u) => findAll(u.re, t, opts.wholeWord));
+    return unitRes.map((u) => unitHits(u, t));
   }
 
   return {
@@ -339,11 +352,12 @@ export function createMatcher(query, opts) {
     test(text) {
       if (!text) return false;
       const t = String(text);
-      return unitRes.every((u) => { u.re.lastIndex = 0; return findAll(u.re, t, opts.wholeWord).length > 0; });
+      return unitRes.every((u) => { u.re.lastIndex = 0; return unitHits(u, t).length > 0; });
     },
     /** The whole query appears together as written (ranks first in Search). */
     exact(text) {
       if (!text || !exactRe) return false;
+      if (unitRes.length === 1 && unitRes[0].extra) return unitHits(unitRes[0], String(text)).length > 0;
       return findAll(exactRe, String(text), opts.wholeWord).length > 0;
     },
     /** Letters to highlight. Empty if the text does not match. */
