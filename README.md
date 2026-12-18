@@ -1,3 +1,9 @@
+## New in 8.13.6 — One Find for the whole study, also in Word study
+
+- **🔍 Find in what you wrote** now searches your **key-word notes** too, and box names: type “spirit” to find that key word, or “Still open” to list every Still open box. **Go** opens the box, or the key word in Word study, with the words selected.
+- **Word study has the same Find** at its top. A key word opens right there; any other box opens in its place, with a way back to Word study.
+- After **Go** the list folds away; tap in Find to see it again.
+
 ## New in 8.13.5 — Back to Guided from the Teaching point
 
 - **🧭 Back to Guided** at the top of the Teaching point window when you opened it from Guided (or from Find in Guided). It keeps what you wrote and takes you back with your search still there.

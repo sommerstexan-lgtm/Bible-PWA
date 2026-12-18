@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.5';
+const APP_VERSION = '8.13.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24857,8 +24857,18 @@ async function openWordStudyGuide(overlay, opts = {}) {
     '<span class="gdc-count wsg-count"></span>' +
     '<button type="button" class="wsg-min" aria-label="Minimize" title="Hide it — tap Word study to come back right here">–</button>' +
     '<button type="button" class="close gdc-close wsg-close" aria-label="Close" title="Close — Word study opens again at this word">×</button></div>' +
+    studyFindHtml() +
     '<div class="gdc-body wsg-body"></div></div>';
   document.body.appendChild(ov);
+  // v8.13.6: Find, as in Guided. A key word opens right here; any other box opens in its place,
+  // with a way back to Word study.
+  attachStudyFind(ov, overlay, async (h, select) => {
+    const g = h.b.it && h.b.it.go;
+    if (g && g.kind === 'wsg') { ov._go({ id: g.id, label: g.label || '' }); select(); return; }
+    ov.remove(); if (wsgOv === ov) wsgOv = null;
+    await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openWordStudyGuide(overlay) }));
+    select();
+  }, { quiet: true });
   const body = $('.wsg-body', ov);
   const place = wsgPlace(key);
   const st = { open: place.open || '', removed: null, ctx: first, model: null };
@@ -25624,7 +25634,7 @@ async function rcPaintStrip(box, res, onFix) {
   });
 }
 // Every box of the chapter study, with where it is and how Guided opens it.
-async function rcStudyBoxes(overlay) {
+async function rcStudyBoxes(overlay, opts) {
   const out = [];
   const s = liveStructDraft() || overlay._csStruct || null;
   const add = (where, text, it) => { if (String(text || '').trim()) out.push({ where, text: String(text), it }); };
@@ -25637,6 +25647,17 @@ async function rcStudyBoxes(overlay) {
     const tp = tpData(s);
     add('Teaching point', tp.text, { go: 'teaching' });
     add('The chapter’s point', tp.point, { go: 'point' });
+  }
+  // v8.13.6: key-word notes (Word study), for Find. Check your writing leaves them out as before.
+  if (opts && opts.words) {
+    const book = chapterStudyBook();
+    const list = book ? await wsLoad(book.id, chapterStudy.chapter).catch(() => []) : [];
+    (list || []).forEach((e) => {
+      const lines = wsNoteLines(e);
+      const base = 'Key word “' + String(e.text || '') + '”';
+      if (!lines.length) add(base, '(no note yet)', { go: { kind: 'wsg', id: e.id } });
+      lines.forEach((l) => add(base + (l.label ? ' — in ' + l.label : ''), l.text, { go: { kind: 'wsg', id: e.id, label: l.label } }));
+    });
   }
   let sum = chapterStudy.summaryDraft;
   if (!sum) { try { sum = (await loadChapterStudySummary()).answers; } catch (_) { sum = []; } }
@@ -29157,6 +29178,66 @@ function gdcLand(overlay, ta) {
   setTimeout(() => ta.classList.remove('gdc-flash'), 2200);
 }
 // The checklist itself.
+// v8.13.6: one Find for the whole study, the same in Guided and Word study. It searches what you
+// wrote in every box and every key-word note, and the box names too ("Still open", "spirit").
+// Go opens the box with the words selected.
+function studyFindHtml() {
+  return '<div class="gdc-find"><input type="search" class="gdc-find-in" placeholder="🔍 Find in what you wrote: a word, a phrase, a key word or a box name (Still open)" aria-label="Find in what you wrote" autocomplete="off"><div class="gdc-find-res" hidden></div></div>';
+}
+function attachStudyFind(ov, overlay, onGo, opts) {
+  const fin = ov.querySelector('.gdc-find-in'), fres = ov.querySelector('.gdc-find-res');
+  if (!fin || !fres) return;
+  const norm = (x) => String(x || '').toLowerCase().replace(/[‘’′]/g, "'").replace(/[“”]/g, '"');
+  let ft = 0;
+  const run = async () => {
+    const q = fin.value.trim();
+    overlay._gdcFind = q;
+    if (!q) { fres.hidden = true; fres.innerHTML = ''; return; }
+    const boxes = await rcStudyBoxes(overlay, { words: true });
+    if (fin.value.trim() !== q || !ov.isConnected) return;
+    const nq = norm(q), words = nq.split(/\s+/).filter(Boolean);
+    const hits = [];
+    boxes.forEach((b) => {
+      const t = norm(b.text), w = norm(b.where);
+      let at = t.indexOf(nq), len = nq.length;
+      if (at < 0 && words.length > 1 && words.every((x) => t.includes(x))) { at = t.indexOf(words[0]); len = words[0].length; }
+      if (at < 0 && !(w.includes(nq) || words.every((x) => (w + ' ' + t).includes(x)))) return;
+      hits.push({ b, at, len, q: at < 0 ? '' : (len === nq.length ? nq : words[0]) });
+    });
+    if (!hits.length) { fres.hidden = false; fres.innerHTML = '<p class="gdc-find-none">Not found in any box or key word of this study.</p>'; return; }
+    const snip = (h) => {
+      const t = h.b.text;
+      if (h.at < 0) return escapeHtml(t.length > 160 ? t.slice(0, 158).replace(/\s+\S*$/, '') + '…' : t);
+      const a = Math.max(0, h.at - 60), z = Math.min(t.length, h.at + h.len + 80);
+      return (a ? '…' : '') + escapeHtml(t.slice(a, h.at)) + '<mark>' + escapeHtml(t.slice(h.at, h.at + h.len)) + '</mark>' + escapeHtml(t.slice(h.at + h.len, z)) + (z < t.length ? '…' : '');
+    };
+    const whereHtml = (h) => { const w = h.b.where, i = norm(w).indexOf(nq); return i < 0 ? escapeHtml(w) : escapeHtml(w.slice(0, i)) + '<mark>' + escapeHtml(w.slice(i, i + nq.length)) + '</mark>' + escapeHtml(w.slice(i + nq.length)); };
+    fres.hidden = false;
+    fres.innerHTML = '<p class="gdc-find-n">' + hits.length + ' box' + (hits.length === 1 ? '' : 'es') + '</p>' + hits.slice(0, 60).map((h, i) =>
+      '<div class="gdc-find-hit"><div><b>' + whereHtml(h) + '</b><p>' + snip(h) + '</p></div><button type="button" class="gdc-go" data-h="' + i + '">Go</button></div>').join('');
+    fres.querySelectorAll('button[data-h]').forEach((btn) => {
+      btn.onclick = () => {
+        const h = hits[Number(btn.dataset.h)];
+        // the words you looked for, selected in the box once it is open
+        const select = () => setTimeout(() => {
+          if (!h.q) return;
+          const tas = [...document.querySelectorAll('textarea')].filter((x) => x.offsetParent && norm(x.value).includes(h.q));
+          const ta = tas[tas.length - 1];
+          if (!ta) return;
+          const i = norm(ta.value).indexOf(h.q);
+          ta.focus();
+          ta.setSelectionRange(i, i + h.len);
+        }, 450);
+        fres.hidden = true; // folded away; tap in Find to see the list again
+        onGo(h, select);
+      };
+    });
+  };
+  fin.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(run, 250); });
+  fin.addEventListener('focus', () => { if (fin.value.trim() && fres.hidden) run(); });
+  if (overlay._gdcFind) { fin.value = overlay._gdcFind; if (!(opts && opts.quiet)) run(); }
+  ov._findRun = run;
+}
 async function openGuidedChecklist(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -29171,7 +29252,7 @@ async function openGuidedChecklist(overlay) {
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
     '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div>' +
-    '<div class="gdc-find"><input type="search" class="gdc-find-in" placeholder="🔍 Find in what you wrote" aria-label="Find in what you wrote" autocomplete="off"><div class="gdc-find-res" hidden></div></div>' +
+    studyFindHtml() +
     '<div class="gdc-body"></div></div>';
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
@@ -29188,54 +29269,12 @@ async function openGuidedChecklist(overlay) {
     if (go) go.onclick = () => { ov.remove(); rcOpenCheck(overlay); };
     paint();
   }).catch(() => { const bar = ov.querySelector('.gdc-rc'); if (bar) bar.innerHTML = ''; });
-  // v8.13.3: Find: search every box you wrote in this study, and open the one you pick, with the
-  // words selected. It reaches every box, also those Lean does not list (Connects, Still open).
-  {
-    const fin = ov.querySelector('.gdc-find-in'), fres = ov.querySelector('.gdc-find-res');
-    const norm = (x) => String(x || '').toLowerCase().replace(/[‘’′]/g, "'").replace(/[“”]/g, '"');
-    let ft = 0;
-    const run = async () => {
-      const q = fin.value.trim();
-      overlay._gdcFind = q;
-      if (!q) { fres.hidden = true; fres.innerHTML = ''; return; }
-      const boxes = await rcStudyBoxes(overlay);
-      if (fin.value.trim() !== q || !ov.isConnected) return;
-      const nq = norm(q), words = nq.split(/\s+/).filter(Boolean);
-      const hits = [];
-      boxes.forEach((b) => {
-        const t = norm(b.text);
-        let at = t.indexOf(nq), len = nq.length;
-        if (at < 0) { if (!words.every((w) => t.includes(w))) return; at = t.indexOf(words[0]); len = words[0].length; }
-        hits.push({ b, at, len });
-      });
-      if (!hits.length) { fres.hidden = false; fres.innerHTML = '<p class="gdc-find-none">Not found in any box of this study.</p>'; return; }
-      const snip = (h) => {
-        const t = h.b.text, a = Math.max(0, h.at - 60), z = Math.min(t.length, h.at + h.len + 80);
-        return (a ? '…' : '') + escapeHtml(t.slice(a, h.at)) + '<mark>' + escapeHtml(t.slice(h.at, h.at + h.len)) + '</mark>' + escapeHtml(t.slice(h.at + h.len, z)) + (z < t.length ? '…' : '');
-      };
-      fres.hidden = false;
-      fres.innerHTML = '<p class="gdc-find-n">' + hits.length + ' box' + (hits.length === 1 ? '' : 'es') + '</p>' + hits.slice(0, 40).map((h, i) =>
-        '<div class="gdc-find-hit"><div><b>' + escapeHtml(h.b.where) + '</b><p>' + snip(h) + '</p></div><button type="button" class="gdc-go" data-h="' + i + '">Go</button></div>').join('');
-      fres.querySelectorAll('button[data-h]').forEach((btn) => {
-        btn.onclick = async () => {
-          const h = hits[Number(btn.dataset.h)];
-          ov.remove();
-          await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openGuidedChecklist(overlay) }));
-          // the words you looked for, selected in the box
-          setTimeout(() => {
-            const tas = [...document.querySelectorAll('textarea')].filter((x) => x.offsetParent && norm(x.value).includes(h.len === nq.length ? nq : words[0]));
-            const ta = tas[tas.length - 1];
-            if (!ta) return;
-            const i = norm(ta.value).indexOf(h.len === nq.length ? nq : words[0]);
-            ta.focus();
-            ta.setSelectionRange(i, i + h.len);
-          }, 400);
-        };
-      });
-    };
-    fin.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(run, 250); });
-    if (overlay._gdcFind) { fin.value = overlay._gdcFind; run(); }
-  }
+  // v8.13.3: Find: search every box you wrote in this study (v8.13.6: also key-word notes).
+  attachStudyFind(ov, overlay, async (h, select) => {
+    ov.remove();
+    await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openGuidedChecklist(overlay) }));
+    select();
+  });
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
