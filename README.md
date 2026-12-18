@@ -1,3 +1,7 @@
+## New in 8.13.3 — Find in Guided
+
+- **🔍 Find in what you wrote**, under the title of Guided: type a word or phrase and every box of the study that has it is listed, with the words marked. **Go** opens that box with the words selected, ready to change, and brings you back to Guided with your search still there. It reaches every box, also the ones Lean does not list (Connects, Still open).
+
 ## New in 8.13.2 — Check your writing says nothing unless it is sure
 
 - **No more false alarms.** The checks were run against a whole real study (Ezra 1) until they reported only real mistakes. A list like “Ezra 1:4, 6” is read as both verses. The “this name is not in this verse” rule is gone: a commentary rightly names people the verse does not. Ordinary English words the KJV does not use (test, goes, min) are no longer called typing slips: the app now carries a list of 60,000 common English words (`english-words.txt`, from pyspellchecker, MIT licence). Headings are not called unfinished sentences.

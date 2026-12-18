@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.2';
+const APP_VERSION = '8.13.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29161,7 +29161,9 @@ async function openGuidedChecklist(overlay) {
     '<span class="gdc-order gdc-lean" role="group" aria-label="How much"><button type="button" data-l="1" title="The essentials: main point and what it shows, each pair once, 3–5 key words">Lean</button><button type="button" data-l="0" title="Every question of the older Guided: parts, matched parts, comparisons, words against the chapter">Full</button></span>' +
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
     '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
-    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div><div class="gdc-body"></div></div>';
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div>' +
+    '<div class="gdc-find"><input type="search" class="gdc-find-in" placeholder="🔍 Find in what you wrote" aria-label="Find in what you wrote" autocomplete="off"><div class="gdc-find-res" hidden></div></div>' +
+    '<div class="gdc-body"></div></div>';
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
   const body = ov.querySelector('.gdc-body');
@@ -29177,6 +29179,54 @@ async function openGuidedChecklist(overlay) {
     if (go) go.onclick = () => { ov.remove(); rcOpenCheck(overlay); };
     paint();
   }).catch(() => { const bar = ov.querySelector('.gdc-rc'); if (bar) bar.innerHTML = ''; });
+  // v8.13.3: Find: search every box you wrote in this study, and open the one you pick, with the
+  // words selected. It reaches every box, also those Lean does not list (Connects, Still open).
+  {
+    const fin = ov.querySelector('.gdc-find-in'), fres = ov.querySelector('.gdc-find-res');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[‘’′]/g, "'").replace(/[“”]/g, '"');
+    let ft = 0;
+    const run = async () => {
+      const q = fin.value.trim();
+      overlay._gdcFind = q;
+      if (!q) { fres.hidden = true; fres.innerHTML = ''; return; }
+      const boxes = await rcStudyBoxes(overlay);
+      if (fin.value.trim() !== q || !ov.isConnected) return;
+      const nq = norm(q), words = nq.split(/\s+/).filter(Boolean);
+      const hits = [];
+      boxes.forEach((b) => {
+        const t = norm(b.text);
+        let at = t.indexOf(nq), len = nq.length;
+        if (at < 0) { if (!words.every((w) => t.includes(w))) return; at = t.indexOf(words[0]); len = words[0].length; }
+        hits.push({ b, at, len });
+      });
+      if (!hits.length) { fres.hidden = false; fres.innerHTML = '<p class="gdc-find-none">Not found in any box of this study.</p>'; return; }
+      const snip = (h) => {
+        const t = h.b.text, a = Math.max(0, h.at - 60), z = Math.min(t.length, h.at + h.len + 80);
+        return (a ? '…' : '') + escapeHtml(t.slice(a, h.at)) + '<mark>' + escapeHtml(t.slice(h.at, h.at + h.len)) + '</mark>' + escapeHtml(t.slice(h.at + h.len, z)) + (z < t.length ? '…' : '');
+      };
+      fres.hidden = false;
+      fres.innerHTML = '<p class="gdc-find-n">' + hits.length + ' box' + (hits.length === 1 ? '' : 'es') + '</p>' + hits.slice(0, 40).map((h, i) =>
+        '<div class="gdc-find-hit"><div><b>' + escapeHtml(h.b.where) + '</b><p>' + snip(h) + '</p></div><button type="button" class="gdc-go" data-h="' + i + '">Go</button></div>').join('');
+      fres.querySelectorAll('button[data-h]').forEach((btn) => {
+        btn.onclick = async () => {
+          const h = hits[Number(btn.dataset.h)];
+          ov.remove();
+          await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openGuidedChecklist(overlay) }));
+          // the words you looked for, selected in the box
+          setTimeout(() => {
+            const tas = [...document.querySelectorAll('textarea')].filter((x) => x.offsetParent && norm(x.value).includes(h.len === nq.length ? nq : words[0]));
+            const ta = tas[tas.length - 1];
+            if (!ta) return;
+            const i = norm(ta.value).indexOf(h.len === nq.length ? nq : words[0]);
+            ta.focus();
+            ta.setSelectionRange(i, i + h.len);
+          }, 400);
+        };
+      });
+    };
+    fin.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(run, 250); });
+    if (overlay._gdcFind) { fin.value = overlay._gdcFind; run(); }
+  }
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
