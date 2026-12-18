@@ -26,7 +26,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.11.13';
+const APP_VERSION = '8.11.14';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27587,7 +27587,20 @@ async function gdcModel(overlay) {
         auto: key5.length > 0 && noted >= need, manual: true,
         go: nx && noted < need ? { kind: 'wsg', id: nx.id } : { kind: 'wsg', chapter: true }, goLabel: noted < need ? 'Go' : 'Open' });
     }
-    const leanEl = (el) => Object.assign(elItem(el, LEAN_EL), { label: el.label + ': main point, and what it shows' });
+    // v8.11.14: what you already wrote to the other questions (Connects, Still open, Words) is not
+    // asked for in Lean, but Go still steps through it, so it can be read and corrected from here.
+    const extraPis = (ansOf) => GDC_ORDER.filter((pi) => !LEAN_EL.includes(pi) && filled(ansOf(pi)));
+    const alsoNote = (pis) => pis.length ? ' · also written: ' + pis.map((pi) => GDC_SHORT[pi]).join(', ') : '';
+    const leanEl = (el) => {
+      const ei = s.elements.indexOf(el);
+      const it = Object.assign(elItem(el, LEAN_EL), { label: el.label + ': main point, and what it shows' });
+      const ex = extraPis((pi) => elA(ei, pi));
+      if (ex.length) {
+        it.status += alsoNote(ex);
+        it.go = Object.assign({}, it.go, { pis: GDC_ORDER.filter((pi) => it.go.pis.includes(pi) || ex.includes(pi)) });
+      }
+      return it;
+    };
     const leanPair = (u) => {
       const name = u.els.map((e) => e.label).join(' / ');
       const v = grpA(u.groupIdx, 1);
@@ -27597,10 +27610,23 @@ async function gdcModel(overlay) {
     const sideItem = (u) => ({ id: 'side:' + u.key, label: 'Read ' + u.els.map((e) => e.label).join(' and ') + ' side by side', status: 'in Shape',
       auto: false, preMarked: !!((data.units[u.key] || {}).shape), manual: true, go: 'shape-pair', unit: u, markUnit: 'shape' });
     const readIt = (el) => ({ id: 'rd:' + el.label, label: 'Read ' + el.label, status: el.range ? cmRangeText(el.range) : '', manual: true, go: { kind: 'read', label: el.label, range: el.range }, goLabel: 'Read' });
-    const partsOpt = (el) => partsOf(el).length ? [Object.assign({}, {
-      id: 'lean-parts:' + el.label, label: 'Parts of ' + el.label + ': a line each', optional: true, indent: true, manual: false, auto: false,
-      status: partsOf(el).map((it) => it.label + (filled(subA(it.label, 0)) ? ' ✓' : '')).join(' · ') + ' — only if it helps',
-      go: { kind: 'sub', label: partsOf(el)[0].label, ei: s.elements.indexOf(el), pis: [0] } })] : [];
+    const partsOpt = (el) => {
+      const ps = partsOf(el);
+      if (!ps.length) return [];
+      const ei = s.elements.indexOf(el);
+      const exAll = [];
+      const boxes = [];
+      ps.forEach((it) => {
+        const ex = extraPis((pi) => subA(it.label, pi));
+        ex.forEach((pi) => { if (!exAll.includes(pi)) exAll.push(pi); });
+        GDC_ORDER.filter((pi) => pi === 0 || ex.includes(pi)).forEach((pi) => boxes.push({ x: { kind: 'sub', label: it.label }, pi }));
+      });
+      return [{
+        id: 'lean-parts:' + el.label, label: 'Parts of ' + el.label + ': a line each', optional: true, indent: true, manual: false, auto: false,
+        status: ps.map((it) => it.label + (filled(subA(it.label, 0)) ? ' ✓' : '')).join(' · ') + ' — only if it helps' +
+          alsoNote(GDC_ORDER.filter((pi) => exAll.includes(pi))),
+        go: { kind: 'sub', label: ps[0].label, ei, pis: [0], boxes } }];
+    };
     const firstEi = (u) => Math.min(...u.els.map((e) => s.elements.indexOf(e)));
     if (order === 'story') {
       const items = [];
@@ -28114,16 +28140,18 @@ async function gdcGo(overlay, it) {
   }
   if (g && typeof g === 'object') {
     if (chapterStudy.view !== 'structure') await switchChapterStudyView(overlay, 'structure');
-    const sel = (pi) => g.kind === 'el' ? 'textarea.cs-struct-answer[data-kind="el"][data-ei="' + g.ei + '"][data-pi="' + pi + '"]'
-        : g.kind === 'sub' ? 'textarea.cs-struct-answer[data-kind="sub"][data-part="' + CSS.escape(g.label) + '"][data-pi="' + pi + '"]'
-        : g.kind === 'group' ? 'textarea.cs-struct-answer[data-kind="group"][data-gi="' + g.gi + '"][data-pi="' + pi + '"]'
-        : 'textarea.cs-struct-answer[data-kind="ppair"][data-pp="' + CSS.escape(g.pk) + '"][data-pi="' + pi + '"]';
+    const selFor = (x, pi) => x.kind === 'el' ? 'textarea.cs-struct-answer[data-kind="el"][data-ei="' + x.ei + '"][data-pi="' + pi + '"]'
+        : x.kind === 'sub' ? 'textarea.cs-struct-answer[data-kind="sub"][data-part="' + CSS.escape(x.label) + '"][data-pi="' + pi + '"]'
+        : x.kind === 'group' ? 'textarea.cs-struct-answer[data-kind="group"][data-gi="' + x.gi + '"][data-pi="' + pi + '"]'
+        : 'textarea.cs-struct-answer[data-kind="ppair"][data-pp="' + CSS.escape(x.pk) + '"][data-pi="' + pi + '"]';
+    // v8.11.14: a step can span boxes of more than one card (Lean's "Parts of D": D.1, D.2, D.3).
+    const specs = g.boxes || g.pis.map((pi) => ({ x: g, pi }));
+    // v7.81.0: the boxes this step is about, in order: the one-box writer steps through only these.
+    const list = () => specs.map((b) => overlay.querySelector(selFor(b.x, b.pi))).filter(Boolean);
     const find = () => {
-      const boxes = g.pis.map((pi) => overlay.querySelector(sel(pi))).filter(Boolean);
+      const boxes = list();
       return g.any ? boxes[0] : (boxes.find((b) => !b.value.trim()) || boxes[0]);
     };
-    // v7.81.0: the boxes this step is about, in order: the one-box writer steps through only these.
-    const list = () => g.pis.map((pi) => overlay.querySelector(sel(pi))).filter(Boolean);
     let tries = 0;
     const tryLand = () => {
       const t = find();

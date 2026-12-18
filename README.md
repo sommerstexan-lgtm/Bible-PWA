@@ -1,3 +1,7 @@
+## New in 8.11.14 — Lean Guided reaches what you already wrote
+
+- Lean asks only each section's main point and what it shows, but anything you wrote earlier to Connects, Still open or Words is still there. Now a section's **Go** steps through those answers too (its line says "also written: Connects"), and **Parts of D** steps through every part (D.1, D.2, D.3), so you can correct them without switching to Full.
+
 ## New in 8.11.13 — A half verse shows as a half verse
 
 - Tapping Ezra 1:5a or 1:5b in a General Note now shows the verse as the Bible view does: its parts marked ᵃ | ᵇ and the other half faded, so you see exactly the half named. 🔊 Listen reads only that half.
