@@ -1,3 +1,11 @@
+## New in 8.14.0 — Fewer slips: key words checked, double pastes caught, Replace, and the note kept in step
+
+- **Check your writing reads your key-word notes too** (Word study), so a typo there (Jerusealem, ro → to) or an unfinished sentence is found like anywhere else.
+- **The same words in two boxes are found.** As you paste, a note names the box that already has those words (“Is this the box you meant? If not, Undo”), and Check your writing lists any sentence of 8 words or more that is in two boxes. Verses quoted from the chapter do not count.
+- **⇄ Replace** beside Find, in Guided, Word study and Shape: a word or phrase in every box and key-word note, after a list of the boxes it will change. Whole words only; a capital at the start is kept.
+- **Guided says whether your General Note is up to date**: “✓ General Note: up to date with your study”, or “⚠ Your General Note is behind your study” with ✅ Update note beside it.
+- **Old unsaved edits no longer come back over a newer note.** When a General Note was saved after your unsaved edits (by ✅ Update note, say), the saved note is shown, with a choice to see the older edits or throw them away. Restored edits now say when they are from, with **Use the saved note**.
+
 ## New in 8.13.8 — Find lists the exact phrase only
 
 - When a box has the exact words you typed, **Find lists only those boxes**. Boxes that merely have the same words scattered apart are listed only when no box has the phrase, so you don't open the wrong box by mistake.

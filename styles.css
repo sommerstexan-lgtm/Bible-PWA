@@ -6854,3 +6854,15 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .win-back { min-width: 0; width: auto; margin-left: auto; font-size: 0.95rem; padding: 0.45rem 0.9rem; white-space: nowrap; }
 .win-back[hidden] { display: none; }
 .shape-panel .search-header .gdc-find { padding: 0.4rem 0 0.2rem; }
+/* v8.14.0: Find & Replace, and the General Note line in Guided */
+.gdc-find-row { display: flex; gap: 0.5rem; align-items: center; }
+.gdc-find-row .gdc-find-in { flex: 1 1 auto; }
+.gdc-repl-toggle { min-width: 0; width: auto; white-space: nowrap; padding: 0.5rem 0.8rem; font-size: 0.95rem; }
+.gdc-repl-toggle[aria-expanded="true"] { background: var(--accent, #4fc3f7); color: #111; }
+.gdc-repl { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+.gdc-repl[hidden] { display: none; }
+.gdc-repl-in { flex: 1 1 auto; font-size: 16px; padding: 0.55rem 0.75rem; border-radius: 8px; }
+.gdc-repl-go { min-width: 0; width: auto; padding: 0.5rem 1rem; }
+.gdc-note-st { padding: 0 1rem; }
+.gdc-panel > .gdc-note-st { padding-left: var(--gdc-side); padding-right: var(--gdc-side); }
+.note-st-go { margin-left: 0.5rem; padding: 0.2rem 0.7rem; }

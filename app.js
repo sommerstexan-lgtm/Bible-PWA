@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.8';
+const APP_VERSION = '8.14.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -18757,7 +18757,12 @@ function openGeneralNoteEditor(existing, opts = {}) {
   const isNew = !existing || !existing.id;
   const isResume = !!(existing && !existing.id);
   const gnId = existing && existing.id ? existing.id : null;
-  const storedDraft = loadGnDraft(gnId);
+  // v8.14.0: unsaved edits older than the saved note (saved again since, e.g. by ✅ Update note) are
+  // not brought back on their own: saving them would write the older wording back.
+  const storedDraft0 = loadGnDraft(gnId);
+  const draftStale = !!(storedDraft0 && existing && existing.id && existing.updatedAt && storedDraft0.ts && Date.parse(existing.updatedAt) > storedDraft0.ts &&
+    (String(storedDraft0.text || '') !== String(existing.text || '') || String(storedDraft0.title || '').trim() !== String(existing.title || '').trim()));
+  const storedDraft = draftStale ? null : storedDraft0;
   const storedHasText = !!(storedDraft && (String(storedDraft.title || '').trim() || String(storedDraft.text || '').trim()));
   // A fresh New note must start empty. The shared "new" draft is leftover from an
   // earlier note and must not be loaded into this one. Resume from Chapter study
@@ -18778,9 +18783,12 @@ function openGeneralNoteEditor(existing, opts = {}) {
   const draftDiffers = !isNew && gnDraft && (
     String(gnDraft.title || '').trim() !== String((existing && existing.title) || '').trim() ||
     String(gnDraft.text || '') !== String((existing && existing.text) || ''));
+  const gnWhen = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const gnDraftNote = draftDiffers
-    ? '<p class="gn-draft-note">Restored unsaved edits for this note.</p>'
-    : '';
+    ? '<p class="gn-draft-note">Restored unsaved edits from ' + escapeHtml(gnWhen(gnDraft.ts || Date.now())) + '. <button type="button" id="gn-draft-drop">Use the saved note</button></p>'
+    : draftStale
+      ? '<p class="gn-draft-note">You have unsaved edits from ' + escapeHtml(gnWhen(storedDraft0.ts)) + ', but this note was saved after that (' + escapeHtml(gnWhen(existing.updatedAt)) + '), so the saved note is shown. <button type="button" id="gn-draft-bring">Show the older edits</button> <button type="button" id="gn-draft-forget">Throw them away</button></p>'
+      : '';
   // Read first when opening a saved note; edit straight away for a new note or unsaved edits.
   let mode = (!isNew && !draftDiffers && opts.mode !== 'edit') ? 'read' : 'edit';
   const fromList = !!(opts && opts.fromList);
@@ -20182,6 +20190,30 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (mode === 'edit') sealGeneralNoteDraft(false);
     leave();
   };
+  // v8.14.0: the unsaved edits, kept or dropped in one tap.
+  const gnDropBtn = $('#gn-draft-drop', overlay);
+  if (gnDropBtn) gnDropBtn.onclick = () => {
+    $('#gn-title', overlay).value = existing.title || '';
+    $('#gn-text', overlay).value = existing.text || '';
+    fillCategorySelect(existing.category || '');
+    updateTitleWarn();
+    clearGnDraft(gnId);
+    const dn = overlay.querySelector('.gn-draft-note');
+    if (dn) dn.remove();
+    setMode('read');
+    showAppStatus('Showing the saved note. The unsaved edits were thrown away.', 'ok');
+  };
+  const gnBringBtn = $('#gn-draft-bring', overlay);
+  if (gnBringBtn) gnBringBtn.onclick = () => {
+    setMode('edit');
+    if (storedDraft0.title) $('#gn-title', overlay).value = storedDraft0.title;
+    $('#gn-text', overlay).value = storedDraft0.text || '';
+    updateTitleWarn();
+    const dn = overlay.querySelector('.gn-draft-note');
+    if (dn) dn.innerHTML = 'These are the older unsaved edits. <b>Cancel</b> goes back to the saved note.';
+  };
+  const gnForgetBtn = $('#gn-draft-forget', overlay);
+  if (gnForgetBtn) gnForgetBtn.onclick = () => { clearGnDraft(gnId); const dn = overlay.querySelector('.gn-draft-note'); if (dn) dn.remove(); };
   $('#gn-cancel', overlay).onclick = () => {
     if (!isNew && existing && existing.id) {
       // Editing a saved note: Cancel goes back to reading it, as saved.
@@ -25676,7 +25708,7 @@ async function rcStudyBoxes(overlay, opts) {
     (list || []).forEach((e) => {
       const lines = wsNoteLines(e);
       const base = 'Key word “' + String(e.text || '') + '”';
-      if (!lines.length) add(base, '(no note yet)', { go: { kind: 'wsg', id: e.id } });
+      if (!lines.length && opts.find) add(base, '(no note yet)', { go: { kind: 'wsg', id: e.id } });
       lines.forEach((l) => add(base + (l.label ? ' — in ' + l.label : ''), l.text, { go: { kind: 'wsg', id: e.id, label: l.label } }));
     });
   }
@@ -25688,12 +25720,14 @@ async function rcStudyBoxes(overlay, opts) {
 }
 let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
 async function rcCheckStudy(overlay) {
-  const boxes = await rcStudyBoxes(overlay);
+  // v8.14.0: key-word notes are read too, and the same words pasted into two boxes are found.
+  const boxes = await rcStudyBoxes(overlay, { words: true });
   const found = [];
-  for (const b of boxes) {
-    const res = await rcCheckAll(b.text);
-    if (res.issues.length) found.push(Object.assign({ res }, b));
-  }
+  const res = [];
+  for (const b of boxes) res.push(await rcCheckAll(b.text));
+  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [],
+    msg: 'The same words are also in ' + d.other + ': “' + d.snip + '”. Is it meant for both boxes?' }));
+  boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
   rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
   return found;
 }
@@ -25729,7 +25763,7 @@ async function rcOpenCheck(overlay) {
     b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>').join('') + '</div>';
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
-  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
+  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>') +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   $$('.rc-open', ov).forEach((btn) => {
@@ -29200,11 +29234,129 @@ function gdcLand(overlay, ta) {
   setTimeout(() => ta.classList.remove('gdc-flash'), 2200);
 }
 // The checklist itself.
+// v8.14.0: the same words in two boxes, as when one paste lands in the wrong box too. A sentence of
+// 8 words or more, the same in both; words of the chapter itself (a verse quoted) do not count.
+function studyNorm(t) { return String(t || '').toLowerCase().replace(/[‘’′]/g, "'").replace(/[“”"]/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function studyChapterNorm() {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy) return '';
+  try { return studyNorm(chapterVerses(book, Number(chapterStudy.chapter)).map((v) => v.text).join(' ')); } catch (_) { return ''; }
+}
+function studyDuplicates(boxes) {
+  const ch = studyChapterNorm();
+  const seen = new Map();
+  const out = [];
+  boxes.forEach((b, i) => {
+    rc.sentences(b.text).forEach((sn) => {
+      const raw = b.text.slice(sn.start, sn.end);
+      const k = studyNorm(raw);
+      if (k.split(' ').length < 8 || (ch && ch.includes(k))) return;
+      const prev = seen.get(k);
+      if (prev && prev.i !== i) {
+        const snip = raw.trim().length > 90 ? raw.trim().slice(0, 88).replace(/\s+\S*$/, '') + '…' : raw.trim();
+        if (!out.some((x) => x.i === i && x.other === boxes[prev.i].where)) out.push({ i, at: sn.start, other: boxes[prev.i].where, snip });
+        if (!out.some((x) => x.i === prev.i && x.other === b.where)) out.push({ i: prev.i, at: prev.at, other: b.where, snip });
+      } else if (!prev) seen.set(k, { i, at: sn.start });
+    });
+  });
+  return out;
+}
+// As you paste: words already in another box of this study are named, so a paste in the wrong box is
+// seen at once.
+document.addEventListener('paste', (e) => {
+  const ta = e.target;
+  if (!ta || ta.tagName !== 'TEXTAREA' || !chapterStudy || ta.closest('.gn-panel, #gn-text')) return;
+  const overlay = chapterStudyOverlayEl();
+  if (!overlay) return;
+  const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  const np = studyNorm(pasted);
+  if (np.split(' ').length < 8) return;
+  const before = studyNorm(ta.value);
+  if (before.includes(np)) return;
+  rcStudyBoxes(overlay, { words: true }).then((boxes) => {
+    const ch = studyChapterNorm();
+    if (ch && ch.includes(np)) return;
+    const others = boxes.filter((b) => { const t = studyNorm(b.text); return t !== before && t.includes(np); });
+    if (!others.length) return;
+    showAppStatus('⚠ You pasted words that are already in ' + others.map((b) => b.where).slice(0, 2).join(' and ') + '. Is this the box you meant? If not, Undo (Ctrl+Z).', 'todo');
+  }).catch(() => {});
+}, true);
+
+// v8.14.0: Replace: one word or phrase, in every box and key-word note of this study, after you
+// see where. Capital letters kept (jerusalem → Jerusalem at the start of a sentence stays capital).
+async function studyReplaceAll(overlay, from, to) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy || !String(from || '').trim()) return 0;
+  const re = () => wcWholeRe(from, 'gi');
+  const repl = (t) => String(t).replace(re(), (m) => (/^[A-Z]/.test(m) && /^[a-z]/.test(to) ? to[0].toUpperCase() + to.slice(1) : to));
+  const count = (t) => (String(t || '').match(re()) || []).length;
+  let n = 0;
+  // Chapter study answers (sections, parts, pairs) and the teaching point
+  const sd = studyEnsureDraft(overlay);
+  if (sd) {
+    let c0 = n;
+    const arr = (a) => { if (!Array.isArray(a)) return; a.forEach((t, i) => { const c = count(t); if (c) { a[i] = repl(t); n += c; } }); };
+    (sd.elements || []).forEach((el) => arr(el.answers));
+    Object.values(sd.partAnswers || {}).forEach(arr);
+    (sd.groups || []).forEach((g) => arr(g.answers));
+    Object.values(sd.partPairAnswers || {}).forEach(arr);
+    if (sd.teaching) ['text', 'point'].forEach((k) => { const c = count(sd.teaching[k]); if (c) { sd.teaching[k] = repl(sd.teaching[k]); n += c; } });
+    if (n > c0) { chapterStudy.structDirty = true; await flushStructureAnalysis(overlay); }
+  }
+  // The overview (key verse, before, after, still unresolved): written through its own boxes
+  const prevView = chapterStudy.view;
+  let sum = chapterStudy.summaryDraft;
+  if (!sum) { try { sum = (await loadChapterStudySummary()).answers; } catch (_) { sum = []; } }
+  if ((sum || []).some((t) => count(t))) {
+    await switchChapterStudyView(overlay, 'summary');
+    overlay.querySelectorAll('#cs-body textarea.cs-answer[data-i]').forEach((b) => { const c = count(b.value); if (c) { b.value = repl(b.value); n += c; } });
+    await saveChapterStudySummary(overlay);
+  }
+  // Key-word notes
+  const list = await wsLoad(book.id, chapterStudy.chapter).catch(() => []);
+  let wn = 0;
+  (list || []).forEach((e) => {
+    const c = count(e.why); if (c) { e.why = repl(e.why); wn += c; }
+    Object.keys(e.whyBy || {}).forEach((k) => { const c2 = count(e.whyBy[k]); if (c2) { e.whyBy[k] = repl(e.whyBy[k]); wn += c2; } });
+  });
+  if (wn) { await wsSave(book.id, chapterStudy.chapter, list); n += wn; }
+  // Show the boxes as they are now
+  if (prevView !== chapterStudy.view) await switchChapterStudyView(overlay, prevView);
+  else { try { await paintChapterStudyBody(overlay); } catch (_) {} }
+  return n;
+}
+
+// v8.14.0: is the General Note the same as the study? Built again the way ✅ Update note builds it,
+// and compared with what the note says.
+async function studyNoteStatus(overlay) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy) return { state: 'none' };
+  const ch = chapterStudy.chapter;
+  const all = await storage.getAllGeneralNotes().catch(() => []) || [];
+  const mine = all.filter((n) => { const g = gnPassage(n.title); return g && g.bookId === book.id && Number(g.chapter) === Number(ch) && !g.verse; });
+  mine.sort(sbChapterNoteOrder);
+  const note = mine[0];
+  const m = note && String(note.text || '').match(WRAP_RE);
+  if (!m) return { state: 'none' };
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const study = await wrapNoteText(book, ch, { mapId: note.wrapMapId || '' });
+  const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const body = m[0].replace(/^\n*———— Study notes from Chapter study[^\n]*\n/, '');
+  const sd = liveStructDraft() || overlay._csStruct;
+  const pt = sd ? String(tpData(sd).point || '').trim().replace(/\s*\n+\s*/g, ' ') : '';
+  const pl = (String(note.text || '').match(CP_LINE) || [''])[0].replace(/^📌 Point: /, '').trim();
+  const same = flat(body) === flat(study) && (!pt || flat(pl) === flat(pt));
+  return { state: same ? 'ok' : 'behind', note };
+}
+
 // v8.13.6: one Find for the whole study, the same in Guided and Word study. It searches what you
 // wrote in every box and every key-word note, and the box names too ("Still open", "spirit").
 // Go opens the box with the words selected.
 function studyFindHtml() {
-  return '<div class="gdc-find"><input type="search" class="gdc-find-in" placeholder="🔍 Find in what you wrote: a word, a phrase, a key word or a box name (Still open)" aria-label="Find in what you wrote" autocomplete="off"><div class="gdc-find-res" hidden></div></div>';
+  return '<div class="gdc-find"><div class="gdc-find-row"><input type="search" class="gdc-find-in" placeholder="🔍 Find in what you wrote: a word, a phrase, a key word or a box name (Still open)" aria-label="Find in what you wrote" autocomplete="off">' +
+    '<button type="button" class="gdc-repl-toggle" aria-expanded="false" title="Replace a word or phrase in every box">⇄ Replace</button></div>' +
+    '<div class="gdc-repl" hidden><input type="text" class="gdc-repl-in" placeholder="Replace with…" aria-label="Replace with" autocomplete="off"><button type="button" class="gdc-repl-go">Replace</button></div>' +
+    '<div class="gdc-find-res" hidden></div></div>';
 }
 function attachStudyFind(ov, overlay, onGo, opts) {
   const fin = ov.querySelector('.gdc-find-in'), fres = ov.querySelector('.gdc-find-res');
@@ -29215,7 +29367,7 @@ function attachStudyFind(ov, overlay, onGo, opts) {
     const q = fin.value.trim();
     overlay._gdcFind = q;
     if (!q) { fres.hidden = true; fres.innerHTML = ''; return; }
-    const boxes = await rcStudyBoxes(overlay, { words: true });
+    const boxes = await rcStudyBoxes(overlay, { words: true, find: true });
     if (fin.value.trim() !== q || !ov.isConnected) return;
     const nq = norm(q), words = nq.split(/\s+/).filter(Boolean);
     const hits = [];
@@ -29257,6 +29409,24 @@ function attachStudyFind(ov, overlay, onGo, opts) {
       };
     });
   };
+  // v8.14.0: Replace: what Find lists is what changes, after you say yes.
+  const rt = ov.querySelector('.gdc-repl-toggle'), rrow = ov.querySelector('.gdc-repl'), rin = ov.querySelector('.gdc-repl-in'), rgo = ov.querySelector('.gdc-repl-go');
+  if (rt) rt.onclick = () => { rrow.hidden = !rrow.hidden; rt.setAttribute('aria-expanded', String(!rrow.hidden)); if (!rrow.hidden) (fin.value.trim() ? rin : fin).focus(); };
+  if (rgo) rgo.onclick = async () => {
+    const from = fin.value.trim(), to = rin.value;
+    if (!from) { fin.focus(); return; }
+    const boxes = await rcStudyBoxes(overlay, { words: true });
+    const re = wcWholeRe(from, 'gi');
+    const where = boxes.filter((b) => re.test(b.text) && ((re.lastIndex = 0) || true));
+    if (!where.length) { showAppStatus('“' + from + '” is not in any box as a whole word or phrase.', 'todo'); return; }
+    const names = where.map((b) => '• ' + b.where);
+    if (!confirm('Replace “' + from + '” with “' + to + '” in ' + where.length + ' box' + (where.length === 1 ? '' : 'es') + '?\n\n' + names.slice(0, 15).join('\n') + (names.length > 15 ? '\n…and ' + (names.length - 15) + ' more' : ''))) return;
+    const n = await studyReplaceAll(overlay, from, to);
+    showAppStatus(n ? 'Replaced ' + n + ' time' + (n === 1 ? '' : 's') + '. Tap ✅ Update note when you are ready.' : 'Nothing was replaced.', n ? 'ok' : 'todo');
+    fin.value = to.trim(); rin.value = ''; rrow.hidden = true; rt.setAttribute('aria-expanded', 'false');
+    run();
+    if (ov._afterReplace) ov._afterReplace();
+  };
   fin.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(run, 250); });
   fin.addEventListener('focus', () => { if (fin.value.trim() && fres.hidden) run(); });
   if (overlay._gdcFind) { fin.value = overlay._gdcFind; if (!(opts && opts.quiet)) run(); }
@@ -29275,7 +29445,7 @@ async function openGuidedChecklist(overlay) {
     '<span class="gdc-order gdc-lean" role="group" aria-label="How much"><button type="button" data-l="1" title="The essentials: main point and what it shows, each pair once, 3–5 key words">Lean</button><button type="button" data-l="0" title="Every question of the older Guided: parts, matched parts, comparisons, words against the chapter">Full</button></span>' +
     '<button type="button" class="gdc-review" title="Go back over what you wrote, with a reason">Review…</button>' +
     '<button type="button" class="gdc-wrap" title="Save what you have written to General Notes and move on">✅ Wrap up</button>' +
-    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-rc"><p class="rc-gbar">Checking your writing…</p></div><div class="gdc-note-st"></div>' +
     studyFindHtml() +
     '<div class="gdc-body"></div></div>';
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
@@ -29299,6 +29469,17 @@ async function openGuidedChecklist(overlay) {
     await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openGuidedChecklist(overlay) }));
     select();
   });
+  // v8.14.0: is the General Note the same as the study?
+  const paintNoteSt = () => studyNoteStatus(overlay).then((r) => {
+    const el = ov.querySelector('.gdc-note-st');
+    if (!el || !ov.isConnected) return;
+    el.innerHTML = r.state === 'ok' ? '<p class="rc-gbar rc-gbar-ok">✓ General Note: up to date with your study</p>'
+      : r.state === 'behind' ? '<p class="rc-gbar rc-gbar-bad">⚠ Your General Note is behind your study: changes since it was made. <button type="button" class="note-st-go">✅ Update note</button></p>' : '';
+    const b = el.querySelector('.note-st-go');
+    if (b) b.onclick = () => { ov.remove(); openWrapUp(overlay); };
+  }).catch(() => {});
+  paintNoteSt();
+  ov._afterReplace = () => { paintNoteSt(); rcCheckStudy(overlay).catch(() => {}); };
   const openSet = overlay._gdcOpen || (overlay._gdcOpen = {});
   ov.querySelector('.gdc-close').onclick = () => ov.remove();
   ov.querySelector('.gdc-review').onclick = () => { ov.remove(); openGuidedStudy({ mode: 'review' }); };
