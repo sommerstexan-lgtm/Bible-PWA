@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.14.0';
+const APP_VERSION = '8.14.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25929,6 +25929,96 @@ function tpHideReturn() {
   const b = document.getElementById('tp-return');
   if (b) b.remove();
 }
+// v8.14.1: the words each pair shares, shown on the Teaching point page as the writer's own evidence.
+// English: the same word (by stem) in both halves. Hebrew: one Strong's number under different
+// English words in the two halves ("stirred up" / "raised", H5782). Nothing here judges the point.
+const TP_SHARED_SKIP = new Set(('the a an and of to in on at by for from with unto upon into that this these those it its ' +
+  'he him his she her they them their we us our ye you your thou thee thy i me my is was were be been are am ' +
+  'hath had have has shall will would should not no nor but or so as also then when which who whom what ' +
+  'all even there therefore wherefore yea lo behold did do doth up out')
+  .split(' '));
+const TP_PARTICLE = new Set(['up', 'out', 'down', 'forth', 'away', 'off', 'over', 'together', 'again', 'back']);
+function tpSectionWords(book, chapter, range, s) {
+  // [{ w, ids, v }] for each word in the section, in order, with its Strong's numbers (if loaded).
+  const out = [];
+  sectionVersesExact(book, chapter, range, s).forEach((v) => {
+    const text = String(v.fullText || v.text || '');
+    const keep = v.keep || [0, text.length];
+    const tags = strongsTagsOf(book.id + '.' + chapter + '.' + v.number);
+    const re = new RegExp(TAP_WORD_SRC, 'g');
+    let m;
+    let i = 0;
+    while ((m = re.exec(text))) {
+      if (m.index >= keep[0] && m.index < keep[1]) out.push({ w: m[0], ids: (tags && tags.get(i)) || [], v: Number(v.number) });
+      i++;
+    }
+  });
+  return out;
+}
+function tpPairShared(book, chapter, s, pair) {
+  const secs = (pair.sects || []).filter((x) => x && x.range);
+  if (secs.length < 2) return null;
+  const [A, B] = [secs[0], secs[secs.length - 1]];
+  const textOf = (x) => sectionVersesExact(book, chapter, x.range, s).map((v) => v.text).join(' ');
+  const tA = textOf(A);
+  // A name keeps its capital: a word that is capitalized every time it is in the text.
+  const cased = (w) => { const all = tA.match(new RegExp('\\b' + w + '\\b', 'gi')) || []; return all.length && all.every((x) => /^[A-Z]/.test(x)) ? all[0] : w; };
+  const eng = echoWords(tA, textOf(B), 12).map(cased);
+  const engStems = new Set(eng.map((w) => wordStem(w.toLowerCase())));
+  const heb = [];
+  if (strongsVerses) {
+    // Each Strong's number with the English it stands under, joining next words under one number.
+    const byId = (list) => {
+      const map = new Map();
+      list.forEach((t, k) => t.ids.forEach((id) => {
+        let ph = t.w;
+        for (let j = k + 1; j < list.length && list[j].v === t.v && list[j].ids.includes(id); j++) ph += ' ' + list[j].w;
+        if (k > 0 && list[k - 1].v === t.v && list[k - 1].ids.includes(id)) return;
+        // A tag on "up" in "stirred up" stands for the whole verb: take the word before it.
+        if (TP_PARTICLE.has(t.w.toLowerCase()) && k > 0 && list[k - 1].v === t.v && !list[k - 1].ids.length) ph = list[k - 1].w + ' ' + ph;
+        if (!map.has(id)) map.set(id, []);
+        const arr = map.get(id);
+        if (!arr.some((x) => x.toLowerCase() === ph.toLowerCase())) arr.push(ph);
+      }));
+      return map;
+    };
+    const a = byId(tpSectionWords(book, chapter, A.range, s));
+    const b = byId(tpSectionWords(book, chapter, B.range, s));
+    const content = (ph) => ph.split(' ').filter((w) => !TP_SHARED_SKIP.has(w.toLowerCase()) && w.length >= 2);
+    a.forEach((wa, id) => {
+      const wb = b.get(id);
+      if (!wb) return;
+      const ca = wa.filter((ph) => content(ph).length);
+      const cb = wb.filter((ph) => content(ph).length);
+      if (!ca.length || !cb.length) return;
+      const stemsA = new Set(ca.flatMap(content).map((w) => wordStem(w.toLowerCase())));
+      const stemsB = new Set(cb.flatMap(content).map((w) => wordStem(w.toLowerCase())));
+      // Already shown as an English word when both halves use the same English.
+      if ([...stemsA].some((x) => stemsB.has(x) && engStems.has(x))) return;
+      const same = ca.find((ph) => cb.some((q) => q.toLowerCase() === ph.toLowerCase()));
+      // The same short words in both ("go up"), which the English match leaves out.
+      if (same) { if (same.includes(' ') && !eng.includes(same.toLowerCase())) eng.unshift(same.toLowerCase()); return; }
+      if ([...stemsA].some((x) => stemsB.has(x))) return;
+      heb.push({ id, a: ca.slice(0, 2), b: cb.slice(0, 2), x: strongsXlit(id) });
+    });
+  }
+  return { label: pair.label, a: A.label, b: B.label, eng, heb: heb.slice(0, 8) };
+}
+async function tpSharedHtml(book, chapter, s, pairs) {
+  if (!pairs.length) return '';
+  try { await ensureStrongs(); } catch (_) {}
+  const rows = pairs.map((p) => { try { return tpPairShared(book, chapter, s, p); } catch (_) { return null; } }).filter(Boolean);
+  if (!rows.length) return '';
+  const li = rows.map((r) => {
+    const bits = r.heb.map((h) => '<span class="tp-sh-w tp-sh-heb" title="Same Hebrew word (' + escapeHtml(h.id + (h.x ? ' ' + h.x : '')) + '), different English: ' + escapeHtml(h.a.join(', ')) + ' in ' + escapeHtml(r.a) + '; ' + escapeHtml(h.b.join(', ')) + ' in ' + escapeHtml(r.b) + '">' +
+      escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></span>')
+      .concat(r.eng.map((w) => '<span class="tp-sh-w">' + escapeHtml(w) + '</span>'));
+    return '<li><b>' + escapeHtml(r.label) + '</b> share: ' + (bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>') + '</li>';
+  });
+  return '<details class="tp-shared" open><summary>The words each pair shares — the writer’s own evidence</summary>' +
+    '<p class="tp-note">The same word in both halves of a pair. A Hebrew number marks one Hebrew word put into different English words. Use them to support your point.</p>' +
+    '<ul>' + li.join('') + '</ul></details>';
+}
 async function openTeachingPoint(overlay, tpOpts = {}) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -26026,6 +26116,8 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     // v8.11.2: Lean: the box first, with a draft made from your own sentences and your work in brief;
     // the long view (every word note, every pair in full) folds away below it.
     const lean = gdLean();
+    const sharedHtml = await tpSharedHtml(book, chapter, s, m.pairs);
+    if (!lean) html += sharedHtml;
     if (lean) {
       const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
       const kvT = (m.overview.find((y) => y.i === 0) || {}).text || '';
@@ -26054,6 +26146,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
         '<textarea class="tp-text" rows="4" placeholder="Tap “Draft it from my notes”, or write: The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
         '<div class="tp-point-row"><button type="button" class="tp-draft-main">✍️ Draft it from my notes</button><span class="tp-note">a start made only from your own sentences: change it, shorten it, make it yours</span></div>' +
+        sharedHtml +
         '<details class="tp-brief" open><summary>Your work in brief</summary><ul>' + brief.join('') + '</ul></details></section>' +
         '<details class="tp-long"><summary>Everything you wrote, in full (word notes, pairs, center, key verse)</summary>';
     }

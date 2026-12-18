@@ -1,3 +1,9 @@
+## New in 8.14.1 — The words each pair shares, on the Teaching point page
+
+- **While you write the teaching point, the page shows the words each pair shares**, for example “A / A′ share: stirred up / raised H5782 ʿuwr, spirit · B / B′ share: go up, build, house, Jerusalem, Judah”. These repeats are the writer’s own evidence for the point.
+- **One Hebrew word in different English is found too.** “stirred up” (1:1) and “raised” (1:5) are both ʿuwr, H5782, so they are shown together in a gold chip. Hold or hover on it to see which English is in which half.
+- It only shows the words. It does not judge your point.
+
 ## New in 8.14.0 — Fewer slips: key words checked, double pastes caught, Replace, and the note kept in step
 
 - **Check your writing reads your key-word notes too** (Word study), so a typo there (Jerusealem, ro → to) or an unfinished sentence is found like anywhere else.

@@ -6866,3 +6866,11 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gdc-note-st { padding: 0 1rem; }
 .gdc-panel > .gdc-note-st { padding-left: var(--gdc-side); padding-right: var(--gdc-side); }
 .note-st-go { margin-left: 0.5rem; padding: 0.2rem 0.7rem; }
+/* v8.14.1: the words each pair shares, on the Teaching point page */
+.tp-shared { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border, #ccc); border-radius: 8px; }
+.tp-shared summary { font-weight: 600; cursor: pointer; }
+.tp-shared ul { margin: 6px 0 0; padding-left: 18px; }
+.tp-shared li { margin: 4px 0; line-height: 1.9; }
+.tp-sh-w { display: inline-block; padding: 0 7px; margin: 0 2px; border-radius: 10px; background: rgba(120,120,120,.15); font-size: .92em; line-height: 1.6; }
+.tp-sh-heb { background: rgba(200,150,40,.22); }
+.tp-sh-heb small { opacity: .75; }
