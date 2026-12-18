@@ -1,3 +1,7 @@
+## New in 8.14.2 — The shared words in Guided too
+
+- **Guided now shows the words each pair shares** right under each pair’s heading, for example “A / A′ share: stirred up / raised H5782 `uwr, spirit”. It is the same line as on the Teaching point page, so you see the evidence while you write about the pairs.
+
 ## New in 8.14.1 — The words each pair shares, on the Teaching point page
 
 - **While you write the teaching point, the page shows the words each pair shares**, for example “A / A′ share: stirred up / raised H5782 ʿuwr, spirit · B / B′ share: go up, build, house, Jerusalem, Judah”. These repeats are the writer’s own evidence for the point.

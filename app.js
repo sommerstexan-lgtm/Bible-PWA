@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.14.1';
+const APP_VERSION = '8.14.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26009,15 +26009,34 @@ async function tpSharedHtml(book, chapter, s, pairs) {
   try { await ensureStrongs(); } catch (_) {}
   const rows = pairs.map((p) => { try { return tpPairShared(book, chapter, s, p); } catch (_) { return null; } }).filter(Boolean);
   if (!rows.length) return '';
-  const li = rows.map((r) => {
-    const bits = r.heb.map((h) => '<span class="tp-sh-w tp-sh-heb" title="Same Hebrew word (' + escapeHtml(h.id + (h.x ? ' ' + h.x : '')) + '), different English: ' + escapeHtml(h.a.join(', ')) + ' in ' + escapeHtml(r.a) + '; ' + escapeHtml(h.b.join(', ')) + ' in ' + escapeHtml(r.b) + '">' +
-      escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></span>')
-      .concat(r.eng.map((w) => '<span class="tp-sh-w">' + escapeHtml(w) + '</span>'));
-    return '<li><b>' + escapeHtml(r.label) + '</b> share: ' + (bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>') + '</li>';
-  });
+  const li = rows.map((r) => '<li><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r) + '</li>');
   return '<details class="tp-shared" open><summary>The words each pair shares — the writer’s own evidence</summary>' +
     '<p class="tp-note">The same word in both halves of a pair. A Hebrew number marks one Hebrew word put into different English words. Use them to support your point.</p>' +
     '<ul>' + li.join('') + '</ul></details>';
+}
+function tpSharedChips(r) {
+  {
+    const bits = r.heb.map((h) => '<span class="tp-sh-w tp-sh-heb" title="Same Hebrew word (' + escapeHtml(h.id + (h.x ? ' ' + h.x : '')) + '), different English: ' + escapeHtml(h.a.join(', ')) + ' in ' + escapeHtml(r.a) + '; ' + escapeHtml(h.b.join(', ')) + ' in ' + escapeHtml(r.b) + '">' +
+      escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></span>')
+      .concat(r.eng.map((w) => '<span class="tp-sh-w">' + escapeHtml(w) + '</span>'));
+    return bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>';
+  }
+}
+// v8.14.2: the same line in Guided, under each pair's heading: "A / A′ share: …".
+async function gdcSharedLines(book, chapter, s) {
+  const out = new Map();
+  if (!book || !s || !Array.isArray(s.groups)) return out;
+  try { await ensureStrongs(); } catch (_) {}
+  s.groups.forEach((g) => {
+    const labs = (g && g.labels) || [];
+    const els = labs.map((l) => s.elements.find((e) => e.label === l)).filter(Boolean);
+    if (els.length < 2) return;
+    try {
+      const r = tpPairShared(book, chapter, s, { label: labs.join(' / '), sects: els.map((e) => ({ label: e.label, range: e.range })) });
+      if (r) out.set(els.map((e) => e.label).join(' / '), r);
+    } catch (_) {}
+  });
+  return out;
 }
 async function openTeachingPoint(overlay, tpOpts = {}) {
   overlay = overlay || chapterStudyOverlayEl();
@@ -29591,10 +29610,17 @@ async function openGuidedChecklist(overlay) {
     ov.querySelectorAll('.gdc-lean button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.l === '1') === gdLean())));
     ov.querySelector('.gdc-count').textContent = m.done + ' of ' + m.total + ' ✓';
     const items = [];
+    const shared = await gdcSharedLines(chapterStudyBook(), chapterStudy && chapterStudy.chapter, liveStructDraft() || overlay._csStruct || null).catch(() => new Map());
+    if (!ov.isConnected) return;
+    const sharedLine = (g) => {
+      const r = /^u:/.test(g.id) && shared.get(String(g.title).replace(/ — the center$/, ''));
+      return r ? '<p class="gdc-shared"><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r) + '</p>' : '';
+    };
     body.innerHTML = m.groups.map((g) => {
       const isOpen = openSet[g.id] !== undefined ? openSet[g.id] : !(g.total && g.done === g.total);
       return '<div class="gdc-group' + (g.total && g.done === g.total ? ' gdc-gdone' : '') + '"><button type="button" class="gdc-gh" data-g="' + attrEsc(g.id) + '" aria-expanded="' + isOpen + '">' +
         (isOpen ? '▾ ' : '▸ ') + escapeHtml(g.title) + (g.total ? '<span class="gdc-gn">' + (g.done === g.total ? '✓ done' : g.done + ' of ' + g.total) + '</span>' : '') + '</button>' +
+        (isOpen ? sharedLine(g) : '') +
         (isOpen ? g.items.map((it) => {
           const k = items.push(it) - 1;
           const isNext = m.next === it;

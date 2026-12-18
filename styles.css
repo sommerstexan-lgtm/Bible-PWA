@@ -6874,3 +6874,5 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .tp-sh-w { display: inline-block; padding: 0 7px; margin: 0 2px; border-radius: 10px; background: rgba(120,120,120,.15); font-size: .92em; line-height: 1.6; }
 .tp-sh-heb { background: rgba(200,150,40,.22); }
 .tp-sh-heb small { opacity: .75; }
+/* v8.14.2: the words each pair shares, under each pair in Guided */
+.gdc-shared { margin: 4px 8px 6px; font-size: .92em; line-height: 1.9; }
