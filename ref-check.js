@@ -451,8 +451,14 @@ export async function checkAll(text, ctx) {
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
     const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
+    // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
+    const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
+    const spaces = !String(x.from).trim() && !String(x.to).trim();
+    const msg = spaces
+      ? (x.from.length > 1 && x.to.length === 1 ? x.from.length + ' spaces in a row' : x.why.replace(/\?$/, '')) + (prevW ? ' after “' + prevW.replace(/[.,;:!?"”’)]+$/, '') + '”' : '') + ': make it one space'
+      : x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to);
     add.push({ kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start, word: x.word || '',
-      msg: x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to),
+      msg,
       fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
   });
   res.issues = res.issues.concat(add).sort((a, b) => a.at - b.at);

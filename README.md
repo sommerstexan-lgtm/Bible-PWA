@@ -1,3 +1,8 @@
+## New in 8.15.4 — Small fixes in one tap
+
+- **✓ Fix it here** in Check your writing: a fix the check is sure of (two spaces, a typing slip, a name) is made in one tap, in any box, key-word notes included. No hunting for the box.
+- **Spaces are named plainly**: “2 spaces in a row after “items”: make it one space”, in place of “a space → a space”.
+
 ## New in 8.15.3 — The fix shows in the box it is for
 
 - **When you open a box that has a fix in your fixes list**, the fix is right above the box: why, the words to put in its place, and **✍️ Put these words in this box**. **↶ Undo** puts back what was there. However you reach the box (Go in the list, Go to in Check your writing, or Guided), the fix is there.

@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.15.3';
+const APP_VERSION = '8.15.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25803,10 +25803,13 @@ async function rcOpenCheck(overlay) {
     return '<p class="rc-dup">' + say + ' <button type="button" class="rc-open-other" data-w="' + attrEsc(iss.other) + '">Go to ' + escapeHtml(iss.other) + '</button></p>';
   };
   const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
-    b.res.issues.map((iss) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' + dupHtml(b, iss)).join('') + '</div>';
+    b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
+      // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
+      ((iss.fixes || []).filter((f) => f.with != null).length ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null ? '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>' : '').join(' ') + '</p>' : '') +
+      dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
-  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. Nothing is changed here: <b>Fix it in its box</b> opens the box, with the fix to tap under it. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
+  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>') +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   $$('.rc-open', ov).forEach((btn) => {
@@ -25814,6 +25817,17 @@ async function rcOpenCheck(overlay) {
       const b = all[Number(btn.dataset.b)];
       close();
       gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+    };
+  });
+  $$('.rc-fix-here', ov).forEach((btn) => {
+    btn.onclick = async () => {
+      const b = all[Number(btn.dataset.b)];
+      const fix = b && b.res.issues[Number(btn.dataset.i)] && b.res.issues[Number(btn.dataset.i)].fixes[Number(btn.dataset.f)];
+      if (!fix) return;
+      btn.disabled = true;
+      const now = rc.applyFix(b.text, fix);
+      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); rcOpenCheck(overlay); }
+      else { btn.disabled = false; showAppStatus('That could not be fixed here: tap Fix it in its box.', 'todo'); }
     };
   });
   $$('.rc-open-other', ov).forEach((btn) => {
