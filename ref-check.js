@@ -1,22 +1,19 @@
-// ---------- v8.12.0: Check the verses you named ----------
-// What you write in a study names verses: "Ezra 2:3", "1:5a", "v3", "vv. 7–11". This reads each
-// one, and checks it against the KJV:
-//   · the verse is there (no Ezra 1:12: Ezra 1 has 11 verses);
-//   · words in "quotes" beside it are in it (and, if not, where they are);
-//   · a name beside it (Parosh) is in it, when the name is in only a few verses (and where it is);
-//   · a number beside it (2,172) is in it, written in words as the KJV does (and where it is);
-//   · "v3" says which chapter it means (a reader of the note has only the note).
-// It suggests a verse only when the words, name or number put it there: it never guesses.
-// Nothing here changes what you wrote: a fix is offered, and made only when you tap it.
-
-const NAME_SKIP = new Set(('I God Lord LORD Jesus Christ Holy Ghost Spirit Bible KJV Scripture Scriptures Hebrew Hebrews Greek ' +
-  'Old New Testament Connects Still What Main Words Shows Read Key Point Overview Before After Then Now The A An And But ' +
-  'He She It They We You His Her Their Our This That These Those There Here When Where Who Why How If So Yet For Or Nor ' +
-  'In On At To Of By As With From Into Unto Upon Not No All Every Each One Both Some Many Most Clearer Toward Together ' +
-  'Teaching Study Chapter Section Sections Part Parts Pair Pairs Verse Verses Note Notes General Guided Lean Full ' +
-  'Father Son Almighty Most High Creator Saviour Savior Messiah King Kings Prince Priest Prophet Amen ' +
-  'Sabbath Passover Pentecost Monday Tuesday Wednesday Thursday Friday Saturday Sunday ' +
-  'January February March April May June July August September October November December').split(/\s+/));
+// ---------- Check your writing: the verses you name (v8.12.0, reworked in v8.13.2) ----------
+// What you write in a study names verses: "Ezra 2:3", "1:5a", "Ezra 1:4, 6", "v3", "vv. 7–11".
+// Each is read against the KJV, and only what is surely wrong is reported:
+//   · a verse that is not there (Ezra 1:12: Ezra 1 has 11 verses);
+//   · words in "quotes" that are not in the verse they are given with — and where they are.
+//     A quote is read against the verse written right beside it ("…" (Ezra 1:5), Ezra 1:5 — "…"),
+//     else against every verse named in its sentence. A one-word quote ("willingly") is often
+//     your own emphasis, so it is read only when a verse is written right beside it; and a quote
+//     found nowhere in the KJV is your own wording unless a verse is written right beside it;
+//   · a number written right beside a verse (5,400 (Ezra 1:11)) that is not in it, in words;
+//   · a chapter with no verse where a verse is wanted ("Ezra 1:" or "…" (Ezra 1));
+//   · "v3" (a small thing: a reader of the note has only the note, so write which chapter).
+// A verse is suggested only when the quote or number puts it there: it never guesses. Nothing
+// here changes what you wrote: a fix is offered, and made only when you tap it.
+import { writingCheck } from './writing-check.js';
+// checks/writing-check.mjs runs all of this on a whole study (checks/fixtures) before a release.
 
 /** Lower case, letters and digits only, one space between words. */
 export function normWords(s) {
@@ -30,12 +27,28 @@ function bookRe(books) {
 }
 const SHORT_RE = /(?<![\w:.–—-])(\d{1,3}):(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(?:(\d{1,3}):)?(\d{1,3})([a-d]?))?(?![\w:]|\s*(?:am|pm|a\.m|p\.m)\b)/gi;
 const V_RE = /(?<![A-Za-z])(?:vv?\.?\s*|verses?\s+)(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(\d{1,3})([a-d]?))?(?![\d:])/gi;
+// More verses after the first: ", 6" or ", 7–11" (same chapter), "; 2:3" or ", 2:3" (same book).
+const MORE_V = /^\s*,\s*(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:]|,\d{3})/;
+const MORE_CV = /^\s*[,;]\s*(\d{1,3}):(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:])/;
 let BOOK_RE_CACHE = null;
 let CH_RE_CACHE = null;
 
+export function refLabel(bookName, parts) {
+  let s = bookName + ' ';
+  let lastC = null;
+  parts.forEach((p, i) => {
+    let one = (p.c1 !== lastC ? p.c1 + ':' : '') + p.v1;
+    if (p.c2 !== p.c1) one += '–' + p.c2 + ':' + p.v2;
+    else if (p.v2 !== p.v1) one += '–' + p.v2;
+    s += (i ? (p.c1 !== lastC ? '; ' : ', ') : '') + one;
+    lastC = p.c2;
+  });
+  return s;
+}
+
 /**
  * Every verse named in text. ctx: { books: [{ id, name }], bookId, bookName, chapter }.
- * Returns [{ start, end, raw, bookId, bookName, c1, v1, c2, v2, form: 'full' | 'short' | 'v', label }]
+ * Returns [{ start, end, raw, bookId, bookName, parts: [{ c1, v1, c2, v2 }], form: 'full' | 'short' | 'v', label }]
  */
 export function findRefs(text, ctx) {
   const t = String(text || '');
@@ -47,7 +60,21 @@ export function findRefs(text, ctx) {
   };
   const out = [];
   const taken = (s, e) => out.some((r) => s < r.end && e > r.start);
-  const push = (r) => { if (!taken(r.start, r.end)) out.push(r); };
+  const push = (r) => {
+    // the verses listed after it belong to it: "Ezra 1:4, 6", "Ezra 1:7, 11", "Ezra 1:2–3; 2:1"
+    let end = r.end;
+    for (;;) {
+      const rest = t.slice(end);
+      let m;
+      const lastC = r.parts[r.parts.length - 1].c2;
+      if ((m = rest.match(MORE_CV))) { r.parts.push({ c1: +m[1], v1: +m[2], c2: +m[1], v2: m[3] ? +m[3] : +m[2] }); end += m[0].length; continue; }
+      if ((m = rest.match(MORE_V))) { r.parts.push({ c1: lastC, v1: +m[1], c2: lastC, v2: m[2] ? +m[2] : +m[1] }); end += m[0].length; continue; }
+      break;
+    }
+    r.end = end;
+    r.raw = t.slice(r.start, end);
+    if (!taken(r.start, r.end)) out.push(r);
+  };
   let m;
   const re = BOOK_RE_CACHE.re;
   re.lastIndex = 0;
@@ -55,34 +82,27 @@ export function findRefs(text, ctx) {
     const b = byName(m[1]);
     if (!b) continue;
     const c1 = +m[2], v1 = +m[3];
-    const c2 = m[5] ? +m[5] : c1, v2 = m[6] ? +m[6] : v1;
-    push({ start: m.index, end: m.index + m[0].length, raw: m[0], bookId: b.id, bookName: b.name, c1, v1, c2, v2, form: 'full' });
+    push({ start: m.index, end: m.index + m[0].length, bookId: b.id, bookName: b.name, parts: [{ c1, v1, c2: m[5] ? +m[5] : c1, v2: m[6] ? +m[6] : v1 }], form: 'full' });
   }
   if (ctx.bookId) {
     SHORT_RE.lastIndex = 0;
     while ((m = SHORT_RE.exec(t))) {
+      if (taken(m.index, m.index + m[0].length)) continue;
       const c1 = +m[1], v1 = +m[2];
-      const c2 = m[4] ? +m[4] : c1, v2 = m[5] ? +m[5] : v1;
-      push({ start: m.index, end: m.index + m[0].length, raw: m[0], bookId: ctx.bookId, bookName: ctx.bookName, c1, v1, c2, v2, form: 'short' });
+      push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1, v1, c2: m[4] ? +m[4] : c1, v2: m[5] ? +m[5] : v1 }], form: 'short' });
     }
     if (ctx.chapter) {
       V_RE.lastIndex = 0;
       while ((m = V_RE.exec(t))) {
-        const v1 = +m[1], v2 = m[3] ? +m[3] : v1;
-        push({ start: m.index, end: m.index + m[0].length, raw: m[0], bookId: ctx.bookId, bookName: ctx.bookName, c1: +ctx.chapter, v1, c2: +ctx.chapter, v2, form: 'v' });
+        if (taken(m.index, m.index + m[0].length)) continue;
+        const v1 = +m[1];
+        push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1: +ctx.chapter, v1, c2: +ctx.chapter, v2: m[3] ? +m[3] : v1 }], form: 'v' });
       }
     }
   }
   out.sort((a, b) => a.start - b.start);
-  out.forEach((r) => { r.label = refLabel(r.bookName, r.c1, r.v1, r.c2, r.v2); });
+  out.forEach((r) => { r.label = refLabel(r.bookName, r.parts); });
   return out;
-}
-
-export function refLabel(bookName, c1, v1, c2, v2) {
-  let s = bookName + ' ' + c1 + ':' + v1;
-  if (c2 !== c1) s += '–' + c2 + ':' + v2;
-  else if (v2 !== v1) s += '–' + v2;
-  return s;
 }
 
 /** The sentences of text, with where each starts and ends. "v. 3" and "Ezra 1:3." do not end one early. */
@@ -102,7 +122,7 @@ export function sentences(text) {
   return out;
 }
 
-/** "Quoted words" in a stretch of text: [{ start, end, text, parts }] — parts split at … or ... */
+/** "Quoted words" in a stretch of text: [{ start, end, text, parts, words }] — parts split at … or ... */
 export function quotesIn(text, from, to) {
   const t = String(text || '').slice(from, to);
   const out = [];
@@ -110,7 +130,7 @@ export function quotesIn(text, from, to) {
   let m;
   while ((m = re.exec(t))) {
     const parts = m[1].split(/\.\.\.|…/).map(normWords).filter((p) => p.length >= 2);
-    if (parts.length) out.push({ start: from + m.index, end: from + m.index + m[0].length, text: m[1], parts });
+    if (parts.length) out.push({ start: from + m.index, end: from + m.index + m[0].length, text: m[1], parts, words: parts.join(' ').split(' ').length });
   }
   return out;
 }
@@ -118,12 +138,15 @@ export function quotesIn(text, from, to) {
 const NORM_CACHE = new WeakMap(); // the whole KJV, read once for finding words
 const keyOf = (bookId, c, v) => bookId + '.' + c + '.' + v;
 const orderOf = (books) => new Map(books.map((b, i) => [b.id, i]));
+// A verse written right beside a quote or number: `"…" (Ezra 1:5)`, `"…", Ezra 1:5`, `Ezra 1:5 — "…"`.
+const besideAfter = (gap) => /^[\s,;:(]{0,4}$/.test(gap);
+const besideBefore = (gap) => /^[\s)\]]*[—–:-]?[\s(]*$/.test(gap) && gap.length <= 5;
 
 /**
  * ctx: { books, bookId, bookName, chapter, getText(key) async → text | null,
  *        allVerses() async → [[key, text], ...] (the whole KJV, for finding where words are),
  *        numberHits(unit) → (text) → ranges }
- * Returns { refs: [...findRefs + { keys, missing }], issues: [{ kind, severity, refIdx, msg, fixes }] }
+ * Returns { refs: [...findRefs + { keys, texts, missing }], issues: [{ kind, severity, refIdx, at, msg, fixes }] }
  * A fix: { label, start, end, raw, with } — put `with` in place of `raw` at start..end.
  */
 export async function checkText(text, ctx) {
@@ -132,26 +155,31 @@ export async function checkText(text, ctx) {
   const issues = [];
   const nameOf = (id) => ((ctx.books || []).find((b) => b.id === id) || {}).name || id;
   const pos = orderOf(ctx.books || []);
+  const vref = (k) => { const [b, c, v] = k.split('.'); return nameOf(b) + ' ' + c + ':' + v; };
+  const listRefs = (keys) => keys.slice(0, 4).map(vref).join(', ') + (keys.length > 4 ? ' and ' + (keys.length - 4) + ' more' : '');
   // The verses of each reference, and whether they are there.
   for (const r of refs) {
     r.keys = [];
     r.texts = [];
     r.missing = '';
-    if (await ctx.getText(keyOf(r.bookId, r.c1, 1)) == null) {
-      let n = r.c1 - 1;
-      while (n > 0 && await ctx.getText(keyOf(r.bookId, n, 1)) == null) n--;
-      r.missing = r.bookName + ' has ' + n + ' chapter' + (n === 1 ? '' : 's') + '.';
-    } else {
-      for (let c = r.c1; c <= r.c2 && !r.missing; c++) {
-        const to = c === r.c2 ? r.v2 : 999;
-        for (let v = c === r.c1 ? r.v1 : 1; v <= to; v++) {
+    for (const p of r.parts) {
+      if (r.missing) break;
+      if (await ctx.getText(keyOf(r.bookId, p.c1, 1)) == null) {
+        let n = p.c1 - 1;
+        while (n > 0 && await ctx.getText(keyOf(r.bookId, n, 1)) == null) n--;
+        r.missing = 'There is no ' + r.bookName + ' ' + p.c1 + ': ' + r.bookName + ' has ' + n + ' chapter' + (n === 1 ? '' : 's') + '.';
+        break;
+      }
+      for (let c = p.c1; c <= p.c2 && !r.missing; c++) {
+        const to = c === p.c2 ? p.v2 : 999;
+        for (let v = c === p.c1 ? p.v1 : 1; v <= to; v++) {
           const tx = await ctx.getText(keyOf(r.bookId, c, v));
           if (tx == null) {
             if (to === 999 && v > 1) break;
+            if (await ctx.getText(keyOf(r.bookId, c, 1)) == null) { r.missing = 'There is no ' + r.bookName + ' ' + c + '.'; break; }
             let n = v - 1;
             while (n > 0 && await ctx.getText(keyOf(r.bookId, c, n)) == null) n--;
-            if (await ctx.getText(keyOf(r.bookId, c, 1)) == null) r.missing = r.bookName + ' has no chapter ' + c + '.';
-            else r.missing = r.bookName + ' ' + c + ' has ' + n + ' verses.';
+            r.missing = 'There is no ' + r.bookName + ' ' + c + ':' + v + ': ' + r.bookName + ' ' + c + ' has ' + n + ' verses.';
             break;
           }
           r.keys.push(keyOf(r.bookId, c, v));
@@ -161,9 +189,7 @@ export async function checkText(text, ctx) {
       }
     }
   }
-  refs.forEach((r, i) => {
-    if (r.missing) issues.push({ kind: 'missing', severity: 'error', refIdx: i, msg: 'There is no ' + r.label + '. ' + r.missing, fixes: [] });
-  });
+  refs.forEach((r, i) => { if (r.missing) issues.push({ kind: 'missing', severity: 'error', refIdx: i, at: r.start, msg: r.missing, fixes: [] }); });
   // Where words are in the whole KJV, Bible order, the study's own book first.
   let all = null;
   const verses = async () => {
@@ -180,87 +206,50 @@ export async function checkText(text, ctx) {
   });
   const fixesFor = (r, keys) => keys.slice(0, 4).map((k) => {
     const [b, c, v] = k.split('.');
-    const full = nameOf(b) + ' ' + c + ':' + v;
-    const w = r.form === 'short' && b === r.bookId ? c + ':' + v : full;
-    return { label: 'Use ' + full, start: r.start, end: r.end, raw: r.raw, with: w, key: k };
+    const w = r.form === 'short' && b === r.bookId ? c + ':' + v : vref(k);
+    return { label: 'Use ' + vref(k), start: r.start, end: r.end, raw: r.raw, with: w, key: k };
   });
-  // One mistake, one line: a name or number that points where a quote already points is not said twice.
-  const add = (iss, keys) => {
-    const prev = issues.filter((x) => x.refIdx === iss.refIdx && x.keys);
-    if (iss.kind !== 'quote' && keys.length && prev.some((x) => x.keys.some((k) => keys.includes(k)))) return;
-    iss.keys = keys;
-    issues.push(iss);
-  };
-  const nearest = (list, at) => list.reduce((best, r) => (!best || Math.abs(r.start - at) < Math.abs(best.start - at) ? r : best), null);
-  // Sentence by sentence: what the words beside each reference say.
+  const beside = (from, to, list) => list.find((r) => (r.start >= to && besideAfter(t.slice(to, r.start))) || (r.end <= from && besideBefore(t.slice(r.end, from))));
+  const has = (rs, p) => rs.some((r) => r.texts.some((tx) => (' ' + normWords(tx) + ' ').includes(' ' + p + ' '))) ||
+    (' ' + normWords(rs.map((r) => r.texts.join(' ')).join(' ')) + ' ').includes(' ' + p + ' ');
   for (const sn of sentences(t)) {
-    // a verse that is not there is still checked: the words beside it say where it should be
-    const here = refs.filter((r) => r.start >= sn.start && r.start < sn.end);
+    const here = refs.filter((r) => r.start >= sn.start && r.start < sn.end && !r.missing);
     if (!here.length) continue;
-    const named = ' ' + normWords(here.map((r) => r.texts.join(' ')).join(' ')) + ' ';
-    const namedRaw = here.map((r) => r.texts.join(' ')).join(' ');
-    const where = here.map((r) => r.label).join(', ');
     // "Quoted words"
-    const qs = quotesIn(t, sn.start, sn.end);
-    for (const q of qs) {
-      if (q.parts.every((p) => named.includes(' ' + p + ' '))) continue;
-      const r = nearest(here, q.start);
+    for (const q of quotesIn(t, sn.start, sn.end)) {
+      const by = beside(q.start, q.end, here);
+      if (!by && q.words < 2) continue; // "willingly": your emphasis, unless a verse is written right beside it
+      const against = by ? [by] : here;
+      if (q.parts.every((p) => has(against, p))) continue;
       const vs = await verses();
       const keys = sortHere(vs.filter((x) => q.parts.every((p) => x.n.includes(' ' + p + ' '))).map((x) => x.k));
+      if (!keys.length && !by) continue; // found nowhere: your own wording in quotes
+      const r = by || here[0];
       const short = q.text.length > 40 ? q.text.slice(0, 38).replace(/\s+\S*$/, '') + '…' : q.text;
-      add({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r),
-        msg: '“' + short + '” is not in ' + where + '.' + (keys.length ? ' It is in ' + keys.slice(0, 4).map((k) => { const [b, c, v] = k.split('.'); return nameOf(b) + ' ' + c + ':' + v; }).join(', ') + (keys.length > 4 ? ' and ' + (keys.length - 4) + ' more' : '') + '.' : ' These words are not found together in the KJV as written: check the quote.'),
-        fixes: fixesFor(r, keys) }, keys);
+      issues.push({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r), at: q.start, keys,
+        msg: '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote.'),
+        fixes: against.length === 1 ? fixesFor(r, keys) : [] });
     }
-    const outsideQuotes = (i) => !qs.some((q) => i >= q.start && i < q.end);
-    const outsideRefs = (i, e) => !refs.some((r) => i < r.end && e > r.start);
-    // A name (Parosh) that is in only a few verses
-    const sText = t.slice(sn.start, sn.end);
-    const nameRe = /(?<![A-Za-z'’])([A-Z][a-z]{2,})(?:['’]s)?(?![A-Za-z])/g;
-    let m;
-    const seenNames = new Set();
-    while ((m = nameRe.exec(sText))) {
-      const at = sn.start + m.index;
-      const w = m[1];
-      if (seenNames.has(w) || NAME_SKIP.has(w) || !outsideQuotes(at) || !outsideRefs(at, at + w.length)) continue;
-      seenNames.add(w);
-      const first = /^\W*$/.test(t.slice(sn.start, at));
-      if (first) continue;
-      if (new RegExp('(?<![A-Za-z])' + w + '(?![A-Za-z])').test(namedRaw)) continue;
-      const vs = await verses();
-      const reCase = new RegExp('(?<![A-Za-z])' + w + '(?![a-z])');
-      const lw = ' ' + w.toLowerCase() + ' ';
-      const hits = vs.filter((x) => x.n.includes(lw));
-      if (!hits.length || hits.length > 8 || !hits.every((x) => reCase.test(x.tx))) continue;
-      const r = nearest(here, at);
-      const keys = sortHere(hits.map((x) => x.k));
-      add({ kind: 'name', severity: 'error', refIdx: refs.indexOf(r),
-        msg: w + ' is not in ' + where + '. ' + w + ' is in ' + keys.slice(0, 4).map((k) => { const [b, c, v] = k.split('.'); return nameOf(b) + ' ' + c + ':' + v; }).join(', ') + (keys.length > 4 ? ' and ' + (keys.length - 4) + ' more' : '') + '.',
-        fixes: fixesFor(r, keys) }, keys);
-    }
-    // A number (2,172), as the KJV writes it in words
+    // A number written right beside a verse (5,400 (Ezra 1:11)), as the KJV writes it in words
     if (typeof ctx.numberHits === 'function') {
-      const numRe = /(?<![\d:.,])(\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d:]|,\d)/g;
-      while ((m = numRe.exec(sText))) {
-        const at = sn.start + m.index;
-        if (!outsideQuotes(at) || !outsideRefs(at, at + m[0].length)) continue;
-        const n = Number(m[1].replace(/,/g, ''));
-        if (!(n >= 10)) continue;
+      const sText = t.slice(sn.start, sn.end);
+      for (const m of sText.matchAll(/(?<![\d:.,])(\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d:]|,\d)/g)) {
+        const at = sn.start + m.index, end = at + m[0].length;
+        if (refs.some((r) => at < r.end && end > r.start)) continue;
+        const by = beside(at, end, here);
+        if (!by || !(Number(m[1].replace(/,/g, '')) >= 10)) continue;
         const hit = ctx.numberHits(m[1]);
-        if (!hit) continue;
-        if (here.some((r) => r.texts.some((tx) => hit(tx).length || tx.includes(m[1])))) continue;
+        if (!hit || by.texts.some((tx) => hit(tx).length || tx.includes(m[1]))) continue;
         const vs = await verses();
         const keys = sortHere(vs.filter((x) => hit(x.tx).length).map((x) => x.k));
         if (!keys.length || keys.length > 8) continue;
-        const r = nearest(here, at);
-        add({ kind: 'number', severity: 'error', refIdx: refs.indexOf(r),
-          msg: m[1] + ' is not in ' + where + '. It is in ' + keys.slice(0, 4).map((k) => { const [b, c, v] = k.split('.'); return nameOf(b) + ' ' + c + ':' + v; }).join(', ') + (keys.length > 4 ? ' and ' + (keys.length - 4) + ' more' : '') + '.',
-          fixes: fixesFor(r, keys) }, keys);
+        issues.push({ kind: 'number', severity: 'error', refIdx: refs.indexOf(by), at, keys,
+          msg: m[1] + ' is not in ' + by.label + '. It is in ' + listRefs(keys) + '.', fixes: fixesFor(by, keys) });
       }
     }
   }
-  // v8.13.1: a chapter with no verse where a verse is wanted: "Ezra 1:" (the verse left out),
-  // "(Ezra 1)" as a citation, or "Ezra 1" beside words in "quotes" (and which verse has them).
+  // A chapter with no verse where a verse is wanted: "Ezra 1:" (the verse left out), or a
+  // chapter written right beside words in "quotes" — and which verse of it has them.
   if (!CH_RE_CACHE || CH_RE_CACHE.books !== ctx.books) {
     const names = (ctx.books || []).map((b) => b.name).concat(['Psalm']).sort((a, b) => b.length - a.length)
       .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
@@ -276,16 +265,13 @@ export async function checkText(text, ctx) {
     const after = t.slice(end, end + 12);
     if (/^\s*[–—-]\s*\d/.test(after)) continue; // Ezra 1–2: chapters
     const colon = cm[3] === ':';
-    if (colon && /^\s*[A-Za-z"“(]/.test(after)) continue; // "The shape of Ezra 1: A B C" — a colon in a sentence
+    if (colon && !/^\s*([)\].,;]|$)/.test(after)) continue; // "The shape of Ezra 1: A B C" — a colon in a sentence
     const b = (ctx.books || []).find((x) => x.name.toLowerCase() === cm[1].replace(/\s+/g, ' ').toLowerCase()) || (ctx.books || []).find((x) => x.name === 'Psalms');
     if (!b) continue;
     const ch = +cm[2];
     const sn = sns.find((x) => start >= x.start && start < x.end) || { start: 0, end: t.length };
-    const qs = quotesIn(t, sn.start, sn.end);
-    const cited = /\(\s*$/.test(t.slice(Math.max(0, start - 3), start)) && /^\s*\)/.test(t.slice(end - (colon ? 1 : 0), end + 3));
-    const nearQuote = qs.some((q) => Math.abs(q.end - start) <= 4 || Math.abs(end - q.start) <= 4);
-    if (!colon && !cited && !nearQuote) continue; // "In Ezra 1 the writer…" names the chapter, rightly
-    const label = b.name + ' ' + ch;
+    const qs = quotesIn(t, sn.start, sn.end).filter((q) => (start >= q.end && besideAfter(t.slice(q.end, start))) || (end <= q.start && besideBefore(t.slice(end, q.start))));
+    if (!colon && !qs.length) continue; // "In Ezra 1 the writer…" names the chapter, rightly
     let keys = [];
     if (qs.length) {
       const vs = await verses();
@@ -293,17 +279,17 @@ export async function checkText(text, ctx) {
       keys = sortHere(vs.filter((x) => x.k.startsWith(pre) && qs.some((q) => q.parts.every((p) => x.n.includes(' ' + p + ' ')))).map((x) => x.k));
     }
     const raw = t.slice(start, end);
-    const fixes = keys.slice(0, 4).map((k) => { const [, c, v] = k.split('.'); return { label: 'Use ' + b.name + ' ' + c + ':' + v, start, end, raw, with: b.name + ' ' + c + ':' + v, key: k }; });
     issues.push({ kind: 'chapter', severity: 'error', refIdx: -1, at: start, keys,
-      msg: '“' + raw.trim() + '” has no verse number.' + (keys.length ? ' The words in quotes are in ' + keys.slice(0, 4).map((k) => { const [, c, v] = k.split('.'); return b.name + ' ' + c + ':' + v; }).join(', ') + '.' : ' Which verse of ' + label + ' do you mean?'),
-      fixes });
+      msg: '“' + raw.trim() + '” has no verse number.' + (keys.length ? ' The words in quotes are in ' + listRefs(keys) + '.' : ' Which verse of ' + b.name + ' ' + ch + ' do you mean?'),
+      fixes: keys.slice(0, 4).map((k) => ({ label: 'Use ' + vref(k), start, end, raw, with: vref(k), key: k })) });
   }
   // "v3": a reader of the note has only the note.
   refs.forEach((r, i) => {
     if (r.form !== 'v' || r.missing || issues.some((x) => x.refIdx === i)) return;
-    issues.push({ kind: 'short', severity: 'tip', refIdx: i, msg: '“' + r.raw.trim() + '” here means ' + r.label + '. Written out, a reader of your note knows which chapter.',
+    issues.push({ kind: 'short', severity: 'tip', refIdx: i, at: r.start, msg: '“' + r.raw.trim() + '” here means ' + r.label + ': write it out, so a reader of your note knows which chapter.',
       fixes: [{ label: 'Write ' + r.label, start: r.start, end: r.end, raw: r.raw, with: r.label }] });
   });
+  issues.sort((a, b) => a.at - b.at);
   return { refs, issues };
 }
 
@@ -322,28 +308,33 @@ const HEADING_SKIP = (line) => {
   return /^\s*(#|\||[-–—=]{3,})/.test(line) || (long.length >= 2 && long.filter((w) => /^[A-Z]/.test(w)).length / long.length >= 0.6);
 };
 /**
- * A paragraph that stops without ending: "…originally taken by Nebu". Only a paragraph of 5 words
- * or more that ends on a letter (not . ? ! : ; ) ” or a verse, number or heading).
+ * A sentence that stops without ending: "…originally taken by Nebu". Read line by line: a line
+ * that ends on a letter, and either ends on a broken-off word (not English, not KJV: Nebu), or is
+ * the last line of what you wrote and a sentence of 8 words or more. A heading ("How Ezra 1 was
+ * studied", "C′ · Ezra 1:6 — …") is not a sentence. known(word): an English or KJV word.
  * Returns [{ start, end, msg }].
  */
-export function unfinishedSentences(text) {
+export function unfinishedSentences(text, known) {
   const t = String(text || '');
   const out = [];
+  const lines = t.split('\n');
+  let lastIdx = -1;
+  lines.forEach((l, i) => { if (l.trim()) lastIdx = i; });
   let at = 0;
-  for (const line of t.split('\n')) {
+  lines.forEach((line, i) => {
     const start = at;
     at += line.length + 1;
     const s = line.replace(/\s+$/, '');
-    if (!s.trim()) continue;
+    if (!s.trim() || HEADING_SKIP(s) || / · /.test(s) || !/[A-Za-z]$/.test(s)) return;
     const words = s.trim().split(/\s+/);
-    if (words.length < 5 || HEADING_SKIP(s)) continue;
-    if (!/[A-Za-z]$/.test(s)) continue;
     const lastTok = words[words.length - 1];
-    if (/^\d+[a-d]$/.test(lastTok) || /\d:\d+[a-d]$/.test(lastTok)) continue; // "1:5b", "5a"
-    const tail = words.slice(-6).join(' ');
+    if (/^\d+[a-d]$/.test(lastTok) || /\d:\d+[a-d]$/.test(lastTok)) return; // "1:5b", "5a"
+    const w = (lastTok.match(/[A-Za-z]+$/) || [''])[0].toLowerCase();
+    const brokenOff = words.length >= 3 && w.length >= 2 && typeof known === 'function' && !known(w);
+    if (!brokenOff && !(i === lastIdx && words.length >= 8)) return;
     out.push({ start: start + s.length - lastTok.length, end: start + s.length,
-      msg: 'This sentence does not end: “…' + tail + '”. Finish it, or end it with a full stop.' });
-  }
+      msg: 'This sentence does not end: “…' + words.slice(-6).join(' ') + '”. Finish it, or end it with a full stop.' });
+  });
   return out;
 }
 function editDistance(a, b, max) {
@@ -398,7 +389,7 @@ const SUFFIX_FORM = /(ian|ians|ite|ites|ish|ic|an|ans|ese|ism)$/;
  * or a letter or two from one (Nebuchadnezer → Nebuchadnezzar).
  * index: kjvWordIndex(...). ok: words you said are fine. Returns [{ start, end, from, to: [names], msg }].
  */
-export function nameSlips(text, index, ok, bookNames) {
+export function nameSlips(text, index, ok, bookNames, english) {
   const t = String(text || '');
   if (!index || !index.words || !index.words.size) return [];
   const books = (bookNames || []).map((b) => b.toLowerCase().replace(/\s+/g, ''));
@@ -408,7 +399,7 @@ export function nameSlips(text, index, ok, bookNames) {
   const seen = new Set();
   for (const m of t.matchAll(/(?<![A-Za-z'’])([A-Z][a-z]{3,})(?:['’]s)?(?![A-Za-z])/g)) {
     const w = m[1], k = w.toLowerCase();
-    if (seen.has(k) || index.words.has(k) || (ok && ok.has(k))) continue;
+    if (seen.has(k) || index.words.has(k) || (ok && ok.has(k)) || (english && english.has(k))) continue;
     if (quoted.some(([s, e]) => m.index >= s && m.index < e)) continue;
     // the first word of a sentence, a line, or after "—", "•" or ":" has a capital anyway
     // (a long name is still checked there: Nebuchadnezer is no English word)
@@ -440,4 +431,48 @@ export function nameSlips(text, index, ok, bookNames) {
       msg: why === 'cut off' ? '“' + w + '” is not a name in the KJV. Did you mean ' + to.join(' or ') + '?' : '“' + w + '” is not how the KJV spells it: ' + to.join(' or ') + '?' });
   }
   return out;
+}
+
+// ---------- Check your writing: everything, as the app and checks/writing-check.mjs run it ----------
+// ctx: checkText's, and { vocab: { lower, freq } (KJV words, for typing slips), ok: Set (words you said are fine) }.
+const WC_ERRORS = /^(Spelling\?|Word twice)$/;
+export async function checkAll(text, ctx) {
+  const t = String(text || '');
+  const res = await checkText(t, ctx);
+  const add = [];
+  const english = ctx.english || new Set();
+  const kjvIx = kjvWordIndex(await ctx.allVerses());
+  const known = (w) => english.has(w) || kjvIx.words.has(w) || (ctx.ok && ctx.ok.has(w));
+  unfinishedSentences(t, known).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
+  const ok = ctx.ok || new Set();
+  const names = nameSlips(t, kjvIx, ok, (ctx.books || []).map((b) => b.name), english);
+  names.forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, word: x.from.toLowerCase(),
+    fixes: x.to.map((n) => ({ label: 'Use ' + n, start: x.start, end: x.end, raw: x.from, with: n })).concat([{ label: 'It is right', ok: x.from.toLowerCase() }]) }));
+  writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
+    if (names.some((n) => x.start < n.end && x.end > n.start)) return;
+    const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
+    add.push({ kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start, word: x.word || '',
+      msg: x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to),
+      fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
+  });
+  res.issues = res.issues.concat(add).sort((a, b) => a.at - b.at);
+  return res;
+}
+
+/**
+ * v8.13.2: what the line under a box shows while you write. The sentence you are still typing is
+ * not "unfinished", and the word you are still typing is not "cut off" (Nebu… on the way to
+ * Nebuchadnezzar): those wait until you go on. Guided's Check your writing reads them all.
+ */
+export function liveIssues(res, text) {
+  const t = String(text || '');
+  const end = t.replace(/\s+$/, '').length;
+  const lastLine = t.slice(0, end).lastIndexOf('\n') + 1;
+  const typing = /\S$/.test(t) && !/[.!?;:)\]"”’]$/.test(t);
+  const lastWord = typing ? end - (t.slice(0, end).match(/\S+$/) || [''])[0].length : end + 1;
+  return Object.assign({}, res, { issues: res.issues.filter((x) => {
+    if (x.kind === 'unfinished' && x.at >= lastLine) return false;
+    if (typing && x.at >= lastWord && x.kind !== 'missing') return false;
+    return true;
+  }) });
 }

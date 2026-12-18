@@ -1,3 +1,11 @@
+## New in 8.13.2 — Check your writing says nothing unless it is sure
+
+- **No more false alarms.** The checks were run against a whole real study (Ezra 1) until they reported only real mistakes. A list like “Ezra 1:4, 6” is read as both verses. The “this name is not in this verse” rule is gone: a commentary rightly names people the verse does not. Ordinary English words the KJV does not use (test, goes, min) are no longer called typing slips: the app now carries a list of 60,000 common English words (`english-words.txt`, from pyspellchecker, MIT licence). Headings are not called unfinished sentences.
+- **Quiet while you write.** The line under a box shows only mistakes, one short line each with its fix. No list of verses and no ✓ marks. The sentence and word you are still typing are left alone until you go on.
+- **What is still caught:** a verse that does not exist, a chapter with no verse, words in “quotes” not in the verse beside them, a number not in the verse beside it, a sentence left unfinished (“…taken by Nebu”), a name cut off or misspelled, and typing slips (makeing, ro, the the).
+- **The General Note editor** no longer has the line of checks under it. It has its own ✓ Check writing, and Guided’s Check your writing reads the whole study before it goes there.
+- **Not caught:** a wrong word that is still a real word (things for thinks). Read it through too.
+
 ## New in 8.13.1 — Guided shows what to look at as it opens; a chapter with no verse is found
 
 - **Guided checks your writing as it opens**: under its title, “⚠ 2 things to look at in your writing — Show them”, or “✓ nothing found”. No scrolling to Finish and tapping Check to see it.

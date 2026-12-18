@@ -1,0 +1,16 @@
+# One mistake per line: what it is, then | , then the text. Each must be found (checks/writing-check.mjs).
+missing | So it is in Ezra 1:12, as the writer says.
+missing | The list goes on in Ezra 1:4, 14.
+quote | Ezra 1:3 singles out the family of Parosh; "The children of Parosh, two thousand an hundred seventy and two".
+quote | Connects — v3 singles out the family of Parosh; "The children of Parosh, two thousand an hundred seventy and two".
+quote | The people "strengthened their hands" (Ezra 1:4) with gold.
+quote | Cyrus said "let him go up to Jerusalem" (Ezra 1:6).
+number | The vessels were 5,400 (Ezra 1:9) in all.
+chapter | Then the people went "to go up to build the house of the Lord" (Ezra 1).
+chapter | They went up, as it says in Ezra 1:
+unfinished | The vessels originally taken by Nebu
+name | The vessels originally taken by Nebu out of Jerusalem.
+name | In the days of Athalia the queen.
+writing | Cyrus is makeing a return of everything.
+writing | Everything is returned ro Jerusalem.
+writing | It is the the house of God.

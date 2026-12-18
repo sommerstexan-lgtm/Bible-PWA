@@ -21,13 +21,14 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import * as rc from './ref-check.js';
+import * as wcx from './writing-check.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.1';
+const APP_VERSION = '8.13.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20625,96 +20626,21 @@ async function gnFixInStudy(bookId, chapter, pairs) {
 const WC_OK_KEY = 'kjv-check-ok';
 function wcOkWords() { try { return new Set(JSON.parse(localStorage.getItem(WC_OK_KEY) || '[]')); } catch (_) { return new Set(); } }
 function wcAddOk(w) { const s = wcOkWords(); s.add(String(w).toLowerCase()); try { localStorage.setItem(WC_OK_KEY, JSON.stringify([...s])); } catch (_) {} }
-// v8.11.8: a typing slip, not a word the KJV lacks (map is not "man"): a key beside the right one
-// (Gpd → God), two letters swapped (Lrod → Lord), or a letter left out (Lrd → Lord).
-const WC_KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-const WC_TWO = new Set('to of in is it he we me be by my so no do go up us an as at or on if am ye'.split(' '));
-function wcNextKeys(a, b) {
-  const at = (c) => { for (let r = 0; r < 3; r++) { const x = WC_KEYS[r].indexOf(c); if (x >= 0) return [r, x]; } return null; };
-  const p = at(a), q = at(b);
-  return !!(p && q && Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1 && !(p[0] === q[0] && p[1] === q[1]));
-}
-function wcTypingSlip(typed, word) {
-  if (typed.length === word.length) {
-    const d = [];
-    for (let i = 0; i < typed.length; i++) if (typed[i] !== word[i]) d.push(i);
-    if (d.length === 1) return wcNextKeys(typed[d[0]], word[d[0]]);
-    return d.length === 2 && d[1] === d[0] + 1 && typed[d[0]] === word[d[1]] && typed[d[1]] === word[d[0]];
-  }
-  if (typed.length + 1 === word.length && typed.length >= 3) {
-    for (let i = 0; i < word.length; i++) if (word.slice(0, i) + word.slice(i + 1) === typed) return true;
-  }
-  return false;
+// v8.13.2: the rules are in writing-check.js (tested on a whole study); the KJV words and your
+// "always OK" words come from here.
+// v8.13.2: the common English words (english-words.txt, 60,000 words, from pyspellchecker, MIT),
+// so a word the KJV does not use (test, goes, min) is not called a typing slip.
+let englishWordSet = null, englishWordLoad = null;
+function loadEnglishWords() {
+  if (englishWordSet) return Promise.resolve(englishWordSet);
+  if (!englishWordLoad) englishWordLoad = fetch('./english-words.txt').then((r) => (r.ok ? r.text() : ''))
+    .then((t) => { englishWordSet = new Set(t.split('\n').map((w) => w.trim()).filter(Boolean)); return englishWordSet; })
+    .catch(() => { englishWordLoad = null; return new Set(); });
+  return englishWordLoad;
 }
 function writingCheck(text) {
-  const t = String(text || '');
-  const out = [];
-  const add = (start, end, to, why, word) => out.push({ start, end, from: t.slice(start, end), to, why, word: word || '' });
-  const skip = [];
-  // Quoted words are Scripture as written ("an house"): never "fixed". So are pictures and links.
-  for (const mm of t.matchAll(/\[picture:[^\]]*\]|https?:\/\/\S+|"[^"\n]*"|“[^”\n]*”/g)) skip.push([mm.index, mm.index + mm[0].length]);
-  let mm;
-  // Spelling: a word the KJV does not have, one letter from a common KJV word (Gpd → God).
-  const v = kjvVocabulary();
-  const ok = wcOkWords();
-  for (mm of t.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)) {
-    const w = mm[0], bare = w.replace(/['’]s$/i, ''), k = bare.toLowerCase();
-    if (k.length < 2 || v.lower.has(k) || ok.has(k)) continue;
-    // v8.13.0: a two-letter slip (ro → to) only for the small words, and not KJV, NT and the like
-    if (k.length === 2 && (/^[A-Z]{2}$/.test(bare) || !/^[a-z]/.test(k))) continue;
-    let best = null, bf = 0;
-    v.lower.forEach((kw, l) => {
-      const f = v.freq.get(l) || 0;
-      if (k.length === 2 && !WC_TWO.has(l)) return;
-      if (f >= 150 && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
-    });
-    // v8.13.0: an e kept before -ing (makeing → making, comeing → coming)
-    if (!best && /eing$/.test(k) && v.lower.has(k.replace(/eing$/, 'ing'))) best = v.lower.get(k.replace(/eing$/, 'ing'));
-    if (!best) continue;
-    const cap = /^[A-Z]/.test(bare) ? best.charAt(0).toUpperCase() + best.slice(1) : best;
-    add(mm.index, mm.index + bare.length, cap, 'Spelling?', k);
-  }
-  // The same word twice: "the the".
-  for (mm of t.matchAll(/\b([A-Za-z]+)(\s+)\1\b/gi)) {
-    if (/^(that|had)$/i.test(mm[1])) continue;
-    add(mm.index, mm.index + mm[0].length, mm[1], 'Word twice');
-  }
-  // i on its own is I.
-  for (mm of t.matchAll(/(?<![A-Za-z0-9’'.])i(?=[\s’',.!?;:]|$)/g)) add(mm.index, mm.index + 1, 'I', 'Capital I');
-  // A sentence starts with a capital (not after v. vv. ch. e.g. i.e. cf. etc.).
-  for (mm of t.matchAll(/(^|[^A-Za-z])([A-Za-z.]+)([.!?])(["”’)]*)([ \t]+)([a-z])/g)) {
-    if (/^(vv?|ch|chs|e\.g|i\.e|cf|etc|ff|ca|vs|p|pp|no)$/i.test(mm[2]) || /\.\.$/.test(mm[2] + mm[3])) continue;
-    const at = mm.index + mm[0].length - 1;
-    if (/^vv?\.?\s?\d/.test(t.slice(at, at + 6))) continue; // "v3" is a verse
-    add(at, at + 1, mm[6].toUpperCase(), 'Capital to start a sentence');
-  }
-  // A space after a full stop or comma: "result.Still" → "result. Still".
-  for (mm of t.matchAll(/([a-z]{2,})([.,;!?])([A-Za-z]{2,})/g)) {
-    if (mm[2] === '.' && /^(com|org|net|g|e)$/i.test(mm[3])) continue;
-    const at = mm.index + mm[1].length;
-    add(at, at + 1, mm[2] + ' ', 'Space after ' + (mm[2] === ',' ? 'a comma' : 'punctuation'));
-  }
-  // No space before punctuation: "word ," → "word,".
-  for (mm of t.matchAll(/([A-Za-z])([ \t]+)([,.;!?])(?=\s|$)/g)) add(mm.index + 1, mm.index + 1 + mm[2].length + 1, mm[3], 'No space before ' + mm[3]);
-  // Two spaces between words.
-  for (mm of t.matchAll(/(\S)( {2,})(?=\S)/g)) if (!/^\s*\|/.test(t.slice(t.lastIndexOf('\n', mm.index) + 1))) add(mm.index + 1, mm.index + 1 + mm[2].length, ' ', 'Two spaces');
-  // a / an.
-  for (mm of t.matchAll(/\b([Aa])\s+([A-Za-z]+)/g)) {
-    if (/^[aeiou]/i.test(mm[2]) && !/^(one|once|uni|use|usu|uti|ur|eu|ewe)/i.test(mm[2]) && mm[2].length > 1) add(mm.index, mm.index + 1, mm[1] === 'A' ? 'An' : 'an', '“an” before a vowel sound');
-  }
-  for (mm of t.matchAll(/\b([Aa]n)\s+([A-Za-z]+)/g)) {
-    if (/^[b-df-hj-np-tv-z]/i.test(mm[2]) && !/^(hour|honest|hono|heir|herb)/i.test(mm[2]) && !/^[A-Z]+$/.test(mm[2])) add(mm.index, mm.index + 2, mm[1] === 'An' ? 'A' : 'a', '“a” before a consonant sound');
-  }
-  // Common slips.
-  for (mm of t.matchAll(/\b(should|could|would|must|might)\s+of\b/gi)) add(mm.index, mm.index + mm[0].length, mm[1] + ' have', '“' + mm[1].toLowerCase() + ' have”');
-  for (mm of t.matchAll(/\balot\b/gi)) add(mm.index, mm.index + 4, mm[0][0] === 'A' ? 'A lot' : 'a lot', '“a lot” is two words');
-  for (mm of t.matchAll(/\b(Gods)\s+(house|word|words|people|law|will|name|spirit|hand|glory|plan|work|kingdom|temple|love|grace|promise|servant|servants)\b/g)) add(mm.index, mm.index + 4, 'God’s', 'God’s (belonging to God)');
-  // One finding per place, in note order.
-  out.sort((a, b) => a.start - b.start || b.end - a.end);
-  const kept = [];
-  let last = -1;
-  out.forEach((x) => { if (x.start >= last && !skip.some(([s, e]) => x.start < e && x.end > s)) { kept.push(x); last = x.end; } });
-  return kept;
+  loadEnglishWords();
+  return wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
 }
 // ---------- v8.11.11: a verse named in a note shows right there ----------
 // "Ezra 1:2–3" in a General Note is a link: a tap shows the verses in a small box over the note,
@@ -25626,34 +25552,19 @@ async function rcCheck(text, ctx) {
 // v8.13.0: Check your writing: the verses, and what else a reader would trip on — a sentence
 // that does not end, a name cut off or misspelled (Nebu → Nebuchadnezzar), and the typing slips
 // of ✓ Check writing (ro → to, makeing → making, the the). Each with its fix to tap.
-const WC_ERRORS = /^(Spelling\?|Word twice)$/;
 async function rcCheckAll(text, ctx) {
-  const res = await rcCheck(text, ctx);
   try {
-    const t = String(text || '');
-    const add = [];
-    rc.unfinishedSentences(t).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
-    const ix = rc.kjvWordIndex(await rcAllVerses());
-    const ok = wcOkWords();
-    const names = rc.nameSlips(t, ix, ok, bible.CANONICAL_BOOKS.map((b) => b.name));
-    names.forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg,
-      fixes: x.to.map((n) => ({ label: 'Use ' + n, start: x.start, end: x.end, raw: x.from, with: n })).concat([{ label: 'It is right', ok: x.from.toLowerCase() }]) }));
-    writingCheck(t).forEach((x) => {
-      if (names.some((n) => x.start < n.end && x.end > n.start)) return;
-      const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
-      add.push({ kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start,
-        msg: x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to),
-        fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
-    });
-    add.sort((a, b) => a.at - b.at);
-    res.issues = res.issues.concat(add);
-  } catch (err) { console.error('Check writing:', err); }
-  return res;
+    const english = await loadEnglishWords();
+    return await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
+  }
+  catch (err) { console.error('Check writing:', err); return { refs: [], issues: [] }; }
 }
 // v8.12.1: every box you write in checks its verses the same way, not only the one-box writer.
 // Which book "1:5" or "v3" means: a General Note's own title (Ezra 1 …), else the chapter study
 // that is open, else the chapter you are reading.
-const RC_SKIP = '#struct-input, #struct-edit-input, #book-input, #theme-paste, .gn-ref-editbox, [data-rc="off"]';
+// v8.13.2: the General Note editor is left alone: it has its own ✓ Check writing, and the study's
+// boxes were checked in Guided before it was written.
+const RC_SKIP = '#gn-text, #struct-input, #struct-edit-input, #book-input, #theme-paste, .gn-ref-editbox, [data-rc="off"]';
 function rcCtxFor(ta) {
   const base = { books: bible.CANONICAL_BOOKS, getText: verseTextAny, allVerses: rcAllVerses, numberHits: bible.kjvNumberHits, bookId: '', bookName: '', chapter: 0 };
   const at = (id, ch) => { const b = bible.CANONICAL_BOOKS.find((x) => x.id === id); return b ? Object.assign(base, { bookId: b.id, bookName: b.name, chapter: Number(ch) || 0 }) : base; };
@@ -25672,9 +25583,9 @@ function rcAttach(ta) {
   const run = async () => {
     if (!ta.isConnected) return;
     const n = ++seq;
-    const res = await rcCheckAll(ta.value, rcCtxFor(ta));
+    const res = rc.liveIssues(await rcCheckAll(ta.value, rcCtxFor(ta)), ta.value);
     if (n !== seq || !ta.isConnected) return;
-    if (!res.refs.length && !res.issues.length) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
+    if (!res.issues.some((x) => x.severity === 'error')) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
     if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
     await rcPaintStrip(strip, res, (fix) => {
       if (fix) {
@@ -25690,48 +25601,27 @@ function rcAttach(ta) {
   run();
 }
 document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') rcAttach(e.target); }, true);
-const rcVerseLine = (k, tx) => { const p = bible.parseKey(k); return '<p class="rc-vt"><b>' + p.verse + '</b> ' + escapeHtml(String(tx || '')) + '</p>'; };
-// The strip under a box: each verse named (tap to read it), then anything to look at, with its fix.
+// v8.13.2: the strip under a box says nothing unless something is wrong: one line per mistake,
+// with its fix to tap. No list of verses, no ✓ marks. Small tidy-ups (short references, spacing)
+// are only in Guided's Check your writing.
 async function rcPaintStrip(box, res, onFix) {
-  if (!res.refs.length && !res.issues.length) { box.hidden = true; box.innerHTML = ''; return; }
-  const bad = new Set(res.issues.filter((x) => x.severity === 'error').map((x) => x.refIdx));
+  const errs = res.issues.filter((x) => x.severity === 'error');
+  if (!errs.length) { box.hidden = true; box.innerHTML = ''; return; }
   const fixText = {};
-  for (const iss of res.issues) for (const f of iss.fixes) if (f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => '');
+  for (const iss of errs) { const f = iss.fixes[0]; if (f && f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => ''); }
   box.hidden = false;
-  // A long note names many verses: the ⚠ ones show, the ✓ ones are a tap away.
-  const many = res.refs.length > 12;
-  const nOk = res.refs.filter((r, i) => !bad.has(i)).length;
-  box.innerHTML = (!res.refs.length ? '' : '<div class="rc-head"><span class="rc-h">📖 Verses you named:</span> ' + res.refs.map((r, i) =>
-      '<button type="button" class="rc-chip ' + (bad.has(i) ? 'rc-bad' : 'rc-ok') + '" data-r="' + i + '" title="Show ' + attrEsc(r.label) + '"' + (many && !bad.has(i) ? ' hidden' : '') + '>' + escapeHtml(r.label) + (bad.has(i) ? ' ⚠' : ' ✓') + '</button>').join(' ') +
-      (many && nOk ? ' <button type="button" class="rc-more">✓ ' + nOk + ' checked — show</button>' : '') + '</div>') +
-    '<div class="rc-show" hidden></div>' +
-    res.issues.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err' : 'rc-tip') + '"><p>' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
+  box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue rc-err"><p>⚠ ' + escapeHtml(iss.msg) + '</p>' +
       (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
       (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
       '</div>').join('');
-  const show = $('.rc-show', box);
-  $$('.rc-chip', box).forEach((b) => {
-    b.onclick = () => {
-      const r = res.refs[Number(b.dataset.r)];
-      const on = !show.hidden && show.dataset.r === b.dataset.r;
-      show.hidden = on;
-      show.dataset.r = b.dataset.r;
-      $$('.rc-chip', box).forEach((x) => x.classList.toggle('is-on', !on && x === b));
-      if (on) return;
-      show.innerHTML = r.missing ? '<p class="rc-vt">There is no ' + escapeHtml(r.label) + '. ' + escapeHtml(r.missing) + '</p>'
-        : '<p class="rc-vh">' + escapeHtml(r.label) + '</p>' + r.keys.slice(0, 12).map((k, i) => rcVerseLine(k, r.texts[i])).join('') + (r.keys.length > 12 ? '<p class="rc-vt">… and ' + (r.keys.length - 12) + ' more verses</p>' : '');
-    };
-  });
   $$('.rc-fix', box).forEach((b) => {
     b.onclick = () => {
-      const f = res.issues[Number(b.dataset.i)].fixes[Number(b.dataset.f)];
+      const f = errs[Number(b.dataset.i)].fixes[Number(b.dataset.f)];
       // "It is right": a name or word spelled that way on purpose is not asked about again
       if (f.ok) { wcAddOk(f.ok); showAppStatus('“' + f.ok + '” will not be asked about again.', 'ok'); onFix(null); return; }
       onFix(f);
     };
   });
-  const more = $('.rc-more', box);
-  if (more) more.onclick = () => { $$('.rc-chip[hidden]', box).forEach((c) => { c.hidden = false; }); more.remove(); };
 }
 // Every box of the chapter study, with where it is and how Guided opens it.
 async function rcStudyBoxes(overlay) {
@@ -28772,7 +28662,7 @@ function gdcFocus(overlay, real, opts) {
     const box = $('.gfx-refs', ov);
     if (!box) return;
     const seq = ++rcSeq;
-    const res = await rcCheckAll(ta.value);
+    const res = rc.liveIssues(await rcCheckAll(ta.value), ta.value);
     if (seq !== rcSeq || !ov.isConnected) return;
     await rcPaintStrip(box, res, (fix) => {
       if (fix) {
