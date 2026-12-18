@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.14.2';
+const APP_VERSION = '8.14.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25966,6 +25966,8 @@ function tpPairShared(book, chapter, s, pair) {
   const eng = echoWords(tA, textOf(B), 12).map(cased);
   const engStems = new Set(eng.map((w) => wordStem(w.toLowerCase())));
   const heb = [];
+  const wordsA = tpSectionWords(book, chapter, A.range, s);
+  const wordsB = tpSectionWords(book, chapter, B.range, s);
   if (strongsVerses) {
     // Each Strong's number with the English it stands under, joining next words under one number.
     const byId = (list) => {
@@ -25979,11 +25981,20 @@ function tpPairShared(book, chapter, s, pair) {
         if (!map.has(id)) map.set(id, []);
         const arr = map.get(id);
         if (!arr.some((x) => x.toLowerCase() === ph.toLowerCase())) arr.push(ph);
+        if (!vmap.has(id)) vmap.set(id, new Map());
+        const vm = vmap.get(id);
+        if (!vm.has(ph.toLowerCase())) vm.set(ph.toLowerCase(), new Set());
+        vm.get(ph.toLowerCase()).add(t.v);
       }));
       return map;
     };
-    const a = byId(tpSectionWords(book, chapter, A.range, s));
-    const b = byId(tpSectionWords(book, chapter, B.range, s));
+    let vmap = new Map();
+    const a = byId(wordsA);
+    const vA = vmap;
+    vmap = new Map();
+    const b = byId(wordsB);
+    const vB = vmap;
+    const vsOf = (vm, id, phs) => [...new Set(phs.flatMap((ph) => [...((vm.get(id) || new Map()).get(ph.toLowerCase()) || [])]))].sort((x, y) => x - y);
     const content = (ph) => ph.split(' ').filter((w) => !TP_SHARED_SKIP.has(w.toLowerCase()) && w.length >= 2);
     a.forEach((wa, id) => {
       const wb = b.get(id);
@@ -25999,28 +26010,85 @@ function tpPairShared(book, chapter, s, pair) {
       // The same short words in both ("go up"), which the English match leaves out.
       if (same) { if (same.includes(' ') && !eng.includes(same.toLowerCase())) eng.unshift(same.toLowerCase()); return; }
       if ([...stemsA].some((x) => stemsB.has(x))) return;
-      heb.push({ id, a: ca.slice(0, 2), b: cb.slice(0, 2), x: strongsXlit(id) });
+      heb.push({ id, a: ca.slice(0, 2), b: cb.slice(0, 2), x: strongsXlit(id), va: vsOf(vA, id, ca.slice(0, 2)), vb: vsOf(vB, id, cb.slice(0, 2)) });
     });
   }
-  return { label: pair.label, a: A.label, b: B.label, eng, heb: heb.slice(0, 8) };
+  // The verses each English word (or words, "go up") is in, on each side.
+  const versesWith = (list, w) => {
+    const parts = w.toLowerCase().split(' ');
+    const st = parts.map((x) => (x.length >= 3 ? wordStem(x) : x));
+    const key = (x) => (x.length >= 3 ? wordStem(x.toLowerCase()) : x.toLowerCase());
+    const out = new Set();
+    for (let k = 0; k + parts.length <= list.length; k++) {
+      if (parts.every((_, j) => list[k + j].v === list[k].v && key(list[k + j].w) === st[j])) out.add(list[k].v);
+    }
+    return [...out].sort((x, y) => x - y);
+  };
+  const engV = eng.map((w) => ({ w, va: versesWith(wordsA, w), vb: versesWith(wordsB, w) }));
+  return { label: pair.label, a: A.label, b: B.label, eng, engV, heb: heb.slice(0, 8), book: book.name, chapter };
 }
 async function tpSharedHtml(book, chapter, s, pairs) {
   if (!pairs.length) return '';
   try { await ensureStrongs(); } catch (_) {}
   const rows = pairs.map((p) => { try { return tpPairShared(book, chapter, s, p); } catch (_) { return null; } }).filter(Boolean);
   if (!rows.length) return '';
-  const li = rows.map((r) => '<li><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r) + '</li>');
+  const li = rows.map((r) => '<li><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r, { insert: true }) + '</li>');
   return '<details class="tp-shared" open><summary>The words each pair shares — the writer’s own evidence</summary>' +
-    '<p class="tp-note">The same word in both halves of a pair. A Hebrew number marks one Hebrew word put into different English words. Use them to support your point.</p>' +
+    '<p class="tp-note">The same word in both halves of a pair. A Hebrew number marks one Hebrew word put into different English words. <b>Tap a word</b> to put a sentence with its verses in your teaching point box, where your cursor is.</p>' +
     '<ul>' + li.join('') + '</ul></details>';
 }
-function tpSharedChips(r) {
-  {
-    const bits = r.heb.map((h) => '<span class="tp-sh-w tp-sh-heb" title="Same Hebrew word (' + escapeHtml(h.id + (h.x ? ' ' + h.x : '')) + '), different English: ' + escapeHtml(h.a.join(', ')) + ' in ' + escapeHtml(r.a) + '; ' + escapeHtml(h.b.join(', ')) + ' in ' + escapeHtml(r.b) + '">' +
-      escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></span>')
-      .concat(r.eng.map((w) => '<span class="tp-sh-w">' + escapeHtml(w) + '</span>'));
-    return bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>';
+// v8.14.3: a sentence for each chip, with its verses: tap a chip to put it in your box.
+function tpVerseList(r, vs) {
+  if (!vs || !vs.length) return '';
+  const runs = [];
+  vs.forEach((v) => { const last = runs[runs.length - 1]; if (last && v === last[1] + 1) last[1] = v; else runs.push([v, v]); });
+  return r.book + ' ' + r.chapter + ':' + runs.map(([x, y]) => (x === y ? String(x) : x + '–' + y)).join(', ');
+}
+function tpChipSentence(r, h, isHeb) {
+  if (isHeb) {
+    const ra = tpVerseList(r, h.va), rb = tpVerseList(r, h.vb);
+    return '“' + h.a[0] + '”' + (ra ? ' (' + ra + ')' : '') + ' and “' + h.b[0] + '”' + (rb ? ' (' + rb + ')' : '') +
+      ' are one Hebrew word' + (h.x ? ', ' + h.x : '') + ' (' + h.id + ').';
   }
+  const ra = tpVerseList(r, h.va), rb = tpVerseList(r, h.vb);
+  return '“' + h.w + '” is in both ' + r.a + (ra ? ' (' + ra + ')' : '') + ' and ' + r.b + (rb ? ' (' + rb + ')' : '') + '.';
+}
+function tpSharedChips(r, opts = {}) {
+  const ins = !!opts.insert;
+  const tag = ins ? 'button type="button"' : 'span';
+  const end = ins ? 'button' : 'span';
+  const dat = (t) => (ins ? ' data-ins="' + attrEsc(t) + '"' : '');
+  const tip = (t) => (ins ? 'Tap to put in your box: ' + t : t);
+  const bits = r.heb.map((h) => {
+    const why = 'Same Hebrew word (' + h.id + (h.x ? ' ' + h.x : '') + '), different English: ' + h.a.join(', ') + ' in ' + r.a + '; ' + h.b.join(', ') + ' in ' + r.b;
+    return '<' + tag + ' class="tp-sh-w tp-sh-heb' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, h, true)) + ' title="' + attrEsc(tip(why)) + '">' +
+      escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></' + end + '>';
+  }).concat((r.engV || r.eng.map((w) => ({ w, va: [], vb: [] }))).map((e) => '<' + tag + ' class="tp-sh-w' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, e, false)) +
+    (ins ? ' title="' + attrEsc(tip(tpChipSentence(r, e, false))) + '"' : '') + '>' + escapeHtml(e.w) + '</' + end + '>'));
+  return bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>';
+}
+// Put a chip's sentence into a text box where the cursor is (at the end when it was never in it).
+function tpInsertAt(ta, text) {
+  if (!ta || !text) return;
+  const v = ta.value;
+  const had = ta._tpSel;
+  let at = had != null ? Math.min(had, v.length) : v.length;
+  const before = v.slice(0, at), after = v.slice(at);
+  const pre = !before || /\s$/.test(before) ? '' : ' ';
+  const post = !after || /^\s/.test(after) ? '' : ' ';
+  ta.value = before + pre + text + post + after;
+  at = (before + pre + text).length;
+  ta._tpSel = at;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  try { ta.focus({ preventScroll: true }); ta.setSelectionRange(at, at); } catch (_) {}
+  showAppStatus('Put in your box: ' + text, 'ok');
+}
+// Keep where the cursor was in a box, so a chip tapped later goes there.
+function tpTrackCursor(ta) {
+  if (!ta || ta._tpTrack) return;
+  ta._tpTrack = true;
+  const keep = () => { ta._tpSel = ta.selectionStart; };
+  ['keyup', 'click', 'input', 'select', 'blur'].forEach((ev) => ta.addEventListener(ev, keep));
 }
 // v8.14.2: the same line in Guided, under each pair's heading: "A / A′ share: …".
 async function gdcSharedLines(book, chapter, s) {
@@ -26241,6 +26309,8 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     body.innerHTML = html;
     body.scrollTop = top;
     const ta = $('.tp-text', body);
+    tpTrackCursor(ta);
+    $$('.tp-shared .tp-sh-ins', body).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins); });
     ta.addEventListener('input', () => save({ text: ta.value }));
     ta.addEventListener('blur', () => save({ text: ta.value }, true));
     const pt = $('.tp-point', body);
@@ -28732,7 +28802,7 @@ function gdcFocus(overlay, real, opts) {
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
     '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><p class="gfx-q"></p>' +
-    '<textarea class="gfx-text" rows="6"></textarea><div class="gfx-refs" hidden></div>' +
+    '<textarea class="gfx-text" rows="6"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button>' +
@@ -28853,7 +28923,38 @@ function gdcFocus(overlay, real, opts) {
     if (opts.summary && abWas === false && ab.querySelector(':scope > details')) ab.querySelector(':scope > details').open = false;
     paintWords(r);
     paintRefs();
+    paintShared(r);
   };
+  // v8.14.3: the words the pair shares, under the box: tap one to put a sentence with its verses in it.
+  tpTrackCursor(ta);
+  let shSeq = 0;
+  async function paintShared(r) {
+    const box = $('.gfx-shared', ov);
+    if (!box) return;
+    ta._tpSel = null;
+    const seq = ++shSeq;
+    const d = (r && r.dataset) || {};
+    const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+    const book = chapterStudyBook();
+    let labs = null;
+    if (sx && Array.isArray(sx.groups)) {
+      if (d.kind === 'group') labs = (sx.groups[Number(d.gi)] || {}).labels || null;
+      else if (d.kind === 'el' && sx.elements && sx.elements[Number(d.ei)]) {
+        const l = sx.elements[Number(d.ei)].label;
+        labs = (sx.groups.find((g) => (g.labels || []).includes(l)) || {}).labels || null;
+      }
+    }
+    if (opts.summary || !labs || labs.length < 2 || !book) { box.innerHTML = ''; return; }
+    const map = await gdcSharedLines(book, chapterStudy && chapterStudy.chapter, sx).catch(() => new Map());
+    if (seq !== shSeq || !ov.isConnected) return;
+    const res = map.get(labs.join(' / '));
+    if (!res) { box.innerHTML = ''; return; }
+    const wasOpen = box.querySelector('details') ? box.querySelector('details').open : true;
+    box.innerHTML = '<details class="tp-shared gfx-shared-d"' + (wasOpen ? ' open' : '') + '><summary>The words ' + escapeHtml(res.label) + ' share</summary>' +
+      '<p class="tp-note"><b>Tap a word</b> to put a sentence with its verses in your box, where your cursor is.</p>' +
+      '<p>' + tpSharedChips(res, { insert: true }) + '</p></details>';
+    $$('.tp-sh-ins', box).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins); });
+  }
   // v8.12.0: the verses named in this box, checked as you write (see ref-check.js).
   let rcT = 0, rcSeq = 0;
   async function paintRefs() {

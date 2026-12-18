@@ -6876,3 +6876,10 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .tp-sh-heb small { opacity: .75; }
 /* v8.14.2: the words each pair shares, under each pair in Guided */
 .gdc-shared { margin: 4px 8px 6px; font-size: .92em; line-height: 1.9; }
+/* v8.14.3: tap a shared word to put a sentence in your box */
+button.tp-sh-ins { border: 1px solid transparent; color: inherit; font: inherit; font-size: .92em; cursor: pointer; }
+button.tp-sh-ins:hover, button.tp-sh-ins:focus-visible { border-color: currentColor; }
+.gfx-shared .tp-shared { margin: 8px 0; }
+.gfx-shared p { margin: 4px 0; line-height: 1.9; }
+button.tp-sh-ins { background: rgba(120,120,120,.15); padding: 2px 9px; margin: 2px; border-radius: 10px; min-height: 0; }
+button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }

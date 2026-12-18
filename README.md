@@ -1,3 +1,10 @@
+## New in 8.14.3 — Tap a shared word to put it in your box
+
+- **Tap a shared word, and a sentence with its verses goes into your box** where your cursor is. A gold chip gives: “stirred up” (Ezra 1:1) and “raised” (Ezra 1:5) are one Hebrew word, `uwr (H5782). A word chip gives: “go up” is in both B (Ezra 1:3) and B′ (Ezra 1:5).
+- **On the Teaching point page** it goes into the teaching point box.
+- **In Guided**, each pair’s writing boxes (A, A′ and “A / A′ together”) now show that pair’s shared words under the box, ready to tap.
+- The verse numbers and the Strong’s number come from the text, and Check your writing reads them like any other reference. It is ordinary text: reword it or delete it as you like.
+
 ## New in 8.14.2 — The shared words in Guided too
 
 - **Guided now shows the words each pair shares** right under each pair’s heading, for example “A / A′ share: stirred up / raised H5782 `uwr, spirit”. It is the same line as on the Teaching point page, so you see the evidence while you write about the pairs.
