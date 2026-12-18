@@ -6891,3 +6891,19 @@ button.tp-sh-ins.tp-sh-heb { background: rgba(200,150,40,.28); }
 .panel.gdc-panel.study-finding > .gdc-body { display: none; }
 .panel.gdc-panel.study-finding > .gdc-find { flex: 1 1 auto; min-height: 16rem; display: flex; flex-direction: column; }
 .panel.gdc-panel.study-finding .gdc-find-res { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 1rem; }
+/* v8.15.0: Fixes to make, at the top of Guided */
+.gdc-fixes { border: 1px solid #c9a227; border-radius: 10px; margin: 0.4rem 0 0.8rem; }
+.gdc-fixes.gdc-gdone { border-color: #2e8b57; }
+.fx-intro { margin: 0.4rem 0.8rem; color: var(--text-dim); font-size: 0.92rem; }
+.fx-row { padding: 0.55rem 0.8rem; border-top: 1px solid rgba(255,255,255,0.08); }
+.fx-top { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.fx-n { font-weight: 700; min-width: 1.4rem; }
+.fx-box { font-weight: 600; flex: 1 1 auto; }
+.fx-st { font-size: 0.85rem; color: #e0b84a; }
+.fx-done .fx-st { color: #5fbf7f; }
+.fx-done .fx-box { opacity: 0.75; }
+.fx-why { margin: 0.2rem 0 0.2rem 1.9rem; font-size: 0.9rem; color: var(--text-dim); font-style: italic; }
+.fx-new { margin: 0.2rem 0 0.3rem 1.9rem; font-size: 0.95rem; }
+.fx-new span { color: var(--text-dim); font-size: 0.85rem; }
+.fx-btns { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-left: 1.9rem; }
+.fx-btns button, .fx-remove { min-width: 0; width: auto; font-size: 0.88rem; min-height: 32px; padding: 0.25rem 0.7rem; }

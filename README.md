@@ -1,3 +1,9 @@
+## New in 8.15.0 — Fixes to make, at the top of Guided
+
+- **A list of fixes can be sent to the app by a link.** It shows at the top of Guided as “📝 Fixes to make”, kept on this device.
+- **Each fix names its box**, says why, and shows the new words. **✍️ Put it in** shows what is in the box now and the new words, and after you say yes changes **that box only**, even when the same words are in another box too. **Go** opens the box to change it yourself. **↶ Undo** puts it back.
+- **A fix ticks itself** when its box has the new words, or no longer has the words to change (you fixed it your own way). **Skip** sets one aside. When all are done, ✅ Wrap up brings your General Note up to date, and the list can be removed.
+
 ## New in 8.14.4 — Find results always reach the bottom
 
 - **Find in Guided and Word study: every result can be scrolled to**, however short the screen. While Find lists results, they take the room the checklist had, and the checklist comes back when you clear Find. The window itself also scrolls when the bars at the top take up the room.

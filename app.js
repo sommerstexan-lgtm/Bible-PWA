@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.14.4';
+const APP_VERSION = '8.15.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29649,6 +29649,138 @@ function attachStudyFind(ov, overlay, onGo, opts) {
   if (overlay._gdcFind) { fin.value = overlay._gdcFind; if (!(opts && opts.quiet)) run(); }
   ov._findRun = run;
 }
+// v8.15.0: Fixes to make: a list of changes for this chapter's boxes, shown at the top of Guided.
+// It comes in by a link (…/#fixes=…), is kept on this device, and each fix is checked against
+// the box it names: done when the box has the new words, or no longer has the words to change.
+const FIX_KEY = (k) => 'kjv-study-fixes:' + k;
+function studyFixesLoad(k) { try { return JSON.parse(localStorage.getItem(FIX_KEY(k)) || 'null'); } catch (_) { return null; } }
+function studyFixesSave(k, v) { try { if (v) localStorage.setItem(FIX_KEY(k), JSON.stringify(v)); else localStorage.removeItem(FIX_KEY(k)); } catch (_) {} }
+function studyFixesImportFromHash() {
+  const h = String(location.hash || '');
+  if (!h.startsWith('#fixes=')) return;
+  try {
+    const b64 = h.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    if (!data || !data.key || !Array.isArray(data.fixes) || !data.fixes.length) throw new Error('empty');
+    const old = studyFixesLoad(data.key);
+    studyFixesSave(data.key, { title: data.title || 'Fixes to make', fixes: data.fixes, state: (old && old.title === data.title && old.state) || {} });
+    setTimeout(() => showAppStatus('📝 ' + data.fixes.length + ' fixes added to Guided for ' + (data.label || data.key) + ': open the chapter and Guided study.', 'ok'), 2500);
+  } catch (_) {
+    setTimeout(() => showAppStatus('That fixes link could not be read.', 'todo'), 2500);
+  }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+}
+const fixNorm = (t) => String(t || '').toLowerCase().replace(/[‘’`′]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+function studyFixState(fix, boxes) {
+  const cands = boxes.filter((b) => fixNorm(b.where).startsWith(fixNorm(fix.box)));
+  const withNew = cands.find((b) => fixNorm(b.text).includes(fixNorm(fix.text)));
+  const withOld = cands.find((b) => fixNorm(b.text).includes(fixNorm(fix.find)));
+  if (withOld && !(withNew && fixNorm(fix.text).includes(fixNorm(fix.find)))) return { st: 'todo', box: withOld, cands };
+  if (withNew) return { st: 'fixed', box: withNew, cands };
+  if (cands.length) return { st: 'changed', box: cands[0], cands };
+  return { st: 'nobox', box: null, cands };
+}
+// Put new text in one box (only that box), the whole box. b is a box from rcStudyBoxes.
+async function studySetBox(overlay, b, text) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy || !b) return false;
+  const go = b.it && b.it.go;
+  if (go === 'summary') {
+    const i = (b.it.summaryPis || [])[0];
+    const prevView = chapterStudy.view;
+    await switchChapterStudyView(overlay, 'summary');
+    const ta = overlay.querySelector('#cs-body textarea.cs-answer[data-i="' + i + '"]');
+    if (!ta) { if (prevView !== chapterStudy.view) await switchChapterStudyView(overlay, prevView); return false; }
+    ta.value = text;
+    await saveChapterStudySummary(overlay);
+    if (prevView !== chapterStudy.view) await switchChapterStudyView(overlay, prevView);
+    return true;
+  }
+  if (go && go.kind === 'wsg') {
+    const list = await wsLoad(book.id, chapterStudy.chapter).catch(() => []);
+    const e = (list || []).find((x) => x.id === go.id);
+    if (!e) return false;
+    if (go.label && e.whyBy && go.label in e.whyBy) e.whyBy[go.label] = text;
+    else e.why = text;
+    await wsSave(book.id, chapterStudy.chapter, list);
+  } else {
+    const sd = studyEnsureDraft(overlay);
+    if (!sd) return false;
+    if (go === 'teaching' || go === 'point') { sd.teaching = sd.teaching || {}; sd.teaching[go === 'teaching' ? 'text' : 'point'] = text; }
+    else if (go && go.kind === 'el' && sd.elements[go.ei]) { const a = sd.elements[go.ei].answers || (sd.elements[go.ei].answers = []); a[go.pis[0]] = text; }
+    else if (go && go.kind === 'sub') { const a = (sd.partAnswers = sd.partAnswers || {})[go.label] || (sd.partAnswers[go.label] = []); a[go.pis[0]] = text; }
+    else if (go && go.kind === 'group' && sd.groups[go.gi]) { const a = sd.groups[go.gi].answers || (sd.groups[go.gi].answers = []); a[go.pis[0]] = text; }
+    else if (go && go.kind === 'ppair') { const a = (sd.partPairAnswers = sd.partPairAnswers || {})[go.pk] || (sd.partPairAnswers[go.pk] = []); a[go.pis[0]] = text; }
+    else return false;
+    chapterStudy.structDirty = true;
+    await flushStructureAnalysis(overlay);
+  }
+  try { await paintChapterStudyBody(overlay); } catch (_) {}
+  return true;
+}
+async function studyFixesHtml(overlay, key, openSet) {
+  const data = studyFixesLoad(key);
+  if (!data || !data.fixes || !data.fixes.length) return { html: '', rows: [] };
+  const boxes = await rcStudyBoxes(overlay, { words: true });
+  const st = data.state || {};
+  const rows = data.fixes.map((f, k) => {
+    const r = studyFixState(f, boxes);
+    const skip = !!(st[k] && st[k].skip);
+    return Object.assign({ f, k, skip, undo: st[k] && st[k].old != null && r.st === 'fixed' }, r, { done: r.st === 'fixed' || r.st === 'changed' || skip });
+  });
+  const nDone = rows.filter((r) => r.done).length;
+  const all = nDone === rows.length;
+  const isOpen = openSet.fixes !== undefined ? openSet.fixes : !all;
+  const stTxt = (r) => r.skip ? 'skipped' : r.st === 'fixed' ? '✓ fixed' : r.st === 'changed' ? '✓ changed by you' : r.st === 'nobox' ? 'box not found: use Find' : 'to fix';
+  const html = '<div class="gdc-group gdc-fixes' + (all ? ' gdc-gdone' : '') + '"><button type="button" class="gdc-gh" data-g="fixes" aria-expanded="' + isOpen + '">' +
+    (isOpen ? '▾ ' : '▸ ') + '📝 ' + escapeHtml(data.title || 'Fixes to make') + '<span class="gdc-gn">' + (all ? '✓ all done' : nDone + ' of ' + rows.length) + '</span></button>' +
+    (isOpen ? '<p class="fx-intro">Each fix names its box. <b>Put it in</b> shows what is there now and the new words, then changes that box only. <b>Go</b> opens the box to change it yourself. A fix ticks itself when its box is done.</p>' +
+      rows.map((r) => '<div class="fx-row' + (r.done ? ' fx-done' : '') + '" data-k="' + r.k + '">' +
+        '<div class="fx-top"><span class="fx-n">' + (r.done ? '✓' : (r.k + 1)) + '</span><span class="fx-box">' + escapeHtml(r.f.box) + '</span><span class="fx-st">' + escapeHtml(stTxt(r)) + '</span></div>' +
+        (r.f.why ? '<p class="fx-why">' + escapeHtml(r.f.why) + '</p>' : '') +
+        (r.done ? '' : '<p class="fx-new"><span>New words:</span> ' + escapeHtml(r.f.text) + '</p>') +
+        '<div class="fx-btns">' +
+          (r.st === 'todo' && !r.skip ? '<button type="button" class="fx-put">✍️ Put it in</button>' : '') +
+          (r.box ? '<button type="button" class="fx-go">Go</button>' : '') +
+          (r.undo ? '<button type="button" class="fx-undo">↶ Undo</button>' : '') +
+          (r.st === 'todo' || r.st === 'nobox' || r.skip ? '<button type="button" class="fx-skip">' + (r.skip ? 'Unskip' : 'Skip') + '</button>' : '') +
+        '</div></div>').join('') +
+      (all ? '<p class="fx-intro">All done. Tap <b>✅ Wrap up</b> (top) to bring your General Note up to date. <button type="button" class="fx-remove">Remove this list</button></p>' : '')
+    : '') + '</div>';
+  return { html, rows, data };
+}
+function studyFixesWire(ov, overlay, key, fx, repaint) {
+  if (!fx || !fx.rows.length) return;
+  const rowOf = (el) => fx.rows[Number(el.closest('.fx-row').dataset.k)];
+  const setState = (k, v) => { const d = studyFixesLoad(key); if (!d) return; d.state = d.state || {}; d.state[k] = Object.assign({}, d.state[k] || {}, v); studyFixesSave(key, d); };
+  const after = async () => { if (ov._afterReplace) ov._afterReplace(); await repaint(); };
+  ov.querySelectorAll('.fx-put').forEach((b) => { b.onclick = async () => {
+    const r = rowOf(b);
+    if (!r.box) return;
+    const cut = (t) => (t.length > 400 ? t.slice(0, 398) + '…' : t);
+    if (!confirm('Change “' + r.box.where + '”?\n\nNow:\n' + cut(r.box.text) + '\n\nNew:\n' + r.f.text + '\n\nOnly this box changes. You can Undo.')) return;
+    const old = r.box.text;
+    if (await studySetBox(overlay, r.box, r.f.text)) { setState(r.k, { old, where: r.box.where }); showAppStatus('Fixed: ' + r.box.where, 'ok'); await after(); }
+    else showAppStatus('That box could not be changed here: tap Go and change it there.', 'todo');
+  }; });
+  ov.querySelectorAll('.fx-undo').forEach((b) => { b.onclick = async () => {
+    const r = rowOf(b);
+    const d = studyFixesLoad(key);
+    const old = d && d.state && d.state[r.k] && d.state[r.k].old;
+    if (old == null || !r.box) return;
+    if (await studySetBox(overlay, r.box, old)) { setState(r.k, { old: null }); showAppStatus('Put back as it was: ' + r.box.where, 'ok'); await after(); }
+  }; });
+  ov.querySelectorAll('.fx-go').forEach((b) => { b.onclick = async () => {
+    const r = rowOf(b);
+    if (!r.box) return;
+    ov.remove();
+    await gdcGo(overlay, Object.assign({}, r.box.it, { back: () => openGuidedChecklist(overlay) }));
+  }; });
+  ov.querySelectorAll('.fx-skip').forEach((b) => { b.onclick = async () => { const r = rowOf(b); setState(r.k, { skip: !r.skip }); await repaint(); }; });
+  const rm = ov.querySelector('.fx-remove');
+  if (rm) rm.onclick = async () => { if (confirm('Remove the fixes list from Guided? Your boxes stay as they are.')) { studyFixesSave(key, null); await repaint(); } };
+}
 async function openGuidedChecklist(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -29721,7 +29853,9 @@ async function openGuidedChecklist(overlay) {
       const r = /^u:/.test(g.id) && shared.get(String(g.title).replace(/ — the center$/, ''));
       return r ? '<p class="gdc-shared"><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r) + '</p>' : '';
     };
-    body.innerHTML = m.groups.map((g) => {
+    const fx = await studyFixesHtml(overlay, key, openSet).catch(() => ({ html: '', rows: [] }));
+    if (!ov.isConnected) return;
+    body.innerHTML = fx.html + m.groups.map((g) => {
       const isOpen = openSet[g.id] !== undefined ? openSet[g.id] : !(g.total && g.done === g.total);
       return '<div class="gdc-group' + (g.total && g.done === g.total ? ' gdc-gdone' : '') + '"><button type="button" class="gdc-gh" data-g="' + attrEsc(g.id) + '" aria-expanded="' + isOpen + '">' +
         (isOpen ? '▾ ' : '▸ ') + escapeHtml(g.title) + (g.total ? '<span class="gdc-gn">' + (g.done === g.total ? '✓ done' : g.done + ' of ' + g.total) + '</span>' : '') + '</button>' +
@@ -29747,6 +29881,7 @@ async function openGuidedChecklist(overlay) {
     body.querySelectorAll('.gdc-gh').forEach((b) => {
       b.onclick = () => { openSet[b.dataset.g] = b.getAttribute('aria-expanded') !== 'true'; paint(); };
     });
+    studyFixesWire(ov, overlay, key, fx, paint);
     body.querySelectorAll('.gdc-chk:not([disabled])').forEach((b) => {
       b.onclick = async () => {
         const it = items[Number(b.dataset.k)];
@@ -36962,3 +37097,5 @@ function openCollectedVerses(opts = {}) {
   setTimeout(() => { try { if (!collectedVerses().length || keep) refInput.focus(); } catch (_) {} }, 60);
   return overlay;
 }
+// v8.15.0: a fixes list sent by link (#fixes=…).
+try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { try { studyFixesImportFromHash(); } catch (_) {} }); } catch (_) {}
