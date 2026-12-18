@@ -1,3 +1,7 @@
+## New in 8.13.4 — Guided fills the screen
+
+- **Guided now opens full screen**, so its list and Find's results have room to scroll. On a wide screen its content stays a readable width in the middle. Check your writing opens the same way.
+
 ## New in 8.13.3 — Find in Guided
 
 - **🔍 Find in what you wrote**, under the title of Guided: type a word or phrase and every box of the study that has it is listed, with the words marked. **Go** opens that box with the words selected, ready to change, and brings you back to Guided with your search still there. It reaches every box, also the ones Lean does not list (Connects, Still open).

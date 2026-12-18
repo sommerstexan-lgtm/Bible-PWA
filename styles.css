@@ -5956,7 +5956,13 @@ button.ws-ed-fold { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bor
 .gdc-bar-next { overflow: hidden; text-overflow: ellipsis; max-width: 60vw; padding: 0 0.3rem; }
 .gdc-bar-go { background: var(--accent); color: #111; border: none; font-weight: 700; }
 .gdc-bar .gdc-st { opacity: 0.7; font-size: 0.8rem; margin-left: 0.2rem; }
-.panel.gdc-panel { display: flex; flex-direction: column; width: min(720px, 96vw); max-width: 96vw; max-height: calc(var(--app-h) * 0.92); max-height: calc(var(--app-h) * 0.92); padding: 0; overflow: hidden; }
+/* v8.13.4: Guided fills the screen, so the list and Find's results get the room. Its content stays a
+   readable width in the middle of a wide screen. */
+.panel.gdc-panel { display: flex; flex-direction: column; width: 100vw; max-width: 100vw; height: var(--app-h); max-height: var(--app-h); border-radius: 0; padding: 0; overflow: hidden; --gdc-side: max(0.9rem, calc((100vw - 960px) / 2)); }
+.overlay.gdc-overlay { padding: 0; }
+.gdc-panel > .gdc-head { padding-left: var(--gdc-side); padding-right: var(--gdc-side); }
+.gdc-panel > .gdc-rc, .gdc-panel > .gdc-find { padding-left: var(--gdc-side); padding-right: var(--gdc-side); }
+.gdc-panel > .gdc-body { padding-left: calc(var(--gdc-side) - 0.3rem); padding-right: calc(var(--gdc-side) - 0.3rem); }
 .gdc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; padding: 0.7rem 0.9rem 0.6rem; border-bottom: 1px solid var(--border); }
 .gdc-title { margin: 0; font-size: 1.15rem; flex: 1 1 auto; }
 .gdc-count { font-weight: 700; color: var(--success); white-space: nowrap; }
@@ -6831,7 +6837,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gdc-rc { padding: 0 1rem; }
 .gdc-find { padding: 0.3rem 1rem 0.2rem; }
 .gdc-find-in { width: 100%; font-size: 16px; padding: 0.55rem 0.75rem; border-radius: 8px; }
-.gdc-find-res { max-height: 45vh; overflow-y: auto; margin-top: 0.4rem; }
+.gdc-find-res { max-height: 50vh; overflow-y: auto; margin-top: 0.4rem; }
 .gdc-find-n, .gdc-find-none { margin: 0.2rem 0; color: var(--text-dim); font-size: 0.9rem; }
 .gdc-find-hit { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; padding: 0.45rem 0.2rem; border-bottom: 1px solid rgba(255,255,255,0.08); }
 .gdc-find-hit p { margin: 0.15rem 0 0; font-size: 0.92rem; color: var(--text-dim); }
