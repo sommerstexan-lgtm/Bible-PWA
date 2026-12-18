@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.7';
+const APP_VERSION = '8.13.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29224,8 +29224,10 @@ function attachStudyFind(ov, overlay, onGo, opts) {
       let at = t.indexOf(nq), len = nq.length;
       if (at < 0 && words.length > 1 && words.every((x) => t.includes(x))) { at = t.indexOf(words[0]); len = words[0].length; }
       if (at < 0 && !(w.includes(nq) || words.every((x) => (w + ' ' + t).includes(x)))) return;
-      hits.push({ b, at, len, q: at < 0 ? '' : (len === nq.length ? nq : words[0]) });
+      hits.push({ b, at, len, q: at < 0 ? '' : (len === nq.length ? nq : words[0]), exact: at >= 0 && len === nq.length || w.includes(nq) });
     });
+    // v8.13.8: the exact phrase first and only: words found apart are listed only when no box has the phrase.
+    if (hits.some((h) => h.exact)) for (let i = hits.length - 1; i >= 0; i--) if (!hits[i].exact) hits.splice(i, 1);
     if (!hits.length) { fres.hidden = false; fres.innerHTML = '<p class="gdc-find-none">Not found in any box or key word of this study.</p>'; return; }
     const snip = (h) => {
       const t = h.b.text;

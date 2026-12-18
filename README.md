@@ -1,3 +1,7 @@
+## New in 8.13.8 — Find lists the exact phrase only
+
+- When a box has the exact words you typed, **Find lists only those boxes**. Boxes that merely have the same words scattered apart are listed only when no box has the phrase, so you don't open the wrong box by mistake.
+
 ## New in 8.13.7 — A way back from every window, and Find in Shape
 
 - **🧭 Back to Guided** at the top of **Word study** and the **Teaching point** whenever you opened them from Guided or from Find. It keeps what you wrote and returns you to where you were.
