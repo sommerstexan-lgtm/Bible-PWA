@@ -6846,3 +6846,6 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .rc-gbar-bad { color: #ffb74d; border: 1px solid rgba(255,183,77,0.7); background: rgba(255,183,77,0.08); font-weight: 600; }
 .rc-gbar-ok { color: #7bd88f; border: 1px solid rgba(123,216,143,0.4); }
 .rc-gbar-go { margin-left: 0.5rem; padding: 0.2rem 0.7rem; }
+/* v8.13.5: Teaching point opened from Guided: the way back */
+.tp-panel .tp-back { min-width: 0; width: auto; margin-left: auto; font-size: 0.95rem; padding: 0.45rem 0.9rem; }
+.tp-panel .tp-back[hidden] { display: none; }

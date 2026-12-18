@@ -1,3 +1,7 @@
+## New in 8.13.5 — Back to Guided from the Teaching point
+
+- **🧭 Back to Guided** at the top of the Teaching point window when you opened it from Guided (or from Find in Guided). It keeps what you wrote and takes you back with your search still there.
+
 ## New in 8.13.4 — Guided fills the screen
 
 - **Guided now opens full screen**, so its list and Find's results have room to scroll. On a wide screen its content stays a readable width in the middle. Check your writing opens the same way.

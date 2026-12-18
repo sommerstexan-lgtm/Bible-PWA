@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.13.4';
+const APP_VERSION = '8.13.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25864,6 +25864,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   tpHideReturn();
   if (tpOv && tpOv.isConnected && tpOv._key === key) {
     tpOv.classList.remove('is-minimized');
+    tpOv._setBack(tpOpts.back);
     document.body.appendChild(tpOv);
     await tpOv._paint();
     if (tpOpts.focus === 'point') tpOv._focusPoint();
@@ -25879,9 +25880,17 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   ov._key = key;
   ov.className = 'overlay center tp-overlay';
   ov.innerHTML = '<div class="panel gdc-panel wsg-panel tp-panel"><div class="gdc-head"><h2 class="gdc-title">🎯 Teaching point · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
+    '<button type="button" class="tp-back" hidden>🧭 Back to Guided</button>' +
     '<button type="button" class="wsg-min" aria-label="Minimize" title="Hide it — tap Teaching point to come back right here">–</button>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body tp-body"></div></div>';
   document.body.appendChild(ov);
+  // v8.13.5: opened from Guided (or its Find), a way back there, with what you wrote kept.
+  ov._setBack = (fn) => {
+    const b = $('.tp-back', ov);
+    b.hidden = !fn;
+    b.onclick = fn ? () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(() => { close(); fn(); }, 120); } : null;
+  };
+  ov._setBack(tpOpts.back);
   const body = $('.tp-body', ov);
   const hide = () => ov.classList.add('is-minimized');
   const close = () => { ov.remove(); if (tpOv === ov) tpOv = null; tpHideReturn(); };
@@ -28139,7 +28148,7 @@ async function gdcGo(overlay, it) {
     openWordStudyGuide(overlay, {});
     return;
   }
-  if (g === 'teaching') { openTeachingPoint(overlay); return; }
+  if (g === 'teaching') { openTeachingPoint(overlay, { back: it.back || (() => openGuidedChecklist(overlay)) }); return; }
   if (g && typeof g === 'object' && g.kind === 'vsch') { openVsChapter(overlay, { labels: g.labels, back: it.back }); return; }
   if (g === 'brackets') {
     const s = studyEnsureDraft(overlay) || overlay._csStruct;
@@ -28168,7 +28177,7 @@ async function gdcGo(overlay, it) {
     return;
   }
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
-  if (g === 'point') { openTeachingPoint(overlay, { focus: 'point' }); return; }
+  if (g === 'point') { openTeachingPoint(overlay, { focus: 'point', back: it.back || (() => openGuidedChecklist(overlay)) }); return; }
   if (g === 'wrap') { openWrapUp(overlay); return; }
   if (g === 'refcheck') { rcOpenCheck(overlay); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
