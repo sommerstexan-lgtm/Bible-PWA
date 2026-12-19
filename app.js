@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.1';
+const APP_VERSION = '8.21.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -32187,6 +32187,9 @@ async function openFindPhrase(sel) {
   const overlay = showOverlay('<div class="panel ph-panel"><div class="ph-head"><h2>🔎 “' + escapeHtml(say) + '”</h2>' +
     '<button type="button" class="close" aria-label="Close">×</button></div><div class="ph-body"><p class="ph-wait">Looking through the KJV…</p></div></div>');
   overlay.classList.add('ph-pop');
+  // The words are found: let go of the selection, so its 🔎 button does not sit over the card.
+  try { window.getSelection().removeAllRanges(); } catch (_) {}
+  document.querySelectorAll('.ph-float').forEach((x) => { x.hidden = true; });
   document.querySelectorAll('.wc-float').forEach((x) => { x.hidden = true; });
   overlay.style.zIndex = '10080'; // above the one-box writer and Word study
   const box = sel.own ? (glLastBox = { ta: sel.own.ta, at: sel.own.at }) : phBoxFor(sel.el);
@@ -32265,7 +32268,8 @@ async function openFindPhrase(sel) {
   });
   bindPuts(body, textOf);
   const lb = $('.ph-list', body);
-  if (lb) lb.onclick = () => put('“' + say + '” is also in ' + phCompact(others.map((h) => h.key)) + '.', false);
+  // v8.21.2: the list names every verse, so nothing is left to add: back to your note.
+  if (lb) lb.onclick = () => { put('“' + say + '” is also in ' + phCompact(others.map((h) => h.key)) + '.', false); if (putAny) close(); };
   const tb0 = $('.ph-tsk', body);
   if (!key && sel.choose && tb0) {
     // In more than one verse of this chapter: you say which.
