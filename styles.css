@@ -6710,7 +6710,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .gl-heb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 0.5rem; }
 .gl-heb-where { color: var(--text-dim); font-size: 0.9rem; margin-right: auto; }
 .gl-heb-use, .gl-heb-back { min-height: 40px; padding: 0.3rem 0.8rem; border-radius: 8px; font-weight: 600; }
-.gl-heb-use { background: #2e7d32; color: #fff; border: 0; }
+.gl-heb-use { background: #2e7d32 !important; color: #fff !important; border: 0; }
 .gl-heb-line { margin: 0 0 0.6rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--accent, #4fc3f7); background: rgba(255,255,255,0.04); border-radius: 6px; }
 .gl-occ-peek { margin: 0.2rem 0 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; }
 .tray-heb { margin-left: 0.4rem; }
@@ -6975,3 +6975,29 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .wc-pop button { width: auto; min-width: 0; min-height: 30px; padding: 0 0.6rem; margin: 0.1rem 0.15rem; border-radius: 999px; font-size: 0.82rem; }
 .wc-pop mark { background: rgba(245, 197, 66, 0.4); color: inherit; border-radius: 3px; }
 .wc-pop .gn-check-why { font-weight: 600; }
+
+/* v8.21.0: 🔎 Find this phrase */
+.ph-float { position: fixed; z-index: 20016; width: auto; min-width: 0; min-height: 34px; padding: 0.15rem 0.8rem; border-radius: 999px; font-size: 0.88rem; font-weight: 600;
+  border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); color: var(--accent, #4fc3f7); box-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+.ph-float[hidden] { display: none; }
+.ph-panel { max-width: 860px; }
+.ph-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
+.ph-head h2 { margin: 0; border: none; padding: 0; }
+.ph-head .close { float: none; min-width: 48px; min-height: 48px; font-size: 1.5rem; }
+.ph-where { color: var(--text-dim); margin: 0 0 0.6rem; }
+.ph-sec { margin: 1rem 0 0.4rem; font-size: 1.05rem; }
+.ph-src, .ph-note { color: var(--text-dim); font-weight: 400; font-size: 0.88rem; }
+.ph-hits { margin: 0.3rem 0 0; padding-left: 1.4rem; }
+.ph-hits li, .ph-tsk li { margin: 0 0 0.6rem; line-height: 1.55; }
+.ph-hits mark { background: rgba(255, 214, 0, 0.35); color: inherit; border-radius: 3px; }
+.ph-btns { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: 0.4rem; vertical-align: middle; }
+.ph-pop .ph-put, .ph-pop .ph-list { width: auto; min-width: 0; min-height: 32px; padding: 0.1rem 0.7rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; background: #2e7d32 !important; color: #fff !important; border: 0; }
+.ph-list { display: block; text-align: left; border-radius: 10px; padding: 0.4rem 0.8rem; margin: 0.2rem 0 0.5rem; line-height: 1.4; }
+.ph-tsk ul { margin: 0.2rem 0 0.6rem; padding-left: 1.2rem; }
+.ph-tsk-a { font-weight: 600; margin-top: 0.4rem; }
+.ph-tsk-r { display: inline; }
+.ph-tsk-r > summary { display: inline; cursor: pointer; color: var(--accent, #4fc3f7); }
+.ph-tsk-r[open] { display: block; }
+.ph-tsk-r p { margin: 0.2rem 0 0.2rem 0.8rem; }
+.ph-vn { color: var(--text-dim); font-size: 0.8rem; margin-right: 0.2rem; }
+.ph-none, .ph-wait { color: var(--text-dim); }

@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.20.1';
+const APP_VERSION = '8.21.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7242,7 +7242,7 @@ function wsEditor(box, o) {
         marks.forEach(([a, z]) => { outHtml = '<mark>' + escapeHtml(t.slice(a, z)) + '</mark>' + escapeHtml(t.slice(z, end)) + outHtml; end = a; });
         html = escapeHtml(t.slice(0, end)) + outHtml;
       }
-      return '<p><span class="ws-ed-vn">' + n + '</span> ' + html + '</p>';
+      return '<p' + (o.ck ? ' data-vk="' + attrEsc(o.ck + '.' + n) + '"' : '') + '><span class="ws-ed-vn">' + n + '</span> ' + html + '</p>';
     }).join('') + '<button type="button" class="ws-ed-fold" data-f="' + attrEsc(x.label) + '">Fold the verses ▴</button></div>';
   };
   const clipBtn = (x) => (o.verse && x.hits.length
@@ -31924,6 +31924,11 @@ document.addEventListener('selectionchange', () => {
   const t = document.activeElement;
   if (glLastBox && t === glLastBox.ta) glLastBox.at = t.selectionStart;
 });
+// v8.21.0: Chrome tells a box's cursor moves to the box, not always to the page: keep where the
+// cursor was as you type and when you leave the box, so ✍️ puts things there and not at the top.
+['keyup', 'click', 'input', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (glLastBox && e.target === glLastBox.ta) glLastBox.at = e.target.selectionStart;
+}, true));
 document.addEventListener('click', (e) => {
   const t = e.target;
   if (!t || !t.closest || e.defaultPrevented) return;
@@ -32078,6 +32083,223 @@ function glWordPopupOcc(overlay) {
     };
   });
 }
+// ---------- v8.21.0: 🔎 Find this phrase ----------
+// Select words in a verse shown over your study (Word study's verses, Guided, the one-box writer)
+// and 🔎 Find this phrase comes up under them. Its card lists (1) every other verse in the KJV with
+// those words, in Bible order, and (2) the verses the Treasury of Scripture Knowledge gives for the
+// verse they are in: for "as it is written in the law of Moses", what was written. ✍️ puts a verse
+// in the box you were writing in, where your cursor was; the card stays open for the next one, and
+// when it closes the cursor is right after what went in.
+let phTskAll = null;
+async function phTskFor(key) {
+  try { const pack = await storage.getTskPack(); if (pack && pack.verses && pack.verses[key]) return pack.verses[key]; } catch (_) {}
+  if (!phTskAll) {
+    try { const r = await fetch('./crossrefs-kjv-tsk.json', { cache: 'force-cache' }); if (r.ok) phTskAll = (await r.json()).verses || {}; } catch (_) {}
+  }
+  return (phTskAll && phTskAll[key]) || STARTER_TSK[key] || [];
+}
+function phRef(key) { const p = bible.parseKey(key); return narrBookName(p.bookId) + ' ' + p.chapter + ':' + p.verse; }
+// Verse keys as one short reference: Joshua 8:31–32; 23:6; 1 Kings 2:3.
+function phCompact(keys) {
+  const ps = keys.map((k) => bible.parseKey(k)).filter((p) => p && p.bookId);
+  let out = '', book = '', ch = -1, i = 0;
+  while (i < ps.length) {
+    let j = i;
+    while (j + 1 < ps.length && ps[j + 1].bookId === ps[i].bookId && ps[j + 1].chapter === ps[i].chapter && ps[j + 1].verse === ps[j].verse + 1) j++;
+    const p = ps[i];
+    const v = p.verse + (j > i ? '–' + ps[j].verse : '');
+    if (p.bookId !== book) out += (out ? '; ' : '') + narrBookName(p.bookId) + ' ' + p.chapter + ':' + v;
+    else if (p.chapter !== ch) out += '; ' + p.chapter + ':' + v;
+    else out += ', ' + v;
+    book = p.bookId; ch = p.chapter; i = j + 1;
+  }
+  return out;
+}
+function phWords(s) { return String(s || '').match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) || []; }
+function phRe(words) {
+  const esc = (w) => w.replace(/['’]/g, "['’]");
+  return new RegExp("(?<![A-Za-z'’])" + words.map(esc).join("[^A-Za-z]+") + "(?![A-Za-z'’])", 'gi');
+}
+// Every verse with the words, in Bible order. "law of Moses" is not "father in law of Moses".
+async function phSearch(words) {
+  const re = phRe(words);
+  const inLaw = /^law$/i.test(words[0]);
+  const out = [];
+  for (const [key, text] of await rcAllVerses()) {
+    re.lastIndex = 0;
+    const spans = [];
+    let m;
+    while ((m = re.exec(String(text)))) {
+      if (inLaw && /\bin\s+$/i.test(text.slice(0, m.index))) continue;
+      spans.push([m.index, m.index + m[0].length]);
+    }
+    if (spans.length) out.push({ key, text: String(text), spans });
+  }
+  return out.sort((a, b) => noteCanonRank(a.key) - noteCanonRank(b.key));
+}
+function phMarked(text, spans) {
+  let html = '', at = 0;
+  spans.forEach(([a, z]) => { html += escapeHtml(text.slice(at, a)) + '<mark>' + escapeHtml(text.slice(a, z)) + '</mark>'; at = z; });
+  return html + escapeHtml(text.slice(at));
+}
+// What was selected, without verse numbers or button words (🔊 Listen) caught in it.
+function phSelText(range) {
+  const frag = range.cloneContents();
+  frag.querySelectorAll('button, .ws-ed-vn, .gl-listen, sup, .vnum, .verse-num').forEach((x) => x.remove());
+  return frag.textContent || '';
+}
+// The verse the words were selected in, when the screen knows it.
+function phKeyAt(el) {
+  const v = el.closest('[data-vk]');
+  if (v) return v.dataset.vk;
+  const k = el.closest('[data-key]');
+  return k && /^[0-9a-z]+\.\d+\.\d+$/i.test(k.dataset.key) ? k.dataset.key : '';
+}
+function phBox() {
+  return glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
+}
+async function openFindPhrase(sel) {
+  const words = sel.words;
+  const say = words.join(' ');
+  document.querySelectorAll('.ph-pop').forEach((o) => closeOverlay(o));
+  const overlay = showOverlay('<div class="panel ph-panel"><div class="ph-head"><h2>🔎 “' + escapeHtml(say) + '”</h2>' +
+    '<button type="button" class="close" aria-label="Close">×</button></div><div class="ph-body"><p class="ph-wait">Looking through the KJV…</p></div></div>');
+  overlay.classList.add('ph-pop');
+  document.querySelectorAll('.wc-float').forEach((x) => { x.hidden = true; });
+  overlay.style.zIndex = '10080'; // above the one-box writer and Word study
+  const box = phBox();
+  let putAny = false;
+  const close = () => {
+    closeOverlay(overlay);
+    // Back in your box, the cursor right after what went in.
+    if (putAny && box && box.ta.isConnected) { try { box.ta.focus({ preventScroll: true }); box.ta.setSelectionRange(box.at, box.at); } catch (_) {} }
+  };
+  $('.close', overlay).onclick = close;
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const put = (text, block) => {
+    if (!box || !box.ta.isConnected) { showAppStatus('Tap in the box you are writing in first, then select the words again.', 'todo'); return; }
+    const ta = box.ta;
+    const at = Math.max(0, Math.min(ta.value.length, Number.isFinite(box.at) ? box.at : ta.value.length));
+    const before = ta.value.slice(0, at), after = ta.value.slice(at);
+    const ins = block
+      ? (before && !/\n$/.test(before) ? '\n' : '') + text + (after && !/^\n/.test(after) ? '\n' : '')
+      : (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+    ta.value = before + ins + after;
+    box.at = at + ins.length;
+    ta._tpSel = box.at;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    putAny = true;
+    showAppStatus('Put in your box: ' + (text.length > 70 ? text.slice(0, 70) + '…' : text), 'ok');
+  };
+  const body = $('.ph-body', overlay);
+  let hits = [];
+  try { hits = await phSearch(words); } catch (err) { console.error('Find this phrase:', err); }
+  if (!overlay.isConnected) return;
+  let key = sel.key;
+  if (!key) {
+    // Not told which verse: the one verse of the chapter you are studying that has the words.
+    const bid = chapterStudy ? chapterStudy.bookId : currentBookId;
+    const ch = Number(chapterStudy ? chapterStudy.chapter : currentChapter);
+    const here = hits.filter((h) => { const p = bible.parseKey(h.key); return p.bookId === bid && p.chapter === ch; });
+    if (here.length === 1) key = here[0].key;
+  }
+  const others = hits.filter((h) => h.key !== key);
+  const btn = (cls, k, label, title) => '<button type="button" class="ph-put ' + cls + '" data-k="' + attrEsc(k) + '" title="' + attrEsc(title) + '">' + label + '</button>';
+  const shown = others.slice(0, 200);
+  let html = '<p class="ph-where">' + (key ? 'Selected in <b>' + escapeHtml(phRef(key)) + '</b>. ' : '') +
+    (box ? '✍️ puts a verse in your box, where your cursor was' + (box.ta.value.slice(0, box.at || 0).trim() ? ' (after “…' + escapeHtml(box.ta.value.slice(Math.max(0, (box.at || 0) - 30), box.at || 0).trim()) + '”)' : '') + '.'
+      : 'To put verses in a box with ✍️: tap in the box you are writing in, then select the words again.') + '</p>';
+  html += '<h3 class="ph-sec">Where else the KJV says it (' + others.length + ' verse' + (others.length === 1 ? '' : 's') + ')</h3>';
+  if (!others.length) html += '<p class="ph-none">Nowhere else, word for word. Try fewer words.</p>';
+  else {
+    if (box) html += '<button type="button" class="ph-list" title="One line naming every verse below">✍️ Put the list in: “' + escapeHtml(say) + '” is also in ' + escapeHtml(phCompact(others.slice(0, 60).map((h) => h.key))) + (others.length > 60 ? ' …' : '') + '</button>';
+    html += '<ol class="ph-hits">' + shown.map((h) => '<li><b>' + escapeHtml(phRef(h.key)) + '</b> ' + phMarked(h.text, h.spans) +
+      (box ? '<span class="ph-btns">' + btn('ph-ref', h.key, '✍️ Reference', 'Put “' + phRef(h.key) + '” in your box') + btn('ph-words', h.key, '✍️ With the verse', 'Put the reference and the whole verse in your box') + '</span>' : '') + '</li>').join('') + '</ol>' +
+      (others.length > shown.length ? '<p class="ph-none">And ' + (others.length - shown.length) + ' more: add a word to narrow it.</p>' : '');
+  }
+  html += '<h3 class="ph-sec">' + (key ? 'What ' + escapeHtml(phRef(key)) + ' points to' : 'What the verse points to') + ' <span class="ph-src">(Treasury of Scripture Knowledge)</span></h3><div class="ph-tsk"><p class="ph-wait">' + (key ? 'Loading…' : 'Select the words in a verse shown with its number to see where it points.') + '</p></div>';
+  body.innerHTML = html;
+  const textOf = (k) => (hits.find((h) => h.key === k) || {}).text;
+  const bindPuts = (root, textFor) => $$('.ph-put', root).forEach((b) => {
+    b.onclick = async () => {
+      const ks = b.dataset.k.split('|');
+      const ref = phCompact(ks);
+      if (b.classList.contains('ph-ref')) { put('(' + ref + ')', false); return; }
+      const ts = [];
+      for (const k of ks) ts.push(textFor(k) || await verseTextAny(k) || '');
+      put(ref + ' “' + ts.join(' ').trim() + '”', true);
+    };
+  });
+  bindPuts(body, textOf);
+  const lb = $('.ph-list', body);
+  if (lb) lb.onclick = () => put('“' + say + '” is also in ' + phCompact(others.map((h) => h.key)) + '.', false);
+  if (!key) return;
+  const tsk = await phTskFor(key).catch(() => []);
+  const tb = $('.ph-tsk', body);
+  if (!tb || !overlay.isConnected) return;
+  if (!tsk.length) { tb.innerHTML = '<p class="ph-none">No cross-references for this verse.</p>'; return; }
+  // The notes on words you selected first.
+  const mine = new Set(words.map((w) => w.toLowerCase()).filter((w) => w.length > 2));
+  const shares = (g) => phWords(g.a).some((w) => mine.has(w.toLowerCase()));
+  const groups = tsk.slice().sort((a, b) => shares(b) - shares(a));
+  let out = '';
+  const texts = new Map();
+  for (const g of groups) {
+    let rows = '';
+    for (const r of g.r || []) {
+      let ks = [];
+      try { ks = ((await refsToVerseKeys(r)).keys || []).slice(0, 40); } catch (_) {}
+      if (!ks.length) continue;
+      for (const k of ks) texts.set(k, await verseTextAny(k) || '');
+      rows += '<li><details class="ph-tsk-r"><summary>' + escapeHtml(phCompact(ks)) + '</summary>' +
+        ks.map((k) => '<p><span class="ph-vn">' + escapeHtml(String(bible.parseKey(k).verse)) + '</span> ' + escapeHtml(texts.get(k)) + '</p>').join('') + '</details>' +
+        (box ? '<span class="ph-btns">' + btn('ph-ref', ks.join('|'), '✍️ Reference', 'Put “' + phCompact(ks) + '” in your box') +
+          (ks.length <= 3 ? btn('ph-words', ks.join('|'), '✍️ With the verse' + (ks.length > 1 ? 's' : ''), 'Put the reference and the verse text in your box') : '') + '</span>' : '') + '</li>';
+    }
+    if (rows) out += '<div class="ph-tsk-g"><div class="ph-tsk-a">On “' + escapeHtml(g.a) + '”</div><ul>' + rows + '</ul></div>';
+    if (!overlay.isConnected) return;
+  }
+  tb.innerHTML = out ? '<p class="ph-note">Tap a reference to read it. These are given for the whole verse, so not every one is about the words you selected.</p>' + out : '<p class="ph-none">No cross-references for this verse.</p>';
+  bindPuts(tb, (k) => texts.get(k));
+}
+// The button under the words you select.
+(() => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ph-float';
+  btn.textContent = '🔎 Find this phrase';
+  btn.title = 'Every other verse with these words, and where this verse points';
+  btn.hidden = true;
+  let cur = null, t = 0;
+  // Tapping it keeps the words selected and the box you were writing in as it was.
+  btn.addEventListener('pointerdown', (e) => e.preventDefault());
+  btn.addEventListener('mousedown', (e) => e.preventDefault());
+  btn.addEventListener('click', () => { const c = cur; btn.hidden = true; cur = null; if (c) openFindPhrase(c); });
+  const hide = () => { btn.hidden = true; cur = null; };
+  const check = () => {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { hide(); return; }
+    const r = sel.getRangeAt(0);
+    const c = r.commonAncestorContainer;
+    const host = c.nodeType === 1 ? c : c.parentElement;
+    if (!host || !host.closest('.overlay') || host.closest('textarea, input, select, .ph-pop')) { hide(); return; }
+    const words = phWords(phSelText(r));
+    if (!words.length || words.length > 12 || words.join('').length < 3) { hide(); return; }
+    const rects = r.getClientRects();
+    const last = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
+    if (!last || (!last.width && !last.height)) { hide(); return; }
+    cur = { words, key: phKeyAt(host) };
+    if (!btn.isConnected) document.body.appendChild(btn);
+    btn.hidden = false;
+    const w = btn.offsetWidth || 160, h = btn.offsetHeight || 34;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    btn.style.top = (last.bottom + 6 + h > vh ? Math.max(4, last.top - h - 6) : last.bottom + 6) + 'px';
+    btn.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, last.right - w / 2)) + 'px';
+  };
+  document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(check, 250); });
+  window.addEventListener('scroll', () => { if (!btn.hidden) check(); }, true);
+})();
 function narrListenPieces(pieces, title, missing) {
   if (!pieces.length) {
     showAppStatus(missing && missing.length ? 'Not loaded on this device: ' + missing.join(', ') + '.' : 'Nothing to read.', 'fail');
