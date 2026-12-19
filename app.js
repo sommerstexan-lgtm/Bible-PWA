@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.18.0';
+const APP_VERSION = '8.19.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26011,9 +26011,26 @@ async function openWrapUp(overlay) {
   document.body.appendChild(ov);
   const close = () => ov.remove();
   $('.gdc-close', ov).onclick = close;
-  $('.wrap-cancel', ov).onclick = close;
-  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
   const pt = $('.wrap-point', ov);
+  // v8.19.0: Not yet means not wrapped up yet, never "throw away what I wrote": the point as you
+  // left it is kept (for the Teaching point box and the next Wrap up). Only Wrap up and save wraps up.
+  const shownPoint = pt.value;
+  let wrapped = false;
+  const keepClose = async () => {
+    close();
+    if (wrapped || pt.value.trim() === shownPoint.trim()) return;
+    try {
+      const s2 = studyEnsureDraft(overlay);
+      if (!s2) return;
+      s2.teaching = Object.assign(tpData(s2), { point: pt.value.trim() });
+      chapterStudy.structDirty = true;
+      await flushStructureAnalysis(overlay);
+      showAppStatus('Kept your chapter’s point. ' + book.name + ' ' + chapter + ' is not wrapped up yet.', 'ok');
+    } catch (_) { showAppStatus('Could not keep your chapter’s point: it is offered back the next time you open Wrap up.', 'fail'); }
+  };
+  $('.wrap-cancel', ov).onclick = keepClose;
+  $('.gdc-close', ov).onclick = keepClose;
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) keepClose(); });
   const pn = $('.wrap-n', ov);
   const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : 'No point yet — you can wrap up without one and add it later in Chapter points.'; pn.classList.toggle('tp-point-over', n > 2); };
   pt.addEventListener('input', count);
@@ -26024,7 +26041,7 @@ async function openWrapUp(overlay) {
     const errs = found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0);
     if (!box || !errs) return;
     box.innerHTML = '<p class="rc-wrap">⚠ ' + errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing (a verse, a name, an unfinished sentence or a typing slip). <button type="button" class="rc-wrap-go">Check them first</button></p>';
-    $('.rc-wrap-go', box).onclick = () => { close(); rcOpenCheck(overlay); };
+    $('.rc-wrap-go', box).onclick = () => { keepClose(); rcOpenCheck(overlay); };
   }).catch(() => {});
   $('.wrap-go', ov).onclick = async () => {
     const btn = $('.wrap-go', ov);
@@ -26040,6 +26057,7 @@ async function openWrapUp(overlay) {
       const d = studyStepsData(overlay);
       d.wrapped = new Date().toISOString();
       await saveStudySteps(overlay);
+      wrapped = true;
       renderStudySteps(overlay);
       $('.gdc-body', ov).innerHTML = '<p class="wrap-done">✅ ' + escapeHtml(book.name + ' ' + chapter) + ' is wrapped up.</p>' +
         '<p class="wrap-intro">Saved to your General Note “' + escapeHtml(note.title) + '”' + (pt.value.trim() ? ', with the point at the top and in Chapter points.' : '.') + '</p>';
@@ -35248,6 +35266,87 @@ function openSubjectList(opts) {
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 
+// ----- Nothing you type is lost when a screen closes (v8.19.0) -----
+// Every box in a pop-up screen: as you type, a copy is kept on this device. If the screen closes
+// and the box was not saved, the next time that box opens it offers ↩ Bring it back. A box that
+// opens with what you typed (it was saved) drops the copy, and nothing shows.
+const DRAFT_KEY = 'kjv-drafts';
+function draftsLoad() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch (_) { return {}; } }
+function draftsSave(d) {
+  const now = Date.now();
+  const keys = Object.keys(d).filter((k) => now - (d[k].at || 0) < 14 * 864e5).sort((a, b) => d[b].at - d[a].at).slice(0, 150);
+  const out = {};
+  keys.forEach((k) => { out[k] = d[k]; });
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(out)); } catch (_) {}
+}
+function draftId(ta) {
+  const ov = ta.closest('.overlay');
+  if (!ov) return '';
+  const h = ov.querySelector('.gdc-title, h2');
+  // The one-box writer shows one box at a time in the same text box: which box it is, is part of its name.
+  const w = ov.querySelector('.gfx-where');
+  const title = ((h ? h.textContent : ov.className) + (w ? ' › ' + w.textContent : '')).replace(/\s+/g, ' ').trim().slice(0, 160);
+  const ch = chapterStudy ? chapterStudy.bookId + '.' + chapterStudy.chapter : '';
+  const sig = (t) => [...t.classList].filter((c) => !/^(go-here|gdc-flash|is-|gl-)/.test(c)).sort().join('.') + '|' + Object.keys(t.dataset).sort().map((k) => k + '=' + t.dataset[k]).join('&');
+  const me = sig(ta);
+  const idx = [...ov.querySelectorAll('textarea')].filter((t) => sig(t) === me).indexOf(ta);
+  return ch + '|' + title + '|' + me + '|' + idx;
+}
+document.addEventListener('input', (e) => {
+  const ta = e.target;
+  if (!ta || ta.tagName !== 'TEXTAREA' || ta.readOnly || !ta.closest('.overlay')) return;
+  const k = draftId(ta);
+  if (!k) return;
+  ta._draftKey = k;
+  const d = draftsLoad();
+  d[k] = { t: ta.value, at: Date.now(), closed: 0 };
+  draftsSave(d);
+}, true);
+function draftOffer(ta, k, x) {
+  if (ta.previousElementSibling && ta.previousElementSibling.classList.contains('draft-back')) return;
+  const short = x.t.replace(/\s+/g, ' ').trim();
+  ta.insertAdjacentHTML('beforebegin', '<div class="draft-back"><span>↩ You typed this here and it was not saved: “' + escapeHtml(short.length > 140 ? short.slice(0, 138) + '…' : short) + '”</span> ' +
+    '<button type="button" class="draft-yes">Bring it back</button> <button type="button" class="draft-no">No, let it go</button></div>');
+  const bar = ta.previousElementSibling;
+  bar.querySelector('.draft-yes').onclick = () => {
+    bar.remove();
+    ta.value = x.t;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.dispatchEvent(new Event('change', { bubbles: true }));
+    try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
+    showAppStatus('Brought back what you typed. It is saved as you go on.', 'ok');
+  };
+  bar.querySelector('.draft-no').onclick = () => { bar.remove(); const d = draftsLoad(); delete d[k]; draftsSave(d); };
+}
+function draftScan() {
+  const d = draftsLoad();
+  if (!Object.keys(d).length) return;
+  let changed = false;
+  document.querySelectorAll('.overlay textarea').forEach((ta) => {
+    if (ta._draftSeen || ta.readOnly) return;
+    ta._draftSeen = true;
+    const k = draftId(ta);
+    const x = k && d[k];
+    if (!x) return;
+    if (x.t.trim() === ta.value.trim()) { delete d[k]; changed = true; return; } // it was saved
+    if (x.closed && x.t.trim()) draftOffer(ta, k, x);
+  });
+  if (changed) draftsSave(d);
+}
+(() => {
+  let queued = false;
+  new MutationObserver((recs) => {
+    // A screen that closes: what was typed in it is marked, to be offered back if it was not saved.
+    const gone = [];
+    recs.forEach((r) => r.removedNodes.forEach((n) => { if (n.nodeType === 1 && !n.isConnected && n.querySelectorAll) n.querySelectorAll('textarea').forEach((ta) => { if (ta._draftKey) gone.push(ta); }); }));
+    if (gone.length) {
+      const d = draftsLoad();
+      gone.forEach((ta) => { d[ta._draftKey] = { t: ta.value, at: Date.now(), closed: Date.now() }; });
+      draftsSave(d);
+    }
+    if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; try { draftScan(); } catch (err) { console.error('Drafts:', err); } }); }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
 // ----- Bible dictionary at a tap (v8.18.0) -----
 // Easton's Bible Dictionary (1897, public domain): who a person was, what a title or an object was,
 // where a place was. Shown under the Hebrew in the word card, wherever you tap a word in the verses.

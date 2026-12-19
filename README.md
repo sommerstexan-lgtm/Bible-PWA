@@ -1,3 +1,9 @@
+## New in 8.19.0 — Closing a screen never loses what you typed
+
+- **Wrap up:** *Not yet*, × and tapping outside keep your chapter’s point as you left it (it is in the Teaching point box and the next Wrap up). Only *Wrap up and save* wraps the chapter up.
+- **Every box in every pop-up screen:** as you type, a copy is kept on this device. If a screen closes without saving a box, the next time that box opens it shows **↩ Bring it back** with what you typed (or *No, let it go*). A box that was saved shows nothing. In the one-box writer the copy belongs to the box you were in, never to the next one. Copies are kept 14 days.
+- Checked by typing and closing with ×: Teaching point, the chapter’s point, Wrap up (all three ways), a section box in the one-box writer, the Key verse box, a word note. Each keeps what was typed.
+
 ## New in 8.18.0 — A Bible dictionary at a tap
 
 - **Easton’s Bible Dictionary** (1897) is in the word card: tap a word in any verse panel (the section boxes, Key verse, Teaching point, Wrap up, word notes) and, under the short meaning, its entry tells who, what or where: Tirshatha, Urim, Nethinims, Zerubbabel. An entry that only points elsewhere (Urim: “See THUMMIM”) brings that entry with it. Long entries open in full with **Read the whole entry**.
