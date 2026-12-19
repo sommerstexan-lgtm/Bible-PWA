@@ -31918,16 +31918,17 @@ function glWordAt(ev, block) {
 let glLastBox = null;
 document.addEventListener('focusin', (e) => {
   const t = e.target;
-  if (t && t.tagName === 'TEXTAREA' && t.closest('.overlay') && !t.closest('.gl-heb-pop')) glLastBox = { ta: t, at: t.selectionStart };
+  // v8.21.1: every box you can write in, on the main page too.
+  if (t && t.tagName === 'TEXTAREA' && !t.readOnly && !t.disabled && !t.closest('.gl-heb-pop, .ph-pop')) glLastBox = { ta: t, at: t.selectionStart };
 });
 document.addEventListener('selectionchange', () => {
   const t = document.activeElement;
-  if (glLastBox && t === glLastBox.ta) glLastBox.at = t.selectionStart;
+  if (glLastBox && t === glLastBox.ta) glLastBox.at = t.selectionEnd;
 });
 // v8.21.0: Chrome tells a box's cursor moves to the box, not always to the page: keep where the
 // cursor was as you type and when you leave the box, so ✍️ puts things there and not at the top.
 ['keyup', 'click', 'input', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => {
-  if (glLastBox && e.target === glLastBox.ta) glLastBox.at = e.target.selectionStart;
+  if (glLastBox && e.target === glLastBox.ta) glLastBox.at = e.target.selectionEnd;
 }, true));
 document.addEventListener('click', (e) => {
   const t = e.target;
@@ -32188,7 +32189,7 @@ async function openFindPhrase(sel) {
   overlay.classList.add('ph-pop');
   document.querySelectorAll('.wc-float').forEach((x) => { x.hidden = true; });
   overlay.style.zIndex = '10080'; // above the one-box writer and Word study
-  const box = phBoxFor(sel.el);
+  const box = sel.own ? (glLastBox = { ta: sel.own.ta, at: sel.own.at }) : phBoxFor(sel.el);
   let putAny = false;
   const close = () => {
     closeOverlay(overlay);
@@ -32209,7 +32210,9 @@ async function openFindPhrase(sel) {
     ta.value = before + ins + after;
     box.at = at + ins.length;
     ta._tpSel = box.at;
+    try { ta.setSelectionRange(box.at, box.at); } catch (_) {} // so the box's own listeners keep this spot
     ta.dispatchEvent(new Event('input', { bubbles: true }));
+    box.at = at + ins.length;
     putAny = true;
     showAppStatus('Put in your box: ' + (text.length > 70 ? text.slice(0, 70) + '…' : text), 'ok');
   };
@@ -32223,13 +32226,21 @@ async function openFindPhrase(sel) {
     const bid = chapterStudy ? chapterStudy.bookId : currentBookId;
     const ch = Number(chapterStudy ? chapterStudy.chapter : currentChapter);
     const here = hits.filter((h) => { const p = bible.parseKey(h.key); return p.bookId === bid && p.chapter === ch; });
-    if (here.length === 1) key = here[0].key;
+    let pick = here;
+    // The words on either side of what you selected tell which verse it was.
+    if (pick.length > 1 && sel.ctx && sel.ctx.length > words.length) {
+      const re = phRe(sel.ctx);
+      const by = pick.filter((h) => { re.lastIndex = 0; return re.test(h.text); });
+      if (by.length) pick = by;
+    }
+    if (pick.length === 1) key = pick[0].key;
+    else if (pick.length > 1) sel.choose = pick.map((h) => h.key);
   }
   const others = hits.filter((h) => h.key !== key);
   const btn = (cls, k, label, title) => '<button type="button" class="ph-put ' + cls + '" data-k="' + attrEsc(k) + '" title="' + attrEsc(title) + '">' + label + '</button>';
   const shown = others.slice(0, 200);
   let html = '<p class="ph-where">' + (key ? 'Selected in <b>' + escapeHtml(phRef(key)) + '</b>. ' : '') +
-    (box ? '✍️ puts a verse in ' + (box.ta.value.trim() ? 'your note' : 'the note') + ' under these verses, ' + (box.at >= box.ta.value.length ? 'at the end' : 'where your cursor was') + (box.ta.value.slice(0, box.at || 0).trim() ? ' (after “…' + escapeHtml(box.ta.value.slice(Math.max(0, (box.at || 0) - 30), box.at || 0).trim()) + '”)' : '') + '.'
+    (box ? '✍️ puts a verse in ' + (sel.own ? 'this box, ' : (box.ta.value.trim() ? 'your note' : 'the note') + ' under these verses, ') + (box.at >= box.ta.value.length ? 'at the end' : 'where your cursor was') + (box.ta.value.slice(0, box.at || 0).trim() ? ' (after “…' + escapeHtml(box.ta.value.slice(Math.max(0, (box.at || 0) - 30), box.at || 0).trim()) + '”)' : '') + '.'
       : 'There is no box to write in on this screen, so the verses are listed to read.') + '</p>';
   html += '<h3 class="ph-sec">Where else the KJV says it (' + others.length + ' verse' + (others.length === 1 ? '' : 's') + ')</h3>';
   if (!others.length) html += '<p class="ph-none">Nowhere else, word for word. Try fewer words.</p>';
@@ -32239,7 +32250,7 @@ async function openFindPhrase(sel) {
       (box ? '<span class="ph-btns">' + btn('ph-ref', h.key, '✍️ Reference', 'Put “' + phRef(h.key) + '” in your box') + btn('ph-words', h.key, '✍️ With the verse', 'Put the reference and the whole verse in your box') + '</span>' : '') + '</li>').join('') + '</ol>' +
       (others.length > shown.length ? '<p class="ph-none">And ' + (others.length - shown.length) + ' more: add a word to narrow it.</p>' : '');
   }
-  html += '<h3 class="ph-sec">' + (key ? 'What ' + escapeHtml(phRef(key)) + ' points to' : 'What the verse points to') + ' <span class="ph-src">(Treasury of Scripture Knowledge)</span></h3><div class="ph-tsk"><p class="ph-wait">' + (key ? 'Loading…' : 'Select the words in a verse shown with its number to see where it points.') + '</p></div>';
+  html += '<h3 class="ph-sec ph-tsk-h">' + (key ? 'What ' + escapeHtml(phRef(key)) + ' points to ' : 'What the verse points to ') + '<span class="ph-src">(Treasury of Scripture Knowledge)</span></h3><div class="ph-tsk"><p class="ph-wait">' + (key || sel.choose ? 'Loading…' : (sel.own ? 'These are your own words: select them in a verse to see where that verse points.' : 'The verse they are in was not found in the chapter you are studying.')) + '</p></div>';
   body.innerHTML = html;
   const textOf = (k) => (hits.find((h) => h.key === k) || {}).text;
   const bindPuts = (root, textFor) => $$('.ph-put', root).forEach((b) => {
@@ -32255,10 +32266,22 @@ async function openFindPhrase(sel) {
   bindPuts(body, textOf);
   const lb = $('.ph-list', body);
   if (lb) lb.onclick = () => put('“' + say + '” is also in ' + phCompact(others.map((h) => h.key)) + '.', false);
+  const tb0 = $('.ph-tsk', body);
+  if (!key && sel.choose && tb0) {
+    // In more than one verse of this chapter: you say which.
+    tb0.innerHTML = '<p class="ph-note">These words are in more than one verse here. Which one did you select them in?</p><p>' +
+      sel.choose.map((k) => '<button type="button" class="ph-choose" data-k="' + attrEsc(k) + '">' + escapeHtml(phRef(k)) + '</button>').join(' ') + '</p>';
+    $$('.ph-choose', tb0).forEach((b) => { b.onclick = () => { tb0.innerHTML = '<p class="ph-wait">Loading…</p>'; showTsk(b.dataset.k); }; });
+    return;
+  }
   if (!key) return;
+  showTsk(key);
+  async function showTsk(key) {
   const tsk = await phTskFor(key).catch(() => []);
   const tb = $('.ph-tsk', body);
   if (!tb || !overlay.isConnected) return;
+  const sh = $('.ph-tsk-h', body);
+  if (sh) sh.firstChild.textContent = 'What ' + phRef(key) + ' points to ';
   if (!tsk.length) { tb.innerHTML = '<p class="ph-none">No cross-references for this verse.</p>'; return; }
   // The notes on words you selected first.
   const mine = new Set(words.map((w) => w.toLowerCase()).filter((w) => w.length > 2));
@@ -32283,6 +32306,7 @@ async function openFindPhrase(sel) {
   }
   tb.innerHTML = out ? '<p class="ph-note">Tap a reference to read it. These are given for the whole verse, so not every one is about the words you selected.</p>' + out : '<p class="ph-none">No cross-references for this verse.</p>';
   bindPuts(tb, (k) => texts.get(k));
+  }
 }
 // The button under the words you select.
 (() => {
@@ -32298,19 +32322,40 @@ async function openFindPhrase(sel) {
   btn.addEventListener('mousedown', (e) => e.preventDefault());
   btn.addEventListener('click', () => { const c = cur; btn.hidden = true; cur = null; if (c) openFindPhrase(c); });
   const hide = () => { btn.hidden = true; cur = null; };
+  // v8.21.1: words selected in your own box: the button sits at the box's bottom left.
+  const checkBox = (ta) => {
+    const words = phWords(ta.value.slice(ta.selectionStart, ta.selectionEnd));
+    if (!words.length || words.length > 12 || words.join('').length < 3 || ta.closest('.ph-pop')) { hide(); return; }
+    cur = { words, key: '', el: ta, own: { ta, at: ta.selectionEnd } };
+    if (!btn.isConnected) document.body.appendChild(btn);
+    btn.hidden = false;
+    const rc = ta.getBoundingClientRect();
+    const h = btn.offsetHeight || 34;
+    btn.style.top = Math.max(4, rc.bottom - h - 6) + 'px';
+    btn.style.left = Math.max(4, rc.left + 8) + 'px';
+  };
   const check = () => {
+    const act = document.activeElement;
+    if (act && act.tagName === 'TEXTAREA' && !act.readOnly) {
+      if (act.selectionEnd > act.selectionStart) checkBox(act); else hide();
+      return;
+    }
     const sel = window.getSelection && window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) { hide(); return; }
     const r = sel.getRangeAt(0);
     const c = r.commonAncestorContainer;
     const host = c.nodeType === 1 ? c : c.parentElement;
-    if (!host || !host.closest('.overlay') || host.closest('textarea, input, select, .ph-pop')) { hide(); return; }
+    if (!host || !(host.closest('.overlay') || host.closest('.verse[data-key]')) || host.closest('textarea, input, select, .ph-pop')) { hide(); return; }
     const words = phWords(phSelText(r));
     if (!words.length || words.length > 12 || words.join('').length < 3) { hide(); return; }
     const rects = r.getClientRects();
     const last = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
     if (!last || (!last.width && !last.height)) { hide(); return; }
-    cur = { words, key: phKeyAt(host), el: host };
+    // A few words either side (a word cut in two at the edge is left out), to tell which verse.
+    const side = (n, a, z) => (n && n.nodeType === 3 ? n.nodeValue.slice(Math.max(0, a), z) : '');
+    const bw = phWords(side(r.startContainer, r.startOffset - 40, r.startOffset)).slice(1).slice(-3);
+    const aw = phWords(side(r.endContainer, r.endOffset, r.endOffset + 40)).slice(0, -1).slice(0, 3);
+    cur = { words, key: phKeyAt(host), el: host, ctx: bw.concat(words, aw) };
     if (!btn.isConnected) document.body.appendChild(btn);
     btn.hidden = false;
     const w = btn.offsetWidth || 160, h = btn.offsetHeight || 34;
@@ -32318,7 +32363,10 @@ async function openFindPhrase(sel) {
     btn.style.top = (last.bottom + 6 + h > vh ? Math.max(4, last.top - h - 6) : last.bottom + 6) + 'px';
     btn.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, last.right - w / 2)) + 'px';
   };
-  document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(check, 250); });
+  const soon = () => { clearTimeout(t); t = setTimeout(check, 250); };
+  document.addEventListener('selectionchange', soon);
+  // A box tells its own selection to the box, not always to the page.
+  ['select', 'mouseup', 'keyup'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target && e.target.tagName === 'TEXTAREA') soon(); }, true));
   window.addEventListener('scroll', () => { if (!btn.hidden) check(); }, true);
 })();
 function narrListenPieces(pieces, title, missing) {

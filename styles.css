@@ -7001,3 +7001,4 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .ph-tsk-r p { margin: 0.2rem 0 0.2rem 0.8rem; }
 .ph-vn { color: var(--text-dim); font-size: 0.8rem; margin-right: 0.2rem; }
 .ph-none, .ph-wait { color: var(--text-dim); }
+.ph-pop .ph-choose { width: auto; min-width: 0; min-height: 34px; padding: 0.1rem 0.8rem; border-radius: 999px; margin: 0.15rem; }
