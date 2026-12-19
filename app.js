@@ -20850,14 +20850,18 @@ function writingCheck(text) {
     const r = ta.getBoundingClientRect();
     const bodyTop = document.body.getBoundingClientRect().top;
     const bw = btn.offsetWidth || 130, bh = btn.offsetHeight || 32;
-    btn.style.top = Math.max(4, r.bottom - bh - 6 - bodyTop) + 'px';
-    btn.style.left = Math.max(4, r.right - bw - 18) + 'px';
+    const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+    // v8.21.2: the button sits just outside the box, under its bottom right corner, so it never
+    // covers what you wrote; above the box when there is no room under it.
+    const under = r.bottom + bh + 4 <= vh;
+    const pillTop = under ? r.bottom + 3 : (r.top - bh - 3 >= 4 ? r.top - bh - 3 : r.bottom - bh - 6);
+    btn.style.top = Math.max(4, pillTop - bodyTop) + 'px';
+    btn.style.left = Math.max(4, r.right - bw - 4) + 'px';
     if (!panel.hidden) {
-      const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
-      const below = vh - r.bottom - 8;
+      const below = vh - r.bottom - 8 - (under ? bh + 4 : 0);
       panel.style.left = Math.max(4, r.left) + 'px';
       panel.style.width = Math.max(300, Math.min(r.width, window.innerWidth - 8)) + 'px';
-      if (below >= 180 || below >= r.top - 50) { panel.style.top = (r.bottom + 4 - bodyTop) + 'px'; panel.style.maxHeight = Math.max(160, below - 4) + 'px'; }
+      if (below >= 180 || below >= r.top - 50) { panel.style.top = (r.bottom + 4 + (under ? bh + 4 : 0) - bodyTop) + 'px'; panel.style.maxHeight = Math.max(160, below - 4) + 'px'; }
       else { const h = Math.min(panel.scrollHeight, r.top - 50); panel.style.top = (r.top - h - 4 - bodyTop) + 'px'; panel.style.maxHeight = h + 'px'; }
     }
   };
@@ -32335,8 +32339,10 @@ async function openFindPhrase(sel) {
     btn.hidden = false;
     const rc = ta.getBoundingClientRect();
     const h = btn.offsetHeight || 34;
-    btn.style.top = Math.max(4, rc.bottom - h - 6) + 'px';
-    btn.style.left = Math.max(4, rc.left + 8) + 'px';
+    // Under the box's bottom left corner, outside it, like ✓ Check writing on the right.
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    btn.style.top = (rc.bottom + h + 4 <= vh ? rc.bottom + 3 : Math.max(4, rc.top - h - 3)) + 'px';
+    btn.style.left = Math.max(4, rc.left) + 'px';
   };
   const check = () => {
     const act = document.activeElement;
