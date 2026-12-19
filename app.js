@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.0';
+const APP_VERSION = '8.21.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -32158,6 +32158,27 @@ function phKeyAt(el) {
 function phBox() {
   return glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
 }
+// v8.21.1: the box ✍️ puts verses in, found without asking you to tap in it first: the box you were
+// writing in if it is with these verses; else the note right under them (Word study: the note for
+// that section), the cursor at its end; else the box you were last in on this screen.
+function phBoxFor(el) {
+  const last = phBox();
+  const open = (t) => t && !t.readOnly && !t.disabled && t.offsetParent;
+  const after = (root) => {
+    if (!root || !el) return null;
+    const tas = [...root.querySelectorAll('textarea')].filter(open);
+    return tas.find((t) => el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) || null;
+  };
+  const sect = el && el.closest('.ws-ed-sect, .ws-ed-together, .ws-ed-full');
+  const ov = el && el.closest('.overlay');
+  if (last && sect && sect.contains(last.ta)) return last;
+  let ta = after(el && el.closest('.ws-ed-sect, .ws-ed-together'));
+  if (!ta && last && ov && ov.contains(last.ta)) return last;
+  if (!ta) ta = after(ov);
+  if (!ta) return last;
+  glLastBox = { ta, at: ta.value.length };
+  return glLastBox;
+}
 async function openFindPhrase(sel) {
   const words = sel.words;
   const say = words.join(' ');
@@ -32167,7 +32188,7 @@ async function openFindPhrase(sel) {
   overlay.classList.add('ph-pop');
   document.querySelectorAll('.wc-float').forEach((x) => { x.hidden = true; });
   overlay.style.zIndex = '10080'; // above the one-box writer and Word study
-  const box = phBox();
+  const box = phBoxFor(sel.el);
   let putAny = false;
   const close = () => {
     closeOverlay(overlay);
@@ -32208,8 +32229,8 @@ async function openFindPhrase(sel) {
   const btn = (cls, k, label, title) => '<button type="button" class="ph-put ' + cls + '" data-k="' + attrEsc(k) + '" title="' + attrEsc(title) + '">' + label + '</button>';
   const shown = others.slice(0, 200);
   let html = '<p class="ph-where">' + (key ? 'Selected in <b>' + escapeHtml(phRef(key)) + '</b>. ' : '') +
-    (box ? '✍️ puts a verse in your box, where your cursor was' + (box.ta.value.slice(0, box.at || 0).trim() ? ' (after “…' + escapeHtml(box.ta.value.slice(Math.max(0, (box.at || 0) - 30), box.at || 0).trim()) + '”)' : '') + '.'
-      : 'To put verses in a box with ✍️: tap in the box you are writing in, then select the words again.') + '</p>';
+    (box ? '✍️ puts a verse in ' + (box.ta.value.trim() ? 'your note' : 'the note') + ' under these verses, ' + (box.at >= box.ta.value.length ? 'at the end' : 'where your cursor was') + (box.ta.value.slice(0, box.at || 0).trim() ? ' (after “…' + escapeHtml(box.ta.value.slice(Math.max(0, (box.at || 0) - 30), box.at || 0).trim()) + '”)' : '') + '.'
+      : 'There is no box to write in on this screen, so the verses are listed to read.') + '</p>';
   html += '<h3 class="ph-sec">Where else the KJV says it (' + others.length + ' verse' + (others.length === 1 ? '' : 's') + ')</h3>';
   if (!others.length) html += '<p class="ph-none">Nowhere else, word for word. Try fewer words.</p>';
   else {
@@ -32289,7 +32310,7 @@ async function openFindPhrase(sel) {
     const rects = r.getClientRects();
     const last = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
     if (!last || (!last.width && !last.height)) { hide(); return; }
-    cur = { words, key: phKeyAt(host) };
+    cur = { words, key: phKeyAt(host), el: host };
     if (!btn.isConnected) document.body.appendChild(btn);
     btn.hidden = false;
     const w = btn.offsetWidth || 160, h = btn.offsetHeight || 34;
