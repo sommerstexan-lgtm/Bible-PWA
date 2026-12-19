@@ -10238,7 +10238,9 @@ function splitPartsAt(text, c) {
 function splitByOutlineQuotes(text, elA, elB) {
   const t = String(text || '');
   const low = t.toLowerCase();
-  const quotes = (el) => (String((el && el.note) || '').match(/"[^"]{3,}"|“[^”]{3,}”/g) || [])
+  // v8.21.3: every pair of quote marks in order ("A" too), the short ones left out below; a
+  // skipped "A" made its closing mark open the next quote.
+  const quotes = (el) => (String((el && el.note) || '').match(/"[^"]*"|“[^”]*”/g) || [])
     .map((q) => q.slice(1, -1).split(/\.\.\.|…/)[0].replace(/\s+/g, ' ').trim().toLowerCase()).filter((q) => q.length >= 3);
   const qa = quotes(elA);
   const qb = quotes(elB);
