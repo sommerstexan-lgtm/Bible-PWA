@@ -1,3 +1,10 @@
+## New in 8.18.0 — A Bible dictionary at a tap
+
+- **Easton’s Bible Dictionary** (1897) is in the word card: tap a word in any verse panel (the section boxes, Key verse, Teaching point, Wrap up, word notes) and, under the short meaning, its entry tells who, what or where: Tirshatha, Urim, Nethinims, Zerubbabel. An entry that only points elsewhere (Urim: “See THUMMIM”) brings that entry with it. Long entries open in full with **Read the whole entry**.
+- **✍️ Add to my answer** on each entry puts it in the box you were writing in, named as Easton’s.
+- Every verse panel says so: *tap a word for its Hebrew and the Bible dictionary*.
+- easton.json: text public domain (M. G. Easton, 1897); this file from the Theographic Bible Metadata project, CC BY-SA 4.0. It loads the first time a word is tapped and is kept for offline use.
+
 ## New in 8.17.0 — The verses beside every box you are sent to
 
 One rule, everywhere: when the app sends you to a box, to write it or to fix what a check found, the verses that box is about are right there to read, with 🔊 Listen.

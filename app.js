@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.17.0';
+const APP_VERSION = '8.18.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -28776,7 +28776,7 @@ function gdcFocusVersesHtml(overlay, r) {
         const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
         return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
       }).join('') + '</div>';
-    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + ' <span class="gl-heb-hint">· tap a word for its Hebrew</span></summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
+    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + ' <span class="gl-heb-hint">· tap a word for its Hebrew and the Bible dictionary</span></summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }
 // v8.6.1: what the text around a box says. A question like "Connects — how it ties to what comes
@@ -28819,7 +28819,7 @@ function chapterVersesHtml(book, chapter, sx, opts = {}) {
       ? els.map((e) => '<details class="gfx-nb-all"><summary><b>' + escapeHtml(e.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(e.range)) + '</span> ' +
           glBtnHtml(book.id, chapter, [e.range], e.label) + '</summary>' + gdcVerseLines(book, chapter, e.range, sx).html + '</details>').join('')
       : vs.map(line).join('');
-    return '<details class="gfx-vbox tp-verses" open><summary>📜 The verses, to read and to hear</summary><div class="gfx-nb">' + keyHtml + centerHtml +
+    return '<details class="gfx-vbox tp-verses" open><summary>📜 The verses, to read and to hear <span class="gl-heb-hint">· tap a word for its Hebrew and the Bible dictionary</span></summary><div class="gfx-nb">' + keyHtml + centerHtml +
       '<details class="gfx-nb-all"><summary>🗺️ The whole chapter' + (els.length ? ', section by section' : '') + ' ' + glBtnHtml(book.id, chapter, ['1-' + max], 'the whole chapter', 'Whole chapter') + '</summary>' + rows + '</details>' +
       '</div></details>';
   } catch (_) { return ''; }
@@ -31893,6 +31893,11 @@ function glWordPopupGuided(overlay, info) {
   };
   const use = $('.gl-heb-use:not(.gl-heb-full)', bar);
   if (use) use.onclick = () => put(line, false);
+  // v8.18.0: a dictionary entry goes into your answer too, named as Easton's.
+  if (box) $$('.easton-add', overlay).forEach((b) => {
+    b.hidden = false;
+    b.onclick = () => { const x = (overlay._easton || [])[Number(b.dataset.i)]; if (x) put(x.label + ' (Easton’s Bible Dictionary): ' + x.text.replace(/\n+/g, ' '), true); };
+  });
   const useFull = $('.gl-heb-full', bar);
   if (useFull) useFull.onclick = async () => { useFull.disabled = true; put(await full, true); };
 }
@@ -35243,6 +35248,51 @@ function openSubjectList(opts) {
   setTimeout(() => { try { qEl.focus(); } catch (_) {} }, 80);
 }
 
+// ----- Bible dictionary at a tap (v8.18.0) -----
+// Easton's Bible Dictionary (1897, public domain): who a person was, what a title or an object was,
+// where a place was. Shown under the Hebrew in the word card, wherever you tap a word in the verses.
+let eastonData = null, eastonLoading = null;
+function eastonLoad() {
+  if (eastonData) return Promise.resolve(eastonData);
+  if (!eastonLoading) eastonLoading = fetch('./easton.json').then((r) => (r.ok ? r.json() : null)).then((d) => (eastonData = d && d.entries ? d : null)).catch(() => null).finally(() => { eastonLoading = null; });
+  return eastonLoading;
+}
+// The entries for a word as the KJV spells it: Tirshatha, Urim, Nethinims (Nethinim), cherubims.
+function eastonFind(data, word) {
+  const E = data && data.entries;
+  if (!E) return [];
+  const w = String(word || '').toLowerCase().replace(/[’']s$/, '').replace(/[^a-z\- ]/g, '').trim();
+  if (!w) return [];
+  const tries = [w];
+  if (/ims$/.test(w)) tries.push(w.slice(0, -1));
+  if (/ies$/.test(w)) tries.push(w.slice(0, -3) + 'y');
+  if (/es$/.test(w)) tries.push(w.slice(0, -2));
+  if (/s$/.test(w)) tries.push(w.slice(0, -1));
+  const k = tries.find((t) => E[t]);
+  if (!k) return [];
+  const list = E[k].map(([label, text]) => ({ label, text }));
+  // A short entry that only points elsewhere ("Lights … See THUMMIM.") brings that entry along.
+  list.slice().forEach((x) => {
+    const m = x.text.length < 220 && x.text.match(/\bSee ([A-Z][A-Z -]+[A-Z])\b/);
+    const k2 = m && m[1].toLowerCase();
+    if (k2 && k2 !== k && E[k2]) E[k2].forEach(([label, text]) => { if (!list.some((y) => y.text === text)) list.push({ label, text, via: true }); });
+  });
+  return list;
+}
+function eastonBlockHtml(list) {
+  if (!list.length) return '';
+  const own = list.filter((x) => !x.via).length;
+  const one = (x, i) => {
+    const t = x.text;
+    const body = t.length > 700
+      ? '<div class="easton-text">' + escapeHtml(t.slice(0, 600).replace(/\s+\S*$/, '')) + '…</div><details class="easton-more"><summary>Read the whole entry</summary><div class="easton-text">' + escapeHtml(t) + '</div></details>'
+      : '<div class="easton-text">' + escapeHtml(t) + '</div>';
+    return '<div class="easton-entry"><p class="easton-h"><b>' + escapeHtml(x.label) + '</b>' + (own > 1 && !x.via ? ' <span class="easton-n">' + (i + 1) + '</span>' : '') + (x.via ? ' <span class="easton-n">(pointed to above)</span>' : '') +
+      ' <button type="button" class="easton-add" data-i="' + i + '" hidden>✍️ Add to my answer</button></p>' + body + '</div>';
+  };
+  return '<div class="strongs-second easton-block"><p class="easton-title">📚 Easton’s Bible Dictionary <span class="easton-src">(1897)</span></p>' + list.map(one).join('') +
+    '<p class="easton-note">A 19th-century reference: good for who, what and where; check what it says against the verses.</p></div>';
+}
 async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
   const clean = (word || '').trim();
   if (!clean) return;
@@ -35371,6 +35421,9 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
       : `<button type="button" id="strong-mark-btn" class="strong-mark-btn">Mark this word</button>`)
     : '';
 
+  // v8.18.0: the Bible dictionary entry for the word (Easton's).
+  const eastonList = eastonFind(await eastonLoad(), clean);
+  const eastonBlock = eastonBlockHtml(eastonList);
   // Fuller lexicon (BDB for Hebrew, Thayer's for Greek)
   let fullerBlock = '';
   if (ids && ids.length) {
@@ -35392,12 +35445,14 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
       </div>
       ${subjectBlock}
       ${englishBlock}
+      ${eastonBlock}
       ${listsBlock}
       ${strongsBlock}
       ${fullerBlock}
       ${markHtml}
     </div>
   `);
+  overlay._easton = eastonList;
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
   bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
