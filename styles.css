@@ -6962,3 +6962,16 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .draft-back span { flex: 1 1 100%; }
 .panel button.draft-yes, button.draft-yes, .panel button.draft-no, button.draft-no { width: auto; min-width: 0; min-height: 36px; padding: 0 0.8rem; border-radius: 999px; font-size: 0.88rem; }
 .panel button.draft-yes, button.draft-yes { background: #f5c542; color: #111; font-weight: 700; }
+
+/* v8.20.0: ✓ Check writing on every box you write in */
+.wc-float { position: fixed; z-index: 20015; width: auto; min-width: 0; min-height: 30px; padding: 0.1rem 0.7rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+  border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); color: var(--accent, #4fc3f7); opacity: 0.92; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+.wc-float[hidden], .wc-pop[hidden] { display: none; }
+.wc-pop { position: fixed; z-index: 20012; overflow: auto; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 0.92rem; }
+.wc-pop .gn-check-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.3rem; }
+.wc-pop .gn-check-head b { flex: 1 1 auto; }
+.wc-pop ol { margin: 0; padding-left: 1.2rem; }
+.wc-pop li { margin: 0 0 0.45rem; line-height: 1.5; }
+.wc-pop button { width: auto; min-width: 0; min-height: 30px; padding: 0 0.6rem; margin: 0.1rem 0.15rem; border-radius: 999px; font-size: 0.82rem; }
+.wc-pop mark { background: rgba(245, 197, 66, 0.4); color: inherit; border-radius: 3px; }
+.wc-pop .gn-check-why { font-weight: 600; }

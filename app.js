@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.19.1';
+const APP_VERSION = '8.20.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20241,7 +20241,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       (list.filter((y) => !y.word).length > 1 ? '<button type="button" data-gc="all" title="Fixes all but spelling: a spelling is a guess, so tap Fix on each one you agree with">Fix all but spelling</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || '(nothing)').replace(/^ $/, '(one space)') + '</span> ' +
+        ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span> ' +
         '<button type="button" data-gc="fix" data-n="' + n + '">Fix</button><button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
@@ -20797,6 +20797,112 @@ function writingCheck(text) {
   loadEnglishWords();
   return wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
 }
+// v8.20.0: ✓ Check writing for every box you write in, the same check as the General Note editor's:
+// a button at the bottom right of the box you are in; it lists what it finds under the box, each with
+// Fix, Show, Skip (and Always OK for a word), and Fix all but spelling.
+(() => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'wc-float';
+  btn.textContent = '✓ Check writing';
+  btn.title = 'Look for spelling slips and common grammar slips in this box, each with a one-tap fix';
+  btn.hidden = true;
+  const panel = document.createElement('div');
+  panel.className = 'wc-pop';
+  panel.hidden = true;
+  let ta = null;
+  const skip = new Set();
+  const isBox = (el) => el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && el.id !== 'gn-text' && !el.closest('[data-nospell]');
+  const keep = (e) => { if (e.target.closest('button')) e.preventDefault(); }; // the box keeps its cursor
+  btn.addEventListener('pointerdown', keep);
+  panel.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(panel); } };
+  const place = () => {
+    if (!ta || !ta.isConnected || !ta.offsetParent) { btn.hidden = true; panel.hidden = true; return; }
+    const r = ta.getBoundingClientRect();
+    const bodyTop = document.body.getBoundingClientRect().top;
+    const bw = btn.offsetWidth || 130, bh = btn.offsetHeight || 32;
+    btn.style.top = Math.max(4, r.bottom - bh - 6 - bodyTop) + 'px';
+    btn.style.left = Math.max(4, r.right - bw - 18) + 'px';
+    if (!panel.hidden) {
+      const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+      const below = vh - r.bottom - 8;
+      panel.style.left = Math.max(4, r.left) + 'px';
+      panel.style.width = Math.max(300, Math.min(r.width, window.innerWidth - 8)) + 'px';
+      if (below >= 180 || below >= r.top - 50) { panel.style.top = (r.bottom + 4 - bodyTop) + 'px'; panel.style.maxHeight = Math.max(160, below - 4) + 'px'; }
+      else { const h = Math.min(panel.scrollHeight, r.top - 50); panel.style.top = (r.top - h - 4 - bodyTop) + 'px'; panel.style.maxHeight = h + 'px'; }
+    }
+  };
+  const paint = (fresh) => {
+    if (!ta) return;
+    if (fresh) skip.clear();
+    const val = String(ta.value || '');
+    const list = writingCheck(val).filter((x) => !skip.has(x.from + '|' + x.start));
+    const ctx = (x) => {
+      const ls = val.lastIndexOf('\n', x.start - 1) + 1;
+      let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
+      const a = Math.max(ls, x.start - 40), b = Math.min(le, x.end + 40);
+      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
+    };
+    panel.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at in this box' : '✓ No slips found in this box') + '</b>' +
+      (list.filter((y) => !y.word).length > 1 ? '<button type="button" data-gc="all" title="Fixes all but spelling: a spelling is a guess, so tap Fix on each one you agree with">Fix all but spelling</button>' : '') +
+      '<button type="button" data-gc="close">Close</button></div>' +
+      (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
+        ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span> ' +
+        '<button type="button" data-gc="fix" data-n="' + n + '">Fix</button><button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
+        '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
+        (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
+        : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an), not every grammar rule. Reading it aloud catches the rest.</p>');
+    panel._list = list;
+    panel.hidden = false;
+    place();
+    if (fresh) showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the box.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
+  };
+  const apply = (xs) => {
+    let val = String(ta.value || '');
+    xs.slice().sort((a, b) => b.start - a.start).forEach((x) => { if (val.slice(x.start, x.end) === x.from) val = val.slice(0, x.start) + x.to + val.slice(x.end); });
+    const top = ta.scrollTop;
+    ta.value = val;
+    ta.scrollTop = top;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  btn.addEventListener('click', async () => { if (!ta) return; await loadEnglishWords(); paint(true); });
+  panel.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-gc]');
+    if (!b || !ta) return;
+    const list = panel._list || [];
+    const x = list[Number(b.dataset.n)];
+    const act = b.dataset.gc;
+    if (act === 'close') { panel.hidden = true; panel.innerHTML = ''; return; }
+    if (act === 'all') apply(list.filter((y) => !y.word));
+    else if (act === 'fix' && x) apply([x]);
+    else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
+    else if (act === 'skip' && x) skip.add(x.from + '|' + x.start);
+    else if (act === 'ok' && x) wcAddOk(x.word);
+    paint(false);
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (panel.contains(t) || t === btn) return;
+    if (isBox(t)) {
+      ready();
+      if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; }
+      ta = t;
+      btn.hidden = false;
+      requestAnimationFrame(place);
+    } else if (t && t.closest && !t.closest('.wc-pop')) { btn.hidden = true; panel.hidden = true; ta = null; }
+  });
+  // Leaving the box (and not for the button or the list): the button goes; an open list stays until closed.
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (a === ta || a === btn || panel.contains(a)) return;
+    if (panel.hidden) btn.hidden = true;
+  }, 150));
+  ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
+  document.addEventListener('input', (e) => { if (e.target === ta) place(); }, true);
+  // The box gone (its screen closed): the button and the list go with it.
+  new MutationObserver(() => { if (ta && !ta.isConnected) { btn.hidden = true; panel.hidden = true; ta = null; } }).observe(document.body, { childList: true, subtree: true });
+})();
 // ---------- v8.11.11: a verse named in a note shows right there ----------
 // "Ezra 1:2–3" in a General Note is a link: a tap shows the verses in a small box over the note,
 // so there is no going to look for them and no finding the way back.
@@ -25350,7 +25456,9 @@ function cpKvDraft(kv) {
   if (r) return 'Key verse: ' + r[0].trim().replace(/\.$/, '') + '.';
   return ((t.match(/[^.!?]+[.!?]+["”’)]*/) || [t])[0] || '').trim();
 }
-const cpSentences = (t) => (String(t || '').trim().replace(/\b(vv?|ch|chs|cf|ff|e\.g|i\.e|etc|viz|ver|Mr|Mrs|Dr|St)\./gi, '$1\u2024').replace(/(\d)\.(\d)/g, '$1\u2024$2').replace(/\.(\s+\d)/g, '\u2024$1').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).filter((x) => x.trim()).length;
+// v8.20.0: a period inside a reference (2:62.is) or after a short abbreviation followed by more of the
+// same sentence (i.e. (techn.) one of…, plur. of) does not end a sentence.
+const cpSentences = (t) => (String(t || '').trim().replace(/\b(vv?|ch|chs|cf|ff|e\.g|i\.e|etc|viz|ver|Mr|Mrs|Dr|St)\./gi, '$1\u2024').replace(/\.(?=[A-Za-z0-9])/g, '\u2024').replace(/\b([a-z]{1,6})\.(?=\s+[a-z(])/g, '$1\u2024').replace(/(\d)\.(\d)/g, '$1\u2024$2').replace(/\.(\s+\d)/g, '\u2024$1').match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || []).filter((x) => x.trim()).length;
 async function cpSyncGeneralNote(bookId, chapter, point) {
   try {
     const all = await storage.getAllGeneralNotes() || [];

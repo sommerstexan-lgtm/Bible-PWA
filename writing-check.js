@@ -22,6 +22,13 @@ export function wcTypingSlip(typed, word) {
   }
   return false;
 }
+const WC_COMMON = { untill: 'until', recieve: 'receive', recieved: 'received', beleive: 'believe', beleived: 'believed', seperate: 'separate', seperated: 'separated',
+  occured: 'occurred', definately: 'definitely', thier: 'their', truely: 'truly', begining: 'beginning', publically: 'publicly', priviledge: 'privilege',
+  accross: 'across', tommorow: 'tomorrow', wich: 'which', becuase: 'because', beleif: 'belief', diciple: 'disciple', diciples: 'disciples', prophecied: 'prophesied',
+  sacrafice: 'sacrifice', sacrafices: 'sacrifices', geneology: 'genealogy', geneologies: 'genealogies', annointed: 'anointed', annoint: 'anoint', comming: 'coming',
+  writen: 'written', occassion: 'occasion', neccessary: 'necessary', untill_: 'until' };
+// Words that are already more than one (these people, those cattle).
+const WC_ONE_MANY = new Set(['people', 'cattle', 'sheep', 'deer', 'fish', 'folk', 'offspring', 'seed', 'kindred', 'clergy', 'swine', 'kine', 'police', 'youth', 'heathen', 'mankind', 'fowl', 'game', 'same', 'alone', 'only', 'all', 'both', 'two', 'three', 'four', 'five', 'six', 'seven', 'ten', 'twelve', 'few', 'many', 'other', 'last', 'first', 'very']);
 export function writingCheck(text, opts) {
   const t = String(text || '');
   const out = [];
@@ -37,6 +44,8 @@ export function writingCheck(text, opts) {
   const english = (opts && opts.english) || new Set();
   for (mm of t.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)) {
     const w = mm[0], bare = w.replace(/['’]s$/i, ''), k = bare.toLowerCase();
+    // v8.20.0: misspellings common enough to be in the English word list (untill, recieve).
+    if (WC_COMMON[k] && !ok.has(k) && !v.lower.has(k)) { const c = WC_COMMON[k]; add(mm.index, mm.index + bare.length, /^[A-Z]/.test(bare) ? c.charAt(0).toUpperCase() + c.slice(1) : c, 'Spelling?', k); continue; }
     if (k.length < 2 || v.lower.has(k) || ok.has(k) || english.has(k)) continue;
     // v8.13.0: a two-letter slip (ro → to) only for the small words, and not KJV, NT and the like
     if (k.length === 2 && (/^[A-Z]{2}$/.test(bare) || !/^[a-z]/.test(k))) continue;
@@ -71,6 +80,22 @@ export function writingCheck(text, opts) {
     if (mm[2] === '.' && /^(com|org|net|g|e)$/i.test(mm[3])) continue;
     const at = mm.index + mm[1].length;
     add(at, at + 1, mm[2] + ' ', 'Space after ' + (mm[2] === ',' ? 'a comma' : 'punctuation'));
+  }
+  // v8.20.0: a verse reference run into the next word: "Ezra 2:62.is" → "Ezra 2:62 is" (a full stop
+  // there, before a small letter, was meant as a space); "2:62.The" → "2:62. The".
+  for (mm of t.matchAll(/(\d)([.,;])([A-Za-z]{2,})/g)) {
+    const at = mm.index + 1;
+    if (/^[a-z]/.test(mm[3]) && mm[2] === '.') add(at, at + 1, ' ', 'Space after the reference');
+    else add(at, at + 1, mm[2] + ' ', 'Space after ' + (mm[2] === ',' ? 'a comma' : 'punctuation'));
+  }
+  // v8.20.0: "these" or "those" before one of a thing: "these priest should" → "these priests".
+  for (mm of t.matchAll(/\b(these|those)\s+([a-z]{3,})(?=\s+(?:should|shall|were|are|had|have|did|could|would|will|must|may|might|said|came|went|which|that|who|whom)\b|\s*[.,;:!?"“”]|$)/gi)) {
+    const w = mm[2];
+    if (/(s|ss|us|is)$/.test(w) || /(men|ren)$/.test(w) || WC_ONE_MANY.has(w.toLowerCase())) continue;
+    const pl = /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : /(sh|ch|x|z)$/.test(w) ? w + 'es' : /man$/.test(w) ? w.slice(0, -3) + 'men' : w + 's';
+    if (!(v.lower.has(pl) || english.has(pl)) || v.lower.has(w) && !(v.lower.has(pl))) continue;
+    const at = mm.index + mm[0].length - w.length;
+    add(at, at + w.length, pl, '“' + mm[1].toLowerCase() + '” goes with more than one');
   }
   // No space before punctuation: "word ," → "word,".
   for (mm of t.matchAll(/([A-Za-z])([ \t]+)([,.;!?])(?=\s|$)/g)) add(mm.index + 1, mm.index + 1 + mm[2].length + 1, mm[3], 'No space before ' + mm[3]);

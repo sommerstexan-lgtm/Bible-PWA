@@ -1,3 +1,10 @@
+## New in 8.20.0 — ✓ Check writing on every box you write in
+
+- **Every box** (Wrap up, Teaching point, the chapter’s point, section boxes, Key verse, word notes, and every other text box) has **✓ Check writing** at its bottom right while you write in it. It checks the whole box, as the General Note editor does, and lists what it finds under the box: Fix, Show, Skip, Always OK (a word), Fix all but spelling. The spelling bar as you type stays.
+- **New checks:** a verse reference run into the next word (“Ezra 2:62.is” → “Ezra 2:62 is”); “these/those” with one of a thing (“these priest” → “these priests”; not “these people”); common misspellings that are in English word lists (untill, recieve, geneology …). Tested on three whole studies: no false alarms.
+- **The sentence count** under the chapter’s point no longer counts a reference (2:62.is) or an abbreviation (i.e. (techn.) …) as the end of a sentence.
+- A fix that puts in a space now says “(a space)”, not “(nothing)”.
+
 ## New in 8.19.1 — One word card at a time
 
 - Tapping a word shows *Looking up “…”* at once. A second tap while the first look-up loads (the dictionaries load the first time, a few seconds) is ignored, so a card can no longer open under another; ✍️ Add to my answer closes the card and you are back in your box.
