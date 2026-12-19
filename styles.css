@@ -7014,3 +7014,8 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .rc-both-cols p { white-space: pre-wrap; margin: 6px 0 0; }
 .rc-both-k { font-size: .9em; opacity: .8; }
 @media (max-width: 640px) { .rc-both-cols { grid-template-columns: 1fr; } }
+
+/* v8.21.8: the main point shown above What it shows */
+.gfx-build { border-left: 3px solid #4fc3f7; padding: 6px 10px; margin: 0 0 8px; background: rgba(79,195,247,.08); border-radius: 0 6px 6px 0; }
+.gfx-build-h { font-weight: 700; }
+.gfx-build-k { display: block; margin-top: 6px; font-style: italic; opacity: .85; }

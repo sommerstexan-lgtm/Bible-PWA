@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.7';
+const APP_VERSION = '8.21.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11205,11 +11205,12 @@ function scrollToStructSection(overlay, id) {
 const SECT_NAMES = ['Main point', 'Words', 'Connects', 'Still open', 'What it shows'];
 const PAIR_NAMES = ['How they correspond', 'Clearer together', 'Toward the center', 'In one sentence'];
 const INDIVIDUAL_PROMPTS = [
-  'Main point — what happens or is said in this section',
+  // v8.21.8: observation, then interpretation: the two questions asked apart, so they are not answered alike.
+  'Main point — what does this section say? Just what happens or is said, close to the Bible’s own words',
   'Words — your word study notes for this section',
   'Connects — how it ties to what comes before or after',
   'Still open — what is unresolved or puzzling here',
-  'What it shows — about God, people, or the larger story'
+  'What it shows — so what? What this section teaches about God, people, or the larger story. Build on your main point; do not repeat it'
 ];
 const COMBINED_PROMPTS = [
   'How they correspond — what do these sections share?',
@@ -24242,8 +24243,8 @@ async function paintChapterStudyBody(overlay) {
       // v7.71.0: once a word you keep has its own note for this section, that is the word study;
       // this box is then only for anything more (Guided counts the section's word study as done).
       const promptLabel = (pi, part, label) => (pi === 1
-        ? (wsKeptNow.some((e) => wsOwnNote(e, label) || (/\.\d+$/.test(label) && wsOwnNote(e, label.replace(/\.\d+$/, '')))) ? 'Words — anything more (your notes on the words above already count)' : INDIVIDUAL_PROMPTS[1].replace(/this section$/, part ? 'this part' : 'this section'))
-        : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
+        ? (wsKeptNow.some((e) => wsOwnNote(e, label) || (/\.\d+$/.test(label) && wsOwnNote(e, label.replace(/\.\d+$/, '')))) ? 'Words — anything more (your notes on the words above already count)' : INDIVIDUAL_PROMPTS[1].replace(/this section/, part ? 'this part' : 'this section'))
+        : (part ? INDIVIDUAL_PROMPTS[pi].replace(/this section/, 'this part') : INDIVIDUAL_PROMPTS[pi]));
       const wsUnits = {};
       const wsAllSubs = [];
       if (partNotes) s.elements.forEach((el) => { const sb = subsectionsFor(partNotes, el); if (sb) sb.items.forEach((it) => wsAllSubs.push(it)); });
@@ -26851,7 +26852,7 @@ function gdPlan(ctx) {
   }));
   const partQs = (phase, it) => QORDER.map((pi) => ({
     kind: 'q', phase, pi, t: { kind: 'sub', label: it.label, ei: it.ei }, label: it.label, range: it.range, title: it.note || '',
-    prompt: INDIVIDUAL_PROMPTS[pi].replace(/this section$/, 'this part')
+    prompt: INDIVIDUAL_PROMPTS[pi].replace(/this section/, 'this part')
   }));
   const groupQs = (phase, unit) => PAIR_ORDER.map((pi) => [pairPromptsFor(s)[pi], pi]).map(([q, pi]) => ({
     kind: 'q', phase, pi, t: { kind: 'group', gi: unit.groupIdx }, label: unit.els.map((e) => e.label).join(' / ') + ' together',
@@ -27096,7 +27097,7 @@ async function openGuidedStudy(opts = {}) {
   const notesOf = (t, labelFor) => {
     const qs = t.kind === 'group' || t.kind === 'ppair' ? pairPromptsFor(ctx.s) : INDIVIDUAL_PROMPTS;
     const out = qs.map((q, pi) => ({ q, a: gdGet(ctx, t, pi).trim() })).filter((x) => x.a);
-    return out.length ? out.map((x) => '<p class="gd-note"><span class="gd-note-q">' + escapeHtml(x.q.replace(/this section$/, 'this ' + (t.kind === 'sub' ? 'part' : 'section'))) + ':</span> ' + escapeHtml(x.a).replace(/\n/g, '<br>') + '</p>').join('')
+    return out.length ? out.map((x) => '<p class="gd-note"><span class="gd-note-q">' + escapeHtml(x.q.replace(/this section/, 'this ' + (t.kind === 'sub' ? 'part' : 'section'))) + ':</span> ' + escapeHtml(x.a).replace(/\n/g, '<br>') + '</p>').join('')
       : '<p class="gd-none">Nothing written for ' + escapeHtml(labelFor) + ' yet.</p>';
   };
   const tieFor = (label) => {
@@ -27850,7 +27851,7 @@ function studyCompareOverlay(overlay, unit) {
         const left = (k === 0 && pat ? '<p class="study-cmp-pat">Parts of ' + escapeHtml(live.label) + ' · ' + escapeHtml(pat) + '</p>' : '') +
           outLine(it.label, it.range, it.note);
         rows += row(it.label, left, 'Part ' + escapeHtml(it.label) + ' · ' + escapeHtml(it.range || ''),
-          answers(INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="sub" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '"', q.replace(/this section$/, 'this part'), ans[pi]))));
+          answers(INDIVIDUAL_PROMPTS.map((q, pi) => field('data-kind="sub" data-part="' + attrEsc(it.label) + '" data-pi="' + pi + '"', q.replace(/this section/, 'this part'), ans[pi]))));
       });
     }
     const left = outLine(live.label, live.range, live.note) +
@@ -29234,7 +29235,7 @@ function gdcFocus(overlay, real, opts) {
   ov.className = 'overlay center gfx-overlay';
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
-    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p>' +
+    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p><div class="gfx-build" hidden></div>' +
     '<textarea class="gfx-text" rows="6" data-nodraft="1"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
@@ -29307,6 +29308,12 @@ function gdcFocus(overlay, real, opts) {
     const r = realNow();
     $('.gfx-where', ov).textContent = '✍️ ' + gdcFocusWhere(r, opts.summary);
     $('.gfx-q', ov).textContent = gdcNoCenterQ(gdcFocusQuestion(r)) || 'Write here';
+    // v8.21.8: writing What it shows, your main point sits right above the box: build on it, not restate it.
+    const bd = $('.gfx-build', ov);
+    const mp = (r.dataset.pi === '4' && (r.dataset.kind === 'el' || r.dataset.kind === 'sub')) ? (() => { const c = gdcFocusCard(r); return c ? [...c.querySelectorAll('textarea.cs-struct-answer[data-pi="0"]')].find((b) => gdcFocusCard(b) === c && b.dataset.kind === r.dataset.kind) : null; })() : null;
+    const mpText = mp ? mp.value.trim() : '';
+    bd.hidden = !mpText;
+    bd.innerHTML = mpText ? '<span class="gfx-build-h">Your main point (what it says):</span> ' + escapeHtml(mpText).replace(/\n/g, '<br>') + '<span class="gfx-build-k">Now: why it matters. What does it teach about God or people? Go past the main point, not over it again.</span>' : '';
     ta.value = r.value;
     const all = list();
     const at = all.indexOf(r);
@@ -33530,7 +33537,7 @@ function setupChapterStudyNarrator(overlay) {
       const sp = overlay._csSubs && overlay._csSubs[id];
       if (!sp) return null;
       const ans = live.partAnswers && live.partAnswers[sp.label];
-      return { heading: 'Part ' + sp.label, fields: pick(INDIVIDUAL_PROMPTS.map((q) => q.replace(/this section$/, 'this part')), ans) };
+      return { heading: 'Part ' + sp.label, fields: pick(INDIVIDUAL_PROMPTS.map((q) => q.replace(/this section/, 'this part')), ans) };
     }
     if (id.indexOf('grp-') === 0) {
       const g = (live.groups || []).find((x) => (x.labels || []).join('/') === it.label);
