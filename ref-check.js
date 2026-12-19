@@ -126,9 +126,13 @@ export function sentences(text) {
 export function quotesIn(text, from, to) {
   const t = String(text || '').slice(from, to);
   const out = [];
-  const re = /["“]([^"“”\n]{2,400})["”]/g;
+  // v8.21.3: every pair of quote marks is taken in order, short ones too ("A", "B v2"), and only
+  // then are the ones too short to be a quote left out; a skipped "A" no longer makes its closing
+  // mark open the next quote (" tells us when … ").
+  const re = /["“]([^"“”\n]*)["”]/g;
   let m;
   while ((m = re.exec(t))) {
+    if (m[1].length < 2 || m[1].length > 400) continue;
     const parts = m[1].split(/\.\.\.|…/).map(normWords).filter((p) => p.length >= 2);
     if (parts.length) out.push({ start: from + m.index, end: from + m.index + m[0].length, text: m[1], parts, words: parts.join(' ').split(' ').length });
   }
