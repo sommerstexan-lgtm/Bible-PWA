@@ -6940,3 +6940,8 @@ textarea.rc-flash { outline: 3px solid #ffd54f; outline-offset: 2px; transition:
 .ws-ed-lex-ownrow { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
 .ws-ed-lex-own { flex: 1; min-height: 34px; padding: 0 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.2); color: var(--text); font-size: 0.92rem; }
 .panel button.ws-ed-lex-ownok, button.ws-ed-lex-ownok { width: auto; min-height: 34px; padding: 0 0.8rem; border-radius: 6px; font-size: 0.88rem; }
+
+/* v8.16.3: the box a link opened */
+textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
+.go-here-note { margin: 0.2rem 0 0.3rem; font-size: 0.92rem; color: #f5c542; }
+.go-here-note mark { background: rgba(245, 197, 66, 0.3); color: inherit; padding: 0 2px; border-radius: 3px; }

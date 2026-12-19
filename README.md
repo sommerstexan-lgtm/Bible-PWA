@@ -1,3 +1,8 @@
+## New in 8.16.3 — Box links land in the box
+
+- **The link puts the cursor in the box**, outlined in gold, with the whole box selected so pasting the correction replaces it. The words to change are shown in gold just above the box.
+- **A word note kept for one section** (named without “— in X”) and a whole-chapter word note are found too.
+
 ## New in 8.16.2 — A link straight to one box
 
 - **A link can open one box** of a chapter study (…/#go=…): the app opens that chapter's Chapter study and the box, ready to paste into. Used by correction lists so each correction has an **Open the box** link.

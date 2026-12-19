@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.16.2';
+const APP_VERSION = '8.16.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -37393,11 +37393,35 @@ async function studyGoFromHash() {
   const overlay = chapterStudyOverlayEl();
   await new Promise((r) => setTimeout(r, 400));
   const boxes = await rcStudyBoxes(overlay, { words: true });
-  const cands = boxes.filter((b) => fixNorm(b.where).startsWith(fixNorm(d.box)));
-  const box = (d.find && cands.find((b) => fixNorm(b.text).includes(fixNorm(d.find)))) || cands[0];
+  // v8.16.3: the box is found by its name, then by the same word's other boxes (a note kept for one
+  // section is named without "— in X"), then anywhere by the words in it.
+  const has = (b) => d.find && fixNorm(b.text).includes(fixNorm(d.find));
+  const base = fixNorm(String(d.box).replace(/\s+—\s+in\s+\S+$/, ''));
+  const named = boxes.filter((b) => fixNorm(b.where).startsWith(fixNorm(d.box)));
+  const box = named.find(has) || boxes.filter((b) => fixNorm(b.where).startsWith(base)).find(has) || boxes.find(has) || named[0];
   if (!box) { showAppStatus('No box “' + d.box + '” in ' + d.key + ' yet.', 'todo'); return; }
   await gdcGo(overlay, Object.assign({}, box.it));
-  showAppStatus('Opened: ' + box.where + '. Paste the correction here.', 'info');
+  // Put the cursor in that box with the words to change selected, so it is plain where to paste.
+  let ta = null;
+  // The box you write in is the one on top (a box opened on its own is added last), so the last match.
+  const findTa = () => [...document.querySelectorAll('textarea')].filter((t) => t.offsetParent && d.find && fixNorm(t.value).includes(fixNorm(d.find))).pop();
+  await wait(() => (ta = findTa()), 4000);
+  if (ta) {
+    ta.scrollIntoView({ block: 'center' });
+    ta.focus({ preventScroll: true });
+    // The correction is the whole box's new text, so the whole box is selected: pasting replaces it.
+    // The words that are wrong are shown in gold just above the box.
+    const pick = () => { if (!ta.isConnected) return; ta.focus({ preventScroll: true }); ta.select(); };
+    // The box's own opening puts the cursor at its end a moment later: select again after it.
+    pick(); setTimeout(pick, 300); setTimeout(pick, 900);
+    ta.classList.add('go-here');
+    document.querySelectorAll('.go-here-note').forEach((x) => x.remove());
+    ta.insertAdjacentHTML('beforebegin', '<p class="go-here-note">To change: “<mark>' + escapeHtml(d.find) + '</mark>…” · the whole box is selected: paste the correction to replace it.</p>');
+    const note = ta.previousElementSibling;
+    const clear = () => { ta.classList.remove('go-here'); if (note && note.isConnected) note.remove(); };
+    ta.addEventListener('input', () => setTimeout(clear, 1500), { once: true });
+  }
+  showAppStatus('Opened: ' + box.where + '. ' + (ta ? 'The whole box is selected: paste the correction to replace it.' : 'Paste the correction here.'), 'info');
 }
 try { studyGoFromHash(); window.addEventListener('hashchange', () => { try { studyGoFromHash(); } catch (_) {} }); } catch (_) {}
 // v8.15.0: a fixes list sent by link (#fixes=…).
