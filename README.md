@@ -1,3 +1,8 @@
+## New in 8.19.1 — One word card at a time
+
+- Tapping a word shows *Looking up “…”* at once. A second tap while the first look-up loads (the dictionaries load the first time, a few seconds) is ignored, so a card can no longer open under another; ✍️ Add to my answer closes the card and you are back in your box.
+- The short meaning added to your answer leaves out Strong’s lead-ins and its list of KJV words (“of foreign derivation”, “:--Tirshatha”).
+
 ## New in 8.19.0 — Closing a screen never loses what you typed
 
 - **Wrap up:** *Not yet*, × and tapping outside keep your chapter’s point as you left it (it is in the Teaching point box and the next Wrap up). Only *Wrap up and save* wraps the chapter up.

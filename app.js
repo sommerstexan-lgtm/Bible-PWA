@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.19.0';
+const APP_VERSION = '8.19.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -31812,8 +31812,21 @@ document.addEventListener('click', (e) => {
   try { hit = glWordAt(e, block); } catch (err) { console.error('Hebrew tap:', err); }
   if (!hit) return;
   e.preventDefault();
-  openWordStudy(hit.word, hit.key, hit.start, { guided: true });
+  // v8.19.1: one word card at a time. The first look-up loads the dictionaries (a few seconds), so
+  // a second tap while it loads is ignored instead of opening a second card under the first.
+  if (glTapBusy) return;
+  glTapBusy = true;
+  showAppStatus('Looking up “' + hit.word + '”…', 'info');
+  document.querySelectorAll('.gl-heb-pop').forEach((o) => o.remove());
+  Promise.resolve(openWordStudy(hit.word, hit.key, hit.start, { guided: true }))
+    .catch((err) => { console.error('Word card:', err); showAppStatus('Could not look up “' + hit.word + '”.', 'fail'); })
+    .finally(() => {
+      glTapBusy = false;
+      const pops = [...document.querySelectorAll('.gl-heb-pop')];
+      pops.slice(0, -1).forEach((o) => o.remove());
+    });
 });
+let glTapBusy = false;
 // v8.9.0: the word's meaning, clean enough to stand in your commentary. Strong's definition without
 // its derivation notes and KJV rendering list; BDB's headline sense and how often the word is used
 // (BDB's own count); and where else this book uses the same Hebrew word.
@@ -31878,7 +31891,7 @@ function glWordPopupGuided(overlay, info) {
   const pk = info.verseKey ? bible.parseKey(info.verseKey) : null;
   const where = pk ? narrBookName(pk.bookId) + ' ' + pk.chapter + ':' + pk.verse : '';
   // The first sense, past Strong's lead-in words ("properly, an expanse" -> "an expanse").
-  const short = e ? String(strongsShortGloss(info.ids[0]) || e.gloss || '').replace(/^\s*((properly|literally|figuratively|by implication|by extension|i\.\s?e\.|a primitive root|from H\d+)[,;:]?\s*)+/i, '')
+  const short = e ? String(strongsShortGloss(info.ids[0]) || e.gloss || '').split(':--')[0].replace(/^\s*((properly|literally|figuratively|by implication|by extension|i\.\s?e\.|a primitive root|from H\d+|of (foreign|uncertain) derivation)[,;:]?\s*)+/i, '')
     .split(/[;,(]/)[0].replace(/[…\s]+$/, '').trim() : '';
   const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', “' + short + '”' : '') + ')' : '');
   const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
