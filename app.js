@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.5';
+const APP_VERSION = '8.21.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27230,7 +27230,7 @@ async function openGuidedStudy(opts = {}) {
         html += '<details class="gd-before" open><summary>Before this review</summary><p class="gd-before-text">' + (was.trim() ? escapeHtml(was).replace(/\n/g, '<br>') : '<i>(empty)</i>') + '</p>' +
           '<button type="button" class="gd-restore">Restore what it said before</button></details>';
       }
-      html += '<textarea class="gd-ta" rows="5" placeholder="Write it so someone else could follow it.">' + escapeHtml(v) + '</textarea>' +
+      html += '<textarea class="gd-ta" rows="5" data-step="' + attrEsc(gdStepId(st)) + '" placeholder="Write it so someone else could follow it.">' + escapeHtml(v) + '</textarea>' +
         '<div class="gd-ta-foot"><span class="gd-short"></span></div>' +
         '<div class="gd-ta-tools">' + (st.review ? '<button type="button" class="gd-reviewed"' + ((rvq.reviewed || {})[gdStepId(st)] ? ' aria-pressed="true">✓ Reviewed' : '>✓ Mark reviewed and go on') + '</button>' : '') +
         '<button type="button" class="gd-move" title="Wrong box? Move the selected words (or the whole note) to another box">Move to…</button></div><div class="gd-move-pick"></div>';
@@ -29211,7 +29211,8 @@ function studyFixForBox(name, text) {
   let d = null;
   try { d = studyFixesLoad(studyFixesKeyFor(chapterStudyUserKey())); } catch (_) {}
   if (!d || !d.fixes) return null;
-  const k = d.fixes.findIndex((f) => fixNorm(name).startsWith(fixNorm(f.box)));
+  // v8.21.6: the box named, not another whose name starts the same way ("A" is not "A′" or "A.1").
+  const k = d.fixes.findIndex((f) => { const n = fixNorm(name), b = fixNorm(f.box); return n === b || (n.startsWith(b) && /^[\s(—-]/.test(n.slice(b.length))); });
   if (k < 0) return null;
   const f = d.fixes[k];
   const done = fixNorm(text).includes(fixNorm(f.text)) || !fixNorm(text).includes(fixNorm(f.find));
@@ -29225,7 +29226,7 @@ function gdcFocus(overlay, real, opts) {
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
     '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p>' +
-    '<textarea class="gfx-text" rows="6"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
+    '<textarea class="gfx-text" rows="6" data-nodraft="1"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
     '<button type="button" class="gfx-all">Show the whole card instead</button>' +
@@ -29871,6 +29872,7 @@ async function openVsChapter(overlay, opts) {
   const paint = () => {
     const t = tasks[at];
     $('.gfx-where', ov).textContent = '🔭 ' + t.label + ' against the whole chapter' + (t.needed ? '' : ' · optional');
+    ta.dataset.box = (t.e && t.e.id ? t.e.id : t.word || '') + '|' + t.label; // v8.21.6: which word and section this box holds
     $('.gfx-step', ov).innerHTML = tasks.length > 1 ? tasks.map((x, i) => '<button type="button" class="gfx-pill' + (i === at ? ' is-on' : '') + (x.done ? ' is-done' : '') + '" data-i="' + i + '">' + (x.done ? '✓ ' : '') + escapeHtml(x.word) + ' · ' + escapeHtml(x.label) + (x.needed ? '' : ' (optional)') + '</button>').join('') : '';
     $$('.gfx-pill', ov).forEach((p) => { p.onclick = async () => { await flush(); at = Number(p.dataset.i); paint(); }; });
     const n = t.others.reduce((a, y) => a + y.hits.length, 0);
@@ -30195,8 +30197,7 @@ async function studySetBox(overlay, b, text) {
     const list = await wsLoad(book.id, chapterStudy.chapter).catch(() => []);
     const e = (list || []).find((x) => x.id === go.id);
     if (!e) return false;
-    if (go.label && e.whyBy && go.label in e.whyBy) e.whyBy[go.label] = text;
-    else e.why = text;
+    wsSetNote(e, go.label || '', text); // v8.21.6: the section's own note, never Across the chapter in its place
     await wsSave(book.id, chapterStudy.chapter, list);
   } else {
     const sd = studyEnsureDraft(overlay);
@@ -35753,7 +35754,7 @@ function openSubjectList(opts) {
 const DRAFT_KEY = 'kjv-drafts';
 // v8.21.5: copies are named with the record their box belongs to (DRAFT_V). Copies named the old way
 // could not tell one word's boxes from another's in Word study, and were dropped.
-const DRAFT_V = 'v2|';
+const DRAFT_V = 'v3|';
 function draftsLoad() {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {};
@@ -35776,7 +35777,7 @@ function draftId(ta) {
   const w = ov.querySelector('.gfx-where');
   const title = ((h ? h.textContent : ov.className) + (w ? ' › ' + w.textContent : '')).replace(/\s+/g, ' ').trim().slice(0, 160);
   const ch = chapterStudy ? chapterStudy.bookId + '.' + chapterStudy.chapter : '';
-  const sig = (t) => [...t.classList].filter((c) => !/^(go-here|gdc-flash|is-|gl-)/.test(c)).sort().join('.') + '|' + Object.keys(t.dataset).sort().map((k) => k + '=' + t.dataset[k]).join('&');
+  const sig = (t) => (t.id ? '#' + t.id : '') + [...t.classList].filter((c) => !/^(go-here|gdc-flash|is-|gl-)/.test(c)).sort().join('.') + '|' + Object.keys(t.dataset).sort().map((k) => k + '=' + t.dataset[k]).join('&');
   const me = sig(ta);
   // Whose box it is: the ids and data of the boxes it sits in (the word, the section, the verse),
   // and what the box asks for. Two words' "In B" boxes are not the same box.
@@ -35785,13 +35786,18 @@ function draftId(ta) {
     const ds = Object.keys(p.dataset || {}).filter((k) => !/^(open|state|busy|t|draft)/i.test(k)).sort().map((k) => k + '=' + p.dataset[k]).join('&');
     if (p.id || ds) own.push((p.id ? '#' + p.id : '') + ds);
   }
-  const scope = own.reverse().join('>') + '|' + String(ta.placeholder || '').slice(0, 80);
+  // The record's own name on the screen: a chain's name, the word or subject (Edit chain, Edit my meaning).
+  const names = [...ov.querySelectorAll('input[id$="-title"], input[id$="-term"]')].map((x) => x.id + '=' + String(x.value || '').trim()).join('&');
+  const scope = own.reverse().join('>') + '|' + names + '|' + String(ta.placeholder || '').slice(0, 80);
   const idx = [...ov.querySelectorAll('textarea')].filter((t) => sig(t) === me && t.placeholder === ta.placeholder).indexOf(ta);
   return DRAFT_V + ch + '|' + title + '|' + scope + '|' + me + '|' + idx;
 }
+// v8.21.6: boxes the net leaves alone: one that only mirrors another box (the one-box writer, whose
+// answer is kept by the box it stands for), and notes that keep their own copy by the note's id.
+const DRAFT_SKIP = '[data-nodraft], #gn-text, #sn-legacy, .sn-answer:not(.cs-answer)';
 document.addEventListener('input', (e) => {
   const ta = e.target;
-  if (!ta || ta.tagName !== 'TEXTAREA' || ta.readOnly || !ta.closest('.overlay')) return;
+  if (!ta || ta.tagName !== 'TEXTAREA' || ta.readOnly || !ta.closest('.overlay') || ta.matches(DRAFT_SKIP)) return;
   const k = draftId(ta);
   if (!k) return;
   ta._draftKey = k;
@@ -35820,7 +35826,7 @@ function draftScan() {
   if (!Object.keys(d).length) return;
   let changed = false;
   document.querySelectorAll('.overlay textarea').forEach((ta) => {
-    if (ta._draftSeen || ta.readOnly) return;
+    if (ta._draftSeen || ta.readOnly || ta.matches(DRAFT_SKIP)) return;
     ta._draftSeen = true;
     const k = draftId(ta);
     const x = k && d[k];
@@ -35846,7 +35852,9 @@ function draftScan() {
     });
     if (gone.length) {
       const d = draftsLoad();
-      gone.forEach((ta) => { d[ta._draftKey] = { t: ta.value, at: Date.now(), closed: Date.now() }; });
+      // What you typed, under the box you typed it in: kept as you typed, not what the box shows as it
+      // closes (a box that holds one answer after another shows a different one by then).
+      gone.forEach((ta) => { const x = d[ta._draftKey]; if (x) { x.closed = Date.now(); x.at = Date.now(); } });
       draftsSave(d);
     }
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; try { draftScan(); } catch (err) { console.error('Drafts:', err); } }); }
