@@ -1,3 +1,10 @@
+## New in 8.17.0 — The verses beside every box you are sent to
+
+One rule, everywhere: when the app sends you to a box, to write it or to fix what a check found, the verses that box is about are right there to read, with 🔊 Listen.
+- **Teaching point** and **📌 The chapter's point** (and the chapter's point in **Wrap up**): your key verse, the center, and the whole chapter section by section, each with 🔊 Listen. Before, these pages had no verses, so fixing a point meant hunting for them.
+- **Word notes:** each section's line has 🔊 Listen for the verses the word is in (tap the verse to read it in full, as before).
+- Section boxes and the Key verse boxes already had their verses with 🔊 Listen; unchanged.
+
 ## New in 8.16.4 — Box links reach the Key verse page
 
 - A box link to **Key verse** or **Still unresolved** opens the Key verse view and puts the cursor in that box.

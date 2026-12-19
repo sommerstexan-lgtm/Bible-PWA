@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.16.4';
+const APP_VERSION = '8.17.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7258,8 +7258,11 @@ function wsEditor(box, o) {
     [['', 'Sense here?'], ['same', 'Same sense as elsewhere'], ['diff', 'A different sense here'], ['unsure', 'Not sure yet']].map(([v, t]) => '<option value="' + v + '"' + ((senseBy[l] || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '');
   o.writeOwn = o.writeOwn || new Set();
   const coverOf = (l) => (!String(by[l] || '').trim() && !o.writeOwn.has(l) && o.keptAll ? wsCoverNote(o.keptAll(), e, l) : null);
+  // v8.17.0: hear the verses the word is in, in each section (as every box you are sent to has).
+  const [lsB, lsC] = String(o.ck || '').split('.');
+  const listenOf = (x) => (lsB && lsC && x.hits.length ? ' ' + glBtnHtml(lsB, Number(lsC), [...new Set(x.hits.map((h) => String(h.n)))], 'the verses in ' + x.label) : '');
   const boxHtml = (x) => '<div class="ws-ed-sect' + (x.label === here ? ' ws-ed-here' : '') + (senseBy[x.label] === 'diff' ? ' ws-ed-diff' : '') + '"><div class="ws-ed-sect-h"><b>In ' + escapeHtml(x.label) + '</b>' +
-    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + hebLine(x) + clipBtn(x) + senseSel(x.label) + '</div>' + lexHere(x) + fullHtml(x) +
+    (x.label === here ? ' <span class="ws-ed-you">you are here</span>' : '') + hebLine(x) + clipBtn(x) + listenOf(x) + senseSel(x.label) + '</div>' + lexHere(x) + fullHtml(x) +
     (coverOf(x.label)
       // v8.0.0: already written on this word (for this section, or for the section this part is in):
       // shown here and counted, never asked again. You can still add something only for here.
@@ -7299,7 +7302,7 @@ function wsEditor(box, o) {
     '<span class="ws-ed-saved" aria-live="polite"></span></div>' +
     notes +
     // v7.70.2: a word kept for one section shows its verses here too (tap to read them whole).
-    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? clipBtn(single) : '') + '</div>' + (single ? fullHtml(single) : '') +
+    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? clipBtn(single) + listenOf(single) : '') + '</div>' + (single ? fullHtml(single) : '') +
     '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
@@ -26002,6 +26005,7 @@ async function openWrapUp(overlay) {
     '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it. ' + (hasPoint ? 'This is the point you wrote; change it if you like.' : tp.point.trim() ? 'What was saved here was only the key verse reference, so here is a fresh start from your teaching point.' : draft ? 'Started from your own teaching point and key verse — rewrite it in your words.' : 'Write it in your own words.') + '</p>' +
     '<textarea class="tp-point wrap-point" rows="4" placeholder="The writer shows that … It is seen in …">' + escapeHtml(hasPoint ? tp.point.trim() : draft) + '</textarea>' +
     '<p class="tp-point-n wrap-n"></p>' +
+    chapterVersesHtml(book, chapter, s, { keyText: kv, centers: m ? m.centers : [] }) +
     '<p class="tp-note">After this, Guided shows the chapter as wrapped up. The steps you did not finish stay there, optional, if you ever come back.</p>' +
     '</div><div class="wrap-foot"><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go">✅ Wrap up and save</button></div></div>';
   document.body.appendChild(ov);
@@ -26399,6 +26403,8 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     // the long view (every word note, every pair in full) folds away below it.
     const lean = gdLean();
     const sharedHtml = await tpSharedHtml(book, chapter, s, m.pairs);
+    // v8.17.0: the verses beside the boxes, to read and to hear.
+    const versesHtml = chapterVersesHtml(book, chapter, s, { keyText: (m.overview.find((y) => y.i === 0) || {}).text || '', centers: m.centers });
     if (!lean) html += sharedHtml;
     if (lean) {
       const first = (x) => ((String(x || '').trim().match(/[^.!?]+[.!?]+["”’)]*/) || [String(x || '').trim()])[0] || '').trim();
@@ -26428,6 +26434,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
         '<textarea class="tp-text" rows="4" placeholder="Tap “Draft it from my notes”, or write: The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
         '<div class="tp-point-row"><button type="button" class="tp-draft-main">✍️ Draft it from my notes</button><span class="tp-note">a start made only from your own sentences: change it, shorten it, make it yours</span></div>' +
+        versesHtml +
         sharedHtml +
         '<details class="tp-brief" open><summary>Your work in brief</summary><ul>' + brief.join('') + '</ul></details></section>' +
         '<details class="tp-long"><summary>Everything you wrote, in full (word notes, pairs, center, key verse)</summary>';
@@ -26496,7 +26503,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       '<div class="tp-point-box"><p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
       '<p class="tp-note">1. What the writer is showing. 2. Where the chapter shows it (' + (noCenter ? 'the key verse' : 'the key verse, or the center') + '). Saved to the top of your General Note for ' + escapeHtml(chapterStudyTitle().trim()) + ' and to Chapter points.</p>' +
       '<textarea class="tp-point" rows="3" placeholder="The writer shows that … It is seen in …">' + escapeHtml(tp.point) + '</textarea>' +
-      '<div class="tp-point-row"><span class="tp-point-n"></span><button type="button" class="tp-point-draft">Start from what I wrote</button><button type="button" class="tp-point-all">📌 All chapter points</button></div></div>' +
+      '<div class="tp-point-row"><span class="tp-point-n"></span><button type="button" class="tp-point-draft">Start from what I wrote</button><button type="button" class="tp-point-all">📌 All chapter points</button></div>' + versesHtml + '</div>' +
       (flags.length ? '<div class="tp-flags"><p>Before you settle it:</p>' + flags.join('') + '</div>' : '') +
       '<div class="tp-checks"><p class="tp-sub">Check it against the text</p>' +
       tpChecksFor(s).map(([k, l]) => '<label class="tp-check"><input type="checkbox" data-k="' + k + '"' + (tp.checks[k] ? ' checked' : '') + '> ' + escapeHtml(l) + '</label>').join('') +
@@ -28787,6 +28794,35 @@ function gdcVerseLines(book, chapter, range, sx, pick) {
     return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
   }).join('');
   return { html, all, shown: vs.length };
+}
+// v8.17.0: one rule for every box the app sends you to (to write, or to fix what a check found):
+// the verses it is about are beside it, to read and to hear (🔊). The section boxes and the Key
+// verse boxes had them; this is the same view for the boxes about the whole chapter: the teaching
+// point and the chapter's point (Teaching point, Wrap up). Your key verse, the center, then the
+// whole chapter section by section.
+function chapterVersesHtml(book, chapter, sx, opts = {}) {
+  try {
+    if (!book || !chapter) return '';
+    const vs = chapterVerses(book, chapter);
+    if (!vs.length) return '';
+    const max = Math.max(...vs.map((v) => Number(v.number) || 0));
+    const key = gdcKeyVerseOf(opts.keyText || '', max);
+    const els = (sx && sx.elements) || [];
+    const centers = (opts.centers || []).filter((c) => c && c.range);
+    const kv = key ? vs.find((v) => Number(v.number) === key) : null;
+    const keyHtml = kv ? '<div class="gfx-nb"><div class="gfx-vh">🔑 Your key verse <span>' + escapeHtml(chapter + ':' + key) + '</span> ' + glBtnHtml(book.id, chapter, [String(key)], 'your key verse') + '</div>' +
+      '<p class="gfx-v gfx-v-key"><sup>' + key + '</sup> ' + escapeHtml(kv.text || '') + '</p></div>' : '';
+    const centerHtml = centers.map((c) => '<details class="gfx-nb-all" open><summary>🎯 The center: <b>' + escapeHtml(c.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(c.range)) + '</span> ' +
+      glBtnHtml(book.id, chapter, [c.range], c.label) + '</summary>' + gdcVerseLines(book, chapter, c.range, sx).html + '</details>').join('');
+    const line = (v) => '<p class="gfx-v' + (Number(v.number) === key ? ' gfx-v-key' : '') + '"><sup>' + v.number + '</sup> ' + escapeHtml(v.text || '') + '</p>';
+    const rows = els.length
+      ? els.map((e) => '<details class="gfx-nb-all"><summary><b>' + escapeHtml(e.label) + '</b> <span class="gfx-nb-sub">' + escapeHtml(cmRangeText(e.range)) + '</span> ' +
+          glBtnHtml(book.id, chapter, [e.range], e.label) + '</summary>' + gdcVerseLines(book, chapter, e.range, sx).html + '</details>').join('')
+      : vs.map(line).join('');
+    return '<details class="gfx-vbox tp-verses" open><summary>📜 The verses, to read and to hear</summary><div class="gfx-nb">' + keyHtml + centerHtml +
+      '<details class="gfx-nb-all"><summary>🗺️ The whole chapter' + (els.length ? ', section by section' : '') + ' ' + glBtnHtml(book.id, chapter, ['1-' + max], 'the whole chapter', 'Whole chapter') + '</summary>' + rows + '</details>' +
+      '</div></details>';
+  } catch (_) { return ''; }
 }
 function gdcAroundHtml(overlay, r, q) {
   try {
