@@ -1,3 +1,7 @@
+## New in 8.16.4 — Box links reach the Key verse page
+
+- A box link to **Key verse** or **Still unresolved** opens the Key verse view and puts the cursor in that box.
+
 ## New in 8.16.3 — Box links land in the box
 
 - **The link puts the cursor in the box**, outlined in gold, with the whole box selected so pasting the correction replaces it. The words to change are shown in gold just above the box.

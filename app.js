@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.16.3';
+const APP_VERSION = '8.16.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -37399,8 +37399,10 @@ async function studyGoFromHash() {
   const base = fixNorm(String(d.box).replace(/\s+—\s+in\s+\S+$/, ''));
   const named = boxes.filter((b) => fixNorm(b.where).startsWith(fixNorm(d.box)));
   const box = named.find(has) || boxes.filter((b) => fixNorm(b.where).startsWith(base)).find(has) || boxes.find(has) || named[0];
-  if (!box) { showAppStatus('No box “' + d.box + '” in ' + d.key + ' yet.', 'todo'); return; }
-  await gdcGo(overlay, Object.assign({}, box.it));
+  // v8.16.4: the Key verse page's boxes (Overview — Key verse … Still unresolved) are on their own view.
+  if (!box && /^overview/i.test(String(d.box))) await switchChapterStudyView(overlay, 'summary');
+  else if (!box) { showAppStatus('No box “' + d.box + '” in ' + d.key + ' yet.', 'todo'); return; }
+  else await gdcGo(overlay, Object.assign({}, box.it));
   // Put the cursor in that box with the words to change selected, so it is plain where to paste.
   let ta = null;
   // The box you write in is the one on top (a box opened on its own is added last), so the last match.
@@ -37421,7 +37423,7 @@ async function studyGoFromHash() {
     const clear = () => { ta.classList.remove('go-here'); if (note && note.isConnected) note.remove(); };
     ta.addEventListener('input', () => setTimeout(clear, 1500), { once: true });
   }
-  showAppStatus('Opened: ' + box.where + '. ' + (ta ? 'The whole box is selected: paste the correction to replace it.' : 'Paste the correction here.'), 'info');
+  showAppStatus('Opened: ' + (box ? box.where : d.box) + '. ' + (ta ? 'The whole box is selected: paste the correction to replace it.' : 'Paste the correction here.'), 'info');
 }
 try { studyGoFromHash(); window.addEventListener('hashchange', () => { try { studyGoFromHash(); } catch (_) {} }); } catch (_) {}
 // v8.15.0: a fixes list sent by link (#fixes=…).
