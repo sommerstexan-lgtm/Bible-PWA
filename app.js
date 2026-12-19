@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.4';
+const APP_VERSION = '8.21.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7159,6 +7159,8 @@ function wsRemovedNote(box, text, onUndo) {
   $('.ws-ed-restore', box).onclick = (ev) => { ev.stopPropagation(); onUndo(); };
 }
 function wsEditor(box, o) {
+  // v8.21.5: which word this editor is for, so a copy of what you type is never offered to another word's boxes.
+  if (o && o.e && o.e.id) box.dataset.wsid = o.e.id;
   const e = o.e;
   // v7.78.0: the Hebrew behind the word needs the Strong's pack; load it once, then draw again
   // (unless you have started typing).
@@ -35749,7 +35751,16 @@ function openSubjectList(opts) {
 // and the box was not saved, the next time that box opens it offers ↩ Bring it back. A box that
 // opens with what you typed (it was saved) drops the copy, and nothing shows.
 const DRAFT_KEY = 'kjv-drafts';
-function draftsLoad() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch (_) { return {}; } }
+// v8.21.5: copies are named with the record their box belongs to (DRAFT_V). Copies named the old way
+// could not tell one word's boxes from another's in Word study, and were dropped.
+const DRAFT_V = 'v2|';
+function draftsLoad() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {};
+    Object.keys(d).forEach((k) => { if (k.indexOf(DRAFT_V) !== 0) delete d[k]; });
+    return d;
+  } catch (_) { return {}; }
+}
 function draftsSave(d) {
   const now = Date.now();
   const keys = Object.keys(d).filter((k) => now - (d[k].at || 0) < 14 * 864e5).sort((a, b) => d[b].at - d[a].at).slice(0, 150);
@@ -35767,8 +35778,16 @@ function draftId(ta) {
   const ch = chapterStudy ? chapterStudy.bookId + '.' + chapterStudy.chapter : '';
   const sig = (t) => [...t.classList].filter((c) => !/^(go-here|gdc-flash|is-|gl-)/.test(c)).sort().join('.') + '|' + Object.keys(t.dataset).sort().map((k) => k + '=' + t.dataset[k]).join('&');
   const me = sig(ta);
-  const idx = [...ov.querySelectorAll('textarea')].filter((t) => sig(t) === me).indexOf(ta);
-  return ch + '|' + title + '|' + me + '|' + idx;
+  // Whose box it is: the ids and data of the boxes it sits in (the word, the section, the verse),
+  // and what the box asks for. Two words' "In B" boxes are not the same box.
+  const own = [];
+  for (let p = ta.parentElement; p && p !== ov; p = p.parentElement) {
+    const ds = Object.keys(p.dataset || {}).filter((k) => !/^(open|state|busy|t|draft)/i.test(k)).sort().map((k) => k + '=' + p.dataset[k]).join('&');
+    if (p.id || ds) own.push((p.id ? '#' + p.id : '') + ds);
+  }
+  const scope = own.reverse().join('>') + '|' + String(ta.placeholder || '').slice(0, 80);
+  const idx = [...ov.querySelectorAll('textarea')].filter((t) => sig(t) === me && t.placeholder === ta.placeholder).indexOf(ta);
+  return DRAFT_V + ch + '|' + title + '|' + scope + '|' + me + '|' + idx;
 }
 document.addEventListener('input', (e) => {
   const ta = e.target;
@@ -35807,7 +35826,10 @@ function draftScan() {
     const x = k && d[k];
     if (!x) return;
     if (x.t.trim() === ta.value.trim()) { delete d[k]; changed = true; return; } // it was saved
-    if (x.closed && x.t.trim()) draftOffer(ta, k, x);
+    // Offered only into an empty box, or when the copy goes on from what the box has: bringing it
+    // back never writes over words that are there.
+    const has = ta.value.trim();
+    if (x.closed && x.t.trim() && (!has || x.t.trim().indexOf(has) === 0)) draftOffer(ta, k, x);
   });
   if (changed) draftsSave(d);
 }
@@ -35815,8 +35837,13 @@ function draftScan() {
   let queued = false;
   new MutationObserver((recs) => {
     // A screen that closes: what was typed in it is marked, to be offered back if it was not saved.
+    // v8.21.5: only a screen that closes. A screen that draws its boxes again while it stays open
+    // (Word study does, as you write) has not closed, and what was in its boxes is not "unsaved".
     const gone = [];
-    recs.forEach((r) => r.removedNodes.forEach((n) => { if (n.nodeType === 1 && !n.isConnected && n.querySelectorAll) n.querySelectorAll('textarea').forEach((ta) => { if (ta._draftKey) gone.push(ta); }); }));
+    recs.forEach((r) => {
+      if (r.target && r.target.isConnected && r.target.closest && r.target.closest('.overlay')) return;
+      r.removedNodes.forEach((n) => { if (n.nodeType === 1 && !n.isConnected && n.querySelectorAll) n.querySelectorAll('textarea').forEach((ta) => { if (ta._draftKey) gone.push(ta); }); });
+    });
     if (gone.length) {
       const d = draftsLoad();
       gone.forEach((ta) => { d[ta._draftKey] = { t: ta.value, at: Date.now(), closed: Date.now() }; });
