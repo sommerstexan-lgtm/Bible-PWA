@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.3';
+const APP_VERSION = '8.21.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8414,7 +8414,8 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   // study come first; done ones follow, marked ✓, and still open to read or change.
   const isDone = (r) => !r.needA && !r.needB;
   const needOf = (r) => (r.needA ? a.label : r.needB ? b.label : '');
-  const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" data-need="' + attrEsc(needOf(r)) + '" data-word="' + attrEsc(r.e.text) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
+  const grpOf = (r) => (r.ha.length && r.hb.length ? 'both' : r.ha.length ? 'a' : 'b');
+  const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '" data-grp="' + grpOf(r) + '" data-a="' + attrEsc(a.label) + '" data-b="' + attrEsc(b.label) + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" data-need="' + attrEsc(needOf(r)) + '" data-word="' + attrEsc(r.e.text) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
     (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
   const both = rows.filter((r) => r.ha.length && r.hb.length);
   const onlyA = rows.filter((r) => r.ha.length && !r.hb.length);
@@ -20667,6 +20668,15 @@ function taSelectAt(ta, start, end) {
 // its words in the same way: the box keeps its cursor, right after the words just put in (after a
 // Fix all, where it was), and the box stays where it was. The box is never left, so what is open
 // around it (the verses, Notes by section) stays open. xs: [{ start, end, from, to }].
+// How far down a box can be seen: the screen, or a scrolling panel it is in.
+function taVisibleBottom(el, vh) {
+  let b = vh;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') b = Math.min(b, p.getBoundingClientRect().bottom);
+  }
+  return b;
+}
 function taPutFixes(ta, xs) {
   if (!ta || !xs || !xs.length) return false;
   let val = String(ta.value || '');
@@ -20855,8 +20865,11 @@ function writingCheck(text) {
     const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
     // v8.21.2: the button sits just outside the box, under its bottom right corner, so it never
     // covers what you wrote; above the box when there is no room under it.
-    const under = r.bottom + bh + 4 <= vh;
-    const pillTop = under ? r.bottom + 3 : (r.top - bh - 3 >= 4 ? r.top - bh - 3 : r.bottom - bh - 6);
+    const visB = taVisibleBottom(ta, vh);
+    const under = r.bottom + bh + 4 <= visB;
+    // v8.21.4: a box that runs past what you can see: the button sits in its visible bottom right
+    // corner, not above it over the heading.
+    const pillTop = under ? r.bottom + 3 : Math.min(r.bottom, visB) - bh - 6;
     btn.style.top = Math.max(4, pillTop - bodyTop) + 'px';
     btn.style.left = Math.max(4, r.right - bw - 4) + 'px';
     if (!panel.hidden) {
@@ -29427,6 +29440,28 @@ function gdcFocus(overlay, real, opts) {
     }
     // v8.4.1: the words still to study, at the top: no scrolling down to find them.
     const wt = $('.gfx-wtodo', ov);
+    // v8.21.4: a section with a partner (A with A′): the strip says what Guided says. First the
+    // words both share, with ✓ when studied; then only the words still to study for this section.
+    // A word found only in the partner is studied when you write the partner, not here.
+    const dd = r.dataset || {};
+    const sxw = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
+    const hereL = dd.kind === 'el' && sxw && sxw.elements && sxw.elements[Number(dd.ei)] ? sxw.elements[Number(dd.ei)].label : dd.kind === 'sub' ? (dd.part || '') : '';
+    const mateD = hereL ? wb.querySelector('details.cs-ws-mate:not(.cs-ws-sib)') : null;
+    const mRows = mateD ? $$('.wsc-row', mateD).filter((x) => !x.closest('.cs-ws-sib') && x.dataset.a === hereL) : [];
+    if (mRows.length) {
+      const chip = (x) => { const b = x.querySelector('.cs-ws-open'); const done = x.classList.contains('wsc-done');
+        return '<button type="button" class="cs-ws-open gfx-wt-w' + (done ? ' gfx-wt-done' : '') + '" data-id="' + attrEsc(b.dataset.id) + '" data-need="' + attrEsc(b.dataset.need || '') + '" title="' + (done ? 'Studied — tap to review its notes' : 'Write its notes for ' + attrEsc(hereL)) + '">' + (done ? '✓ ' : '') + escapeHtml(b.dataset.word || b.textContent) + '</button>'; };
+      const mateL = mRows[0].dataset.b;
+      const seenM = new Set();
+      const uniq = (x) => { const id = x.querySelector('.cs-ws-open').dataset.id; return !seenM.has(id) && seenM.add(id); };
+      const both = mRows.filter((x) => x.dataset.grp === 'both').filter(uniq);
+      const todoHere = mRows.filter((x) => x.dataset.grp !== 'b' && x.classList.contains('wsc-todo') && x.querySelector('.cs-ws-open').dataset.need === hereL).filter(uniq);
+      const nAll = new Set($$('.cs-ws-open', wb).map((b) => b.dataset.id)).size;
+      wt.hidden = false;
+      wt.innerHTML = '<span class="gfx-wt-h">📖 In both ' + escapeHtml(hereL) + ' and ' + escapeHtml(mateL) + ':</span> ' + (both.length ? both.map(chip).join(' ') : '<span class="gfx-wt-none">no kept word</span>') +
+        '<br><span class="gfx-wt-h' + (todoHere.length ? '' : ' gfx-wt-ok') + '">' + (todoHere.length ? 'Still to study for ' + escapeHtml(hereL) + ':' : '✓ Nothing else to study for ' + escapeHtml(hereL)) + '</span> ' + todoHere.map(chip).join(' ') +
+        ' <button type="button" class="gfx-wt-all">see all ' + nAll + ' ↓</button>';
+    } else {
     const seenW = new Set();
     const todoW = $$('.wsc-todo .cs-ws-open', wb).filter((b) => !seenW.has(b.dataset.id) && seenW.add(b.dataset.id));
     const nWords = new Set($$('.cs-ws-open', wb).map((b) => b.dataset.id)).size;
@@ -29435,6 +29470,7 @@ function gdcFocus(overlay, real, opts) {
       ? '<span class="gfx-wt-h">📖 Words to study first (' + todoW.length + '):</span> ' + todoW.map((b) => '<button type="button" class="cs-ws-open gfx-wt-w" data-id="' + attrEsc(b.dataset.id) + '" data-need="' + attrEsc(b.dataset.need || '') + '" title="' + (b.dataset.need ? 'No note for ' + attrEsc(b.dataset.need) + ' yet' : 'Write its notes') + '">' + escapeHtml(b.dataset.word || b.textContent) + (b.dataset.need ? ' <small>· ' + escapeHtml(b.dataset.need) + '</small>' : '') + '</button>').join(' ') +
         ' <button type="button" class="gfx-wt-all">see all ' + nWords + ' ↓</button>'
       : '<span class="gfx-wt-h gfx-wt-ok">📖 ✓ All ' + nWords + ' words here are studied</span> <button type="button" class="gfx-wt-all">review ↓</button>';
+    }
     const wtAll = $('.gfx-wt-all', wt);
     if (wtAll) wtAll.onclick = () => { const d = wb.querySelector('details'); if (d) { d.open = true; panel.scrollTop += d.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8; } };
     // v8.3.1: a word in the side-by-side list opens its Word study (it did nothing here before).
@@ -32343,7 +32379,8 @@ async function openFindPhrase(sel) {
     const h = btn.offsetHeight || 34;
     // Under the box's bottom left corner, outside it, like ✓ Check writing on the right.
     const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    btn.style.top = (rc.bottom + h + 4 <= vh ? rc.bottom + 3 : Math.max(4, rc.top - h - 3)) + 'px';
+    const visB = taVisibleBottom(ta, vh);
+    btn.style.top = (rc.bottom + h + 4 <= visB ? rc.bottom + 3 : Math.min(rc.bottom, visB) - h - 6) + 'px';
     btn.style.left = Math.max(4, rc.left) + 'px';
   };
   const check = () => {

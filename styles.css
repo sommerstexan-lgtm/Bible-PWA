@@ -7002,3 +7002,6 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .ph-vn { color: var(--text-dim); font-size: 0.8rem; margin-right: 0.2rem; }
 .ph-none, .ph-wait { color: var(--text-dim); }
 .ph-pop .ph-choose { width: auto; min-width: 0; min-height: 34px; padding: 0.1rem 0.8rem; border-radius: 999px; margin: 0.15rem; }
+/* v8.21.4: the writer's word strip for a section with a partner */
+.gfx-wt-done { opacity: 0.85; border-color: #2e7d32 !important; color: #8fe0a2 !important; }
+.gfx-wt-none { color: var(--text-dim); font-style: italic; }
