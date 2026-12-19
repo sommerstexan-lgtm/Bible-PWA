@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.6';
+const APP_VERSION = '8.21.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25986,8 +25986,8 @@ async function rcCheckStudy(overlay) {
   const found = [];
   const res = [];
   for (const b of boxes) res.push(await rcCheckAll(b.text));
-  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other,
-    msg: 'The same words are also in ' + d.other + ': “' + d.snip + '”. They belong in only one of the two boxes: change the box they do not belong in, and this warning goes from both.' }));
+  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
+    msg: dupMsg(d) }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
   rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
   return found;
@@ -26078,8 +26078,14 @@ async function rcOpenCheck(overlay) {
     const kOther = fixFor(iss.other), kHere = fixFor(b.where);
     const say = kOther >= 0 ? '📝 Fix ' + (kOther + 1) + ' in your fixes list changes <b>' + escapeHtml(iss.other) + '</b>: that is the box to change. This box stays as it is.'
       : kHere >= 0 ? '📝 Fix ' + (kHere + 1) + ' in your fixes list changes this box.' : '';
-    if (kHere >= 0 && kOther < 0) return '<p class="rc-dup">' + say + ' Tap <b>Fix it in its box</b>, or ✍️ Put it in from the list in Guided.</p>';
-    return '<p class="rc-dup">' + say + ' <button type="button" class="rc-open-other" data-w="' + attrEsc(iss.other) + '">Go to ' + escapeHtml(iss.other) + '</button></p>';
+    // v8.21.7: both boxes, whole, side by side, the shared sentences marked; and "Meant to be in both".
+    const d = iss.dup || {};
+    const mine = b.text, theirs = (allBoxes.find((x) => x.where === iss.other) || {}).text || '';
+    const markShared = (t) => { let h = '', at = 0; rc.sentences(t).forEach((sn) => { const raw = t.slice(sn.start, sn.end); h += escapeHtml(t.slice(at, sn.start)) + ((d.keys || []).includes(studyNorm(raw)) ? '<mark class="rc-mark">' + escapeHtml(raw) + '</mark>' : escapeHtml(raw)); at = sn.end; }); return h + escapeHtml(t.slice(at)); };
+    const both = '<details class="rc-both"><summary>Show both side by side</summary><div class="rc-both-cols"><div><b>' + escapeHtml(b.where) + '</b><p>' + markShared(mine) + '</p></div><div><b>' + escapeHtml(iss.other) + '</b><p>' + markShared(theirs) + '</p></div></div><p class="rc-both-k">Marked: the words that are in both boxes.</p></details>';
+    const keep = d.same ? '' : ' <button type="button" class="rc-dup-ok" data-k="' + attrEsc(JSON.stringify(d.keys || [])) + '">✓ Meant to be in both</button>';
+    if (kHere >= 0 && kOther < 0) return '<p class="rc-dup">' + say + ' Tap <b>Fix it in its box</b>, or ✍️ Put it in from the list in Guided.' + keep + '</p>' + both;
+    return '<p class="rc-dup">' + say + ' <button type="button" class="rc-open-other" data-w="' + attrEsc(iss.other) + '">Go to ' + escapeHtml(iss.other) + '</button>' + keep + '</p>' + both;
   };
   const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
     b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
@@ -26111,6 +26117,9 @@ async function rcOpenCheck(overlay) {
       if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); rcOpenCheck(overlay); }
       else { btn.disabled = false; showAppStatus('That could not be fixed here: tap Fix it in its box.', 'todo'); }
     };
+  });
+  $$('.rc-dup-ok', ov).forEach((btn) => {
+    btn.onclick = () => { try { dupOkAdd(JSON.parse(btn.dataset.k)); } catch (_) {} showAppStatus('Kept in both boxes: it will not be warned about again.', 'ok'); rcOpenCheck(overlay); };
   });
   $$('.rc-open-other', ov).forEach((btn) => {
     btn.onclick = () => {
@@ -29933,24 +29942,56 @@ function studyChapterNorm() {
   if (!book || !chapterStudy) return '';
   try { return studyNorm(chapterVerses(book, Number(chapterStudy.chapter)).map((v) => v.text).join(' ')); } catch (_) { return ''; }
 }
+// v8.21.7: a sentence you keep in two boxes on purpose is not warned about again.
+const DUP_OK_KEY = 'kjv-dup-ok';
+function dupOkLoad() { try { return new Set(JSON.parse(localStorage.getItem(DUP_OK_KEY) || '[]')); } catch (_) { return new Set(); } }
+function dupOkAdd(keys) { const s = dupOkLoad(); keys.forEach((k) => s.add(k)); try { localStorage.setItem(DUP_OK_KEY, JSON.stringify([...s].slice(-500))); } catch (_) {} }
+// v8.21.7: per pair of boxes, every sentence the two share, and whether the boxes are word for word
+// the same; so the warning can say "one sentence" or "the whole box", never leave you guessing.
 function studyDuplicates(boxes) {
   const ch = studyChapterNorm();
-  const seen = new Map();
-  const out = [];
+  const ok = dupOkLoad();
+  const seen = new Map(); // sentence key -> [{ i, at, raw }]
+  const counts = boxes.map(() => 0);
   boxes.forEach((b, i) => {
     rc.sentences(b.text).forEach((sn) => {
       const raw = b.text.slice(sn.start, sn.end);
       const k = studyNorm(raw);
-      if (k.split(' ').length < 8 || (ch && ch.includes(k))) return;
-      const prev = seen.get(k);
-      if (prev && prev.i !== i) {
-        const snip = raw.trim().length > 90 ? raw.trim().slice(0, 88).replace(/\s+\S*$/, '') + '…' : raw.trim();
-        if (!out.some((x) => x.i === i && x.other === boxes[prev.i].where)) out.push({ i, at: sn.start, other: boxes[prev.i].where, snip });
-        if (!out.some((x) => x.i === prev.i && x.other === b.where)) out.push({ i: prev.i, at: prev.at, other: b.where, snip });
-      } else if (!prev) seen.set(k, { i, at: sn.start });
+      if (!k) return;
+      counts[i]++;
+      if (k.split(' ').length < 8 || (ch && ch.includes(k)) || ok.has(k)) return;
+      const arr = seen.get(k) || [];
+      if (!arr.some((x) => x.i === i)) arr.push({ i, at: sn.start, raw: raw.trim() });
+      seen.set(k, arr);
     });
   });
+  const pairs = new Map();
+  seen.forEach((arr, k) => {
+    for (let x = 0; x < arr.length; x++) for (let y = x + 1; y < arr.length; y++) {
+      const a = arr[x], c = arr[y];
+      const id = a.i + '|' + c.i;
+      const pr = pairs.get(id) || { i: a.i, j: c.i, keys: [], atI: a.at, atJ: c.at, raws: [] };
+      pr.keys.push(k); pr.raws.push(a.raw);
+      pairs.set(id, pr);
+    }
+  });
+  const out = [];
+  pairs.forEach((pr) => {
+    const same = studyNorm(boxes[pr.i].text) === studyNorm(boxes[pr.j].text);
+    const n = pr.keys.length;
+    const snip = pr.raws[0].length > 300 ? pr.raws[0].slice(0, 298).replace(/\s+\S*$/, '') + '…' : pr.raws[0];
+    const one = (i, j, at) => ({ i, j, at, other: boxes[j].where, snip, same, shared: n, total: counts[i], totalOther: counts[j], keys: pr.keys });
+    out.push(one(pr.i, pr.j, pr.atI), one(pr.j, pr.i, pr.atJ));
+  });
   return out;
+}
+function dupMsg(d) {
+  if (d.same) return 'This box is word for word the same as ' + d.other + '. One of them is likely a copy: write what belongs in the box it does not belong in.';
+  const sn = (n) => n + ' sentence' + (n === 1 ? '' : 's');
+  if (d.shared >= d.total) return 'Everything in this box (' + sn(d.total) + ') is also in ' + d.other + ', which goes on with ' + sn(Math.max(0, d.totalOther - d.shared)) + ' of its own: “' + d.snip + '”. Tap Show both side by side to see them. If you meant it in both, tap Meant to be in both.';
+  if (d.shared >= d.totalOther) return 'All of ' + d.other + ' (' + sn(d.totalOther) + ') is also in this box, which goes on with ' + sn(Math.max(0, d.total - d.shared)) + ' of its own: “' + d.snip + '”. Tap Show both side by side to see them. If you meant it in both, tap Meant to be in both.';
+  const what = d.shared === 1 ? 'One sentence' : d.shared + ' sentences';
+  return what + ' of this box (it has ' + d.total + ') ' + (d.shared === 1 ? 'is' : 'are') + ' also in ' + d.other + ' (it has ' + d.totalOther + '); the rest of each box is different: “' + d.snip + '”' + (d.shared > 1 ? ' and ' + (d.shared - 1) + ' more' : '') + '. Tap Show both side by side to see them. If you meant it in both, tap Meant to be in both.';
 }
 // As you paste: words already in another box of this study are named, so a paste in the wrong box is
 // seen at once.
