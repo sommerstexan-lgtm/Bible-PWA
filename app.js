@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.21.8';
+const APP_VERSION = '8.22.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1572,6 +1572,7 @@ const SHELL_ACTIONS = {
 function runShellAction(name) {
   const fn = SHELL_ACTIONS[name];
   if (!fn) return;
+  try { sbNoteUse(name); } catch (_) {}
   try {
     const r = fn();
     if (r && typeof r.catch === 'function') r.catch(() => showAppStatus('Could not open that.', 'fail'));
@@ -1692,6 +1693,7 @@ function updateChapterStructChip() {
   if (!chip) return;
   const n = currentChapterStructure && currentChapterStructure.elements ? currentChapterStructure.elements.length : 0;
   chip.textContent = n ? ('Structure · ' + n + ' section' + (n === 1 ? '' : 's')) : 'Add structure';
+  try { sbRefreshSoon(); } catch (_) {} // v8.22.0: Suggested now follows the chapter's outline once it is loaded
   chip.title = n ? 'Open the literary structure for this chapter' : 'This chapter has no literary structure yet. Tap to add one.';
   const shapeChip = document.getElementById('btn-chapter-shape');
   if (shapeChip) shapeChip.hidden = !n;
@@ -1833,17 +1835,29 @@ function sidebarHtml() {
     '<div id="sb-groups">' + groups + '</div>';
 }
 
-// ★ Pinned and Recent, at the top of the sidebar.
+// v8.22.0: the top of the sidebar: 💡 Suggested now, ★ Pinned, 🔥 Most used, 🕘 Recent; each its own
+// colored card, so the eye finds it at once.
+const sbUses = () => sbGet('kjv-sb-uses', {});
+function sbMostUsed(pinSet) {
+  const u = sbUses();
+  return Object.keys(u).filter((a) => SB_TOOLS.has(a) && !SB_NO_RECENT.has(a) && !pinSet.has(a) && u[a] >= 3).sort((a, b) => u[b] - u[a]).slice(0, 3);
+}
 function paintSidebarTop() {
   const top = document.getElementById('sb-top');
   if (!top) return;
   const pins = sbPinned();
   const pinSet = new Set(pins);
-  const recent = sbRecent().filter((a) => !pinSet.has(a)).slice(0, 4);
-  let html = '<div class="sb-sec"><div class="sb-sec-label">★ Pinned</div>' +
+  const most = sbMostUsed(pinSet);
+  const mostSet = new Set(most);
+  const recent = sbRecent().filter((a) => !pinSet.has(a) && !mostSet.has(a)).slice(0, 4);
+  let html = '<div class="sb-sec sb-sec-suggest" id="sb-suggest" hidden></div>' +
+    '<div class="sb-sec sb-sec-pin"><div class="sb-sec-label">★ Pinned</div>' +
     (pins.length ? pins.map((a) => sbItemHtml(SB_TOOLS.get(a), true)).join('') : '<p class="sb-hint">Tap ☆ beside any tool to pin it here.</p>') + '</div>';
-  if (recent.length) html += '<div class="sb-sec"><div class="sb-sec-label">Recent</div>' + recent.map((a) => sbItemHtml(SB_TOOLS.get(a), false)).join('') + '</div>';
+  if (most.length) html += '<div class="sb-sec sb-sec-most"><div class="sb-sec-label">🔥 Most used</div>' + most.map((a) => sbItemHtml(SB_TOOLS.get(a), false)).join('') +
+    '<p class="sb-hint">Use one all the time? Tap ☆ to pin it.</p></div>';
+  if (recent.length) html += '<div class="sb-sec sb-sec-recent"><div class="sb-sec-label">🕘 Recent</div>' + recent.map((a) => sbItemHtml(SB_TOOLS.get(a), false)).join('') + '</div>';
   top.innerHTML = html;
+  paintSbSuggest();
   // Keep the stars in the groups in step.
   document.querySelectorAll('#sb-groups .sb-pin').forEach((b) => {
     const on = pinSet.has(b.dataset.pin);
@@ -1853,6 +1867,97 @@ function paintSidebarTop() {
   });
   updateSidebarActive();
   if (typeof updateNavBackButton === 'function') { try { updateNavBackButton(); } catch (_) {} }
+}
+
+// v8.22.0: every use is counted (Most used) and remembered (Recent), whatever button opened it.
+let sbNow = null; // { a, el }: the tool just opened and the window it opened
+const sbHops = []; // [{ a, at }]: look-up tools opened, to see moving around without writing
+let sbLastTyped = 0;
+const SB_LOOKUP = new Set(['search', 'focused', 'study-index', 'cs-search', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
+function sbNoteUse(name) {
+  if (!SB_TOOLS.has(name) || SB_NO_RECENT.has(name)) return;
+  sbRememberUse(name);
+  const u = sbUses(); u[name] = (u[name] || 0) + 1; sbSet('kjv-sb-uses', u);
+  if (SB_LOOKUP.has(name)) { sbHops.push({ a: name, at: Date.now() }); while (sbHops.length > 12) sbHops.shift(); }
+  const before = new Set(document.querySelectorAll('.overlay'));
+  setTimeout(() => {
+    const fresh = [...document.querySelectorAll('.overlay')].filter((o) => !before.has(o) && o.isConnected && o.style.display !== 'none');
+    sbNow = fresh.length ? { a: name, el: fresh[fresh.length - 1] } : null;
+    sbRefreshSoon();
+  }, 400);
+}
+function sbOpenNow() {
+  if (sbNow && sbNow.el && sbNow.el.isConnected && sbNow.el.style.display !== 'none' && !sbNow.el.classList.contains('is-minimized')) return sbNow.a;
+  sbNow = null;
+  try { if (chapterStudyIsFront()) return 'chapter-study'; } catch (_) {}
+  return null;
+}
+document.addEventListener('input', (e) => { if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) sbLastTyped = Date.now(); }, true);
+let sbRefreshT = null;
+function sbRefreshSoon() {
+  clearTimeout(sbRefreshT);
+  sbRefreshT = setTimeout(() => { try { updateSidebarActive(); paintSbSuggest(); } catch (_) {} }, 250);
+}
+// Windows opening and closing, and the box you are writing in, change what is open now and what is suggested.
+try { new MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1 && n.classList && n.classList.contains('overlay')))) sbRefreshSoon(); }).observe(document.body, { childList: true }); } catch (_) {}
+document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') sbRefreshSoon(); }, true);
+
+// 💡 Suggested now: two or three tools that fit what you are doing this minute, each with why.
+const SB_BY_Q = [
+  [['repeats', 'Words it repeats show what it is about'], ['dict', 'An old or unclear word in it'], ['crossrefs', 'Where else the same thing is said']], // Main point
+  [['word-study', 'Your kept words for this chapter'], ['dict', 'The Hebrew or Greek behind a word'], ['word-list', 'Old KJV words and what they mean']], // Words
+  [['crossrefs', 'Verses that tie to it'], ['structure-shape', 'Where it sits in the outline'], ['context', 'What came before and after']], // Connects
+  [['research', 'What others have noted'], ['dict', 'A word that might settle it'], ['context', 'The history behind it']], // Still open
+  [['context', 'The history behind it: why it matters'], ['research', 'What others have noted'], ['crossrefs', 'Where Scripture says more about it']] // What it shows
+];
+function sbWritingNow() {
+  const g = typeof glLastBox !== 'undefined' && glLastBox && glLastBox.ta;
+  if (!g || !g.isConnected || g.offsetParent === null) return null;
+  const pi = g.dataset.pi != null ? g.dataset.pi : g.dataset.sbpi;
+  const kind = g.dataset.kind || g.dataset.sbkind;
+  if (pi == null || !kind) return null;
+  return { pi: Number(pi), kind, where: g.dataset.sbwhere || '' };
+}
+function sbSuggestions() {
+  const out = [];
+  const add = (a, why) => { if (SB_TOOLS.has(a) && !out.some((x) => x.a === a) && out.length < 3) out.push({ a, why }); };
+  const now = Date.now();
+  // Moving from look-up to look-up without writing: perhaps you are hunting for something.
+  const recentHops = sbHops.filter((h) => now - h.at < 4 * 60 * 1000 && h.at > sbLastTyped);
+  const hunting = new Set(recentHops.map((h) => h.a)).size >= 3;
+  const w = sbWritingNow();
+  if (w) {
+    const QN = ['Main point', 'Words', 'Connects', 'Still open', 'What it shows'];
+    const where = w.where ? ' in ' + w.where : '';
+    if (w.kind === 'group' || w.kind === 'ppair') {
+      add('structure-shape', 'How the pair answers each other' + where);
+      add('word-study', 'Words both sides share');
+      add('crossrefs', 'Where else the two ideas meet');
+    } else (SB_BY_Q[w.pi] || []).forEach(([a, why], i) => add(a, (i === 0 ? 'For “' + (QN[w.pi] || 'this box') + '”' + where + ': ' : '') + why));
+  }
+  try {
+    if (!out.length && typeof rcLast !== 'undefined' && rcLast && rcLast.errors && chapterStudy && rcLast.key === chapterStudyUserKey()) add('guided', 'Check your writing found ' + rcLast.errors + ' thing' + (rcLast.errors === 1 ? '' : 's') + ' to look at');
+  } catch (_) {}
+  if (!out.length && currentBookId) {
+    const n = currentChapterStructure && currentChapterStructure.elements ? currentChapterStructure.elements.length : 0;
+    if (!n) { add('edit-structure', 'This chapter has no outline yet: start there'); add('repeats', 'Its repeated words help you find the sections'); }
+    else { add('guided', 'Pick up where you left off in this chapter'); add('word-study', 'The words you keep for this chapter'); }
+  }
+  return { list: out, hunting };
+}
+function paintSbSuggest() {
+  const box = document.getElementById('sb-suggest');
+  if (!box) return;
+  let r;
+  try { r = sbSuggestions(); } catch (_) { r = { list: [], hunting: false }; }
+  if (!r.list.length && !r.hunting) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = '<div class="sb-sec-label">💡 Suggested now</div>' +
+    (r.hunting ? '<button type="button" class="sb-hunt">Looking for something? Type a few words and the right tool is found</button>' : '') +
+    r.list.map((x) => '<div class="sb-item sb-sugg"><button type="button" class="sb-tool" data-sb="' + x.a + '" title="' + escapeHtml(SB_TOOLS.get(x.a).t || '') + '">' + escapeHtml(SB_TOOLS.get(x.a).l) + '<span class="sb-why">' + escapeHtml(x.why) + '</span></button></div>').join('');
+  const h = box.querySelector('.sb-hunt');
+  if (h) h.onclick = () => { sbHops.length = 0; const f = document.getElementById('sb-find'); if (f) { f.focus(); f.select(); } paintSbSuggest(); };
+  try { updateSidebarActive(); } catch (_) {}
 }
 
 function sbRememberUse(action) {
@@ -2928,8 +3033,7 @@ function renderShell() {
       const btn = e.target.closest('[data-sb]');
       if (!btn) return;
       const act = btn.getAttribute('data-sb');
-      sbRememberUse(act);
-      runShellAction(act);
+      runShellAction(act); // v8.22.0: it notes the use itself (Recent, Most used), from the toolbar too
       paintSidebarTop();
       closeSidebarOnPhone();
     });
@@ -3192,23 +3296,34 @@ async function clearSidebarMarkers() {
 function updateSidebarActive() {
   const sb = document.getElementById('study-sidebar');
   if (!sb) return;
-  const setActive = (action, on) => {
-    sb.querySelectorAll('[data-sb="' + action + '"]').forEach((btn) => btn.classList.toggle('sb-active', !!on));
+  // v8.22.0: no blue fill that looks like "selected": a thin bar and one small line saying what is
+  // waiting there (↩ Ezra 3:12, ↩ "law of Moses"), so you know what a tap brings back.
+  const setActive = (action, on, what) => {
+    sb.querySelectorAll('[data-sb="' + action + '"]').forEach((btn) => {
+      btn.classList.remove('sb-active');
+      btn.classList.toggle('sb-waiting', !!on);
+      let w = btn.querySelector('.sb-wait');
+      if (on && what) { if (!w) { w = document.createElement('span'); w.className = 'sb-wait'; btn.appendChild(w); } w.textContent = '↩ ' + what; }
+      else if (w) w.remove();
+    });
   };
-  setActive('trail', studyTrail && studyTrail.nodes && studyTrail.nodes.length > 0);
-  setActive('anchor', !!readingAnchor);
-  setActive('search', !!(searchSession && (searchSession.query || '').trim()));
-  setActive('focused', !!(focusedSearchSession && focusedSearchSession.hasResults));
-  setActive('general-notes', !!(gnResultsSession && gnResultsSession.overlay));
-  setActive('study-index', studyIndexWaiting());
-  setActive('dict', !!lastDictTerm);
-  setActive('books', true); // always available
-  // Minimized Chapter study returns via the sidebar button
-  setActive('chapter-study', !!minimizedChapterStudyOverlay);
-  // Minimized summary returns via Chapter notes button
-  setActive('notes', !!minimizedSummary);
-  // Show controls is always useful when chrome is hidden
-  sb.querySelectorAll('[data-sb="show-controls"]').forEach((b) => b.classList.toggle('sb-active', chromeHidden));
+  const nTrail = studyTrail && studyTrail.nodes ? studyTrail.nodes.length : 0;
+  setActive('trail', nTrail > 0, nTrail + ' place' + (nTrail === 1 ? '' : 's'));
+  let anc = '';
+  if (readingAnchor) { try { anc = readingAnchor.label || (((loadedBooks.get(readingAnchor.bookId) || {}).name || readingAnchor.bookId) + ' ' + readingAnchor.chapter + (readingAnchor.verse ? ':' + readingAnchor.verse : '')); } catch (_) { anc = 'your anchor'; } }
+  setActive('anchor', !!readingAnchor, anc);
+  const q = searchSession && String(searchSession.query || '').trim();
+  setActive('search', !!q, '“' + (q && q.length > 28 ? q.slice(0, 26) + '…' : q) + '”');
+  setActive('focused', !!(focusedSearchSession && focusedSearchSession.hasResults), 'results kept');
+  setActive('general-notes', !!(gnResultsSession && gnResultsSession.overlay), 'results kept');
+  setActive('study-index', studyIndexWaiting(), 'results kept');
+  setActive('dict', !!lastDictTerm, '“' + lastDictTerm + '”');
+  setActive('chapter-study', !!minimizedChapterStudyOverlay, 'minimized: tap to return');
+  setActive('notes', !!minimizedSummary, 'minimized: tap to return');
+  setActive('show-controls', chromeHidden, 'controls are hidden');
+  // What is open in front of you now.
+  const now = sbOpenNow();
+  sb.querySelectorAll('.sb-tool').forEach((btn) => btn.classList.toggle('sb-now', !!now && btn.dataset.sb === now));
 }
 
 function updateLeftPills() {
@@ -29235,7 +29350,7 @@ function gdcFocus(overlay, real, opts) {
   ov.className = 'overlay center gfx-overlay';
   ov.innerHTML = '<div class="panel gfx-panel"><div class="gfx-head"><div class="gfx-where"></div>' +
     '<button type="button" class="close gfx-x" aria-label="Close">×</button></div>' +
-    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p><div class="gfx-build" hidden></div>' +
+    '<div class="gfx-step"></div><div class="gfx-wtodo" hidden></div><div class="gfx-fix" hidden></div><p class="gfx-q"></p><div class="gfx-build" hidden></div><div class="gfx-sugg" hidden></div>' +
     '<textarea class="gfx-text" rows="6" data-nodraft="1"></textarea><div class="gfx-refs" hidden></div><div class="gfx-shared"></div>' +
     '<div class="gfx-btns"><button type="button" class="gfx-prev">‹ Back a box</button><button type="button" class="gfx-next">Next box ›</button><button type="button" class="gfx-done">Done ✓</button></div>' +
     '<div class="gfx-verses"></div><div class="gfx-around-box"></div><div class="gfx-wordbox"></div><div class="gfx-ctx"></div>' +
@@ -29308,6 +29423,23 @@ function gdcFocus(overlay, real, opts) {
     const r = realNow();
     $('.gfx-where', ov).textContent = '✍️ ' + gdcFocusWhere(r, opts.summary);
     $('.gfx-q', ov).textContent = gdcNoCenterQ(gdcFocusQuestion(r)) || 'Write here';
+    ta.dataset.sbpi = r.dataset.pi || ''; ta.dataset.sbkind = r.dataset.kind || ''; ta.dataset.sbwhere = (r.dataset.kind === 'el' && (overlay._csStruct || {}).elements && overlay._csStruct.elements[Number(r.dataset.ei)] ? overlay._csStruct.elements[Number(r.dataset.ei)].label : r.dataset.part || ''); // v8.22.0: for 💡 Suggested now
+    try { glLastBox = { ta, at: ta.selectionEnd || 0 }; sbRefreshSoon(); } catch (_) {}
+    // v8.22.0: Chapter study covers the sidebar, so 💡 Suggested now is shown here too, for this question.
+    try {
+      const sg = $('.gfx-sugg', ov);
+      const L = sbSuggestions().list;
+      sg.hidden = !L.length;
+      sg.innerHTML = L.length ? '<span class="gfx-sugg-h">💡 Might help here:</span> ' + L.map((x) => '<button type="button" class="gfx-sugg-b" data-sb="' + x.a + '" title="' + attrEsc(x.why) + '">' + escapeHtml(SB_TOOLS.get(x.a).l) + '</button>').join(' ') : '';
+      $$('.gfx-sugg-b', sg).forEach((b) => { b.onclick = () => {
+        // What it opens comes in front of the writer; close it and you are back in your box.
+        const before = new Set(document.querySelectorAll('.overlay'));
+        const z = (parseInt(getComputedStyle(ov).zIndex, 10) || 1000) + 1;
+        runShellAction(b.dataset.sb);
+        const lift = () => [...document.querySelectorAll('.overlay')].filter((o) => !before.has(o)).forEach((o) => { o.style.zIndex = String(z); });
+        setTimeout(lift, 60); setTimeout(lift, 400); setTimeout(lift, 1200);
+      }; });
+    } catch (_) {}
     // v8.21.8: writing What it shows, your main point sits right above the box: build on it, not restate it.
     const bd = $('.gfx-build', ov);
     const mp = (r.dataset.pi === '4' && (r.dataset.kind === 'el' || r.dataset.kind === 'sub')) ? (() => { const c = gdcFocusCard(r); return c ? [...c.querySelectorAll('textarea.cs-struct-answer[data-pi="0"]')].find((b) => gdcFocusCard(b) === c && b.dataset.kind === r.dataset.kind) : null; })() : null;
