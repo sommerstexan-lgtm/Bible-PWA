@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.20.0';
+const APP_VERSION = '8.20.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20253,18 +20253,10 @@ function openGeneralNoteEditor(existing, opts = {}) {
       showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the note.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
     }
   }
-  function gnCheckApply(xs) {
-    const ta = $('#gn-text', overlay);
-    let val = String(ta.value || '');
-    xs.slice().sort((a, b) => b.start - a.start).forEach((x) => {
-      if (val.slice(x.start, x.end) === x.from) val = val.slice(0, x.start) + x.to + val.slice(x.end);
-    });
-    const top = ta.scrollTop;
-    ta.value = val;
-    ta.scrollTop = top;
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-  }
+  function gnCheckApply(xs) { taPutFixes($('#gn-text', overlay), xs); }
   if (gnCheckEl) {
+    // the note keeps its cursor when a button in the list is tapped
+    gnCheckEl.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
     gnCheckEl.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-gc]');
       if (!b) return;
@@ -20669,6 +20661,42 @@ function taSelectAt(ta, start, end) {
   ta.setSelectionRange(start, end);
   taScrollToPos(ta, start);
 }
+// v8.20.1: every fix tapped from a list under a box (Use Zerubbabel, Fix, Fix all but spelling) puts
+// its words in the same way: the box keeps its cursor, right after the words just put in (after a
+// Fix all, where it was), and the box stays where it was. The box is never left, so what is open
+// around it (the verses, Notes by section) stays open. xs: [{ start, end, from, to }].
+function taPutFixes(ta, xs) {
+  if (!ta || !xs || !xs.length) return false;
+  let val = String(ta.value || '');
+  const had = document.activeElement === ta ? ta.selectionEnd : (ta._tpSel != null ? ta._tpSel : null);
+  let caret = had;
+  let done = 0, last = null;
+  xs.slice().sort((a, b) => b.start - a.start).forEach((x) => {
+    if (val.slice(x.start, x.end) !== x.from) return;
+    val = val.slice(0, x.start) + x.to + val.slice(x.end);
+    done++; last = x;
+    if (caret != null && caret >= x.end) caret += x.to.length - (x.end - x.start);
+    else if (caret != null && caret > x.start) caret = x.start + x.to.length;
+  });
+  if (!done) return false;
+  if (xs.length === 1 || caret == null) caret = last.start + last.to.length;
+  const top = ta.scrollTop;
+  ta.value = val;
+  ta.scrollTop = top;
+  try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
+  try { ta.setSelectionRange(caret, caret); } catch (_) {}
+  ta._tpSel = caret;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+// A fix from Check your writing (ref-check.js) in a box, with its cursor kept as above.
+function taPutRcFix(ta, fix) {
+  if (!ta || !fix || fix.with == null) return false;
+  const t = String(ta.value || '');
+  const at = t.slice(fix.start, fix.end) === fix.raw ? fix.start : t.indexOf(fix.raw);
+  if (at < 0) return false;
+  return taPutFixes(ta, [{ start: at, end: at + fix.raw.length, from: fix.raw, to: fix.with }]);
+}
 const wcEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A word or phrase as a whole word: "God" is not found inside "Godhead".
 function wcWholeRe(s, flags) {
@@ -20858,14 +20886,7 @@ function writingCheck(text) {
     place();
     if (fresh) showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the box.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
   };
-  const apply = (xs) => {
-    let val = String(ta.value || '');
-    xs.slice().sort((a, b) => b.start - a.start).forEach((x) => { if (val.slice(x.start, x.end) === x.from) val = val.slice(0, x.start) + x.to + val.slice(x.end); });
-    const top = ta.scrollTop;
-    ta.value = val;
-    ta.scrollTop = top;
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-  };
+  const apply = (xs) => { taPutFixes(ta, xs); };
   btn.addEventListener('click', async () => { if (!ta) return; await loadEnglishWords(); paint(true); });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-gc]');
@@ -25871,11 +25892,8 @@ function rcAttach(ta) {
     if (!res.issues.some((x) => x.severity === 'error')) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
     if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
     await rcPaintStrip(strip, res, (fix) => {
-      if (fix) {
-        ta.value = rc.applyFix(ta.value, fix);
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-        showAppStatus('Fixed in your text.', 'ok');
-      }
+      if (fix && taPutRcFix(ta, fix)) showAppStatus('Fixed in your text.', 'ok');
+      else ta.focus({ preventScroll: true });
       clearTimeout(t);
       run();
     });
@@ -25893,6 +25911,8 @@ async function rcPaintStrip(box, res, onFix) {
   const fixText = {};
   for (const iss of errs) { const f = iss.fixes[0]; if (f && f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => ''); }
   box.hidden = false;
+  // v8.20.1: tapping a fix does not take the cursor out of the box (see taPutFixes).
+  box.onpointerdown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
   box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue rc-err"><p>⚠ ' + escapeHtml(iss.msg) + '</p>' +
       (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
       (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
@@ -29379,11 +29399,8 @@ function gdcFocus(overlay, real, opts) {
     const res = rc.liveIssues(await rcCheckAll(ta.value), ta.value);
     if (seq !== rcSeq || !ov.isConnected) return;
     await rcPaintStrip(box, res, (fix) => {
-      if (fix) {
-        ta.value = rc.applyFix(ta.value, fix);
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-        showAppStatus('Fixed in your box.', 'ok');
-      }
+      if (fix && taPutRcFix(ta, fix)) showAppStatus('Fixed in your box.', 'ok');
+      else ta.focus({ preventScroll: true });
       clearTimeout(rcT);
       paintRefs();
     });
