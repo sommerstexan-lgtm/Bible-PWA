@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.24.2';
+const APP_VERSION = '8.24.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21060,7 +21060,9 @@ function writingCheck(text) {
   btn.addEventListener('pointerdown', keep);
   panel.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(panel); } };
-  const place = () => {
+  // v8.24.3: make room (scroll the window) only on focus or typing, never while you scroll:
+  // doing it on scroll fought your scrolling and made the page jitter.
+  const place = (roomy) => {
     if (!ta || !ta.isConnected || !ta.offsetParent) { btn.hidden = true; panel.hidden = true; return; }
     const r = ta.getBoundingClientRect();
     const bodyTop = document.body.getBoundingClientRect().top;
@@ -21073,7 +21075,7 @@ function writingCheck(text) {
     let under = r.bottom + bh + 4 <= visB;
     // v8.24.2: no room under the box because the window it is in ends there: scroll that window
     // up a little so there is, rather than lay the button over what you are writing.
-    if (!under && r.bottom <= visB + 2) {
+    if (roomy === true && !under && r.bottom <= visB + 2) {
       const sc = taClipParent(ta, visB);
       const need = r.bottom + bh + 8 - visB;
       if (sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop >= need && r.top - need > sc.getBoundingClientRect().top + 8) {
@@ -21088,7 +21090,8 @@ function writingCheck(text) {
     // corner, not above it over the heading; v8.24.2: there it is only a small ✓, so it covers little.
     const mini = !under && !over;
     btn.classList.toggle('wc-mini', mini);
-    btn.textContent = mini ? '✓' : '✓ Check writing';
+    const label = mini ? '✓' : '✓ Check writing';
+    if (btn.textContent !== label) btn.textContent = label;
     const bw2 = mini ? (btn.offsetWidth || 32) : bw, bh2 = mini ? (btn.offsetHeight || 30) : bh;
     const pillTop = under ? r.bottom + 3 : over ? r.top - bh - 3 : Math.min(r.bottom, visB) - bh2 - 6;
     btn.style.top = Math.max(4, pillTop - bodyTop) + 'px';
@@ -21150,7 +21153,7 @@ function writingCheck(text) {
       if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; }
       ta = t;
       btn.hidden = false;
-      requestAnimationFrame(place);
+      requestAnimationFrame(() => place(true));
     } else if (t && t.closest && !t.closest('.wc-pop')) { btn.hidden = true; panel.hidden = true; ta = null; }
   });
   // Leaving the box (and not for the button or the list): the button goes; an open list stays until closed.
@@ -21160,7 +21163,7 @@ function writingCheck(text) {
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
-  document.addEventListener('input', (e) => { if (e.target === ta) place(); }, true);
+  document.addEventListener('input', (e) => { if (e.target === ta) place(true); }, true);
   // The box gone (its screen closed): the button and the list go with it.
   new MutationObserver(() => { if (ta && !ta.isConnected) { btn.hidden = true; panel.hidden = true; ta = null; } }).observe(document.body, { childList: true, subtree: true });
 })();

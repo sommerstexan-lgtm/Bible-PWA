@@ -1,3 +1,7 @@
+## New in 8.24.3 — smooth scrolling again
+
+- Scrolling with a box selected (Shape, Chapter study, Word study) no longer jitters. In 8.24.2, ✓ Check writing scrolled the window to make room for itself while you were scrolling, and the two fought. Now it makes room only when you tap into a box or type.
+
 ## New in 8.24.2 — ✓ Check writing stays off your text
 
 - When a box sits at the bottom edge of its window, the window scrolls up a little so the ✓ Check writing button fits under the box, not on top of what you wrote.
