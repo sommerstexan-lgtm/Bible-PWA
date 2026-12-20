@@ -1,3 +1,8 @@
+## New in 8.24.4 — 🔎 Find this phrase stays off the verses
+
+- When you select words, 🔎 Find this phrase now sits in a small bar at the bottom center of the screen, not on the next line of the verses or of your box.
+- It has a ✕ to close it (Esc works too). Once closed, it stays away until you select something else.
+
 ## New in 8.24.3 — smooth scrolling again
 
 - Scrolling with a box selected (Shape, Chapter study, Word study) no longer jitters. In 8.24.2, ✓ Check writing scrolled the window to make room for itself while you were scrolling, and the two fought. Now it makes room only when you tap into a box or type.

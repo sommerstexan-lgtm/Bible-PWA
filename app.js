@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.24.3';
+const APP_VERSION = '8.24.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -31805,34 +31805,39 @@ async function openFindPhrase(sel) {
   bindPuts(tb, (k) => texts.get(k));
   }
 }
-// The button under the words you select.
+// The button for the words you select.
+// v8.24.4: it docks at the bottom center of the screen, with ✕, instead of under the words: there
+// it covered the next line of the verses (or of your box) and you could not read on.
 (() => {
-  const btn = document.createElement('button');
-  btn.type = 'button';
+  const btn = document.createElement('div');
   btn.className = 'ph-float';
-  btn.textContent = '🔎 Find this phrase';
-  btn.title = 'Every other verse with these words, and where this verse points';
+  btn.innerHTML = '<button type="button" class="ph-float-go" title="Every other verse with these words, and where this verse points">🔎 Find this phrase</button>' +
+    '<button type="button" class="ph-float-x" title="Close (Esc)" aria-label="Close">✕</button>';
   btn.hidden = true;
-  let cur = null, t = 0;
+  let cur = null, t = 0, shut = '';
   // Tapping it keeps the words selected and the box you were writing in as it was.
   btn.addEventListener('pointerdown', (e) => e.preventDefault());
   btn.addEventListener('mousedown', (e) => e.preventDefault());
-  btn.addEventListener('click', () => { const c = cur; btn.hidden = true; cur = null; if (c) openFindPhrase(c); });
   const hide = () => { btn.hidden = true; cur = null; };
-  // v8.21.1: words selected in your own box: the button sits at the box's bottom left.
+  const sig = (c) => (c ? c.words.join(' ') + '|' + (c.key || '') : '');
+  btn.addEventListener('click', (e) => {
+    if (e.target.closest('.ph-float-x')) { shut = sig(cur); hide(); return; }
+    if (!e.target.closest('.ph-float-go')) return;
+    const c = cur; hide(); if (c) openFindPhrase(c);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !btn.hidden) { shut = sig(cur); hide(); } });
+  const show = (c) => {
+    // Closed with ✕ for these same words: stays closed until you select something else.
+    if (sig(c) === shut) { btn.hidden = true; cur = null; return; }
+    shut = '';
+    cur = c;
+    if (!btn.isConnected) document.body.appendChild(btn);
+    btn.hidden = false;
+  };
   const checkBox = (ta) => {
     const words = phWords(ta.value.slice(ta.selectionStart, ta.selectionEnd));
     if (!words.length || words.length > 12 || words.join('').length < 3 || ta.closest('.ph-pop')) { hide(); return; }
-    cur = { words, key: '', el: ta, own: { ta, at: ta.selectionEnd } };
-    if (!btn.isConnected) document.body.appendChild(btn);
-    btn.hidden = false;
-    const rc = ta.getBoundingClientRect();
-    const h = btn.offsetHeight || 34;
-    // Under the box's bottom left corner, outside it, like ✓ Check writing on the right.
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    const visB = taVisibleBottom(ta, vh);
-    btn.style.top = (rc.bottom + h + 4 <= visB ? rc.bottom + 3 : Math.min(rc.bottom, visB) - h - 6) + 'px';
-    btn.style.left = Math.max(4, rc.left) + 'px';
+    show({ words, key: '', el: ta, own: { ta, at: ta.selectionEnd } });
   };
   const check = () => {
     const act = document.activeElement;
@@ -31841,33 +31846,23 @@ async function openFindPhrase(sel) {
       return;
     }
     const sel = window.getSelection && window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) { hide(); return; }
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { shut = ''; hide(); return; }
     const r = sel.getRangeAt(0);
     const c = r.commonAncestorContainer;
     const host = c.nodeType === 1 ? c : c.parentElement;
     if (!host || !(host.closest('.overlay') || host.closest('.verse[data-key]')) || host.closest('textarea, input, select, .ph-pop')) { hide(); return; }
     const words = phWords(phSelText(r));
     if (!words.length || words.length > 12 || words.join('').length < 3) { hide(); return; }
-    const rects = r.getClientRects();
-    const last = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
-    if (!last || (!last.width && !last.height)) { hide(); return; }
     // A few words either side (a word cut in two at the edge is left out), to tell which verse.
     const side = (n, a, z) => (n && n.nodeType === 3 ? n.nodeValue.slice(Math.max(0, a), z) : '');
     const bw = phWords(side(r.startContainer, r.startOffset - 40, r.startOffset)).slice(1).slice(-3);
     const aw = phWords(side(r.endContainer, r.endOffset, r.endOffset + 40)).slice(0, -1).slice(0, 3);
-    cur = { words, key: phKeyAt(host), el: host, ctx: bw.concat(words, aw) };
-    if (!btn.isConnected) document.body.appendChild(btn);
-    btn.hidden = false;
-    const w = btn.offsetWidth || 160, h = btn.offsetHeight || 34;
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    btn.style.top = (last.bottom + 6 + h > vh ? Math.max(4, last.top - h - 6) : last.bottom + 6) + 'px';
-    btn.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, last.right - w / 2)) + 'px';
+    show({ words, key: phKeyAt(host), el: host, ctx: bw.concat(words, aw) });
   };
   const soon = () => { clearTimeout(t); t = setTimeout(check, 250); };
   document.addEventListener('selectionchange', soon);
   // A box tells its own selection to the box, not always to the page.
   ['select', 'mouseup', 'keyup'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target && e.target.tagName === 'TEXTAREA') soon(); }, true));
-  window.addEventListener('scroll', () => { if (!btn.hidden) check(); }, true);
 })();
 function narrListenPieces(pieces, title, missing) {
   if (!pieces.length) {

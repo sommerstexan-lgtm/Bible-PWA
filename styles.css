@@ -6985,8 +6985,14 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .wc-pop .gn-check-why { font-weight: 600; }
 
 /* v8.21.0: 🔎 Find this phrase */
-.ph-float { position: fixed; z-index: 20016; width: auto; min-width: 0; min-height: 34px; padding: 0.15rem 0.8rem; border-radius: 999px; font-size: 0.88rem; font-weight: 600;
-  border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); color: var(--accent, #4fc3f7); box-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+/* v8.24.4: docked at the bottom center of the screen, off the text, with ✕ */
+.ph-float { position: fixed; z-index: 20016; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.2rem; padding: 0.2rem; border-radius: 999px;
+  border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); box-shadow: 0 4px 16px rgba(0,0,0,0.55); }
+.ph-float button.ph-float-go, .ph-float button.ph-float-x { width: auto; min-width: 0; min-height: 34px; margin: 0; border: 0; border-radius: 999px; background: transparent;
+  color: var(--accent, #4fc3f7); font-size: 0.88rem; font-weight: 600; padding: 0.15rem 0.8rem; }
+.ph-float button.ph-float-x { padding: 0 0.6rem; opacity: 0.75; font-size: 0.95rem; }
+.ph-float button:hover { background: rgba(79,195,247,0.12); }
 .ph-float[hidden] { display: none; }
 .ph-panel { max-width: 860px; }
 .ph-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
