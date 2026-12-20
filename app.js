@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.24.1';
+const APP_VERSION = '8.24.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20864,6 +20864,22 @@ function taVisibleBottom(el, vh) {
   }
   return b;
 }
+function taVisibleTop(el) {
+  let t = 0;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') t = Math.max(t, p.getBoundingClientRect().top);
+  }
+  return t;
+}
+// The scrolling window whose bottom edge cuts off the space under a box.
+function taClipParent(el, visB) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && Math.abs(p.getBoundingClientRect().bottom - visB) < 2) return p;
+  }
+  return null;
+}
 function taPutFixes(ta, xs) {
   if (!ta || !xs || !xs.length) return false;
   let val = String(ta.value || '');
@@ -21048,17 +21064,35 @@ function writingCheck(text) {
     if (!ta || !ta.isConnected || !ta.offsetParent) { btn.hidden = true; panel.hidden = true; return; }
     const r = ta.getBoundingClientRect();
     const bodyTop = document.body.getBoundingClientRect().top;
-    const bw = btn.offsetWidth || 130, bh = btn.offsetHeight || 32;
+    const wasMini = btn.classList.contains('wc-mini');
+    const bw = wasMini ? 130 : (btn.offsetWidth || 130), bh = wasMini ? 32 : (btn.offsetHeight || 32);
     const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
     // v8.21.2: the button sits just outside the box, under its bottom right corner, so it never
     // covers what you wrote; above the box when there is no room under it.
     const visB = taVisibleBottom(ta, vh);
-    const under = r.bottom + bh + 4 <= visB;
+    let under = r.bottom + bh + 4 <= visB;
+    // v8.24.2: no room under the box because the window it is in ends there: scroll that window
+    // up a little so there is, rather than lay the button over what you are writing.
+    if (!under && r.bottom <= visB + 2) {
+      const sc = taClipParent(ta, visB);
+      const need = r.bottom + bh + 8 - visB;
+      if (sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop >= need && r.top - need > sc.getBoundingClientRect().top + 8) {
+        sc.scrollTop += need;
+        return; // its scroll event places the button again
+      }
+    }
+    // Still no room under it: above its top right corner, outside the box, when that is in view.
+    const visT = taVisibleTop(ta);
+    const over = !under && r.top - bh - 4 >= visT && r.bottom <= visB + 2;
     // v8.21.4: a box that runs past what you can see: the button sits in its visible bottom right
-    // corner, not above it over the heading.
-    const pillTop = under ? r.bottom + 3 : Math.min(r.bottom, visB) - bh - 6;
+    // corner, not above it over the heading; v8.24.2: there it is only a small ✓, so it covers little.
+    const mini = !under && !over;
+    btn.classList.toggle('wc-mini', mini);
+    btn.textContent = mini ? '✓' : '✓ Check writing';
+    const bw2 = mini ? (btn.offsetWidth || 32) : bw, bh2 = mini ? (btn.offsetHeight || 30) : bh;
+    const pillTop = under ? r.bottom + 3 : over ? r.top - bh - 3 : Math.min(r.bottom, visB) - bh2 - 6;
     btn.style.top = Math.max(4, pillTop - bodyTop) + 'px';
-    btn.style.left = Math.max(4, r.right - bw - 4) + 'px';
+    btn.style.left = Math.max(4, r.right - bw2 - (mini ? 18 : 4)) + 'px';
     if (!panel.hidden) {
       const below = vh - r.bottom - 8 - (under ? bh + 4 : 0);
       panel.style.left = Math.max(4, r.left) + 'px';

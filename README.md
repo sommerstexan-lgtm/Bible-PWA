@@ -1,3 +1,8 @@
+## New in 8.24.2 — ✓ Check writing stays off your text
+
+- When a box sits at the bottom edge of its window, the window scrolls up a little so the ✓ Check writing button fits under the box, not on top of what you wrote.
+- If there is still no room, the button goes above the box's top right corner. If a box is taller than the screen, the button shrinks to a small ✓.
+
 ## New in 8.24.1 — Full screen from the clock row
 
 - **⛶ Full screen** at the right end of the clock row (after Alarm). Tap it to use the whole screen; the icon changes, and tapping it again (or Esc) leaves. It is not shown where the browser does not allow full screen (Safari on iPhone).

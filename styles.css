@@ -7109,3 +7109,5 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 /* v8.24.1: full screen, at the right end of the clock row. */
 .time-bar .tb-fs { display: grid; place-items: center; min-width: 38px; padding: 0 8px; border-color: var(--border); background: var(--btn); }
 .time-bar .tb-fs.is-on { border-color: var(--accent); color: var(--accent); }
+/* v8.24.2: when there is no room outside the box, Check writing shrinks to a small ✓ */
+.wc-float.wc-mini { padding: 0; width: 30px; min-width: 30px; height: 30px; font-size: 0.95rem; opacity: 0.8; }
