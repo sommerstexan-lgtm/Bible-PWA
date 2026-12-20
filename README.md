@@ -1,3 +1,7 @@
+## New in 8.30.1 — green means go
+
+- Resume is now bright green like Start: both mean go. Pause stays amber, Stop red, Set alarm violet.
+
 ## New in 8.30.0 — study time notices you studying, and every control has its color
 
 - **No more forgetting Start and Pause.** After a minute of studying a chapter (the reader, Chapter study, Shape, Word study, the color tray…) with the timer off, a small card in the top bar asks first: **Resume** if the chapter already has time (it picks up where it left off), **Start** if it has none. Yes counts from when you began. **Not now** waits until your next sitting.

@@ -7137,7 +7137,7 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .st-nudge-btns { display: flex; gap: 0.4rem; flex: none; }
 .st-nudge-btns button { min-height: 32px; padding: 0.15rem 0.75rem; border-radius: 8px; font-size: 0.9rem; }
 /* v8.30.0: one color for each control everywhere (top bar, its panels, sidebar, Chapter study, the card) */
-:root { --ctl-start: #2ecc71; --ctl-resume: #4fc3f7; --ctl-pause: #ffb300; --ctl-stop: #ef5350; --ctl-alarm: #b388ff; }
+:root { --ctl-start: #2ecc71; --ctl-resume: #2ecc71; --ctl-pause: #ffb300; --ctl-stop: #ef5350; --ctl-alarm: #b388ff; }
 :root [data-ctl="start"][data-ctl][data-ctl] { background: var(--ctl-start) !important; color: #000 !important; border-color: var(--ctl-start) !important; font-weight: 700; }
 :root [data-ctl="resume"][data-ctl][data-ctl] { background: var(--ctl-resume) !important; color: #000 !important; border-color: var(--ctl-resume) !important; font-weight: 700; }
 :root [data-ctl="pause"][data-ctl][data-ctl] { background: var(--ctl-pause) !important; color: #000 !important; border-color: var(--ctl-pause) !important; font-weight: 700; }
