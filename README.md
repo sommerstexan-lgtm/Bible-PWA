@@ -1,3 +1,10 @@
+## New in 8.26.0 — KJV text corrected in 270 verses
+
+- The app's KJV text had 270 verses that differ from the standard 1769 King James text. Examples: "Am I am not an apostle?" (1 Corinthians 9:1), "Thou are righteous" (Proverbs 24:24), "doth thou open" (Job 14:3), "he gave their testimony" (Acts 13:22), lowercase "og" and "bashan", and modern spellings mixed into the 1769 text (always for alway, grafted for graffed, cloak for cloke).
+- Each word was changed only where two independent KJV texts (eBible.org's KJV and kaiserlik/kjv) agree at that spot. The app's style stays: "Lord" for LORD, no words in capitals. The full list is in KJV-CORRECTIONS.md.
+- Books already loaded on your device are corrected on the next start. A verse is changed only if its text is exactly the old wording, so a text you imported yourself is left alone.
+- The Hebrew/Greek word tags were moved to match in the 59 verses where a word was added or removed.
+
 ## New in 8.25.0 — Hebrew for every Old Testament verse
 
 - 289 Old Testament verses had no word tags, so tapping a word in them showed no Hebrew. Psalms had the most (130, mostly verse 1, where the title had thrown the old tagging off); the others were scattered from Genesis to Zephaniah. All of them are tagged now: for example, "want" in Psalm 23:1 is H2637.

@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.25.0';
+const APP_VERSION = '8.26.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1419,6 +1419,7 @@ async function init() {
   try { await addReferenceNotesOnce(); } catch (_) {}
 
   books = await bible.loadSampleIfEmpty();
+  try { await applyKjvTextFixes(); } catch (e) { console.warn('KJV text fixes', e); }
   mark('after books ' + (books && books.length));
   const last = await storage.getLastPosition();
   if (last && books.find(b => b.id === last.bookId)) {
@@ -37199,6 +37200,34 @@ function collectVerse(key) {
   showAppStatus((added ? 'Added ' : 'Already collected: ') + formatKeyLabel(key) + ' · ' + total + ' collected. Tap the yellow 📋 tab on the right to insert them into a note.', 'ok');
 }
 
+// v8.26.0: KJV text corrections for books already loaded on this device (kjv-text-fixes.js). Only a
+// verse whose text is exactly the old wording is changed, so a text you imported yourself stays as it is.
+async function applyKjvTextFixes() {
+  const ids = new Set((books || []).filter((b) => !bible.isOtherText(b)).map((b) => b.id));
+  if (!ids.size) return;
+  const { KJV_TEXT_FIXES } = await import('./kjv-text-fixes.js');
+  const byBook = new Map();
+  for (const [key, pair] of Object.entries(KJV_TEXT_FIXES)) {
+    const id = key.split('.')[0];
+    if (!ids.has(id)) continue;
+    if (!byBook.has(id)) byBook.set(id, []);
+    byBook.get(id).push([key, pair]);
+  }
+  let n = 0;
+  for (const [id, list] of byBook) {
+    const book = books.find((b) => b.id === id && !bible.isOtherText(b));
+    if (!book) continue;
+    let changed = false;
+    for (const [key, [was, now]] of list) {
+      const [, c, v] = key.split('.').map(Number);
+      const ch = (book.chapters || []).find((x) => Number(x.number) === c);
+      const vs = ch && (ch.verses || []).find((x) => Number(x.number) === v);
+      if (vs && vs.text === was) { vs.text = now; changed = true; n++; }
+    }
+    if (changed) await storage.putBook(book);
+  }
+  if (n) console.info('KJV text: ' + n + ' verses corrected');
+}
 // KJV text for any verse: the loaded books, and the bundled KJV for books not loaded.
 let kjvBundledText = null;          // Map key → text from kjv-ot.json / kjv-nt.json
 const kjvBundledLoading = {};
