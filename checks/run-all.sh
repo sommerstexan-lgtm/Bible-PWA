@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Every check, in one go. Run from anywhere:  bash checks/run-all.sh
+# Exit code 1 if any check fails. GitHub runs this on every push (.github/workflows/checks.yml).
+cd "$(dirname "$0")/.." || exit 1
+fail=0
+run() { echo "== $*"; "$@" || fail=1; }
+run node checks/guided-counts.js
+run node checks/half-verses.js
+run node checks/writing-check.mjs
+run node checks/highlight-rules.js
+run node checks/highlight-engine.mjs
+run node checks/highlight-browser.js
+if [ "$fail" = 1 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
+echo "all checks passed"

@@ -1,3 +1,11 @@
+## New in 8.29.3 — highlighting is guarded
+
+- Automatic checks now protect highlighting from every source and everywhere it shows. They run on every push to GitHub, and all at once with `bash checks/run-all.sh`:
+  - **Code rules** (checks/highlight-rules.js): highlights are saved only where they repaint everywhere; redraws keep your place; nothing covers the color tray; the verse-number tap keeps all its sources.
+  - **The tap's suggestions** (checks/highlight-engine.mjs): every suggestion in all 31,102 verses sits on whole words with no overlaps, and matches a saved snapshot, so any change is listed verse by verse.
+  - **In a real browser** (checks/highlight-browser.js): tap, Keep, keeping your place, Studied outlines, the tray's buttons, and your colors in Chapter study and Shape.
+- A red X on a commit in GitHub means one of these failed; the log says which and where.
+
 ## New in 8.29.2 — the color tray never gets stuck
 
 - The status message ("Tap a faint group…") used to sit on top of Keep, Clear and Done and swallow your taps, so the tray looked frozen. It now lets taps through, and while the tray is open it shows at the top of the screen.

@@ -1,0 +1,25 @@
+# Runs every check in checks/ on each push to main and on pull requests.
+# A red X on the commit in GitHub means something broke; the log names it.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the browser for the highlighting check
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Run all checks
+        env:
+          CI: '1'
+        run: bash checks/run-all.sh
