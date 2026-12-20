@@ -1,3 +1,9 @@
+## New in 8.24.0 — The Hebrew meaning goes into your writing; verses back on every card
+
+- **✍️ Add to my writing** beside a kept meaning (“Meaning here: banah H1129 — to build”), in Word study and on the Chapter study cards. One tap puts “builded / builders” (Hebrew banah, H1129) means here: to build. into the box you were writing in, at your cursor. After you tap the meaning that fits, the button is right there.
+- **📜 The verses are back on each Literary structure card**, above its first box (they were in the one-box writer). Read them, 🔊 hear them, and tap a word for its Hebrew card: **✍️ Add to my answer** puts it in this card's box at your cursor. Open or closed, the verses stay the way you leave them.
+- The message after adding says which box it went into (“B′ · Main point”), and says so when that box is behind the window you are in.
+
 ## New in 8.23.1 — General notes: each box says what it opens, and a way back
 
 - In the General notes list, the left box says **📄 Open note** and the right one **📖 Read Ezra 3 in the Bible**.

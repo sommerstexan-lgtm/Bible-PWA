@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.23.1';
+const APP_VERSION = '8.24.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6795,8 +6795,63 @@ function wsMeaningHtml(e, cls) {
   const m = e && e.meaning;
   if (!m || !String(m.text || '').trim()) return '';
   return '<div class="ws-meaning' + (cls ? ' ' + cls : '') + '"><span class="ws-note-lab">Meaning here:</span> ' +
-    (m.sid ? '<span class="ws-meaning-heb">' + escapeHtml(wsSidName(m.sid)) + '</span> — ' : '') + escapeHtml(m.text) + (m.own ? ' <span class="ws-meaning-own">(your words)</span>' : '') + '</div>';
+    (m.sid ? '<span class="ws-meaning-heb">' + escapeHtml(wsSidName(m.sid)) + '</span> — ' : '') + escapeHtml(m.text) + (m.own ? ' <span class="ws-meaning-own">(your words)</span>' : '') +
+    ' <button type="button" class="ws-mean-add" data-line="' + attrEsc(wsMeaningLine(e)) + '" title="Put this meaning in the box you were writing in, where your cursor was">✍️ Add to my writing</button></div>';
 }
+// v8.24.0: the kept meaning as a line for your writing:
+// “builded” (Hebrew banah, H1129) means here: to build.
+function wsMeaningLine(e) {
+  const m = e && e.meaning;
+  if (!m) return '';
+  const word = String(e.text || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const x = m.sid ? strongsXlit(m.sid) : '';
+  const lang = m.sid && String(m.sid)[0] === 'G' ? 'Greek' : 'Hebrew';
+  return '“' + word + '”' + (m.sid ? ' (' + lang + ' ' + (x ? x + ', ' : '') + m.sid + ')' : '') + ' means here' + (m.own ? ' (in my words)' : '') + ': ' + String(m.text).replace(/[.;,\s]+$/, '') + '.';
+}
+// v8.24.0: which box something went into, in words: "B′ · Main point", so it is plain where it went
+// even when that box is behind the window you are in.
+function glBoxName(ta) {
+  try {
+    const q = ta.previousElementSibling && ta.previousElementSibling.classList.contains('sn-q-label') ? ta.previousElementSibling.textContent.split(/\s+[—–-]\s+/)[0].trim() : '';
+    const card = ta.closest('.struct-sub') ? ta.closest('.struct-sub').querySelector('summary b') : ta.closest('.struct-el, .struct-group') ? ta.closest('.struct-el, .struct-group').querySelector('h3') : null;
+    const c = card ? card.textContent.split(/\s*\(/)[0].trim() : '';
+    const mine = ta.closest('.overlay');
+    const zOf = (o) => parseInt(getComputedStyle(o).zIndex, 10) || 0;
+    const vis = [...document.querySelectorAll('.overlay')].filter((o) => o.isConnected && o.style.display !== 'none' && !o.classList.contains('gl-heb-pop'));
+    const top = vis.reduce((a, o) => (!a || zOf(o) >= zOf(a) ? o : a), null);
+    const covered = !!(mine && top && top !== mine);
+    const name = [c, q].filter(Boolean).join(' · ') || (ta.placeholder ? '“' + ta.placeholder.slice(0, 40) + '”' : 'the box you were writing in');
+    return name + (covered ? ' (in Chapter study, behind this window)' : '');
+  } catch (_) { return 'the box you were writing in'; }
+}
+// Put a line in the box you were writing in, at the cursor (as ✍️ Add to my answer on the word card).
+function glPutText(text) {
+  const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
+  if (!box || !text) { showAppStatus('Tap in the box you are writing in first (put the cursor where it should go), then tap ✍️ again.', 'todo'); return false; }
+  const ta = box.ta;
+  const at = Math.max(0, Math.min(ta.value.length, Number.isFinite(box.at) ? box.at : ta.value.length));
+  const before = ta.value.slice(0, at), after = ta.value.slice(at);
+  const ins = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+  ta.value = before + ins + after;
+  box.at = at + ins.length;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  try {
+    const r = ta.getBoundingClientRect();
+    if (r.bottom < 40 || r.top > window.innerHeight - 40) ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(box.at, box.at);
+    ta.classList.remove('ta-put-flash'); void ta.offsetWidth; ta.classList.add('ta-put-flash');
+    setTimeout(() => ta.classList.remove('ta-put-flash'), 1400);
+  } catch (_) {}
+  showAppStatus('Added to ' + glBoxName(ta) + ': ' + text, 'ok');
+  return true;
+}
+document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.ws-mean-add')) e.preventDefault(); }, true);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.ws-mean-add');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  glPutText(b.dataset.line || '');
+}, true);
 // The senses to choose from: the outline's lines, or the short gloss when there is no outline.
 function wsLexSenses(id) {
   const g = (strongsGlossMap && strongsGlossMap[id]) || null;
@@ -7461,7 +7516,7 @@ function wsEditor(box, o) {
     o.lexOpen = null;
     o.meanChange = false;
     wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
-    showAppStatus(m ? 'Kept with “' + e.text + '”: ' + (m.sid ? wsSidName(m.sid) + ' — ' : '') + m.text : 'Meaning removed from “' + e.text + '”.', 'done');
+    showAppStatus(m ? 'Kept with “' + e.text + '”: ' + (m.sid ? wsSidName(m.sid) + ' — ' : '') + m.text + '. Tap ✍️ Add to my writing to put it in your box.' : 'Meaning removed from “' + e.text + '”.', 'done');
   };
   function bindPick() {
     $$('.ws-ed-lex-sense', box).forEach((b) => {
@@ -24485,6 +24540,24 @@ async function paintChapterStudyBody(overlay) {
         }, 400);
       });
       overlay._csWsCtx = wsBook ? { key: userKey, book: wsBook, chapter: chapterStudy.chapter, s, notes: partNotes, subs: wsAllSubs, units: wsUnits, kept: wsKeptNow } : null;
+      // v8.24.0: each card has its verses above its first box (they were in the one-box writer):
+      // read and hear them, and tap a word for its Hebrew; ✍️ Add to my answer goes into this card's box.
+      try {
+        const seenCard = new Set();
+        const vOpen = (() => { try { return localStorage.getItem('kjv-cs-verses-open') !== '0'; } catch (_) { return true; } })();
+        body.querySelectorAll('textarea.cs-struct-answer').forEach((ta) => {
+          const d = ta.dataset;
+          const id = d.kind + ':' + (d.kind === 'el' ? d.ei : d.kind === 'sub' ? d.part : d.kind === 'group' ? d.gi : d.pp);
+          if (seenCard.has(id)) return;
+          seenCard.add(id);
+          const vh = gdcFocusVersesHtml(overlay, ta);
+          if (!vh) return;
+          const lab = ta.previousElementSibling && ta.previousElementSibling.classList.contains('sn-q-label') ? ta.previousElementSibling : ta;
+          const at = lab.closest('.cs-gated') || lab;
+          at.insertAdjacentHTML('beforebegin', vh.replace('<details class="gfx-vbox" open>', '<details class="gfx-vbox cs-card-verses"' + (vOpen ? ' open' : '') + '>'));
+        });
+        body.querySelectorAll('.cs-card-verses').forEach((dv) => dv.addEventListener('toggle', () => { try { localStorage.setItem('kjv-cs-verses-open', dv.open ? '1' : '0'); } catch (_) {} }));
+      } catch (err) { console.error('Card verses:', err); }
       // v7.60.1: filled now, before the screen goes back to your section, so the boxes do not
       // push that section down after it is shown (it used to land on the card above it).
       if (wsBook) csWsFill(overlay, overlay._csWsCtx);
@@ -31415,7 +31488,7 @@ function glWordPopupGuided(overlay, info) {
     glLastBox.at = at + ins.length;
     closeOverlay(overlay);
     try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {}
-    showAppStatus(block ? 'Added the full meaning of “' + info.word + '” to your answer.' : 'Added to your answer: ' + text, 'ok');
+    showAppStatus((block ? 'Added the full meaning of “' + info.word + '”' : 'Added “' + text + '”') + ' to ' + glBoxName(ta) + '.', 'ok');
   };
   const use = $('.gl-heb-use:not(.gl-heb-full)', bar);
   if (use) use.onclick = () => put(line, false);
