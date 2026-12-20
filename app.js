@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.22.1';
+const APP_VERSION = '8.22.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26518,14 +26518,16 @@ function tpPairShared(book, chapter, s, pair) {
   const engV = eng.map((w) => ({ w, va: versesWith(wordsA, w), vb: versesWith(wordsB, w) }));
   return { label: pair.label, a: A.label, b: B.label, eng, engV, heb: heb.slice(0, 8), book: book.name, chapter };
 }
+let tpSharedRows = []; // v8.22.2: the pairs behind the Teaching point's chips, for a tap to open one
 async function tpSharedHtml(book, chapter, s, pairs) {
   if (!pairs.length) return '';
   try { await ensureStrongs(); } catch (_) {}
   const rows = pairs.map((p) => { try { return tpPairShared(book, chapter, s, p); } catch (_) { return null; } }).filter(Boolean);
   if (!rows.length) return '';
-  const li = rows.map((r) => '<li><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r, { insert: true }) + '</li>');
-  return '<details class="tp-shared" open><summary>The words each pair shares — the writer’s own evidence</summary>' +
-    '<p class="tp-note">The same word in both halves of a pair. A Hebrew number marks one Hebrew word put into different English words. <b>Tap a word</b> to put a sentence with its verses in your teaching point box, where your cursor is.</p>' +
+  tpSharedRows = rows;
+  const li = rows.map((r, ri) => '<li data-pair="' + ri + '"><b>' + escapeHtml(r.label) + '</b> share: ' + tpSharedChips(r, { insert: true }) + '</li>');
+  return '<details class="tp-shared" open><summary>The words each pair shares: worth looking into</summary>' +
+    '<p class="tp-note">The same word in both halves of a pair is the writer’s own evidence. A Hebrew number marks one Hebrew word put into different English words. <b>Tap a word</b> to look into it: both verses side by side. Nothing goes into your teaching point unless you choose to add it.</p>' +
     '<ul>' + li.join('') + '</ul></details>';
 }
 // v8.14.3: a sentence for each chip, with its verses: tap a chip to put it in your box.
@@ -26548,15 +26550,88 @@ function tpSharedChips(r, opts = {}) {
   const ins = !!opts.insert;
   const tag = ins ? 'button type="button"' : 'span';
   const end = ins ? 'button' : 'span';
-  const dat = (t) => (ins ? ' data-ins="' + attrEsc(t) + '"' : '');
-  const tip = (t) => (ins ? 'Tap to put in your box: ' + t : t);
-  const bits = r.heb.map((h) => {
+  const dat = (t, k) => (ins ? ' data-ins="' + attrEsc(t) + '" data-k="' + k + '"' : '');
+  // v8.22.2: a tap opens the word to study; nothing goes into your box unless you ask.
+  const tip = (t) => (ins ? 'Tap to look into it: ' + t : t);
+  const bits = r.heb.map((h, hi) => {
     const why = 'Same Hebrew word (' + h.id + (h.x ? ' ' + h.x : '') + '), different English: ' + h.a.join(', ') + ' in ' + r.a + '; ' + h.b.join(', ') + ' in ' + r.b;
-    return '<' + tag + ' class="tp-sh-w tp-sh-heb' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, h, true)) + ' title="' + attrEsc(tip(why)) + '">' +
+    return '<' + tag + ' class="tp-sh-w tp-sh-heb' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, h, true), 'h' + hi) + ' title="' + attrEsc(tip(why)) + '">' +
       escapeHtml(h.a[0]) + ' / ' + escapeHtml(h.b[0]) + ' <small>' + escapeHtml(h.id) + (h.x ? ' ' + escapeHtml(h.x) : '') + '</small></' + end + '>';
-  }).concat((r.engV || r.eng.map((w) => ({ w, va: [], vb: [] }))).map((e) => '<' + tag + ' class="tp-sh-w' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, e, false)) +
-    (ins ? ' title="' + attrEsc(tip(tpChipSentence(r, e, false))) + '"' : '') + '>' + escapeHtml(e.w) + '</' + end + '>'));
+  }).concat((r.engV || r.eng.map((w) => ({ w, va: [], vb: [] }))).map((e, ei) => '<' + tag + ' class="tp-sh-w' + (ins ? ' tp-sh-ins' : '') + '"' + dat(tpChipSentence(r, e, false), 'e' + ei) +
+    (ins ? ' title="' + attrEsc(tip('“' + e.w + '” in both halves')) + '"' : '') + '>' + escapeHtml(e.w) + '</' + end + '>'));
   return bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>';
+}
+// v8.22.2: a shared word is something to look into. A tap opens it under the words: both verses with
+// the word marked, the Hebrew when it is one Hebrew word in two English words, a question to think
+// on, the Dictionary, and only then, if you want it, a line for your box (shown before it goes in).
+function tpOpenShared(chip, r, ta, host) {
+  if (!chip || !r) return;
+  const old = host.querySelector('.tp-study');
+  const wasThis = old && old._chip === chip;
+  if (old) old.remove();
+  host.querySelectorAll('.tp-sh-open').forEach((c) => c.classList.remove('tp-sh-open'));
+  if (wasThis) return; // a second tap closes it
+  const k = String(chip.dataset.k || '');
+  const isHeb = k[0] === 'h';
+  const list = isHeb ? r.heb : (r.engV || r.eng.map((w) => ({ w, va: [], vb: [] })));
+  const it = list[Number(k.slice(1))];
+  if (!it) return;
+  const book = chapterStudyBook();
+  const ck = book ? book.id + '.' + r.chapter : '';
+  const verses = book ? chapterVerses(book, r.chapter) : [];
+  const stems = (words) => new Set(words.flatMap((w) => String(w).split(/\s+/)).map((w) => wordStem(w.toLowerCase())));
+  const markVerse = (n, words) => {
+    const v = verses.find((x) => x.number === n);
+    if (!v) return '';
+    const t = v.text;
+    let hits = isHeb && ck ? strongsHitsIn(t, ck + '.' + n, it.id) : [];
+    if (!hits.length) { const st = stems(words); const re = new RegExp(TAP_WORD_SRC, 'g'); let m; while ((m = re.exec(t))) if (st.has(wordStem(m[0].toLowerCase()))) hits.push([m.index, m.index + m[0].length]); }
+    hits.sort((a, b) => a[0] - b[0]);
+    let h = '', at = 0;
+    hits.forEach(([a, b]) => { if (a < at) return; h += escapeHtml(t.slice(at, a)) + '<mark class="tp-study-m">' + escapeHtml(t.slice(a, b)) + '</mark>'; at = b; });
+    return '<p class="tp-study-v"><b>' + n + '</b> ' + h + escapeHtml(t.slice(at)) + '</p>';
+  };
+  const side = (lab, vs, words) => '<div><div class="tp-study-lab">' + escapeHtml(lab) + (vs && vs.length ? ' · ' + escapeHtml(tpVerseList(r, vs)) : '') + '</div>' +
+    ((vs || []).map((n) => markVerse(n, words)).join('') || '<p class="tp-note">(the verse was not found)</p>') + '</div>';
+  let gloss = ''; try { gloss = isHeb ? String(strongsShortGloss(it.id) || '') : ''; } catch (_) {}
+  const head = isHeb
+    ? '🔍 <b>“' + escapeHtml(it.a[0]) + '”</b> in ' + escapeHtml(r.a) + ' and <b>“' + escapeHtml(it.b[0]) + '”</b> in ' + escapeHtml(r.b) + ' are <b>one Hebrew word</b>, translated two ways: ' + escapeHtml(it.id) + (it.x ? ' <i>' + escapeHtml(it.x) + '</i>' : '') + (gloss ? ', “' + escapeHtml(gloss) + '”' : '') + '.'
+    : '🔍 <b>“' + escapeHtml(it.w) + '”</b> is in both ' + escapeHtml(r.a) + ' and ' + escapeHtml(r.b) + '.';
+  const q = isHeb
+    ? 'Why might the writer come back to the same Hebrew word in ' + r.a + ' and ' + r.b + '? Does the different English show a change, or is it the same idea seen again?'
+    : 'Why might the writer use “' + it.w + '” in both halves? Is it used the same way both times, or has something changed between ' + r.a + ' and ' + r.b + '?';
+  const line = chip.dataset.ins || tpChipSentence(r, it, isHeb);
+  const card = document.createElement('div');
+  card.className = 'tp-study';
+  card._chip = chip;
+  card.innerHTML = '<p class="tp-study-h">' + head + '</p>' +
+    '<div class="tp-study-cols">' + side(r.a, it.va, isHeb ? it.a : [it.w]) + side(r.b, it.vb, isHeb ? it.b : [it.w]) + '</div>' +
+    '<p class="tp-study-q">🤔 ' + escapeHtml(q) + '</p>' +
+    '<div class="tp-study-row">' +
+      '<button type="button" class="tp-study-dict">📖 ' + (isHeb ? 'Look up ' + escapeHtml(it.id) + ' in the Dictionary' : 'Look up “' + escapeHtml(it.w) + '” in the Dictionary') + '</button>' +
+      (ta ? '<button type="button" class="tp-study-add">✍️ Add a line about it to my box…</button>' : '') +
+      '<button type="button" class="tp-study-x">Close</button></div>' +
+    (ta ? '<div class="tp-study-confirm" hidden><p>This will be added to your box, where your cursor was:</p><blockquote>' + escapeHtml(line) + '</blockquote>' +
+      '<button type="button" class="tp-study-yes">✓ Add it</button> <button type="button" class="tp-study-no">Not now</button></div>' : '');
+  host.appendChild(card);
+  chip.classList.add('tp-sh-open');
+  card.querySelectorAll('button').forEach((b) => { b.onmousedown = (e) => e.preventDefault(); });
+  const close = () => { card.remove(); chip.classList.remove('tp-sh-open'); };
+  card.querySelector('.tp-study-x').onclick = close;
+  card.querySelector('.tp-study-dict').onclick = () => {
+    const z = (() => { const o = chip.closest('.overlay'); return o ? (parseInt(getComputedStyle(o).zIndex, 10) || 1000) + 1 : 0; })();
+    const before = new Set(document.querySelectorAll('.overlay'));
+    openDictionary(isHeb ? it.id : it.w);
+    const lift = () => { if (z) [...document.querySelectorAll('.overlay')].filter((o) => !before.has(o)).forEach((o) => { o.style.zIndex = String(z); }); };
+    setTimeout(lift, 60); setTimeout(lift, 400); setTimeout(lift, 1200);
+  };
+  const add = card.querySelector('.tp-study-add');
+  if (add) add.onclick = () => { card.querySelector('.tp-study-confirm').hidden = false; add.hidden = true; };
+  const yes = card.querySelector('.tp-study-yes');
+  if (yes) yes.onclick = () => { tpInsertAt(ta, line, chip); close(); };
+  const no = card.querySelector('.tp-study-no');
+  if (no) no.onclick = () => { card.querySelector('.tp-study-confirm').hidden = true; if (add) add.hidden = false; };
+  try { const rr = card.getBoundingClientRect(); if (rr.bottom > window.innerHeight) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
 }
 // Put a chip's sentence into a text box where the cursor is (at the end when it was never in it).
 function tpInsertAt(ta, text, chip) {
@@ -26814,7 +26889,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     body.scrollTop = top;
     const ta = $('.tp-text', body);
     tpTrackCursor(ta);
-    $$('.tp-shared .tp-sh-ins', body).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins, c); });
+    $$('.tp-shared .tp-sh-ins', body).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => { const li = c.closest('li[data-pair]'); const r = li && tpSharedRows[Number(li.dataset.pair)]; if (r) tpOpenShared(c, r, ta, li); }; });
     ta.addEventListener('input', () => save({ text: ta.value }));
     ta.addEventListener('blur', () => save({ text: ta.value }, true));
     const pt = $('.tp-point', body);
@@ -29565,10 +29640,11 @@ function gdcFocus(overlay, real, opts) {
     const res = map.get(labs.join(' / '));
     if (!res) { box.innerHTML = ''; return; }
     const wasOpen = box.querySelector('details') ? box.querySelector('details').open : true;
-    box.innerHTML = '<details class="tp-shared gfx-shared-d"' + (wasOpen ? ' open' : '') + '><summary>The words ' + escapeHtml(res.label) + ' share</summary>' +
-      '<p class="tp-note"><b>Tap a word</b> to put a sentence with its verses in your box, where your cursor is.</p>' +
-      '<p>' + tpSharedChips(res, { insert: true }) + '</p></details>';
-    $$('.tp-sh-ins', box).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins, c); });
+    box.innerHTML = '<details class="tp-shared gfx-shared-d"' + (wasOpen ? ' open' : '') + '><summary>Words ' + escapeHtml(res.label.replace(' / ', ' and ')) + ' share: worth looking into</summary>' +
+      '<p class="tp-note">The same word in both halves of the pair is a clue. <b>Tap a word</b> to look into it: both verses side by side, and the Hebrew when one Hebrew word is put two ways in English. Nothing goes into your box unless you choose to add it.</p>' +
+      '<p class="tp-sh-chips">' + tpSharedChips(res, { insert: true }) + '</p></details>';
+    const host = box.querySelector('details');
+    $$('.tp-sh-ins', box).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpOpenShared(c, res, ta, host); });
   }
   // v8.12.0: the verses named in this box, checked as you write (see ref-check.js).
   let rcT = 0, rcSeq = 0;

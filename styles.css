@@ -7049,3 +7049,18 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: box-shadow .2s; }
 .tp-sh-used { outline: 2px solid rgba(102,187,106,.8); }
 .tp-sh-tick { color: #81c784; font-weight: 700; }
+
+/* v8.22.2: a shared word opened to study */
+.tp-sh-open { outline: 2px solid #4fc3f7; }
+.tp-study { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid rgba(79,195,247,.5); border-radius: 10px; background: rgba(79,195,247,.07); list-style: none; }
+.tp-study-h { margin: 0 0 8px; line-height: 1.45; }
+.tp-study-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tp-study-cols > div { border: 1px solid rgba(128,128,128,.35); border-radius: 8px; padding: 6px 8px; }
+.tp-study-lab { font-weight: 700; margin-bottom: 4px; }
+.tp-study-v { margin: 4px 0; line-height: 1.5; }
+.tp-study-m { background: #f4c430; color: #111; border-radius: 3px; padding: 0 2px; }
+.tp-study-q { margin: 10px 0 8px; font-style: italic; }
+.tp-study-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-study-confirm { margin-top: 8px; padding: 8px; border-radius: 8px; background: rgba(102,187,106,.10); border: 1px dashed rgba(102,187,106,.7); }
+.tp-study-confirm blockquote { margin: 6px 0 8px; padding-left: 8px; border-left: 3px solid #66bb6a; }
+@media (max-width: 640px) { .tp-study-cols { grid-template-columns: 1fr; } }
