@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.27.0';
+const APP_VERSION = '8.28.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6948,28 +6948,35 @@ async function wsPatch(ck, id, fn) {
   await wsSave(bid, ch, list);
   return true;
 }
+// Where a kept word stands in one verse: [[start, end]] in the verse's own text.
+function wsHitsIn(entry, v) {
+  const text = String(v.text || '');
+  const want = entry.phrase ? entry.phrase.split(' ') : null;
+  const re = /[A-Za-z]+/g;
+  const toks = [];
+  let m;
+  while ((m = re.exec(text))) toks.push({ start: m.index, end: m.index + m[0].length, w: m[0] });
+  const hits = [];
+  if (want) {
+    const keys = toks.map((t) => phraseTokens(t.w)[0].k);
+    for (let i = 0; i + want.length <= keys.length; i++) {
+      let ok = true;
+      for (let j = 0; j < want.length; j++) if (keys[i + j] !== want[j]) { ok = false; break; }
+      if (ok) { hits.push([toks[i].start, toks[i + want.length - 1].end]); i += want.length - 1; }
+    }
+  } else if (entry.strong) {
+    if (entry.ck) strongsHitsIn(v.fullText || text, entry.ck + '.' + v.number, entry.strong).forEach((h) => { if (!v.keep || (h[0] >= v.keep[0] && h[1] <= v.keep[1])) hits.push(h); });
+  } else if (entry.stem) {
+    toks.forEach((t) => { if (wordStem(t.w.toLowerCase()) === entry.stem) hits.push([t.start, t.end]); });
+  }
+  return hits;
+}
 function wsFind(entry, verses, ck) {
   const out = [];
   const want = entry.phrase ? entry.phrase.split(' ') : null;
   (verses || []).forEach((v) => {
     const text = String(v.text || '');
-    const re = /[A-Za-z]+/g;
-    const toks = [];
-    let m;
-    while ((m = re.exec(text))) toks.push({ start: m.index, end: m.index + m[0].length, w: m[0] });
-    const hits = [];
-    if (want) {
-      const keys = toks.map((t) => phraseTokens(t.w)[0].k);
-      for (let i = 0; i + want.length <= keys.length; i++) {
-        let ok = true;
-        for (let j = 0; j < want.length; j++) if (keys[i + j] !== want[j]) { ok = false; break; }
-        if (ok) { hits.push([toks[i].start, toks[i + want.length - 1].end]); i += want.length - 1; }
-      }
-    } else if (entry.strong) {
-      if (entry.ck) strongsHitsIn(v.fullText || text, entry.ck + '.' + v.number, entry.strong).forEach((h) => { if (!v.keep || (h[0] >= v.keep[0] && h[1] <= v.keep[1])) hits.push(h); });
-    } else if (entry.stem) {
-      toks.forEach((t) => { if (wordStem(t.w.toLowerCase()) === entry.stem) hits.push([t.start, t.end]); });
-    }
+    const hits = wsHitsIn(entry, v);
     hits.forEach(([a, b]) => {
       // The clause around the hit: from the last , ; : before it to the next one after it.
       let s0 = Math.max(text.lastIndexOf(';', a), text.lastIndexOf(':', a), text.lastIndexOf(',', a));
@@ -13303,6 +13310,50 @@ async function paintSessionSelection(colorId, useSel, opts) {
   pauseChromeHide(600);
 }
 
+// v8.28.0: ○ Studied on the main page: the selected words (or the suggestion group you tapped) go
+// into this chapter's word study, kept for the section the verse is in (the whole chapter when
+// there is no structure). They are then outlined wherever the verse is shown.
+async function studiedFromTray() {
+  if (!colorSession || !colorSession.key) return;
+  if (pendingSelection && pendingSelection.key) followSelectionWithTray(pendingSelection.key);
+  const key = colorSession.key;
+  const pk = bible.parseKey(key);
+  const T = bible.getVerseText(books, pk.bookId, pk.chapter, pk.verse) || '';
+  let span = null;
+  const sel = lockSelectionForKey(key);
+  if (sel) span = { start: sel.start, end: sel.end };
+  else if (colorSession.mode === 'suggest' && colorSession.selectedStart != null && verseSuggestPreview) {
+    const it = verseSuggestPreview.items.find((x) => x.start === colorSession.selectedStart);
+    if (it) span = { start: it.start, end: it.end };
+  }
+  if (!span) { showAppStatus('Select the words you studied, then tap Studied.', 'ok'); return; }
+  // Whole words only.
+  const isW = (c) => /[A-Za-z']/.test(c || '');
+  while (span.start > 0 && isW(T[span.start - 1])) span.start--;
+  while (span.end < T.length && isW(T[span.end])) span.end++;
+  const words = T.slice(span.start, span.end).match(/[A-Za-z][A-Za-z']*/g) || [];
+  if (!words.length) { showAppStatus('Select a word or a phrase.', 'ok'); return; }
+  if (words.length > 8) { showAppStatus('Studied keeps a word or a short phrase (up to 8 words).', 'info'); return; }
+  const text = words.join(' ');
+  const match = wsMatchOf(text);
+  const s = await resolveChapterStructure(pk.bookId, pk.chapter).catch(() => null);
+  let scope = { type: 'chapter' };
+  const book = books.find((b) => b.id === pk.bookId);
+  if (s && Array.isArray(s.elements)) {
+    const el = s.elements.find((x) => sectionVerses(book, pk.chapter, x.range).some((v) => Number(v.number) === pk.verse));
+    if (el) scope = { type: 'sect', label: el.label };
+  }
+  const list = await wsLoad(pk.bookId, pk.chapter);
+  if (list.some((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(scope))) {
+    showAppStatus('“' + text + '” is already in your word study for ' + wsScopeName(scope) + '.', 'info');
+    return;
+  }
+  list.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope, tag: '', why: '', split: true, createdAt: new Date().toISOString() }, match));
+  await wsSave(pk.bookId, pk.chapter, list);
+  pendingSelection = null;
+  try { window.getSelection().removeAllRanges(); } catch (_) {}
+  showAppStatus('Studied: “' + text + '” is in your word study for ' + wsScopeName(scope) + ', outlined wherever it is shown there.', 'done');
+}
 function mountColorTray(main) {
   const old = document.getElementById("color-tray");
   if (old) old.remove();
@@ -13363,7 +13414,10 @@ function mountColorTray(main) {
       ${keyWordHtml}
       ${subjectHtml}
       ${lookupHtml}
-      <div class="color-tray-chips">${chips}</div>
+      <div class="color-tray-chips">${chips}<button type="button" class="color-tray-chip color-tray-studied" title="Studied — add the selected words to this chapter's word study; they are outlined wherever the verse is shown">
+        <span class="swatch"></span>
+        <span class="color-tray-meaning">Studied (word study)</span>
+      </button></div>
       <div class="color-tray-extra">
         ${suggest
           ? `<button type="button" id="color-tray-keep" ${verseSuggestPreview && verseSuggestPreview.items.some((it) => it.keep) ? "" : "disabled"}>Keep</button><button type="button" id="color-tray-clear">Clear</button>`
@@ -13406,6 +13460,7 @@ function mountColorTray(main) {
     btn.onclick = async (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (btn.classList.contains("color-tray-studied")) { await studiedFromTray(); return; }
       if (colorSession && colorSession.mode === "suggest") {
         await onSuggestColorTap(btn.dataset.color);
         return;
@@ -31356,15 +31411,77 @@ async function hlSet(key, ranges) {
   hlGen++;
   hlSchedule();
 }
+// v8.28.0: the main page's verses and Chapter study's verse list paint their own colors; they get
+// only the Studied outline from here.
+const HL_OWN = '#main .verse[data-key] > .verse-text, .cs-verse-text';
 function hlBlockList() {
-  return [...document.querySelectorAll(HL_BLOCKS)].filter((b) => {
-    if (b.closest('#main .verse, .cs-verse-text')) return false; // these paint their own colors
+  const list = [...document.querySelectorAll(HL_BLOCKS)].filter((b) => {
+    if (b.closest('#main .verse, .cs-verse-text')) return false;
     // A block inside another block is painted as part of the outer one.
     const up = b.parentElement && b.parentElement.closest(HL_BLOCKS);
     return !(up && !up.closest('#main .verse, .cs-verse-text'));
   });
+  document.querySelectorAll(HL_OWN).forEach((b) => { b._hlStudiedOnly = true; list.push(b); });
+  return list;
 }
+// ----- v8.28.0: Studied — the words in your word study, outlined wherever the verse is shown -----
+// Every word or phrase kept in Word study (from Word study, Shape, the key-word finder, or the
+// main page's ○ Studied) is outlined in the verses where you kept it: its section, its pair, or the
+// whole chapter. Key words (🔑) have a heavier outline. Remove a word from Word study and its outline goes.
+const studiedCache = new Map();
+function studiedSpansFor(bookId, chapter) {
+  const ck = bookId + '.' + Number(chapter);
+  if (studiedCache.has(ck)) return studiedCache.get(ck);
+  const job = (async () => {
+    const out = new Map();
+    const book = books.find((b) => b.id === bookId && !bible.isOtherText(b));
+    if (!book) return out;
+    const kept = await wsLoad(bookId, chapter);
+    if (!kept.length) return out;
+    const s = await resolveChapterStructure(bookId, chapter).catch(() => null);
+    const hasS = !!(s && Array.isArray(s.elements) && s.elements.length);
+    const subs = [];
+    if (hasS) {
+      try {
+        const rec = await getStructureUserClean(ck);
+        const notes = parseStudyNotes(splitOutlineNotes((rec && rec.outlineText) || '').notes);
+        if (notes) s.elements.forEach((el) => { const sb = subsectionsFor(notes, el); if (sb) sb.items.forEach((it) => subs.push({ label: it.label, range: it.range })); });
+      } catch (_) {}
+    }
+    const ch = (book.chapters || []).find((c) => Number(c.number) === Number(chapter));
+    for (const e of kept) {
+      const m = e.strong && !e.ck ? Object.assign({}, e, { ck }) : e;
+      const secs = hasS ? wsScopeSections(s, e.scope, subs) : [];
+      const lists = secs.length ? secs.map((x) => sectionVersesExact(book, chapter, x.range, s)) : [ch ? ch.verses : []];
+      for (const vs of lists) {
+        for (const v of vs) {
+          for (const [a, b2] of wsHitsIn(m, v)) {
+            const k = ck + '.' + v.number;
+            if (!out.has(k)) out.set(k, []);
+            out.get(k).push({ start: a, end: b2, key: e.rank === 'key', text: e.text });
+          }
+        }
+      }
+    }
+    return out;
+  })();
+  studiedCache.set(ck, job);
+  return job;
+}
+const studiedNow = new Map(); // chapter key -> Map verse key -> spans (filled before painting)
+function studiedFor(vkey) {
+  const ck = vkey.split('.').slice(0, 2).join('.');
+  const m = studiedNow.get(ck);
+  return (m && m.get(vkey)) || [];
+}
+window.addEventListener('ws-changed', (ev) => {
+  const k = ev && ev.detail && ev.detail.key;
+  if (k) studiedCache.delete(k); else studiedCache.clear();
+  hlGen++;
+  hlSchedule();
+});
 function hlUnpaint(block) {
+  block.querySelectorAll('.tap-word.ws-studied').forEach((w) => w.classList.remove('ws-studied', 'ws-studied-key'));
   block.querySelectorAll('span.hl-saved').forEach((sp) => {
     const parent = sp.parentNode;
     while (sp.firstChild) parent.insertBefore(sp.firstChild, sp);
@@ -31398,7 +31515,7 @@ function hlSegments(block) {
     }
     cur.nodes.push(tn);
   }
-  const rowKey = block.closest('.cs-row[data-key]');
+  const rowKey = block.closest('.cs-row[data-key], #main .verse[data-key]');
   const where = glChapterFor(block);
   segs.forEach((sg) => {
     if (sg.key) return;
@@ -31455,28 +31572,47 @@ async function hlRangesFor(keys) {
 }
 function hlPaintBlock(block) {
   hlUnpaint(block);
+  const only = !!block._hlStudiedOnly;
+  // The main page's words are tap buttons that know where they start: the outline goes on them.
+  const taps = block.querySelectorAll('.tap-word[data-start]');
+  if (only && taps.length) {
+    const row = block.closest('.verse[data-key], .cs-row[data-key]');
+    const sp = row ? studiedFor(row.dataset.key) : [];
+    if (!sp.length) return;
+    taps.forEach((w) => {
+      const at = +w.dataset.start;
+      const hit = sp.filter((x) => at >= x.start && at < x.end);
+      if (!hit.length) return;
+      w.classList.add('ws-studied');
+      if (hit.some((x) => x.key)) w.classList.add('ws-studied-key');
+    });
+    return;
+  }
   const segs = hlSegments(block);
   for (const sg of segs) {
     const pk = bible.parseKey(sg.key);
     const T = bible.getVerseText(books, pk.bookId, pk.chapter, pk.verse) || (kjvBundledText && kjvBundledText.get(sg.key)) || '';
     if (!T) continue;
-    const ranges = normalizeRanges(hlCache.get(sg.key), T.length);
-    if (!ranges.length) continue;
+    const ranges = only ? [] : normalizeRanges(hlCache.get(sg.key), T.length);
+    const studied = studiedFor(sg.key);
+    if (!ranges.length && !studied.length) continue;
     const cover = new Array(T.length).fill(null);
     for (const r of ranges) for (let i = r.start; i < r.end; i++) cover[i] = r.color; // last one wins, as on the main page
+    const stud = new Uint8Array(T.length);
+    for (const x of studied) for (let i = x.start; i < x.end; i++) stud[i] = Math.max(stud[i], x.key ? 2 : 1);
     const R = sg.nodes.map((n) => n.nodeValue).join('');
     const at = hlAlign(R, T);
+    const look = (q) => { const t = at[q]; return t >= 0 ? (cover[t] || '') + '|' + stud[t] : '|0'; };
     let base = 0;
     for (const tn of sg.nodes) {
       const len = tn.nodeValue.length;
       const runs = [];
       let i = 0;
       while (i < len) {
-        const t = at[base + i];
-        const col = t >= 0 ? cover[t] : null;
+        const sig = look(base + i);
         let j = i + 1;
-        while (j < len && (at[base + j] >= 0 ? cover[at[base + j]] : null) === col) j++;
-        if (col) runs.push([i, j, col]);
+        while (j < len && look(base + j) === sig) j++;
+        if (sig !== '|0') { const [col, st] = sig.split('|'); runs.push([i, j, col || null, +st]); }
         i = j;
       }
       base += len;
@@ -31488,21 +31624,27 @@ function hlPaintBlock(block) {
       const frag = document.createDocumentFragment();
       const text = tn.nodeValue;
       let last = 0;
-      for (const [a, b, col] of runs) {
+      for (const [a, b, col, st] of runs) {
         if (a > last) frag.appendChild(document.createTextNode(text.slice(last, a)));
-        const meta = analyze.getColorMeta(col);
-        const hex = (meta && meta.hex) || '#666666';
         const sp = document.createElement('span');
-        sp.className = 'hl-saved' + (bar ? ' hl-saved-bar' : '');
-        sp.dataset.color = col;
-        sp.title = meta ? 'Your highlight: ' + (meta.meaning || meta.label || '') : '';
-        if (bar) sp.style.boxShadow = 'inset 0 -0.3em 0 ' + hex;
-        else {
-          const fg = (meta && meta.text) || analyze.contrastTextColor(hex);
-          sp.style.backgroundColor = hex;
-          sp.style.color = fg;
-          sp.style.webkitTextFillColor = fg;
+        sp.className = 'hl-saved' + (st ? ' ws-studied' + (st === 2 ? ' ws-studied-key' : '') : '');
+        const tips = [];
+        if (col) {
+          const meta = analyze.getColorMeta(col);
+          const hex = (meta && meta.hex) || '#666666';
+          sp.classList.toggle('hl-saved-bar', bar);
+          sp.dataset.color = col;
+          if (meta) tips.push('Your highlight: ' + (meta.meaning || meta.label || ''));
+          if (bar) sp.style.boxShadow = 'inset 0 -0.3em 0 ' + hex;
+          else {
+            const fg = (meta && meta.text) || analyze.contrastTextColor(hex);
+            sp.style.backgroundColor = hex;
+            sp.style.color = fg;
+            sp.style.webkitTextFillColor = fg;
+          }
         }
+        if (st) tips.push(st === 2 ? 'Studied: a key word in your word study' : 'Studied: in your word study');
+        sp.title = tips.join(' · ');
         sp.textContent = text.slice(a, b);
         frag.appendChild(sp);
         last = b;
@@ -31527,6 +31669,12 @@ async function hlScan() {
   const keys = new Set();
   blocks.forEach((b) => hlSegments(b).forEach((sg) => keys.add(sg.key)));
   await hlRangesFor([...keys]);
+  const chs = new Set([...keys].map((k) => k.split('.').slice(0, 2).join('.')));
+  blocks.forEach((b) => { const row = b._hlStudiedOnly && b.closest('.verse[data-key], .cs-row[data-key]'); if (row) chs.add(row.dataset.key.split('.').slice(0, 2).join('.')); });
+  await Promise.all([...chs].map(async (ck) => {
+    const [bid, c] = ck.split('.');
+    try { studiedNow.set(ck, await studiedSpansFor(bid, c)); } catch (_) { studiedNow.set(ck, new Map()); }
+  }));
   hlPainting = true;
   try {
     for (const b of blocks) {

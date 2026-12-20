@@ -1,3 +1,10 @@
+## New in 8.28.0 — Studied: the words you study, outlined everywhere
+
+- A word you keep in **Word study** or **Shape** (key-word finder picks included) gets a thin green **outline** wherever that verse is shown: the main page, Chapter study, Shape, Word study, cards, and clips. Key words get a heavier outline.
+- It is outlined only within the section or chapter where you kept it.
+- The color tray on the main page has a new **Studied** chip, last in line after your White structure words and the verse-number suggestions. Select words, tap it, and they go into Word study for that section and are outlined at once.
+- An outline sits around the word, so it shows on top of any highlight color.
+
 ## New in 8.27.0 — your highlights everywhere, and the verse-number tap checked
 
 - **Your colors show wherever a verse is shown.** Shape's cards, Chapter study's verse cards, Word study, Teaching point, Find this phrase and the verse boxes in General notes now show the colors you kept on the main page, on the same words. Where a screen marks a word itself (Shape's repeated words), its mark stays and your color is a bar under the word. A change you make shows everywhere at once.

@@ -7117,3 +7117,8 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 .time-bar .tb-fs.is-on { border-color: var(--accent); color: var(--accent); }
 /* v8.24.2: when there is no room outside the box, Check writing shrinks to a small ✓ */
 .wc-float.wc-mini { padding: 0; width: 30px; min-width: 30px; height: 30px; font-size: 0.95rem; opacity: 0.8; }
+/* v8.28.0: Studied — words in your word study, outlined wherever the verse is shown */
+:root { --studied: #00e08a; }
+.ws-studied { outline: 1.5px solid var(--studied); outline-offset: 1px; border-radius: 3px; }
+.ws-studied-key { outline-width: 3px; }
+.color-tray-chip.color-tray-studied .swatch { background: transparent !important; outline: 3px solid var(--studied); outline-offset: -3px; }
