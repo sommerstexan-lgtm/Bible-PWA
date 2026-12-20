@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.30.2';
+const APP_VERSION = '8.30.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2865,6 +2865,10 @@ function stActivity() {
   stAuto.last = now;
   if (now - stAuto.saveT > 15000) { stAuto.saveT = now; sbSet('kjv-study-active', now); }
 }
+// v8.30.3: the card says from when it counts, so answering late costs nothing.
+function stFromLine() {
+  return '<span class="st-nudge-from">Counts from ' + escapeHtml(sbClockFmt(new Date(stAuto.first || Date.now()))) + ', when you started.</span>';
+}
 function stCloseCard() { if (stAuto.card) { stAuto.card.remove(); stAuto.card = null; } }
 function stCard(html, buttons, onPick) {
   stCloseCard();
@@ -2909,7 +2913,7 @@ function stTick() {
   if (!run) {
     const ms = sbStudyMs(key);
     const has = ms >= 1000;
-    stCard('Studying ' + b(key) + '? ' + (has ? 'Resume study time: ' + escapeHtml(sbStudyFmt(ms)) + ' so far.' : 'Start study time.'),
+    stCard('Studying ' + b(key) + '? ' + (has ? 'Resume study time: ' + escapeHtml(sbStudyFmt(ms)) + ' so far.' : 'Start study time.') + stFromLine(),
       [{ label: has ? '▶ Resume' : '▶ Start', value: 'go', primary: true }, { label: 'Not now', value: 'no' }],
       (v) => {
         if (v !== 'go') { snooze(); return; }
@@ -2921,7 +2925,7 @@ function stTick() {
   }
   // 3. Studying another chapter while the timer runs for the first: ask to move it.
   if (run.key !== key) {
-    stCard('Now studying ' + b(key) + '. Move study time here? ' + b(run.key) + ' keeps ' + escapeHtml(sbStudyFmt(sbStudyMs(run.key))) + '.',
+    stCard('Now studying ' + b(key) + '. Move study time here? ' + b(run.key) + ' keeps ' + escapeHtml(sbStudyFmt(sbStudyMs(run.key))) + '.' + stFromLine(),
       [{ label: 'Move to ' + sbStudyName(key), value: 'move', primary: true }, { label: 'Keep ' + sbStudyName(run.key), value: 'keep' }],
       (v) => {
         if (v !== 'move') { snooze(); return; }

@@ -1,3 +1,8 @@
+## New in 8.30.3 — the study time card where you will see it
+
+- The "Studying Ezra 4?" card now appears in the center of the screen, larger, with one soft green pulse. No dimming and no lock: the rest of the screen stays usable.
+- It says from when the time counts ("Counts from 4:20 PM, when you started"), so answering late costs nothing.
+
 ## New in 8.30.2 — every "go" is green
 
 - Set alarm is bright green too. Green = go (Start, Resume, Set alarm), amber = Pause, red = Stop and Clear alarm.
