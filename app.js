@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.29.1';
+const APP_VERSION = '8.29.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -13124,6 +13124,11 @@ function refreshColorTrayLabel() {
       el.textContent = "Not saved. This group: \u201c" + words.slice(0, 70) + "\u201d" + meaning + " Tap a color, or tap it again to drop.";
       return;
     }
+    // v8.29.2: only studied words here (nothing new to paint): say so, and how to go on.
+    if (!verseSuggestPreview.items.length) {
+      el.textContent = "Nothing new to paint in this verse. Your studied words are outlined. Select words to color them, or tap Done.";
+      return;
+    }
     el.textContent = "Not saved. Tap a faint group, then a color. Or select words the app missed.";
     return;
   }
@@ -13425,7 +13430,9 @@ function mountColorTray(main) {
         <span class="color-tray-meaning">Studied (word study)</span>
       </button></div>
       <div class="color-tray-extra">
-        ${suggest
+        ${suggest && verseSuggestPreview && !verseSuggestPreview.items.length
+          ? '<button type="button" id="color-tray-finish">Done</button>'
+          : suggest
           ? `<button type="button" id="color-tray-keep" ${verseSuggestPreview && verseSuggestPreview.items.some((it) => it.keep) ? "" : "disabled"}>Keep</button><button type="button" id="color-tray-clear">Clear</button>`
           : '<button type="button" id="color-tray-clear-sel">Clear selected</button><button type="button" id="color-tray-clear-all">Clear verse</button>'}
       </div>`;
@@ -13555,6 +13562,8 @@ function mountColorTray(main) {
 
   const keepBtn = document.getElementById("color-tray-keep");
   if (keepBtn) keepBtn.onclick = () => keepSuggestPreview();
+  const finishBtn = document.getElementById("color-tray-finish");
+  if (finishBtn) finishBtn.onclick = () => clearSuggestPreview();
   const clearPreviewBtn = document.getElementById("color-tray-clear");
   if (clearPreviewBtn) clearPreviewBtn.onclick = () => clearSuggestPreview();
 
@@ -35967,14 +35976,22 @@ async function tapNothingNote(parsed, text) {
 }
 
 /** v8.29.0: "Studied in this verse" box: the words from your word study and Shape, after the colors. */
-function studiedTrayHtml(list) {
-  if (!list || !list.length) return '';
+function studiedTrayHtml(list0) {
+  if (!list0 || !list0.length) return '';
+  // v8.29.2: each word once, with how often it is in this verse.
+  const by = new Map();
+  for (const x of list0) {
+    const id = x.words.toLowerCase();
+    if (by.has(id)) { const y = by.get(id); y.n++; y.key = y.key || x.key; } else by.set(id, { ...x, n: 1 });
+  }
+  const list = [...by.values()];
+  const times = (n) => (n === 2 ? 'twice' : n + ' times') + ' in this verse \u00b7 ';
   return `
     <div class="color-tray-keywords color-tray-studied-box">
       <p class="ctl-head"><span class="swatch ws-studied-swatch"></span><span>Studied in this verse <span class="ctk-from">\u00b7 from your word study and Shape</span></span></p>
       ${list.map((x) => `<div class="ctl-row">
           <span class="ctk-phrase ws-studied${x.key ? ' ws-studied-key' : ''}">${escapeHtml(x.words)}</span>
-          <span class="ctl-meaning">${x.key ? 'key word' : 'kept'}${x.text && x.text.toLowerCase() !== x.words.toLowerCase() ? ' \u00b7 ' + escapeHtml(x.text) : ''} \u00b7 outlined, already saved</span>
+          <span class="ctl-meaning">${x.n > 1 ? times(x.n) : ''}${x.key ? 'key word' : 'kept'}${x.text && x.text.toLowerCase() !== x.words.toLowerCase() ? ' \u00b7 ' + escapeHtml(x.text) : ''} \u00b7 outlined, already saved</span>
         </div>`).join('')}
     </div>`;
 }

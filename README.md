@@ -1,3 +1,9 @@
+## New in 8.29.2 — the color tray never gets stuck
+
+- The status message ("Tap a faint group…") used to sit on top of Keep, Clear and Done and swallow your taps, so the tray looked frozen. It now lets taps through, and while the tray is open it shows at the top of the screen.
+- A verse with only studied words (nothing new to paint) says so, and offers Done instead of a Keep that does nothing.
+- Studied in this verse lists each word once ("people · twice in this verse").
+
 ## New in 8.29.1 — stay on your verse
 
 - Finishing in the color window (picking a meaning, Accept or Reject, Clear selected, Clear all) and in Analyze no longer sends you back to verse 1; you stay on the verse you were working on.
