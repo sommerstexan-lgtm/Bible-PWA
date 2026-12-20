@@ -1,3 +1,8 @@
+## New in 8.25.0 — Hebrew for every Old Testament verse
+
+- 289 Old Testament verses had no word tags, so tapping a word in them showed no Hebrew. Psalms had the most (130, mostly verse 1, where the title had thrown the old tagging off); the others were scattered from Genesis to Zephaniah. All of them are tagged now: for example, "want" in Psalm 23:1 is H2637.
+- Where the tags come from: Strong's tags from a public KJV text (kaiserlik/kjv), matched word by word to this app's KJV text. That text drops the tag on each verse's last word, so the last word's tag is checked against the Hebrew words of that verse (STEPBible's TAHOT, CC BY). It is added only when exactly one fits; on verses that already had tags, this was right 98% of the time.
+
 ## New in 8.24.5 — Ezra 4:10 has its word tags
 
 - Ezra 4:10 had no Strong's tags, so tapping its words showed no Hebrew/Aramaic. Its words are tagged now, including "time" in "and at such a time" (H3706 ke'enet, "and now").
