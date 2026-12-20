@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.23.0';
+const APP_VERSION = '8.23.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -19706,8 +19706,12 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (openPassageBtn) {
       openPassageBtn.hidden = !passage;
       if (passage) {
-        openPassageBtn.textContent = 'Open ' + passage.label;
-        openPassageBtn.onclick = () => gnOpenInReader(passage.bookId, passage.chapter, [overlay]);
+        openPassageBtn.textContent = '📖 Read ' + passage.label;
+        openPassageBtn.title = 'Read ' + passage.label + ' in the Bible; a button brings you back to this note';
+        openPassageBtn.onclick = () => gnOpenInReader(passage.bookId, passage.chapter, [overlay], gnId ? {
+          label: '← Back to the note: ' + (title || passage.label),
+          fn: async () => { const rec = await storage.getGeneralNote(gnId); openGeneralNoteEditor(rec || { id: gnId }, { fromList }); }
+        } : null);
       }
     }
   }
@@ -21292,7 +21296,20 @@ function gnCategoryMatches(note, cat) {
 }
 
 /** Open a chapter in the reader from a notes screen (Back returns to where you were). */
-async function gnOpenInReader(bookId, chapter, overlays) {
+// v8.23.1: reading a passage from General notes always has a way back to where you were.
+function gnReaderBackButton(label, back) {
+  document.querySelectorAll('.gn-reader-back').forEach((x) => x.remove());
+  if (!back) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'gdc-read-back gn-reader-back';
+  b.textContent = label;
+  b.onclick = async () => { b.remove(); try { await back(); } catch (err) { console.error('Back to General notes:', err); showAppStatus('Could not go back: ' + (err && err.message || err), 'fail'); } };
+  document.body.appendChild(b);
+  // Gone once you go back to General notes another way.
+  const t = setInterval(() => { if (!b.isConnected) return clearInterval(t); if (document.querySelector('.gn-list-panel, .gn-split-panel')) { clearInterval(t); b.remove(); } }, 1000);
+}
+async function gnOpenInReader(bookId, chapter, overlays, back) {
   if (!books.find(b => b.id === bookId)) {
     showAppStatus(gnBookName(bookId) + ' is not on this device. Load it from Books first.', 'fail');
     return;
@@ -21311,6 +21328,7 @@ async function gnOpenInReader(bookId, chapter, overlays) {
   }
   (overlays || []).forEach(o => closeOverlay(o));
   await renderChapter(bookId, Number(chapter));
+  if (back) gnReaderBackButton(back.label, back.fn);
 }
 
 async function openGeneralNotesList() {
@@ -21377,12 +21395,22 @@ async function openGeneralNotesList() {
     saveGnView(view);
   }
 
-  function openNote(id) {
-    const rec = byId.get(id);
+  // v8.23.1: if the note cannot open, the list stays and says why (it used to close with nothing).
+  async function openNote(id) {
     persist();
     gnSetLastId(id);
-    closeOverlay(overlay);
-    openGeneralNoteEditor(rec || { id }, { fromList: true });
+    let rec = byId.get(id);
+    try { rec = (await storage.getGeneralNote(id)) || rec; } catch (_) {}
+    try {
+      const before = new Set(document.querySelectorAll('.overlay'));
+      openGeneralNoteEditor(rec || { id }, { fromList: true });
+      if (![...document.querySelectorAll('.overlay')].some((o) => !before.has(o))) throw new Error('the note window did not open');
+      closeOverlay(overlay);
+    } catch (err) {
+      console.error('Open note:', err);
+      document.querySelectorAll('.gn-split-panel').forEach((p) => { const o = p.closest('.overlay'); if (o && o !== overlay) o.remove(); });
+      showAppStatus('Could not open “' + ((rec && rec.title) || 'this note') + '”: ' + (err && err.message || err) + '. Please send a screenshot of this message.', 'fail');
+    }
   }
 
   // ----- control contents -----
@@ -21569,11 +21597,11 @@ async function openGeneralNotesList() {
     return `
       <div class="gn-row-wrap${n.id === view.lastId ? ' gn-row-last' : ''}" data-id="${escapeHtml(n.id)}">
         <button type="button" class="xref-item gn-row" data-id="${escapeHtml(n.id)}">
-          <strong>${gnMark(n.title || 'Untitled note', titleM)}</strong>
+          <strong>${gnMark(n.title || 'Untitled note', titleM)}</strong><span class="gn-row-open">📄 Open note</span>
           <div class="gn-row-meta">${meta.join(' · ')}</div>
           ${snip ? `<div class="trail-src">${snip}</div>` : ''}
         </button>
-        ${p ? `<button type="button" class="gn-open-reader" data-id="${escapeHtml(n.id)}" title="Open ${escapeHtml(p.label)} in the reader">Open in reader</button>` : ''}
+        ${p ? `<button type="button" class="gn-open-reader" data-id="${escapeHtml(n.id)}" title="Read ${escapeHtml(p.label)} in the Bible; a button brings you back to this list">📖 Read ${escapeHtml(p.label)}<small>in the Bible</small></button>` : ''}
       </div>`;
   }
 
@@ -21662,7 +21690,7 @@ async function openGeneralNotesList() {
       if (!p) return;
       persist();
       gnSetLastId(reader.dataset.id);
-      gnOpenInReader(p.bookId, p.chapter, [overlay]);
+      gnOpenInReader(p.bookId, p.chapter, [overlay], { label: '← Back to General notes', fn: () => openGeneralNotesList() });
       return;
     }
     const row = ev.target.closest('.gn-row');

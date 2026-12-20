@@ -1,3 +1,9 @@
+## New in 8.23.1 — General notes: each box says what it opens, and a way back
+
+- In the General notes list, the left box says **📄 Open note** and the right one **📖 Read Ezra 3 in the Bible**.
+- **Read** (from the list, or from inside a note) shows a **← Back to General notes** (or **← Back to the note**) button in the reader, which takes you back to where you were.
+- If a note ever fails to open, the list stays open and the screen says why, instead of nothing happening.
+
 ## New in 8.23.0 — Guided is gone; Word study helps you find the key words
 
 - **Guided is removed:** the Guided tile, its checklist, the step counter and the “next” glow, the Guided study and Review a chapter items in the sidebar, and every “Back to Guided” button. A window that used to send you back to Guided now takes you back to Chapter study.
