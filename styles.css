@@ -6570,6 +6570,14 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 @media (max-width: 760px) {
   .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 1 1 0; width: auto; min-width: 0; }
 }
+/* v8.23.0: Guided is gone: Shape, Word study, Teaching point, Wrap up (and Fixes) share the row. */
+.sd-wrap { --sd-c: #2e8b57; }
+.sd-fix { --sd-c: #c792ea; }
+.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix { flex: 1 1 0; width: auto; min-width: 0; }
+@media (max-width: 760px) {
+  .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix { order: 3; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
+  .sd-wrap .sd-sub, .sd-fix .sd-sub { display: none; }
+}
 /* v8.1.2: Key or just counted? — the question, then the two answers. */
 .wsr-intro { margin: 0 0 0.6rem; opacity: 1; }
 .wsr-intro p { margin: 0 0 0.35rem; }
@@ -7064,3 +7072,34 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 .tp-study-confirm { margin-top: 8px; padding: 8px; border-radius: 8px; background: rgba(102,187,106,.10); border: 1px dashed rgba(102,187,106,.7); }
 .tp-study-confirm blockquote { margin: 6px 0 8px; padding-left: 8px; border-left: 3px solid #66bb6a; }
 @media (max-width: 640px) { .tp-study-cols { grid-template-columns: 1fr; } }
+
+/* v8.23.0: Finding key words, and the words a pair shares, in Word study. */
+.kwf { margin: 0.6rem 0 0.9rem; padding: 0.5rem 0.75rem; border: 1px solid color-mix(in srgb, #f4c430 55%, var(--border)); border-radius: 10px; background: color-mix(in srgb, #f4c430 5%, var(--bg)); }
+.kwf > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 0.2rem 0; }
+.kwf-n { font-weight: 400; font-size: 0.85rem; opacity: 0.8; margin-left: 0.4rem; }
+.kwf-intro { font-size: 0.88rem; opacity: 0.9; margin: 0.35rem 0 0.6rem; }
+.kwf-row { border-top: 1px solid var(--border); padding: 0.45rem 0 0.35rem; }
+.kwf-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.kwf-look { font-weight: 700; font-size: 1.02rem; padding: 0.15rem 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; min-height: 0; }
+.kwf-looking .kwf-look { border-color: #f4c430; }
+.kwf-pills { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; flex: 1 1 auto; }
+.kwf-pill { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; padding: 0.05rem 0.45rem; border-radius: 999px; background: rgba(120,120,120,.18); }
+.kwf-p-pair, .kwf-p-heb, .kwf-p-phrase { background: rgba(143,214,148,.22); }
+.kwf-p-chapter, .kwf-p-section, .kwf-p-verse { background: rgba(240,168,104,.22); }
+.kwf-p-center { background: rgba(199,146,234,.24); }
+.kwf-btns { display: inline-flex; gap: 0.3rem; margin-left: auto; }
+.kwf-btns button { min-height: 0; padding: 0.2rem 0.65rem; border-radius: 8px; font-size: 0.88rem; }
+.kwf .kwf-btns .kwf-key { background: #f4c430; color: #111; border: none; font-weight: 700; }
+.kwf-kept { font-size: 0.85rem; color: #8fd694; }
+.kwf-why { margin: 0.25rem 0 0 0.2rem; padding-left: 1.1rem; font-size: 0.84rem; opacity: 0.85; }
+.kwf-why li { margin: 0.05rem 0; }
+.kwf-vs { list-style: none; margin-left: -1.1rem !important; opacity: 0.8; }
+.kwf-card { margin: 0.35rem 0 0.2rem; padding: 0.4rem 0.6rem; border-left: 3px solid #f4c430; background: rgba(244,196,48,.06); border-radius: 6px; }
+.kwf-more { margin-top: 0.4rem; }
+.kwf-skipped { margin-top: 0.5rem; }
+.kwf-skipped > summary { cursor: pointer; font-size: 0.88rem; opacity: 0.8; }
+.wsg-shared { margin: 0.3rem 0.3rem 0.5rem; }
+.wsg-shared .tp-sh-chips { margin: 0.25rem 0 0; }
+.wsg-shared .tp-sh-ins { cursor: pointer; border: 1px solid var(--border); color: var(--text); }
+.tp-study .tp-study-row .tp-study-keep { background: #f4c430; color: #111; border: none; font-weight: 700; }
+.tp-study-kept { font-size: 0.85rem; color: #8fd694; align-self: center; }

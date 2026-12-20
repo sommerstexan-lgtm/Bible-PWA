@@ -1,3 +1,12 @@
+## New in 8.23.0 — Guided is gone; Word study helps you find the key words
+
+- **Guided is removed:** the Guided tile, its checklist, the step counter and the “next” glow, the Guided study and Review a chapter items in the sidebar, and every “Back to Guided” button. A window that used to send you back to Guided now takes you back to Chapter study.
+- **No more one-box writer.** A tap on a box in Literary structure puts the cursor in that box, on its card, and you type there. Words can no longer go missing or come in twice in a separate window. When Shape, Word study, Fixes or Check your writing sends you to a box, the box opens in its place with a ← Back button.
+- **The study row:** Shape · Word study · Teaching point · ✅ Wrap up (saves to General Notes), with **📝 Fixes** after them when a fixes list has come in, and Study time apart.
+- **🔑 Finding key words (Word study).** The words the text itself points to, strongest first, each with its reasons: in both **sister** sections, one **Hebrew** word put two ways in English, a **phrase** both sisters repeat, a **frame** (a word that opens and closes a verse, a section or the chapter), the **center** and the frame sharing it, how often it is **repeated**. Tap a word to see it marked in its verses. **🔑 Key** keeps it in your word study (for its pair, or for the chapter when it ties more than one pair) and opens it to write why it matters; **Skip** sets it aside (Skipped list, Bring back). The app never decides for you.
+- **The words a pair shares** are under each pair in Word study: tap one for both verses side by side and the Hebrew, with **🔑 Keep as a key word** and the Dictionary. Nothing goes into a box.
+- **Kept from Guided:** the **📝 Fixes** list (its own window, from the study row), **Which parts match** (from Word study, when no word ties two parts), **📑 Section brackets in the verses** (a button in Shape), **Check your writing** (sidebar, and in Wrap up).
+
 ## New in 8.20.0 — ✓ Check writing on every box you write in
 
 - **Every box** (Wrap up, Teaching point, the chapter’s point, section boxes, Key verse, word notes, and every other text box) has **✓ Check writing** at its bottom right while you write in it. It checks the whole box, as the General Note editor does, and lists what it finds under the box: Fix, Show, Skip, Always OK (a word), Fix all but spelling. The spelling bar as you type stays.
