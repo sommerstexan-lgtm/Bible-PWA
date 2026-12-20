@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.28.0';
+const APP_VERSION = '8.29.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -13414,6 +13414,7 @@ function mountColorTray(main) {
       ${keyWordHtml}
       ${subjectHtml}
       ${lookupHtml}
+      ${suggest && verseSuggestPreview ? studiedTrayHtml(verseSuggestPreview.studied) : ""}
       <div class="color-tray-chips">${chips}<button type="button" class="color-tray-chip color-tray-studied" title="Studied — add the selected words to this chapter's word study; they are outlined wherever the verse is shown">
         <span class="swatch"></span>
         <span class="color-tray-meaning">Studied (word study)</span>
@@ -31450,7 +31451,8 @@ function studiedSpansFor(bookId, chapter) {
     }
     const ch = (book.chapters || []).find((c) => Number(c.number) === Number(chapter));
     for (const e of kept) {
-      const m = e.strong && !e.ck ? Object.assign({}, e, { ck }) : e;
+      let m = e.strong && !e.ck ? Object.assign({}, e, { ck }) : e;
+      if (!m.strong && !m.stem && !m.phrase && m.text) m = Object.assign({}, m, wsMatchOf(String(m.text).split(/[\/(]/)[0]));
       const secs = hasS ? wsScopeSections(s, e.scope, subs) : [];
       const lists = secs.length ? secs.map((x) => sectionVersesExact(book, chapter, x.range, s)) : [ch ? ch.verses : []];
       for (const vs of lists) {
@@ -35938,6 +35940,40 @@ async function structureKeyWordSpans(parsed) {
   return out;
 }
 
+/** v8.29.0: what the verse-number tap looked for, when it found nothing to paint. */
+async function tapNothingNote(parsed, text) {
+  let quoted = 0;
+  let hasStructure = false;
+  try {
+    const list = await structureKeyWords(parsed.bookId, parsed.chapter);
+    quoted = list.length;
+    const st = await resolveChapterStructure(parsed.bookId, parsed.chapter).catch(() => null);
+    hasStructure = !!(st && st.elements && st.elements.length);
+  } catch (_) {}
+  const why = analyze.explainNoSuggestion(text || '');
+  const special = /^No span in/.test(why) ? ' ' + why.replace(/^No span in “[^”]*” — /, '').replace(/\.?$/, '.') : '';
+  const kwLine = quoted
+    ? 'None of your structure\u2019s quoted words are in this verse.'
+    : hasStructure
+      ? 'Your structure notes have no words in quotes yet. Put a word in "quotes" in a section note and it is found in every verse, with its other forms (build finds building, builded).'
+      : 'This chapter has no structure yet, so there are no structure words to find.';
+  return 'Verse ' + parsed.verse + ': nothing to paint. ' + kwLine +
+    ' No word from your word study or Shape for this section, no speech frame, study subject, look-up word or question word.' + special + ' Your highlights are unchanged.';
+}
+
+/** v8.29.0: "Studied in this verse" box: the words from your word study and Shape, after the colors. */
+function studiedTrayHtml(list) {
+  if (!list || !list.length) return '';
+  return `
+    <div class="color-tray-keywords color-tray-studied-box">
+      <p class="ctl-head"><span class="swatch ws-studied-swatch"></span><span>Studied in this verse <span class="ctk-from">\u00b7 from your word study and Shape</span></span></p>
+      ${list.map((x) => `<div class="ctl-row">
+          <span class="ctk-phrase ws-studied${x.key ? ' ws-studied-key' : ''}">${escapeHtml(x.words)}</span>
+          <span class="ctl-meaning">${x.key ? 'key word' : 'kept'}${x.text && x.text.toLowerCase() !== x.words.toLowerCase() ? ' \u00b7 ' + escapeHtml(x.text) : ''} \u00b7 outlined, already saved</span>
+        </div>`).join('')}
+    </div>`;
+}
+
 /** "Key words in this verse" box at the top of the color tray. */
 function keyWordTrayHtml(items, parsed) {
   const seen = new Set();
@@ -35971,18 +36007,32 @@ async function openVerseSuggestions(key) {
   const keySpans = await structureKeyWordSpans(parsed);
   for (const k of keySpans) spans = punchPreview(spans, k);
   spans.sort((a, b) => a.start - b.start);
+  // v8.29.0: the words you kept in Word study and Shape for this verse's section (outlined, Studied).
+  let studied = [];
+  try {
+    const m = await studiedSpansFor(parsed.bookId, parsed.chapter);
+    const seen = new Set();
+    studied = (m.get(key) || []).slice().sort((a, b) => a.start - b.start).filter((x) => {
+      const id = x.start + ':' + x.end;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).map((x) => ({ ...x, words: text.slice(x.start, x.end) }));
+  } catch (_) {}
 
   document.querySelectorAll('.suggest-empty-note').forEach(n => n.remove());
 
   // No reasoned spans: do not remount the chapter (that flash) and do not
   // open the Keep/Clear bar. Existing highlights stay put.
-  if (!spans.length) {
+  if (!spans.length && !studied.length) {
+    // v8.29.0: another verse's preview (and its tray) closes first, so the tray never shows the wrong verse.
+    if (verseSuggestPreview || (colorSession && colorSession.mode === 'suggest')) await clearSuggestPreview();
     verseSuggestPreview = null;
     const verseEl = document.getElementById('v-' + key.replace(/\./g, '-'));
     if (verseEl) {
       const note = document.createElement('div');
       note.className = 'suggest-empty-note';
-      note.textContent = analyze.explainNoSuggestion(bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '');
+      note.textContent = await tapNothingNote(parsed, text);
       const passHtml = subjectPassagesHtml(parsed);
       if (passHtml) {
         const box = document.createElement('div');
@@ -36014,7 +36064,8 @@ async function openVerseSuggestions(key) {
 
   verseSuggestPreview = {
     key,
-    items: spans.map(s => ({ ...s, keep: true }))
+    items: spans.map(s => ({ ...s, keep: true })),
+    studied
   };
   colorSession = { key, sense: null, mode: "suggest", selectedStart: null };
   const main = document.getElementById('main');

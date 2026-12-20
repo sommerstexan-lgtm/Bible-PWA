@@ -7122,3 +7122,6 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 .ws-studied { outline: 1.5px solid var(--studied); outline-offset: 1px; border-radius: 3px; }
 .ws-studied-key { outline-width: 3px; }
 .color-tray-chip.color-tray-studied .swatch { background: transparent !important; outline: 3px solid var(--studied); outline-offset: -3px; }
+/* v8.29.0: "Studied in this verse" in the color tray */
+.color-tray-studied-box .ws-studied-swatch { display:inline-block; width:14px; height:14px; border-radius:3px; outline:2px solid var(--studied); outline-offset:-2px; background:transparent; }
+.color-tray-studied-box .ctk-phrase.ws-studied { padding:0 3px; }

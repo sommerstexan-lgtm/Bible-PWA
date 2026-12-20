@@ -1,3 +1,10 @@
+## New in 8.29.0 — a fuller verse-number tap
+
+- Words you put in "quotes" in your structure notes are now found in their other forms too: "build" finds building and builded, "king" finds kings, "cease" finds ceased.
+- The tray also lists **Studied in this verse**: the words you kept in Word study and Shape for that verse's section, after your structure words and the tap's colors.
+- When there is nothing to paint, the note says what was looked for, and tells you if your structure notes have no quoted words yet.
+- Tapping a verse with nothing to paint now closes the previous verse's tray, so the tray never shows the wrong verse.
+
 ## New in 8.28.0 — Studied: the words you study, outlined everywhere
 
 - A word you keep in **Word study** or **Shape** (key-word finder picks included) gets a thin green **outline** wherever that verse is shown: the main page, Chapter study, Shape, Word study, cards, and clips. Key words get a heavier outline.

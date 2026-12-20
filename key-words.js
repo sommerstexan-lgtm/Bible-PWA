@@ -177,7 +177,8 @@ export function structurePhrases(outlineText, verses) {
     let places = [];
     let loose = false;
     for (const v of (verses || [])) {
-      for (const r of findInVerse(v.text, { text: q, forms: false })) places.push({ v: v.number, ...r });
+      // v8.29.0: other forms of the words count too ("build" finds building, builded).
+      for (const r of findInVerse(v.text, { text: q, forms: true })) places.push({ v: v.number, ...r });
     }
     if (!places.length) {
       loose = true;
