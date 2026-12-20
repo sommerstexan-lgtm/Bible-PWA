@@ -1,3 +1,7 @@
+## New in 8.24.5 — Ezra 4:10 has its word tags
+
+- Ezra 4:10 had no Strong's tags, so tapping its words showed no Hebrew/Aramaic. Its words are tagged now, including "time" in "and at such a time" (H3706 ke'enet, "and now").
+
 ## New in 8.24.4 — 🔎 Find this phrase stays off the verses
 
 - When you select words, 🔎 Find this phrase now sits in a small bar at the bottom center of the screen, not on the next line of the verses or of your box.
