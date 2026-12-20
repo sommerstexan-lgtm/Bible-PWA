@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.26.0';
+const APP_VERSION = '8.27.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11691,7 +11691,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     const ranges = normalizeRanges(raw, v.text.length);
     // Persist migration if legacy
     if (raw && raw._legacyColors) {
-      await storage.setHighlights(key, ranges);
+      await hlSet(key, ranges);
     }
 
     const colors = uniqueColors(ranges);
@@ -12923,7 +12923,7 @@ async function openReviewByColor(preselectColor = null) {
         const parsed = bible.parseKey(key);
         const text = bible.getVerseText(books, parsed.bookId, parsed.chapter, parsed.verse) || '';
         const all = normalizeRanges(await storage.getHighlights(key), text.length);
-        await storage.setHighlights(key, all.filter((r) => r.color !== colorNow));
+        await hlSet(key, all.filter((r) => r.color !== colorNow));
         lastMatches = lastMatches.filter((h) => h.key !== key);
         showAppStatus('Removed ' + colorNow + ' from that verse.', 'ok');
         renderVerseList();
@@ -13036,7 +13036,7 @@ async function openAnalyze(key) {
                 end: span.end
               }, { senseResolved: true, reason });
               const next = precision.mergeRanges(ranges, forced.ranges, text.length);
-              await storage.setHighlights(key, next);
+              await hlSet(key, next);
               await analyze.recordFeedback(senseColor, reasons, 'accept');
               closeOverlay(overlay);
               showAppStatus(reason + ' marked on that word.', 'ok');
@@ -13050,7 +13050,7 @@ async function openAnalyze(key) {
           return;
         }
         const newRanges = precision.mergeRanges(ranges, planned.ranges, text.length);
-        await storage.setHighlights(key, newRanges);
+        await hlSet(key, newRanges);
         await analyze.recordFeedback(colorId, reasons, 'accept');
         if (planned.note) showAppStatus(planned.note, 'ok');
       } else if (act === 'reject') {
@@ -13247,7 +13247,7 @@ async function keepSuggestPreview() {
   const incoming = verseSuggestPreview.items
     .filter((it) => it.keep)
     .map((it) => ({ color: it.colorId, start: it.start, end: it.end }));
-  await storage.setHighlights(key, precision.mergeRanges(existing, incoming, text.length));
+  await hlSet(key, precision.mergeRanges(existing, incoming, text.length));
   verseSuggestPreview = null;
   closeColorSession();
   showAppStatus("Saved.", "ok");
@@ -13291,7 +13291,7 @@ async function paintSessionSelection(colorId, useSel, opts) {
     plain.length
   );
   if (planned.mode === "whole-verse") ranges = planned.ranges;
-  await storage.setHighlights(key, ranges);
+  await hlSet(key, ranges);
   pendingSelection = null;
   colorSession.sense = null;
   try { window.getSelection().removeAllRanges(); } catch (_) {}
@@ -13468,7 +13468,7 @@ function mountColorTray(main) {
           if (r.end > sel.end) punched.push({ color: r.color, start: sel.end, end: r.end });
         }
       }
-      await storage.setHighlights(key, punched);
+      await hlSet(key, punched);
       pendingSelection = null;
       try { window.getSelection().removeAllRanges(); } catch (_) {}
       showAppStatus("Cleared color on the selected words.", "ok");
@@ -13482,7 +13482,7 @@ function mountColorTray(main) {
   const clearAll = document.getElementById("color-tray-clear-all");
   if (clearAll) {
     clearAll.onclick = async () => {
-      await storage.setHighlights(colorSession.key, []);
+      await hlSet(colorSession.key, []);
       pendingSelection = null;
       showAppStatus("Cleared colors on this verse.", "ok");
       const scrollTop = main ? main.scrollTop : 0;
@@ -13555,7 +13555,7 @@ async function openColorSpanInfo(key, colorId) {
       const all = normalizeRanges(await storage.getHighlights(key), text.length);
       const target = ranges[idx];
       const next = all.filter((r) => !(r.color === target.color && r.start === target.start && r.end === target.end));
-      await storage.setHighlights(key, next);
+      await hlSet(key, next);
       closeOverlay(overlay);
       showAppStatus('Span removed.', 'ok');
       await renderChapter(currentBookId, currentChapter, { scrollToKey: key });
@@ -13573,7 +13573,7 @@ async function openColorSpanInfo(key, colorId) {
         if (planned.mode === 'speech-frame') next.push(...planned.ranges);
         else next.push(r);
       }
-      await storage.setHighlights(key, next);
+      await hlSet(key, next);
       closeOverlay(overlay);
       showAppStatus('Speech colors clipped to frames.', 'ok');
       await renderChapter(currentBookId, currentChapter, { scrollToKey: key });
@@ -13691,7 +13691,7 @@ async function openColorPicker(key) {
           if (r.end > sel.end) punched.push({ color: r.color, start: sel.end, end: r.end });
         }
       }
-      await storage.setHighlights(key, punched);
+      await hlSet(key, punched);
       pendingSelection = null;
       closeOverlay(overlay);
       await renderChapter(currentBookId, currentChapter);
@@ -13705,7 +13705,7 @@ async function openColorPicker(key) {
   const clearAllBtn = $("#clear-all-colors", overlay);
   if (clearAllBtn) {
     clearAllBtn.onclick = async () => {
-      await storage.setHighlights(key, []);
+      await hlSet(key, []);
       pendingSelection = null;
       closeOverlay(overlay);
       await renderChapter(currentBookId, currentChapter);
@@ -13776,7 +13776,7 @@ async function openColorPicker(key) {
             end: span.end
           }, { senseResolved: true, reason });
           const next = precision.mergeRanges(ranges, forced.ranges, plain.length);
-          await storage.setHighlights(key, next);
+          await hlSet(key, next);
           pendingSelection = null;
           closeOverlay(overlay);
           showAppStatus(reason + ' marked on that word.', 'ok');
@@ -13793,7 +13793,7 @@ async function openColorPicker(key) {
     if (planned.mode === 'whole-verse') {
       ranges = planned.ranges;
     }
-    await storage.setHighlights(key, ranges);
+    await hlSet(key, ranges);
     pendingSelection = null;
     closeOverlay(overlay);
     if (planned.note) showAppStatus(planned.note, 'ok');
@@ -21267,6 +21267,7 @@ async function gnShowVersePop(anchor, ref) {
     p.innerHTML = '<sup>' + pk.verse + '</sup> ';
     const t = document.createElement('span');
     t.className = 'gn-vpop-text';
+    t.dataset.vkey = k;
     t.textContent = texts[i] || '';
     p.appendChild(t);
     const part = i === 0 && fromPart === 'b' ? 'b' : (i === show.length - 1 && toPart === 'a' ? 'a' : (show.length === 1 ? fromPart : ''));
@@ -24137,7 +24138,7 @@ async function applyChapterStudyColor(overlay, key, colorId, sel, senseResolved)
     plain.length
   );
   if (planned.mode === 'whole-verse') ranges = planned.ranges;
-  await storage.setHighlights(key, ranges);
+  await hlSet(key, ranges);
   if (chapterStudy) {
     if (!chapterStudy.highlightMap) chapterStudy.highlightMap = {};
     chapterStudy.highlightMap[key] = ranges;
@@ -24163,7 +24164,7 @@ async function clearChapterStudySelection(overlay, key, sel) {
       if (r.end > sel.end) punched.push({ color: r.color, start: sel.end, end: r.end });
     }
   }
-  await storage.setHighlights(key, punched);
+  await hlSet(key, punched);
   if (chapterStudy) {
     if (!chapterStudy.highlightMap) chapterStudy.highlightMap = {};
     chapterStudy.highlightMap[key] = punched;
@@ -24174,7 +24175,7 @@ async function clearChapterStudySelection(overlay, key, sel) {
 }
 
 async function clearChapterStudyVerse(overlay, key) {
-  await storage.setHighlights(key, []);
+  await hlSet(key, []);
   if (chapterStudy) {
     if (!chapterStudy.highlightMap) chapterStudy.highlightMap = {};
     chapterStudy.highlightMap[key] = [];
@@ -31338,6 +31339,212 @@ function glScan() {
 // ✍️ Add to my answer puts the word and its Hebrew where your cursor was, and the other verses open
 // in place (with Listen) instead of taking you away to the reader.
 const GL_NUM_SEL = 'sup, .shape-vn, .cm-vn, .gd-vn, .vsc-v, .ws-vn, .ws-ed-vn';
+// ----- v8.27.0: your highlights wherever a verse is shown -----
+// The colors you keep on the main page (verse-number tap, or select and color) are saved by verse,
+// by character. Shape, Chapter study's cards, Word study, Teaching point, Find this phrase and the
+// verse boxes in your notes show the verse text too: the same colors are laid over it there, word
+// for word, without touching what those screens mark themselves (a word they mark keeps its mark,
+// with your color as a bar under it).
+const HL_BLOCKS = '.gfx-v, .cm-verses, .gd-verses p, .rep-text, .vsc-clip, .shape-card-text, [data-vkey], li:has(> .ws-vn), p:has(> .ws-ed-vn)';
+const HL_SKIP = GL_NUM_SEL + ', button, .gl-listen, .gl-row, .ph-btns, .hl-skip, input, textarea, select';
+const hlCache = new Map();
+let hlGen = 0;
+let hlPainting = false;
+async function hlSet(key, ranges) {
+  await storage.setHighlights(key, ranges);
+  hlCache.delete(key);
+  hlGen++;
+  hlSchedule();
+}
+function hlBlockList() {
+  return [...document.querySelectorAll(HL_BLOCKS)].filter((b) => {
+    if (b.closest('#main .verse, .cs-verse-text')) return false; // these paint their own colors
+    // A block inside another block is painted as part of the outer one.
+    const up = b.parentElement && b.parentElement.closest(HL_BLOCKS);
+    return !(up && !up.closest('#main .verse, .cs-verse-text'));
+  });
+}
+function hlUnpaint(block) {
+  block.querySelectorAll('span.hl-saved').forEach((sp) => {
+    const parent = sp.parentNode;
+    while (sp.firstChild) parent.insertBefore(sp.firstChild, sp);
+    parent.removeChild(sp);
+    parent.normalize();
+  });
+}
+// The verses in a block: [{ key, nodes: [text nodes] }], split at its verse numbers.
+function hlSegments(block) {
+  const segs = [];
+  let cur = null;
+  const own = block.dataset.vkey || block.dataset.vk || '';
+  if (own) segs.push(cur = { key: own, nodes: [] });
+  const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const tn = w.currentNode;
+    const pe = tn.parentElement;
+    if (!own) {
+      const numEl = pe.closest(GL_NUM_SEL);
+      if (numEl && block.contains(numEl)) {
+        const v = parseInt(String(tn.nodeValue).replace(/^\D+/, ''), 10);
+        if (v > 0) { segs.push(cur = { n: v, nodes: [] }); }
+        continue;
+      }
+    }
+    if (pe.closest(HL_SKIP) && block.contains(pe.closest(HL_SKIP))) continue;
+    if (own && pe.closest('b') && block.contains(pe.closest('b'))) continue; // a reference in bold
+    if (!cur) {
+      const row = block.closest('[data-verse]');
+      segs.push(cur = { n: row ? Number(row.dataset.verse) : 0, nodes: [] });
+    }
+    cur.nodes.push(tn);
+  }
+  const rowKey = block.closest('.cs-row[data-key]');
+  const where = glChapterFor(block);
+  segs.forEach((sg) => {
+    if (sg.key) return;
+    if (rowKey && segs.length === 1) sg.key = rowKey.dataset.key;
+    else if (where && sg.n) sg.key = bible.verseKey(where.bookId, where.c, sg.n);
+  });
+  return segs.filter((sg) => sg.key && sg.nodes.length);
+}
+// Each shown character's place in the verse's own text, word by word (a clip, a marker or a
+// dropped word in between is passed over), or -1.
+function hlAlign(R, T) {
+  const at = new Int32Array(R.length).fill(-1);
+  const re = /[A-Za-z][A-Za-z'’]*/g;
+  let m, from = 0, prevEndR = -1, prevEndT = -1;
+  // Where the shown text starts in the verse: its first words together (a clip can start
+  // anywhere, and a lone "the" is found too early).
+  const first = (R.match(/[A-Za-z][A-Za-z'’]*/g) || []).map((w) => w.replace(/’/g, "'"));
+  for (let k = Math.min(5, first.length); k >= 2; k--) {
+    const rx = new RegExp('(?<![A-Za-z\'])' + first.slice(0, k).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[^A-Za-z']+") + "(?![A-Za-z'])");
+    const hit = rx.exec(T);
+    if (hit) { from = hit.index; break; }
+  }
+  while ((m = re.exec(R))) {
+    const w = m[0].replace(/’/g, "'");
+    let j = from;
+    for (;;) {
+      j = T.indexOf(w, j);
+      if (j < 0) break;
+      const okL = j === 0 || !/[A-Za-z']/.test(T[j - 1]);
+      const okR = !/[A-Za-z']/.test(T[j + w.length] || '');
+      if (okL && okR) break;
+      j++;
+    }
+    // A word not found, or found far ahead of a verse being read in order, is left unpainted.
+    if (j < 0 || (from > 0 && j - from > 80)) continue;
+    for (let k = 0; k < w.length; k++) at[m.index + k] = j + k;
+    // The spaces and marks between two neighbouring words follow them.
+    if (prevEndR >= 0 && j - prevEndT >= 0 && j - prevEndT <= 4 && m.index - prevEndR <= 6) {
+      for (let k = prevEndR; k < m.index; k++) at[k] = Math.min(j - 1, prevEndT + (k - prevEndR));
+    }
+    prevEndR = m.index + w.length;
+    prevEndT = j + w.length;
+    from = j + w.length;
+  }
+  return at;
+}
+async function hlRangesFor(keys) {
+  const need = keys.filter((k) => !hlCache.has(k));
+  await Promise.all(need.map(async (k) => {
+    let raw = [];
+    try { raw = await storage.getHighlights(k); } catch (_) {}
+    hlCache.set(k, raw);
+  }));
+}
+function hlPaintBlock(block) {
+  hlUnpaint(block);
+  const segs = hlSegments(block);
+  for (const sg of segs) {
+    const pk = bible.parseKey(sg.key);
+    const T = bible.getVerseText(books, pk.bookId, pk.chapter, pk.verse) || (kjvBundledText && kjvBundledText.get(sg.key)) || '';
+    if (!T) continue;
+    const ranges = normalizeRanges(hlCache.get(sg.key), T.length);
+    if (!ranges.length) continue;
+    const cover = new Array(T.length).fill(null);
+    for (const r of ranges) for (let i = r.start; i < r.end; i++) cover[i] = r.color; // last one wins, as on the main page
+    const R = sg.nodes.map((n) => n.nodeValue).join('');
+    const at = hlAlign(R, T);
+    let base = 0;
+    for (const tn of sg.nodes) {
+      const len = tn.nodeValue.length;
+      const runs = [];
+      let i = 0;
+      while (i < len) {
+        const t = at[base + i];
+        const col = t >= 0 ? cover[t] : null;
+        let j = i + 1;
+        while (j < len && (at[base + j] >= 0 ? cover[at[base + j]] : null) === col) j++;
+        if (col) runs.push([i, j, col]);
+        i = j;
+      }
+      base += len;
+      if (!runs.length) continue;
+      const parent = tn.parentElement;
+      // Text that already has a background of its own (a word this screen marks): your color as a bar.
+      const bg = parent && parent !== block ? getComputedStyle(parent).backgroundColor : '';
+      const bar = !!bg && bg !== 'transparent' && !/rgba\(0, 0, 0, 0\)/.test(bg);
+      const frag = document.createDocumentFragment();
+      const text = tn.nodeValue;
+      let last = 0;
+      for (const [a, b, col] of runs) {
+        if (a > last) frag.appendChild(document.createTextNode(text.slice(last, a)));
+        const meta = analyze.getColorMeta(col);
+        const hex = (meta && meta.hex) || '#666666';
+        const sp = document.createElement('span');
+        sp.className = 'hl-saved' + (bar ? ' hl-saved-bar' : '');
+        sp.dataset.color = col;
+        sp.title = meta ? 'Your highlight: ' + (meta.meaning || meta.label || '') : '';
+        if (bar) sp.style.boxShadow = 'inset 0 -0.3em 0 ' + hex;
+        else {
+          const fg = (meta && meta.text) || analyze.contrastTextColor(hex);
+          sp.style.backgroundColor = hex;
+          sp.style.color = fg;
+          sp.style.webkitTextFillColor = fg;
+        }
+        sp.textContent = text.slice(a, b);
+        frag.appendChild(sp);
+        last = b;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+}
+let hlQueued = false;
+function hlSchedule() {
+  if (hlQueued) return;
+  hlQueued = true;
+  requestAnimationFrame(async () => {
+    hlQueued = false;
+    try { await hlScan(); } catch (err) { console.error('Highlights:', err); }
+  });
+}
+async function hlScan() {
+  const blocks = hlBlockList().filter((b) => b._hlSig !== hlGen + '|' + b.textContent);
+  if (!blocks.length) return;
+  const keys = new Set();
+  blocks.forEach((b) => hlSegments(b).forEach((sg) => keys.add(sg.key)));
+  await hlRangesFor([...keys]);
+  hlPainting = true;
+  try {
+    for (const b of blocks) {
+      if (!b.isConnected) continue;
+      hlPaintBlock(b);
+      b._hlSig = hlGen + '|' + b.textContent;
+    }
+  } finally {
+    hlObserver.takeRecords();
+    hlPainting = false;
+  }
+}
+const hlObserver = new MutationObserver((recs) => {
+  if (hlPainting) return;
+  if (recs.some((r) => r.type === 'characterData' || [...r.addedNodes].some((n) => n.nodeType === 1 || n.nodeType === 3))) hlSchedule();
+});
+hlObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+hlSchedule();
 function glHebBlock(t) {
   const b = t.closest && t.closest('.gfx-v, .cm-verses, .gd-verses p, .cs-verse-text, .rep-text, .vsc-clip, .shape-card-text');
   if (b) return b;
@@ -31743,7 +31950,7 @@ async function openFindPhrase(sel) {
   if (!others.length) html += '<p class="ph-none">Nowhere else, word for word. Try fewer words.</p>';
   else {
     if (box) html += '<button type="button" class="ph-list" title="One line naming every verse below">✍️ Put the list in: “' + escapeHtml(say) + '” is also in ' + escapeHtml(phCompact(others.slice(0, 60).map((h) => h.key))) + (others.length > 60 ? ' …' : '') + '</button>';
-    html += '<ol class="ph-hits">' + shown.map((h) => '<li><b>' + escapeHtml(phRef(h.key)) + '</b> ' + phMarked(h.text, h.spans) +
+    html += '<ol class="ph-hits">' + shown.map((h) => '<li data-vkey="' + attrEsc(h.key) + '"><b>' + escapeHtml(phRef(h.key)) + '</b> ' + phMarked(h.text, h.spans) +
       (box ? '<span class="ph-btns">' + btn('ph-ref', h.key, '✍️ Reference', 'Put “' + phRef(h.key) + '” in your box') + btn('ph-words', h.key, '✍️ With the verse', 'Put the reference and the whole verse in your box') + '</span>' : '') + '</li>').join('') + '</ol>' +
       (others.length > shown.length ? '<p class="ph-none">And ' + (others.length - shown.length) + ' more: add a word to narrow it.</p>' : '');
   }
@@ -34612,7 +34819,7 @@ async function markLookupBrown(verseKey, start, end) {
   const existing = normalizeRanges(await storage.getHighlights(verseKey), text.length);
   const next = existing.filter((r) => r.end <= start || r.start >= end);
   next.push({ color: 'brown', start, end });
-  await storage.setHighlights(verseKey, next);
+  await hlSet(verseKey, next);
   return true;
 }
 
@@ -34951,7 +35158,7 @@ function bindSubjectButtons(overlay, ctx) {
       const existing = normalizeRanges(await storage.getHighlights(ctx.verseKey), text.length);
       const next = existing.filter((r) => r.end <= h.start || r.start >= h.end);
       next.push({ color: btn.dataset.color, start: h.start, end: h.end });
-      await storage.setHighlights(ctx.verseKey, next);
+      await hlSet(ctx.verseKey, next);
       closeOverlay(overlay);
       const main = document.getElementById('main');
       await renderChapter(currentBookId, currentChapter, { preserveScroll: main ? main.scrollTop : 0 });
@@ -35719,7 +35926,7 @@ function mountSuggestBar(main) {
       if (!it.keep) continue;
       next.push({ color: it.colorId, start: it.start, end: it.end });
     }
-    await storage.setHighlights(key, next);
+    await hlSet(key, next);
     verseSuggestPreview = null;
     const scrollTop = main.scrollTop;
     await renderChapter(currentBookId, currentChapter, { preserveScroll: scrollTop });
@@ -37214,6 +37421,8 @@ async function applyKjvTextFixes() {
     byBook.get(id).push([key, pair]);
   }
   let n = 0;
+  let remapDone = false;
+  try { remapDone = localStorage.getItem('kjv-fix-marks-moved-1') === '1'; } catch (_) {}
   for (const [id, list] of byBook) {
     const book = books.find((b) => b.id === id && !bible.isOtherText(b));
     if (!book) continue;
@@ -37222,11 +37431,51 @@ async function applyKjvTextFixes() {
       const [, c, v] = key.split('.').map(Number);
       const ch = (book.chapters || []).find((x) => Number(x.number) === c);
       const vs = ch && (ch.verses || []).find((x) => Number(x.number) === v);
-      if (vs && vs.text === was) { vs.text = now; changed = true; n++; }
+      if (vs && vs.text === was) { vs.text = now; changed = true; n++; await kjvFixMoveMarks(key, was, now, true); }
+      // v8.27.0: corrected by 8.26.0 before highlights moved with the text: move them once now.
+      else if (vs && vs.text === now && !remapDone) await kjvFixMoveMarks(key, was, now, false);
     }
     if (changed) await storage.putBook(book);
   }
+  try { localStorage.setItem('kjv-fix-marks-moved-1', '1'); } catch (_) {}
   if (n) console.info('KJV text: ' + n + ' verses corrected');
+}
+// Where each character of the old wording is in the new one (null: a character that was removed).
+function kjvCharMap(a, b) {
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const map = new Array(n + 1).fill(null);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { map[i] = j; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+  }
+  map[n] = m;
+  return map;
+}
+// Saved highlights and word marks are kept by character position: when a verse's wording changes,
+// they move with the words. `sure`: the text was changed just now, so they are surely in the old
+// positions; otherwise they move only when they fit the old wording's words better than the new.
+async function kjvFixMoveMarks(key, was, now, sure) {
+  const map = kjvCharMap(was, now);
+  const fwd = (p) => { for (let q = p; q < map.length; q++) if (map[q] != null) return map[q]; return now.length; };
+  const back = (p) => { for (let q = p - 1; q >= 0; q--) if (map[q] != null) return map[q] + 1; return 0; };
+  const isW = (t, i) => /[A-Za-z']/.test(t[i] || '');
+  const fits = (t, list) => list.filter(([a, b]) => !isW(t, a - 1) && isW(t, a) && (b == null || (!isW(t, b) && isW(t, b - 1)))).length;
+  const raw = await storage.getHighlights(key);
+  const hl = Array.isArray(raw) ? raw.filter((r) => r && r.color != null) : [];
+  if (hl.length) {
+    const pairs = hl.map((r) => [+r.start || 0, +r.end || 0]);
+    if (sure || fits(was, pairs) > fits(now, pairs)) {
+      const moved = hl.map((r) => Object.assign({}, r, { start: fwd(+r.start || 0), end: back(+r.end || 0) })).filter((r) => r.end > r.start);
+      await hlSet(key, moved);
+    }
+  }
+  const marks = await storage.getWordMarks(key);
+  if (marks.length) {
+    const pts = marks.map((p) => [p, null]);
+    if (sure || fits(was, pts) > fits(now, pts)) await storage.setWordMarks(key, marks.map((p) => fwd(p)));
+  }
 }
 // KJV text for any verse: the loaded books, and the bundled KJV for books not loaded.
 let kjvBundledText = null;          // Map key → text from kjv-ot.json / kjv-nt.json

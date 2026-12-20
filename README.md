@@ -1,3 +1,10 @@
+## New in 8.27.0 — your highlights everywhere, and the verse-number tap checked
+
+- **Your colors show wherever a verse is shown.** Shape's cards, Chapter study's verse cards, Word study, Teaching point, Find this phrase and the verse boxes in General notes now show the colors you kept on the main page, on the same words. Where a screen marks a word itself (Shape's repeated words), its mark stays and your color is a bar under the word. A change you make shows everywhere at once.
+- **Highlights moved with the 8.26.0 text corrections.** In the 270 corrected verses, colors (and marked words) saved before the correction pointed at the old wording's letters; they are moved to the same words once, on the next start.
+- **Verse-number tap: whole words only.** "The day of the Lord" in "the day of the Lord's vengeance" and "Satan" in "Satan's seat" were painted short of the word; the painted span now takes the 's. Checked across all 31,102 verses: every suggested span starts and ends on a whole word.
+- **Verse-number tap: "saying" after the Lord.** Blue "saying" (the hinge after a speech verb) looked for LORD in capitals, which this KJV does not use, so it was missed in 179 verses. It is found now.
+
 ## New in 8.26.0 — KJV text corrected in 270 verses
 
 - The app's KJV text had 270 verses that differ from the standard 1769 King James text. Examples: "Am I am not an apostle?" (1 Corinthians 9:1), "Thou are righteous" (Proverbs 24:24), "doth thou open" (Job 14:3), "he gave their testimony" (Acts 13:22), lowercase "og" and "bashan", and modern spellings mixed into the 1769 text (always for alway, grafted for graffed, cloak for cloke).

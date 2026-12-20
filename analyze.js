@@ -307,7 +307,7 @@ export function suggestWordSpans(text, bookOrRef, chapter, verse) {
   for (const hit of findAll(/\bsaying\b/gi)) {
     const before = text.slice(Math.max(0, hit.start - 80), hit.start);
     if (/\b(said|saith|spake|spoke|called|saying)\b/i.test(before) ||
-        /\b(LORD|God|LORD God)\b/.test(before)) {
+        /\b(LORD|Lord|God)\b/.test(before)) { // v8.27.0: this KJV writes LORD as Lord
       addSpan(hit.start, hit.end, 'blue', paintReason('blue', hit.text, 'hinge after a speech verb — not the quote body'));
     }
   }

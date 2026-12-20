@@ -666,7 +666,11 @@ export function findSubjectTerms(text, ref, opts) {
     let m;
     while ((m = r.re.exec(s)) !== null) {
       if (!m[0]) { r.re.lastIndex++; continue; }
-      cands.push({ start: m.index, end: m.index + m[0].length, text: m[0], entry: e, outside, order: ri });
+      // v8.27.0: a match that stops before "'s" (the day of the Lord's vengeance, Satan's seat)
+      // takes the "'s" too, so a whole word is painted, never part of one.
+      let end = m.index + m[0].length;
+      if (/^['’]s(?![A-Za-z])/.test(s.slice(end))) end += 2;
+      cands.push({ start: m.index, end, text: s.slice(m.index, end), entry: e, outside, order: ri });
     }
   }
   // Longest first; an in-passage meaning beats an out-of-passage one; then list order
