@@ -7106,3 +7106,6 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 /* v8.23.1: each box in the General notes list says what it opens. */
 .gn-row .gn-row-open { display: inline-block; margin-left: 0.5rem; font-size: 0.75rem; font-weight: 600; opacity: 0.75; vertical-align: middle; }
 .gn-open-reader small { display: block; font-size: 0.72rem; opacity: 0.75; font-weight: 400; }
+/* v8.24.1: full screen, at the right end of the clock row. */
+.time-bar .tb-fs { display: grid; place-items: center; min-width: 38px; padding: 0 8px; border-color: var(--border); background: var(--btn); }
+.time-bar .tb-fs.is-on { border-color: var(--accent); color: var(--accent); }

@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.24.0';
+const APP_VERSION = '8.24.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2418,7 +2418,9 @@ function installTimeBar() {
   bar.innerHTML = '<span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
     group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
     group('timer', 'Timer', act('timer-go', 'tb-go') + act('timer-stop', 'tb-stop')) +
-    group('alarm', 'Alarm', '');
+    group('alarm', 'Alarm', '') +
+    // v8.24.1: full screen at the right end of the clock row, as in most apps.
+    (fullscreenSupported() ? '<div class="tb-group tb-fs-g"><button type="button" class="tb-fs" data-tb="fullscreen" aria-pressed="false" title="Full screen" aria-label="Full screen"></button></div>' : '');
   const pop = document.createElement('div');
   pop.id = 'tb-pop';
   pop.className = 'tb-pop';
@@ -2450,10 +2452,27 @@ function installTimeBar() {
   }, true);
   document.addEventListener('pointerdown', (e) => { if (timeBar.open && !bar.contains(e.target) && !pop.contains(e.target)) timeBarClose(); }, true);
   window.addEventListener('resize', timeBarPlace);
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((t) => document.addEventListener(t, timeBarPaintFs));
+  timeBarPaintFs();
   timeBarPaint();
+}
+const TB_FS_ICON = {
+  on: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+};
+function timeBarPaintFs() {
+  const b = timeBar.el && timeBar.el.querySelector('.tb-fs');
+  if (!b) return;
+  const on = isFullscreen();
+  b.innerHTML = on ? TB_FS_ICON.off : TB_FS_ICON.on;
+  b.title = on ? 'Leave full screen (Esc)' : 'Full screen';
+  b.setAttribute('aria-label', b.title);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.classList.toggle('is-on', on);
 }
 async function timeBarDo(what, btn) {
   if (what === 'close') return timeBarClose();
+  if (what === 'fullscreen') { timeBarClose(); await toggleFullscreen(); timeBarPaintFs(); return; }
   if (what === 'study-go') { timeBarClose(); await sbStudyToggle(); }
   else if (what === 'study-stop') { timeBarClose(); await sbStudyEnd(); }
   else if (what === 'study-save') { timeBarClose(); await sbStudySaveToNote(); }

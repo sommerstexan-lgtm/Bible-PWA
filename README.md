@@ -1,3 +1,7 @@
+## New in 8.24.1 — Full screen from the clock row
+
+- **⛶ Full screen** at the right end of the clock row (after Alarm). Tap it to use the whole screen; the icon changes, and tapping it again (or Esc) leaves. It is not shown where the browser does not allow full screen (Safari on iPhone).
+
 ## New in 8.24.0 — The Hebrew meaning goes into your writing; verses back on every card
 
 - **✍️ Add to my writing** beside a kept meaning (“Meaning here: banah H1129 — to build”), in Word study and on the Chapter study cards. One tap puts “builded / builders” (Hebrew banah, H1129) means here: to build. into the box you were writing in, at your cursor. After you tap the meaning that fits, the button is right there.
