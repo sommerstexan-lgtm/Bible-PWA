@@ -1,3 +1,7 @@
+## New in 8.30.2 — every "go" is green
+
+- Set alarm is bright green too. Green = go (Start, Resume, Set alarm), amber = Pause, red = Stop and Clear alarm.
+
 ## New in 8.30.1 — green means go
 
 - Resume is now bright green like Start: both mean go. Pause stays amber, Stop red, Set alarm violet.
