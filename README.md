@@ -1,3 +1,8 @@
+## New in 8.29.1 — stay on your verse
+
+- Finishing in the color window (picking a meaning, Accept or Reject, Clear selected, Clear all) and in Analyze no longer sends you back to verse 1; you stay on the verse you were working on.
+- The same fix covers redraws after structure and outline changes, chain additions, and note ranges: the reader keeps your place.
+
 ## New in 8.29.0 — a fuller verse-number tap
 
 - Words you put in "quotes" in your structure notes are now found in their other forms too: "build" finds building and builded, "king" finds kings, "cease" finds ceased.

@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.29.0';
+const APP_VERSION = '8.29.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -11524,6 +11524,11 @@ function charlesMarkedHtml(marked) {
 }
 
 async function renderChapter(bookId, chapterNum, opts = {}) {
+  // v8.29.1: "keep my place" given as true (not a number) used to send you to the top (verse 1).
+  if (opts && opts.preserveScroll === true) {
+    const m0 = document.getElementById('main');
+    opts = Object.assign({}, opts, { preserveScroll: m0 ? m0.scrollTop : 0 });
+  }
   const book = books.find(b => b.id === bookId);
   if (!book) return;
   const ch = book.chapters.find(c => c.number === chapterNum);
@@ -13047,7 +13052,7 @@ async function openAnalyze(key) {
               await analyze.recordFeedback(senseColor, reasons, 'accept');
               closeOverlay(overlay);
               showAppStatus(reason + ' marked on that word.', 'ok');
-              await renderChapter(currentBookId, currentChapter);
+              await renderChapter(currentBookId, currentChapter, { preserveScroll: (document.getElementById('main') || {}).scrollTop || 0, anchorKey: key }); // v8.29.1: stay on this verse
               setTimeout(() => {
                 const t = document.getElementById('v-' + key.replace(/\./g, '-'));
                 if (t) t.scrollIntoView({ block: 'center' });
@@ -13064,7 +13069,7 @@ async function openAnalyze(key) {
         await analyze.recordFeedback(colorId, reasons, 'reject');
       }
       closeOverlay(overlay);
-      await renderChapter(currentBookId, currentChapter);
+      await renderChapter(currentBookId, currentChapter, { preserveScroll: (document.getElementById('main') || {}).scrollTop || 0, anchorKey: key }); // v8.29.1: stay on this verse
       setTimeout(() => {
         const t = document.getElementById('v-' + key.replace(/\./g, '-'));
         if (t) t.scrollIntoView({ block: 'center' });
@@ -13750,7 +13755,7 @@ async function openColorPicker(key) {
       await hlSet(key, punched);
       pendingSelection = null;
       closeOverlay(overlay);
-      await renderChapter(currentBookId, currentChapter);
+      await renderChapter(currentBookId, currentChapter, { preserveScroll: (document.getElementById('main') || {}).scrollTop || 0, anchorKey: key }); // v8.29.1: stay on this verse
       setTimeout(() => {
         const t = document.getElementById("v-" + key.replace(/\./g, "-"));
         if (t) t.scrollIntoView({ block: "center" });
@@ -13764,7 +13769,7 @@ async function openColorPicker(key) {
       await hlSet(key, []);
       pendingSelection = null;
       closeOverlay(overlay);
-      await renderChapter(currentBookId, currentChapter);
+      await renderChapter(currentBookId, currentChapter, { preserveScroll: (document.getElementById('main') || {}).scrollTop || 0, anchorKey: key }); // v8.29.1: stay on this verse
       setTimeout(() => {
         const t = document.getElementById("v-" + key.replace(/\./g, "-"));
         if (t) t.scrollIntoView({ block: "center" });
