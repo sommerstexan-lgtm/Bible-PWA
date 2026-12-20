@@ -28,7 +28,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.22.0';
+const APP_VERSION = '8.22.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26559,7 +26559,7 @@ function tpSharedChips(r, opts = {}) {
   return bits.length ? bits.join(' ') : '<span class="cm-none">no shared words found</span>';
 }
 // Put a chip's sentence into a text box where the cursor is (at the end when it was never in it).
-function tpInsertAt(ta, text) {
+function tpInsertAt(ta, text, chip) {
   if (!ta || !text) return;
   const v = ta.value;
   const had = ta._tpSel;
@@ -26573,6 +26573,16 @@ function tpInsertAt(ta, text) {
   ta.dispatchEvent(new Event('input', { bubbles: true }));
   try { ta.focus({ preventScroll: true }); ta.setSelectionRange(at, at); } catch (_) {}
   showAppStatus('Put in your box: ' + text, 'ok');
+  // v8.22.1: a box scrolled out of sight showed no sign the sentence went in. It is brought back into
+  // view, the new words lit for a moment, and the word you tapped is ticked.
+  try {
+    const r = ta.getBoundingClientRect();
+    if (r.bottom < 40 || r.top > window.innerHeight - 40) ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    ta.setSelectionRange(at - text.length, at);
+    ta.classList.remove('ta-put-flash'); void ta.offsetWidth; ta.classList.add('ta-put-flash');
+    setTimeout(() => { try { ta.classList.remove('ta-put-flash'); if (document.activeElement === ta) ta.setSelectionRange(at, at); } catch (_) {} }, 1400);
+    if (chip) { chip.classList.add('tp-sh-used'); if (!chip.querySelector('.tp-sh-tick')) chip.insertAdjacentHTML('afterbegin', '<span class="tp-sh-tick">✓ </span>'); }
+  } catch (_) {}
 }
 // Keep where the cursor was in a box, so a chip tapped later goes there.
 function tpTrackCursor(ta) {
@@ -26804,7 +26814,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     body.scrollTop = top;
     const ta = $('.tp-text', body);
     tpTrackCursor(ta);
-    $$('.tp-shared .tp-sh-ins', body).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins); });
+    $$('.tp-shared .tp-sh-ins', body).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins, c); });
     ta.addEventListener('input', () => save({ text: ta.value }));
     ta.addEventListener('blur', () => save({ text: ta.value }, true));
     const pt = $('.tp-point', body);
@@ -29558,7 +29568,7 @@ function gdcFocus(overlay, real, opts) {
     box.innerHTML = '<details class="tp-shared gfx-shared-d"' + (wasOpen ? ' open' : '') + '><summary>The words ' + escapeHtml(res.label) + ' share</summary>' +
       '<p class="tp-note"><b>Tap a word</b> to put a sentence with its verses in your box, where your cursor is.</p>' +
       '<p>' + tpSharedChips(res, { insert: true }) + '</p></details>';
-    $$('.tp-sh-ins', box).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins); });
+    $$('.tp-sh-ins', box).forEach((c) => { c.onmousedown = (e) => e.preventDefault(); c.onclick = () => tpInsertAt(ta, c.dataset.ins, c); });
   }
   // v8.12.0: the verses named in this box, checked as you write (see ref-check.js).
   let rcT = 0, rcSeq = 0;

@@ -7045,3 +7045,7 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .gfx-sugg[hidden] { display: none; }
 .gfx-sugg-h { color: #81c784; font-weight: 600; }
 .gfx-sugg-b { padding: 3px 10px; border-radius: 14px; border: 1px solid rgba(102,187,106,.6); background: rgba(102,187,106,.10); color: inherit; font-size: 0.85rem; cursor: pointer; min-height: 0; }
+/* v8.22.1: a sentence put in from a word chip: the box lights for a moment; the chip is ticked */
+textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: box-shadow .2s; }
+.tp-sh-used { outline: 2px solid rgba(102,187,106,.8); }
+.tp-sh-tick { color: #81c784; font-weight: 700; }
