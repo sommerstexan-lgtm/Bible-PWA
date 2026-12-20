@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.29.3';
+const APP_VERSION = '8.30.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2056,7 +2056,7 @@ function sbClockHtml() {
       '<div class="sb-st-state" id="sb-st-state"></div>' +
       '<div class="sb-clock-row"><button type="button" class="sb-clock-go sb-go-main" id="sb-st-go">▶ Start</button>' +
       '<button type="button" class="sb-clock-go" id="sb-st-save" title="Write the study time into this chapter’s General Note">Save to note</button></div>' +
-      '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button></div>' +
+      '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button> <button type="button" class="sb-st-link" id="sb-st-auto" title="After a minute of studying with the timer off, ask to start it. Five minutes away pauses it either way.">Ask when I study: on</button></div>' +
     '</div>';
 }
 
@@ -2374,6 +2374,9 @@ function wireSidebarClock() {
   document.getElementById('sb-st-go').addEventListener('click', sbStudyToggle);
   document.getElementById('sb-st-save').addEventListener('click', sbStudySaveToNote);
   document.getElementById('sb-st-reset').addEventListener('click', sbStudyReset);
+  document.getElementById('sb-st-auto').addEventListener('click', stAskToggle);
+  stAskPaint();
+  stAutoInit();
   document.getElementById('sb-timer-cancel').addEventListener('click', () => { tPanel.hidden = true; sbTimerCancel(); });
   const setAlarmAt = (v) => { aPanel.hidden = true; sbAlarmSet(v, (document.getElementById('sb-alarm-note') || {}).value || ''); };
   const sbNote = document.getElementById('sb-alarm-note');
@@ -2536,7 +2539,8 @@ function timeBarPlace() {
   const r = timeBar.el.querySelector('[data-g="' + timeBar.open + '"]').getBoundingClientRect();
   timeBar.pop.style.left = Math.max(6, Math.min(r.left, window.innerWidth - timeBar.pop.offsetWidth - 6)) + 'px';
 }
-function timeBarPaint() {
+function timeBarPaint() { timeBarPaint0(); ctlKindPaint(); }
+function timeBarPaint0() {
   const bar = timeBar.el;
   if (!bar) return;
   // Write only what changed, so the bar is still for screen readers and cheap to keep up.
@@ -2660,7 +2664,8 @@ function sbStudyState(key, ms) {
   if (!(ms >= 1000)) return 'none';
   return sbGet('kjv-study-last', '') === key ? 'paused' : 'stopped';
 }
-function sbStudyPaint() {
+function sbStudyPaint() { sbStudyPaint0(); ctlKindPaint(); }
+function sbStudyPaint0() {
   const key = sbStudyKey();
   const run = sbStudyRun();
   const ms = key ? sbStudyMs(key) : 0;
@@ -2784,6 +2789,169 @@ async function sbStudyToggle() {
     } else sbStudyStart(here);
   }
   sbStudyPaint();
+}
+// ----- v8.30.0: one color for each control, wherever it is -----
+// Start green, Resume blue, Pause amber, Stop red; Set alarm violet, Clear alarm red outline. Read
+// from each button's own words, so the top bar, its panels, the sidebar and Chapter study agree.
+const CTL_BUTTONS = '#time-bar [data-tb], .tb-pop [data-tb], #sb-st-go, #sb-timer-start, #sb-timer-pause, #sb-timer-cancel, #sb-alarm-set, #sb-alarm-clear, .st-nudge-btns button, .cs-st-pill';
+function ctlKindOf(el) {
+  const t = (el.textContent || '').trim();
+  if (el.classList.contains('cs-st-pill')) return /running/.test(t) ? 'pause' : /paused/.test(t) ? 'resume' : 'start';
+  if (/^(▶\s*)?Resume\b/.test(t)) return 'resume';
+  if (/^(▶\s*)?Start\b/.test(t)) return 'start';
+  if (/^(⏸\s*)?Pause\b/.test(t)) return 'pause';
+  if (/^(■\s*)?(Stop|Cancel)\b/.test(t)) return 'stop';
+  if (/^Set alarm\b/.test(t)) return 'alarm-set';
+  if (/^Clear( alarm)?$/.test(t) && /alarm/.test((el.dataset.tb || el.id || ''))) return 'alarm-clear';
+  return '';
+}
+function ctlKindPaint() {
+  document.querySelectorAll(CTL_BUTTONS).forEach((el) => {
+    const k = ctlKindOf(el);
+    if ((el.dataset.ctl || '') !== k) { if (k) el.dataset.ctl = k; else delete el.dataset.ctl; }
+  });
+}
+
+// ----- v8.30.0: Study time that notices you studying -----
+// You no longer have to remember Start and Pause:
+//  - Studying = doing something (a tap, a key, scrolling, typing) on a screen that shows scripture:
+//    the reader, Chapter study, Shape, Word study, the color tray… Menus, Settings, About, Check for
+//    update, Help, General notes and the book list are not studying.
+//  - After a minute of studying a chapter with the timer off, a small card asks first: Resume (the
+//    chapter already has time: it picks up where it left off) or Start (it has none). Yes counts from
+//    when you began, a minute ago. Not now waits until your next sitting.
+//  - 5 minutes with no studying pauses the timer by itself, at your last action, so the idle time is
+//    not counted. That holds even if the app was closed or the laptop slept with the timer running.
+//  - Studying another chapter for a minute while the timer runs asks whether to move it there.
+// Turn the asking off or on in the sidebar's Study time panel. kjv-study-active = last study action.
+const ST_IDLE_MS = 5 * 60 * 1000;
+const ST_ASK_AFTER_MS = 60 * 1000;
+const stAuto = { first: 0, last: Number(sbGet('kjv-study-active', 0)) || 0, key: '', snoozeKey: '', snoozeFirst: 0, card: null, saveT: 0 };
+const stAskOn = () => sbGet('kjv-study-ask', 'on') !== 'off';
+const ST_NOT_STUDY_PANELS = '.gn-list-panel, .gn-work-panel:not(.word-list-panel), .gn-split-panel, .gn-grid-panel, .gn-why-panel, .books-panel, .search-help-panel';
+const ST_NOT_STUDY_TITLES = /^\s*(Menu|Settings|About\b|Check for update|Help\b|Export|Import)/;
+function stTopOverlay() {
+  const all = [...document.querySelectorAll('body > .overlay')].filter((o) => getComputedStyle(o).display !== 'none' && o.getBoundingClientRect().width > 0);
+  return all[all.length - 1] || null;
+}
+// The chapter you are studying now, or '' when this screen is not studying.
+function stStudyingKey() {
+  const ov = stTopOverlay();
+  if (ov) {
+    if (ov.dataset.study === 'no' || ov.querySelector(ST_NOT_STUDY_PANELS)) return '';
+    const h = ov.querySelector('h2');
+    if (h && ST_NOT_STUDY_TITLES.test(h.textContent || '')) return '';
+  }
+  return sbStudyHere();
+}
+// Pause at a given moment (your last study action), not now: the idle time is not counted.
+function stPauseAt(end) {
+  const run = sbStudyRun();
+  if (!run) return 0;
+  const add = Math.max(0, Math.min(Date.now(), end) - run.start);
+  const all = sbGet('kjv-study-time', {});
+  all[run.key] = Number(all[run.key] || 0) + add;
+  sbSet('kjv-study-time', all);
+  try { localStorage.removeItem('kjv-study-run'); } catch (_) {}
+  sbSet('kjv-study-last', run.key);
+  return add;
+}
+function stActivity() {
+  const key = stStudyingKey();
+  if (!key) return;
+  const now = Date.now();
+  if (now - stAuto.last > ST_IDLE_MS || key !== stAuto.key) stAuto.first = now; // a new sitting (or another chapter)
+  stAuto.key = key;
+  stAuto.last = now;
+  if (now - stAuto.saveT > 15000) { stAuto.saveT = now; sbSet('kjv-study-active', now); }
+}
+function stCloseCard() { if (stAuto.card) { stAuto.card.remove(); stAuto.card = null; } }
+function stCard(html, buttons, onPick) {
+  stCloseCard();
+  const c = document.createElement('div');
+  c.className = 'st-nudge';
+  c.setAttribute('role', 'status');
+  c.innerHTML = '<p>' + html + '</p><div class="st-nudge-btns">' + buttons.map((b, i) => '<button type="button" data-i="' + i + '"' + (b.primary ? ' class="primary"' : '') + '>' + escapeHtml(b.label) + '</button>').join('') + '</div>';
+  c.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    if (!b) return;
+    e.stopPropagation();
+    stCloseCard();
+    onPick(buttons[Number(b.dataset.i)].value);
+  });
+  document.body.appendChild(c);
+  stAuto.card = c;
+  ctlKindPaint();
+}
+function stTick() {
+  const now = Date.now();
+  const run = sbStudyRun();
+  const lastSaved = Math.max(stAuto.last, Number(sbGet('kjv-study-active', 0)) || 0);
+  // 1. Five minutes without studying: pause at the last study action.
+  if (run) {
+    const lastAct = Math.max(lastSaved, run.start);
+    if (now - lastAct >= ST_IDLE_MS) {
+      const ms = stPauseAt(lastAct);
+      stCloseCard();
+      sbStudyPaint();
+      showAppStatus('Study time paused for ' + sbStudyName(run.key) + ' after 5 minutes away' + (ms >= 60000 ? ' (' + sbStudyFmt(sbStudyMs(run.key)) + ' in all)' : '') + '. The time away is not counted.', 'ok');
+      return;
+    }
+  }
+  if (!stAskOn() || stAuto.card || document.querySelector('.st-ask')) return;
+  const studying = stAuto.key && now - stAuto.last < ST_IDLE_MS && now - stAuto.first >= ST_ASK_AFTER_MS;
+  if (!studying || stStudyingKey() !== stAuto.key) return;
+  const key = stAuto.key;
+  if (stAuto.snoozeKey === key && stAuto.snoozeFirst === stAuto.first) return;
+  const snooze = () => { stAuto.snoozeKey = key; stAuto.snoozeFirst = stAuto.first; };
+  const b = (k) => '<b>' + escapeHtml(sbStudyName(k)) + '</b>';
+  // 2. Studying with the timer off: ask, then resume (time kept) or start (none yet).
+  if (!run) {
+    const ms = sbStudyMs(key);
+    const has = ms >= 1000;
+    stCard('Studying ' + b(key) + '? ' + (has ? 'Resume study time: ' + escapeHtml(sbStudyFmt(ms)) + ' so far.' : 'Start study time.'),
+      [{ label: has ? '▶ Resume' : '▶ Start', value: 'go', primary: true }, { label: 'Not now', value: 'no' }],
+      (v) => {
+        if (v !== 'go') { snooze(); return; }
+        sbStudyStart(key);
+        sbSet('kjv-study-run', { key, start: Math.min(Date.now(), stAuto.first || Date.now()) }); // counts from when you began
+        sbStudyPaint();
+      });
+    return;
+  }
+  // 3. Studying another chapter while the timer runs for the first: ask to move it.
+  if (run.key !== key) {
+    stCard('Now studying ' + b(key) + '. Move study time here? ' + b(run.key) + ' keeps ' + escapeHtml(sbStudyFmt(sbStudyMs(run.key))) + '.',
+      [{ label: 'Move to ' + sbStudyName(key), value: 'move', primary: true }, { label: 'Keep ' + sbStudyName(run.key), value: 'keep' }],
+      (v) => {
+        if (v !== 'move') { snooze(); return; }
+        stPauseAt(stAuto.first || Date.now());
+        sbStudyStart(key);
+        sbSet('kjv-study-run', { key, start: Math.min(Date.now(), stAuto.first || Date.now()) });
+        sbStudyPaint();
+      });
+  }
+}
+function stAutoInit() {
+  // First run of this version: no last action saved yet, so a timer already running is not wiped.
+  try { if (!localStorage.getItem('kjv-study-active')) { stAuto.last = Date.now(); sbSet('kjv-study-active', stAuto.last); } } catch (_) {}
+  const on = () => stActivity();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'input'].forEach((t) => document.addEventListener(t, on, { capture: true, passive: true }));
+  let scT = 0;
+  document.addEventListener('scroll', () => { const n = Date.now(); if (n - scT > 2000) { scT = n; on(); } }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) stTick(); });
+  setInterval(stTick, 15000);
+  setTimeout(stTick, 3000); // the timer left running when the app was closed: pause it at your last action
+}
+function stAskToggle() {
+  sbSet('kjv-study-ask', stAskOn() ? 'off' : 'on');
+  if (!stAskOn()) stCloseCard();
+  stAskPaint();
+  showAppStatus(stAskOn() ? 'The app will ask to start study time when you study.' : 'The app will not ask; start study time yourself.', 'ok');
+}
+function stAskPaint() {
+  const b = document.getElementById('sb-st-auto');
+  if (b) b.textContent = stAskOn() ? 'Ask when I study: on' : 'Ask when I study: off';
 }
 function sbStudyReset() {
   const key = sbStudyKey();

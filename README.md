@@ -1,3 +1,13 @@
+## New in 8.30.0 — study time notices you studying, and every control has its color
+
+- **No more forgetting Start and Pause.** After a minute of studying a chapter (the reader, Chapter study, Shape, Word study, the color tray…) with the timer off, a small card in the top bar asks first: **Resume** if the chapter already has time (it picks up where it left off), **Start** if it has none. Yes counts from when you began. **Not now** waits until your next sitting.
+- **Five minutes with no studying pauses the timer by itself**, at your last action, so the time away is not counted. That holds even if the app was closed or the laptop slept with the timer running.
+- Menus, Settings, About, Check for update, Help, General notes and the book list do not count as studying.
+- Studying another chapter for a minute while the timer runs asks whether to move it there.
+- Turn the asking off or on in the sidebar's Study time panel (**Ask when I study**).
+- **Colors you can recognize at a glance**, everywhere these buttons appear: Start green, Resume blue, Pause amber, Stop red, Set alarm violet, Clear alarm red outline.
+- A new check (checks/study-time-browser.js) guards all of this on every push.
+
 ## New in 8.29.3 — highlighting is guarded
 
 - Automatic checks now protect highlighting from every source and everywhere it shows. They run on every push to GitHub, and all at once with `bash checks/run-all.sh`:

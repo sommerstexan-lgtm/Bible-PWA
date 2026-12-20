@@ -4,6 +4,8 @@ Before every commit, run all the checks and fix anything they flag:
 
     bash checks/run-all.sh
 
+Study time (v8.30.0) is guarded by checks/study-time-browser.js: it asks after a minute of studying, pauses after 5 minutes away at the last action, and never counts General notes or menus.
+
 GitHub runs the same checks on every push (.github/workflows/checks.yml); a red X on a commit means something broke.
 
 ## Highlighting: rules that keep it working

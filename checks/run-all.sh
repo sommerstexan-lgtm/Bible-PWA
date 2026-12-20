@@ -10,5 +10,6 @@ run node checks/writing-check.mjs
 run node checks/highlight-rules.js
 run node checks/highlight-engine.mjs
 run node checks/highlight-browser.js
+run node checks/study-time-browser.js
 if [ "$fail" = 1 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
 echo "all checks passed"
