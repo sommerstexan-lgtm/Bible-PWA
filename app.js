@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.2';
+const APP_VERSION = '8.37.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25048,6 +25048,7 @@ async function paintChapterStudyBody(overlay) {
             await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', s);
             chapterStudy.structDirty = false;
             if (!quiet) showAppStatus('Structure analysis saved.', 'ok');
+            csFocusSaved('saved');
             updateSectionBar(overlay);
           } catch (_) {
             showAppStatus('Could not save structure analysis.', 'fail');
@@ -25084,6 +25085,7 @@ async function paintChapterStudyBody(overlay) {
           // v8.37.2: saved by itself a moment after you stop typing, quietly; no "Not saved yet" while you write.
           clearTimeout(overlay._structAutoT);
           overlay._structAutoT = setTimeout(() => { if (chapterStudy && chapterStudy.structDirty) saveStructNow(true); }, 1500);
+          csFocusSaved('saving');
         });
         box.addEventListener('blur', () => {
           // Closing Chapter study saves first and then clears it; a late blur has nothing to do.
@@ -25418,6 +25420,7 @@ async function flushStructureAnalysis(overlay) {
   try {
     await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', chapterStudy.structDraft);
     chapterStudy.structDirty = false;
+    csFocusSaved('saved');
     updateSectionBar(overlay);
   } catch (_) {
     showAppStatus('Could not save structure analysis.', 'fail');
@@ -29373,7 +29376,8 @@ function csFocusBox(overlay, ta, back, label, opts) {
   bar.className = 'cs-focus-bar';
   bar.innerHTML = '<div class="cs-focus-txt">' +
     '<div class="cs-focus-what">✍️ ' + escapeHtml(where) + (q ? ' · <span class="cs-focus-q">' + escapeHtml(q.replace(/\s+—.*$/, '').replace(/\?$/, '')) + '</span>' : '') +
-      ' <span class="cs-focus-from">' + (from ? '· from ' + escapeHtml(from) : '· one box') + '</span></div></div>' +
+      ' <span class="cs-focus-from">' + (from ? '· from ' + escapeHtml(from) : '· one box') + '</span>' +
+      ' <span class="cs-focus-saved' + (chapterStudy && chapterStudy.structDirty ? ' is-saving">Saving…' : '">✓ Saved') + '</span></div></div>' +
     '<div class="cs-focus-btns">' + (back ? '<button type="button" class="cs-focus-back">' + escapeHtml(label || '← Back') + '</button>' : '') +
     '<button type="button" class="cs-focus-rev" title="Read over everything you have written; Edit opens a box">📖 Review</button>' +
     '<button type="button" class="cs-focus-all" title="Show every card and box again">Show the whole page</button></div>';
@@ -29408,6 +29412,13 @@ function csFocusScroll(overlay, ta) {
   go();
   setTimeout(go, 120); // after the card's word study fills in above it
   setTimeout(go, 500);
+}
+// v8.37.3: the bar says it is saved (it saves by itself a moment after you stop typing).
+function csFocusSaved(state) {
+  document.querySelectorAll('.cs-focus-saved').forEach((x) => {
+    x.classList.toggle('is-saving', state === 'saving');
+    x.textContent = state === 'saving' ? 'Saving…' : '✓ Saved';
+  });
 }
 // A place letter (A, B′, A/A′ …) or Clear place: the whole page again.
 document.addEventListener('click', (ev) => {

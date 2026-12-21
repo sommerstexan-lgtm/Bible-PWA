@@ -1,3 +1,7 @@
+## New in 8.37.3 — the writing bar says it is saved
+
+- The bar over the box you are writing (✍️ X (11b-16) · Main point · from Still to write) now shows **Saving…** while you type and **✓ Saved** a moment after you stop. There is nothing to tap: it saves by itself.
+
 ## New in 8.37.2 — your writing saves itself as you type
 
 - Writing a Main point, In one sentence or any structure box, the bar could say **"Not saved yet: structure analysis. Tap Save…"** in the middle of a sentence: it saved only when you left the box or tapped Save. Now it saves by itself a moment (1.5 seconds) after you stop typing, quietly, and the warning does not come up while you write. Save and Save now still work as before.

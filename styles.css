@@ -7233,3 +7233,6 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .tb-sb:hover { border-color: #f4c430; color: #f4c430; }
 .time-bar .tb-sb.is-away, .time-bar .tb-sb.is-away:hover { background: #8fd694 !important; border-color: #8fd694 !important; color: #10220f !important; opacity: 1 !important; }
 .tb-sb[hidden] { display: none; }
+/* v8.37.3: saved state in the writing bar */
+.cs-focus-saved { font-size: 0.85rem; font-weight: 600; color: #8fd694; margin-left: 0.3rem; white-space: nowrap; }
+.cs-focus-saved.is-saving { color: var(--text-dim); font-style: italic; }
