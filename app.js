@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.7';
+const APP_VERSION = '8.37.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26163,6 +26163,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     wsgOv.style.zIndex = ''; // raised only when opened from the writer (v8.3.2)
     document.body.appendChild(wsgOv); // on top again
     wsgOv._setBack(opts.back, opts.backLabel);
+    wsgOv._backFor = opts.back ? opts.id || '' : '';
     wsgOv._go(opts);
     return;
   }
@@ -26201,8 +26202,12 @@ async function openWordStudyGuide(overlay, opts = {}) {
     b.hidden = !fn;
     b.textContent = label || '← Back';
     b.onclick = fn ? () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(() => { close(); fn(); }, 120); } : null;
+    ov._backBtn = fn ? b : null;
   };
   ov._setBack(opts.back, opts.backLabel);
+  // v8.37.8: sent here for one word (from Check your writing, Still to write...), Done on that word
+  // takes you back where you came from.
+  ov._backFor = opts.back ? opts.id || '' : '';
   $('.wsg-min', ov).onclick = () => { wsgPlace(key, { top: body.scrollTop }); ov.classList.add('is-minimized'); showAppStatus('Word study is minimized. Tap Word study to come back right here.', 'info'); };
   let scrollT = null;
   body.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => wsgPlace(key, { top: body.scrollTop }), 250); });
@@ -26257,7 +26262,9 @@ async function openWordStudyGuide(overlay, opts = {}) {
     const e = it.e;
     const box = $('.wsg-ed', row);
     box.innerHTML = '<div class="wsg-ed-bar"><button type="button" class="wsg-done">Done ✓</button><button type="button" class="wsg-next-btn">Next word ›</button></div><div class="wsg-ed-body"></div>';
-    $('.wsg-done', box).onclick = () => { st.open = ''; wsgPlace(key, { open: '' }); paint(); };
+    const doneBack = ov._backBtn && ov._backFor && ov._backFor === e.id;
+    if (doneBack) $('.wsg-done', box).textContent = 'Done ✓ ' + ov._backBtn.textContent.replace(/^←\s*/, '↩ ');
+    $('.wsg-done', box).onclick = () => { if (doneBack && ov._backBtn) { ov._backBtn.click(); return; } st.open = ''; wsgPlace(key, { open: '' }); paint(); };
     $('.wsg-next-btn', box).onclick = () => goNext();
     const sc = e.scope || {};
     wsEditor($('.wsg-ed-body', box), {
@@ -27129,15 +27136,22 @@ function rcSelectInBox(b, iss) {
   }, n ? 300 : 500);
   tryIt(0);
 }
-async function rcOpenCheck(overlay) {
+// v8.37.8: opts.back / opts.backLabel: where you came from (Wrap up), kept through every fix,
+// shown at the top, and offered again once nothing is left to look at.
+async function rcOpenCheck(overlay, opts = {}) {
+  const again = () => rcOpenCheck(overlay, opts);
+  const toCheck = { back: again, backLabel: '← Back to Check your writing' };
   document.querySelectorAll('.rc-overlay').forEach((o) => o.remove());
   const ov = document.createElement('div');
   ov.className = 'overlay center rc-overlay';
   ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check your writing</h2>' +
+    (opts.back ? '<button type="button" class="win-back rc-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"><p class="rc-busy">Checking every box of ' + escapeHtml(chapterStudyTitle().trim()) + '…</p></div></div>';
   document.body.appendChild(ov);
   const close = () => ov.remove();
   $('.gdc-close', ov).onclick = close;
+  const goBack = () => { close(); opts.back(); };
+  if (opts.back) $('.rc-back', ov).onclick = goBack;
   ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
   const found = await rcCheckStudy(overlay);
   if (!ov.isConnected) return;
@@ -27196,13 +27210,14 @@ async function rcOpenCheck(overlay) {
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
   $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
-    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>') +
+    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+  if (opts.back && $('.rc-back2', ov)) $('.rc-back2', ov).onclick = goBack;
   $$('.rc-open', ov).forEach((btn) => {
     btn.onclick = async () => {
       const b = all[Number(btn.dataset.b)];
       close();
-      await gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+      await gdcGo(overlay, Object.assign({}, b.it, toCheck));
       // v8.15.5: the first thing to look at, selected in the box.
       const iss = b.res.issues.find((x) => x.severity === 'error') || b.res.issues[0];
       rcSelectInBox(b, iss);
@@ -27215,19 +27230,19 @@ async function rcOpenCheck(overlay) {
       if (!fix) return;
       btn.disabled = true;
       const now = rc.applyFix(b.text, fix);
-      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); rcOpenCheck(overlay); }
+      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); again(); }
       else { btn.disabled = false; showAppStatus('That could not be fixed here: tap Fix it in its box.', 'todo'); }
     };
   });
   $$('.rc-dup-ok', ov).forEach((btn) => {
-    btn.onclick = () => { try { dupOkAdd(JSON.parse(btn.dataset.k)); } catch (_) {} showAppStatus('Kept in both boxes: it will not be warned about again.', 'ok'); rcOpenCheck(overlay); };
+    btn.onclick = () => { try { dupOkAdd(JSON.parse(btn.dataset.k)); } catch (_) {} showAppStatus('Kept in both boxes: it will not be warned about again.', 'ok'); again(); };
   });
   $$('.rc-open-other', ov).forEach((btn) => {
     btn.onclick = () => {
       const b = allBoxes.find((x) => x.where === btn.dataset.w);
       if (!b) return;
       close();
-      gdcGo(overlay, Object.assign({}, b.it, { back: () => rcOpenCheck(overlay) }));
+      gdcGo(overlay, Object.assign({}, b.it, toCheck));
     };
   });
   try { renderStudySteps(overlay); } catch (_) {}
@@ -27300,7 +27315,7 @@ async function openWrapUp(overlay) {
     const errs = found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0);
     if (!box || !errs) return;
     box.innerHTML = '<p class="rc-wrap">⚠ ' + errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing (a verse, a name, an unfinished sentence or a typing slip). <button type="button" class="rc-wrap-go">Check them first</button></p>';
-    $('.rc-wrap-go', box).onclick = () => { keepClose(); rcOpenCheck(overlay); };
+    $('.rc-wrap-go', box).onclick = () => { keepClose(); rcOpenCheck(overlay, { back: () => openWrapUp(overlay), backLabel: '← Back to Wrap up' }); };
   }).catch(() => {});
   $('.wrap-go', ov).onclick = async () => {
     const btn = $('.wrap-go', ov);

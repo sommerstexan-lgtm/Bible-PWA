@@ -1,3 +1,8 @@
+## New in 8.37.8 — Check your writing brings you back where you started
+
+- Wrap up › **Check them first** opens Check your writing with **← Back to Wrap up** at the top (and again once everything is fixed).
+- **Fix it in its box** on a key word opens that word's note with **← Back to Check your writing**, and its **Done ✓** says **↩ Back to Check your writing** and takes you there. The same goes for a word opened from Still to write.
+
 ## New in 8.37.7 — the teaching point can quote your other writing
 
 - Check your writing no longer warns when a sentence from a Main point or a pair's sentence is also in your Teaching point (or the 📌 chapter's point). The teaching point is built from what you wrote, so quoting it there as support is expected, not a copy. Copies between other boxes are still caught.
