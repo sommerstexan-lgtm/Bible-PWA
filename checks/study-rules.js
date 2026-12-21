@@ -46,8 +46,8 @@ else {
   if (!/STW_STEP\.main/.test(stw) || !/STW_STEP\.sentence/.test(stw) || !/STW_STEP\.keep/.test(stw)) bad.push('Rule 3: Still to write must list Main points, In one sentence and places with no key words, not only word notes.');
   if (!/a\.rank - b\.rank \|\| a\.step - b\.step \|\| b\.secs - a\.secs \|\| b\.hits - a\.hits/.test(stw)) bad.push('Rule 3: in each place: key words, notes, Main point, In one sentence; words in more sections and used more often first.');
 }
-if (!/backLabel: '◆ Back to list'/.test(app) || !/openWordStudyGuide\(overlay, Object\.assign\(\{ id: r\.it\.e\.id, label: lab, why: !lab \}, back\)\)/.test(app) || !/gdcGo\(overlay, Object\.assign\(\{ go: r\.go \}, back\)\)/.test(app))
-  bad.push('Rule 3: Go in Still to write must open the box in its place, with Back to list.');
+if (!/backLabel: '← Back to Still to write'/.test(app) || !/openWordStudyGuide\(overlay, Object\.assign\(\{ id: r\.it\.e\.id, label: lab, why: !lab \}, back\)\)/.test(app) || !/gdcGo\(overlay, Object\.assign\(\{ go: r\.go \}, back\)\)/.test(app))
+  bad.push('Rule 3: Go in Still to write must open the box in its place, with ← Back to Still to write.');
 if (!/id="cs-stw-btn"|'cs-stw-btn'/.test(app) || !/class="shape-stw"/.test(app)) bad.push('Rule 3: the Still to write button must be in Chapter study and in Shape.');
 
 if (bad.length) {
