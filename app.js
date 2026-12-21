@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.34.2';
+const APP_VERSION = '8.34.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9596,7 +9596,10 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   // Either opens the box in its place in Chapter study, with Back to Shape.
   const shapeWriteStrip = async (host, labels) => {
     if (!host) return;
-    const m = await commentaryModel(book.id, chapterNum).catch(() => null);
+    // v8.34.3: what you just wrote, even before it is saved (Shape can open while the save is still
+    // on its way, and showed "not yet" for a box you had written).
+    const live = chapterStudy && chapterStudy.bookId === book.id && Number(chapterStudy.chapter) === Number(chapterNum) ? liveStructDraft() : null;
+    const m = await commentaryModel(book.id, chapterNum, live || undefined).catch(() => null);
     if (!m || !m.s || !host.isConnected) return;
     const first = (t) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > 110 ? x.slice(0, 110).replace(/\s+\S*$/, '') + '…' : x; };
     const rows = [];
@@ -10060,6 +10063,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
 
 // v7.4.0: Shape from inside Chapter study, opened on the section you are in.
 async function openShapeFromChapterStudy(overlay) {
+  if (!chapterStudy) return;
+  try { await flushStructureAnalysis(overlay); } catch (_) {} // v8.34.3: what you wrote is saved first
   if (!chapterStudy) return;
   const book = books.find((b) => b.id === chapterStudy.bookId);
   if (!book) return;

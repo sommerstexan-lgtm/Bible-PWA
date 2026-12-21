@@ -1,3 +1,7 @@
+## New in 8.34.3 — Shape shows what you just wrote
+
+- Write a box, go back to Shape, and "Your writing here" could still say "not yet — write it ›": Shape opened (from the Shape tile above all) before your writing had been saved, and read the saved copy. Shape now reads your writing as it is, and the Shape tile saves first. It shows right the first time.
+
 ## New in 8.34.2 — Edit opens the box where you can see it
 
 - Edit (or write it ›) from Shape opened the box under the "You came from" bar: the bar carried the outline's whole note for the section (three lines), and it stays at the top as you scroll, so it covered the box. The bar is now one short line ("✍️ A (1-3) · Main point · from Shape"), and the box's question sits just under it, with what you wrote in view. A box with a lot written opens taller.
