@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.32.1';
+const APP_VERSION = '8.33.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8716,9 +8716,10 @@ function csWsKeptFor(kept, unit, book, chapter, structure, subs) {
 function wsLadderHtml(a, b, sibs) {
   const pk = gdPP(b.label, a.label);
   const isPart = /\.\d+$/.test(a.label);
-  return '<div class="wsl"><p class="wsl-h">No word is in both ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + '. Aim small, then widen:</p><ol>' +
+  const [L, R] = wsFirstSister(a, b);
+  return '<div class="wsl"><p class="wsl-h">No word is in both ' + escapeHtml(L.label) + ' and ' + escapeHtml(R.label) + '. Aim small, then widen:</p><ol>' +
     '<li><b>Same Hebrew, other English?</b> The KJV may render one Hebrew word (or two from one root) with different English words. See “The Hebrew under the English”, above.</li>' +
-    '<li><b>Same idea, other words?</b> Look in ' + escapeHtml(a.label) + ' and ' + escapeHtml(b.label) + ' for a synonym, an opposite, or the same act, person or theme. Matched sections are tied by idea as well as by word.' +
+    '<li><b>Same idea, other words?</b> Look in ' + escapeHtml(L.label) + ' and ' + escapeHtml(R.label) + ' for a synonym, an opposite, or the same act, person or theme. Matched sections are tied by idea as well as by word.' +
       (isPart ? ' <button type="button" class="wsl-act" data-act="pp" data-pk="' + attrEsc(pk) + '">Write how they correspond ›</button>' : '') + '</li>' +
     (sibs.length ? '<li><b>Its own section first:</b> ' + escapeHtml(a.label) + ' beside ' + escapeHtml(sibs.map((x) => x.label).join(' and ')) + ', below.</li>' : '') +
     '<li><b>Then the whole chapter:</b> <button type="button" class="wsl-act" data-act="vs" data-l="' + attrEsc(a.label) + '">🔭 ' + escapeHtml(a.label) + ' against the whole chapter ›</button></li>' +
@@ -8758,8 +8759,39 @@ function wsSideNeeds(kept, list, l, hits, note) {
     return true;
   });
 }
+// v8.33.0: which of two matched units the reader meets first, so the first sister (A) is always on
+// the left and her prime (A′) on the right, whichever one's card you are on. By where each starts;
+// with no ranges (or the same start), the one with fewer primes first.
+function wsPrimes(l) { return (String(l || '').replace(/\.\d+$/, '').match(/[′'’″]/g) || []).length + (/″/.test(String(l || '')) ? 1 : 0); }
+function wsStartOf(range) {
+  const m = String(range || '').match(/(\d+)\s*:\s*(\d+)/);
+  return m ? Number(m[1]) * 1000 + Number(m[2]) : null;
+}
+function wsFirstSister(x, y) {
+  const sx = wsStartOf(x && x.range), sy = wsStartOf(y && y.range);
+  if (sx != null && sy != null && sx !== sy) return sx < sy ? [x, y] : [y, x];
+  const px = wsPrimes(x && x.label), py = wsPrimes(y && y.label);
+  if (px !== py) return px < py ? [x, y] : [y, x];
+  return [x, y];
+}
+function wsFirstSisterLabels(A, B) { const [l, r] = wsFirstSister({ label: A }, { label: B }); return [l.label, r.label]; }
+// v8.33.0: the verses of the two, side by side (first sister left), each with its own Listen.
+function wsMateVersesHtml(book, chapter, L, R) {
+  const side = (u) => {
+    let vv = [];
+    try { vv = sectionVersesExact(book, chapter, u.range, liveStructDraft()); } catch (_) {}
+    return '<div class="wsc-vcol"><div class="wsc-vhead"><b>' + escapeHtml(u.label) + '</b> <span class="wsc-sc">(' + escapeHtml(u.range || '') + ')</span> ' +
+      glBtnHtml(book.id, chapter, [u.range], u.label) + '</div>' +
+      (vv.length ? vv.map((v) => '<p class="wsc-v" data-vkey="' + attrEsc(book.id + '.' + chapter + '.' + v.number) + '"><sup>' + escapeHtml(String(v.number)) + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('')
+        : '<p class="wsc-none">No verses for ' + escapeHtml(u.label) + '.</p>') + '</div>';
+  };
+  return '<details class="wsc-verses" open><summary>📜 The verses — ' + escapeHtml(L.label) + ' and ' + escapeHtml(R.label) + '</summary><div class="wsc-vgrid">' + side(L) + side(R) + '</div></details>';
+}
 function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   const ck = book.id + '.' + chapter;
+  // Shown in reading order: the first sister on the left, her prime on the right.
+  const [L, R] = wsFirstSister(a, b);
+  const flip = L !== a;
   const va = sectionVersesExact(book, chapter, a.range, liveStructDraft());
   const vb = sectionVersesExact(book, chapter, b.range, liveStructDraft());
   const seen = new Map();
@@ -8788,8 +8820,9 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   const isDone = (r) => !r.needA && !r.needB;
   const needOf = (r) => (r.needA ? a.label : r.needB ? b.label : '');
   const grpOf = (r) => (r.ha.length && r.hb.length ? 'both' : r.ha.length ? 'a' : 'b');
+  const cols = (r) => (flip ? col(r.hb, r.nb, b.label) + col(r.ha, r.na, a.label) : col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label));
   const row = (r) => '<div class="wsc-row' + (isDone(r) ? ' wsc-done' : ' wsc-todo') + '" data-grp="' + grpOf(r) + '" data-a="' + attrEsc(a.label) + '" data-b="' + attrEsc(b.label) + '"><div class="wsc-word"><button type="button" class="cs-ws-open" data-id="' + attrEsc(r.e.id) + '" data-need="' + attrEsc(needOf(r)) + '" data-word="' + attrEsc(r.e.text) + '" title="' + (isDone(r) ? 'Done — tap to review or edit its notes' : 'Write its notes') + '">' + escapeHtml(r.e.text) + '</button>' +
-    (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + col(r.ha, r.na, a.label) + col(r.hb, r.nb, b.label) + '</div>';
+    (r.e.tag && WS_TAG_NAME[r.e.tag] ? ' ' + wsTagPill(r.e.tag) : '') + (isDone(r) ? ' <span class="wsc-done-pill">✓ done</span>' : ' <span class="wsc-todo-pill">to study</span>') + '</div>' + cols(r) + '</div>';
   const both = rows.filter((r) => r.ha.length && r.hb.length);
   const onlyA = rows.filter((r) => r.ha.length && !r.hb.length);
   const onlyB = rows.filter((r) => !r.ha.length && r.hb.length);
@@ -8802,10 +8835,11 @@ function wsMateCompareHtml(book, chapter, kept, a, b, sibs) {
   };
   const ladder = both.length || nested ? '' : wsLadderHtml(a, b, sibs) +
     sibs.map((x) => wsMateCompareHtml(book, chapter, kept, a, x, null).replace('<details class="cs-ws-mate" open>', '<details class="cs-ws-mate cs-ws-sib">')).join('');
-  return '<details class="cs-ws-mate" open><summary class="sn-q-label">' + escapeHtml(a.label) + ' side by side with ' + escapeHtml(b.label) + ' — ' + both.length + ' word' + (both.length === 1 ? '' : 's') + ' in both</summary>' +
-    (rows.length ? '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(a.label) + '</b><b>' + escapeHtml(b.label) + '</b></div>' +
-    grp('In both', both) + grp('Only in ' + a.label, onlyA) + grp('Only in ' + b.label, onlyB) + '</div>' : '<p class="wsc-none">None of your kept words is in either yet.</p>') +
-    wshPanelHtml(a, b, !both.length && !nested) + ladder + '</details>';
+  return '<details class="cs-ws-mate" open><summary class="sn-q-label">' + escapeHtml(L.label) + ' and ' + escapeHtml(R.label) + ' side by side — ' + both.length + ' word' + (both.length === 1 ? '' : 's') + ' in both</summary>' +
+    wsMateVersesHtml(book, chapter, L, R) +
+    (rows.length ? '<div class="wsc"><div class="wsc-head"><span></span><b>' + escapeHtml(L.label) + '</b><b>' + escapeHtml(R.label) + '</b></div>' +
+    grp('In both', both) + (flip ? grp('Only in ' + b.label, onlyB) + grp('Only in ' + a.label, onlyA) : grp('Only in ' + a.label, onlyA) + grp('Only in ' + b.label, onlyB)) + '</div>' : '<p class="wsc-none">None of your kept words is in either yet.</p>') +
+    wshPanelHtml(L, R, !both.length && !nested) + ladder + '</details>';
 }
 // v8.5.0: a word in any list (a pair card, the teaching point, Review ...) opens its Word study,
 // on top, at the box it still needs. Lists that handle their own taps (Chapter study's word
@@ -8891,6 +8925,7 @@ function wshEnHtml(r) {
 }
 // opts: { a, b, book, chapter, kept }. Returns the inner html.
 function wshCompareHtml(book, chapter, a, b, kept) {
+  [a, b] = wsFirstSister(a, b); // v8.33.0: the first sister on the left
   const ck = book.id + '.' + chapter;
   const A = wshIdsIn(ck, sectionVersesExact(book, chapter, a.range, liveStructDraft()));
   const B = wshIdsIn(ck, sectionVersesExact(book, chapter, b.range, liveStructDraft()));
@@ -8918,7 +8953,7 @@ function wshCompareHtml(book, chapter, a, b, kept) {
     if (wshSmall(r)) return;
     (famB.get(r) || []).forEach((idb) => fam.push({ ida: id, idb, root: r, ra, rb: B.get(idb) }));
   });
-  const pk = gdPP(b.label, a.label);
+  const pk = gdPP(a.label, b.label);
   const keepBtn = (id) => keptIds.has(id) ? '<span class="wsh-kept">✓ kept</span>' :
     '<button type="button" class="wsh-keep" data-sid="' + attrEsc(id) + '" data-pk="' + attrEsc(pk) + '" data-en="' + attrEsc([...new Set([...((A.get(id) || {}).en || new Map()).keys(), ...((B.get(id) || {}).en || new Map()).keys()])].slice(0, 3).join('/')) + '" title="Keep it in your word study, followed by its Hebrew word">＋ Keep</button>';
   const name = (id) => '<button type="button" class="ws-ed-lex wsh-lex" data-sid="' + attrEsc(id) + '" title="What does it mean?">' +
@@ -9213,7 +9248,7 @@ function csWsFill(overlay, ctx) {
       };
     });
   });
-  overlay.querySelectorAll('.cs-ws-cmp').forEach((box) => { box.innerHTML = wsCompareHtml(ctx.kept, box.dataset.a, box.dataset.b); });
+  overlay.querySelectorAll('.cs-ws-cmp').forEach((box) => { box.innerHTML = wsCompareHtml(ctx.kept, ...wsFirstSisterLabels(box.dataset.a, box.dataset.b)); });
   if (scroller && anchor && anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
 }
 // Word study changed somewhere (Shape, Commentary): refresh the cards in Chapter study.
@@ -27223,7 +27258,7 @@ function tpSectionWords(book, chapter, range, s) {
 function tpPairShared(book, chapter, s, pair) {
   const secs = (pair.sects || []).filter((x) => x && x.range);
   if (secs.length < 2) return null;
-  const [A, B] = [secs[0], secs[secs.length - 1]];
+  const [A, B] = wsFirstSister(secs[0], secs[secs.length - 1]); // v8.33.0: the first sister first
   const textOf = (x) => sectionVersesExact(book, chapter, x.range, s).map((v) => v.text).join(' ');
   const tA = textOf(A);
   // A name keeps its capital: a word that is capitalized every time it is in the text.
@@ -29281,6 +29316,7 @@ function gdcFocusVersesHtml(overlay, r) {
     else if (d.kind === 'sub' && d.part) labs = [d.part];
     labs = labs.filter((l) => rangeOf(l));
     if (!labs.length) return '';
+    if (labs.length === 2) labs = wsFirstSister({ label: labs[0], range: rangeOf(labs[0]) }, { label: labs[1], range: rangeOf(labs[1]) }).map((x) => x.label); // v8.33.0
     const col = (l) => '<div class="gfx-vcol"><div class="gfx-vh">' + escapeHtml(l) + ' <span>' + escapeHtml(cmRangeText(rangeOf(l))) + '</span> ' + glBtnHtml(book.id, chapterStudy.chapter, [rangeOf(l)], l) + '</div>' +
       // v8.5.3: a half verse shows the other section's half dimmed, as Shape does.
       sectionVersesExact(book, chapterStudy.chapter, rangeOf(l), sx).map((v) => {
@@ -29504,7 +29540,7 @@ function gdcFocusWordsHtml(overlay, r) {
       const html = me.range ? mates.map((m) => wsMateCompareHtml(ctx.book, ctx.chapter, kept, me, m, sibs)).join('') : '';
       if (html) return '<div class="gfx-words gfx-mates">' + html + '</div>';
     }
-    if (A && B) inner = wsCompareHtml(kept, A, B);
+    if (A && B) inner = wsCompareHtml(kept, ...wsFirstSisterLabels(A, B));
     else if (one) {
       const touches = (l) => l === one || String(l).indexOf(one + '.') === 0;
       const wordBtn = (e, need) => '<button type="button" class="cs-ws-open" data-id="' + attrEsc(e.id) + '" data-need="' + attrEsc(need) + '" data-word="' + attrEsc(e.text) + '">' + escapeHtml(e.text) + '</button>' +

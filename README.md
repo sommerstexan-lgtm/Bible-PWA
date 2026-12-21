@@ -1,3 +1,9 @@
+## New in 8.33.0 — the first sister on the left
+
+- Word study's pair compare ("A and A′ side by side") now always puts the **first sister on the left and her prime on the right**, whichever card you open it from. On the A′ card it used to show A′ first.
+- It now opens with **the verses of both**, side by side, each with its own **🔊 Listen**. Your kept words are outlined in them.
+- The same order everywhere a pair is shown side by side: the word rows and "Only in …" lists, The Hebrew under the English, the ladder when no word is shared, a box's 📜 verses, the pair card's "Word study, side by side", and the teaching point's shared words.
+
 ## New in 8.32.1 — Still to write lists all your writing
 
 - **Still to write** counted only word notes, so with one word kept it said "nothing left to write" while Main points and the teaching point were still empty. It now lists everything not written yet, in the same order of importance (the center, the whole chapter's words, the outer frame, the pairs inward):

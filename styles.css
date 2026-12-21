@@ -5928,6 +5928,17 @@ button.ws-ed-fold { min-height: 30px; padding: 0 0.6rem; font-size: 0.82rem; bor
 .wsc-row { padding: 0.4rem 0.5rem; border: 1px solid var(--border); border-radius: 8px; }
 .wsc-word { grid-column: 1 / -1; }
 .wsc-sc { color: var(--text-dim); font-size: 0.8rem; }
+/* v8.33.0: the two sides' verses, first sister on the left, each with Listen */
+.wsc-verses { margin: 0.4rem 0 0.6rem; }
+.wsc-verses > summary { cursor: pointer; color: var(--text-dim); min-height: 30px; line-height: 30px; }
+.wsc-vgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.wsc-vcol { padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, 0.03); min-width: 0; }
+.wsc-vhead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin-bottom: 0.3rem; }
+.wsc-vhead b { color: var(--accent); font-size: 1.05rem; }
+.wsc-vhead .gl-listen { margin-left: auto; }
+.wsc-v { margin: 0 0 0.35rem; line-height: 1.5; font-size: 0.98rem; }
+.wsc-v sup { color: var(--text-dim); font-size: 0.7rem; }
+@media (max-width: 640px) { .wsc-vgrid { grid-template-columns: 1fr; } }
 .wsc-col { padding: 0.25rem 0.4rem; border-radius: 6px; background: rgba(255, 255, 255, 0.03); font-size: 0.95rem; white-space: pre-wrap; }
 .wsc-note + .wsc-note { margin-top: 0.25rem; }
 .wsc-empty, .wsc-none { color: var(--text-dim); }
