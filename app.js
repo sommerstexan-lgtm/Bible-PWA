@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.38.0';
+const APP_VERSION = '8.38.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29603,12 +29603,41 @@ function csFocusScroll(overlay, ta) {
   if (!body || !ta || !ta.isConnected) return;
   const bar = body.querySelector('.cs-focus-bar');
   const box = ta.closest('.cs-box') || ta;
-  box.style.scrollMarginTop = ((bar ? bar.offsetHeight : 0) + 10) + 'px';
-  if (ta.tagName === 'TEXTAREA' && ta.value && ta.scrollHeight > ta.clientHeight) ta.style.height = Math.min(ta.scrollHeight + 8, Math.round(window.innerHeight * 0.45)) + 'px';
-  const go = () => { if (box.isConnected) box.scrollIntoView({ block: 'start' }); };
+  const barH = bar ? bar.offsetHeight : 0;
+  box.style.scrollMarginTop = (barH + 10) + 'px';
+  ta.style.scrollMarginTop = (barH + 10) + 'px';
+  // v8.38.1: the space really there, under the bar to the bottom of what you can see (a short
+  // window, or the tiles and a message above, leave little). The box is sized to it, and when the
+  // question and the box do not both fit, the box itself goes just under the bar: the first line
+  // of what you wrote is never hidden under the bar.
+  let sc = body;
+  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
+  if (!sc || sc === document.body) sc = body;
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const room = () => Math.min(vh, sc.getBoundingClientRect().bottom) - (Math.max(sc.getBoundingClientRect().top, 0) + barH) - 24;
+  const head = Math.max(0, ta.getBoundingClientRect().top - box.getBoundingClientRect().top);
+  let target = box;
+  if (ta.tagName === 'TEXTAREA') {
+    const need = ta.value ? ta.scrollHeight + 8 : ta.offsetHeight;
+    const r = room();
+    if (head + need > r) target = ta;
+    const h = Math.max(110, Math.min(need, (target === ta ? r : r - head) - 36));
+    if (ta.value && (ta.scrollHeight > ta.clientHeight || h < ta.offsetHeight)) ta.style.height = h + 'px';
+  }
+  const go = () => {
+    if (!target.isConnected) return;
+    target.scrollIntoView({ block: 'start' });
+    if (ta.tagName === 'TEXTAREA') ta.scrollTop = 0;
+    // Whatever moved it since (the cursor brought into view, words filling in above): set it right.
+    if (bar) {
+      const under = bar.getBoundingClientRect().bottom + 6 - ta.getBoundingClientRect().top;
+      if (under > 0) sc.scrollTop -= under;
+    }
+  };
   go();
   setTimeout(go, 120); // after the card's word study fills in above it
   setTimeout(go, 500);
+  setTimeout(go, 1200);
 }
 // v8.37.4: the bar is silent while saving works (it saves by itself a moment after you stop typing);
 // only when a save fails does it say so, in red, with Try again.

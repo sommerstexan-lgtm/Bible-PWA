@@ -1,3 +1,7 @@
+## New in 8.38.1 — a box opened from elsewhere starts at your first line
+
+- Edit (from Wrap up, Shape, Still to write, Check your writing…) opened a long box with its top under the "from …" bar, so the start of what you wrote was hidden. The box is now sized to the space actually there under the bar, starts at its first line, and is set right again if anything moves it after it opens.
+
 ## New in 8.38.0 — Wrap up: ready, read it over, title it, save and finish
 
 Wrap up now follows the order a finished study goes:
