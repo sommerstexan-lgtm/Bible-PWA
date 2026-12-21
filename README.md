@@ -1,3 +1,8 @@
+## New in 8.34.1 — a phrase you already studied is not asked for again
+
+- Finding key words asked you to decide on **"such a time"** in Ezra 4 even though you had studied it: you kept **"time"** for X, and your note on it is about “such a time” (vv. 10, 17). A phrase now counts as kept when one of your kept words has a note that quotes it. It no longer shows as "to decide", and it counts among the kept.
+- A single word found only inside a phrase you studied is that phrase: "such" (only in "such a time"), and "Shimshai" and "scribe" (only in "Shimshai the scribe") are no longer asked for. A word that is also found elsewhere ("Rehum" in v. 23) still is.
+
 ## New in 8.34.0 — one box at a time, and where you came from
 
 - When Shape's **not yet — write it ›**, Still to write, Word study, Fixes, Check your writing or Guided opens a box, Chapter study now shows **only that box**: its card's verses (with Listen) and word study, and the one box to write in. Other cards (B / B′ under A / A′) and the card's other boxes are put away.

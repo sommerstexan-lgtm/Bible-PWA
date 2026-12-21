@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.34.0';
+const APP_VERSION = '8.34.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25710,6 +25710,16 @@ async function kwfCompute(ctx) {
   return { list, shared };
 }
 const kwfMatch = (c) => (c.strong ? { strong: c.strong } : c.phrase ? { phrase: c.phrase } : { stem: c.stem });
+// v8.34.1: a phrase is already studied when a word you kept has a note that quotes it: "time", kept
+// with a note on “such a time” (vv. 10, 17), covers the phrase "such a time". Words of one word are
+// not matched this way (a note may use "time" without studying it).
+function kwfNorm(t) { return ' ' + String(t || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z]+/g, ' ').trim() + ' '; }
+function kwfCoveredBy(kept, c) {
+  const w = String((c && c.word) || '').trim();
+  if (!/\s/.test(w)) return null;
+  const want = kwfNorm(w);
+  return (kept || []).find((e) => [e.why, ...Object.values(e.whyBy || {})].some((t) => kwfNorm(t).includes(want))) || null;
+}
 // The verses a word is in, the word marked.
 function kwfVersesHtml(book, chapter, c) {
   const ck = book.id + '.' + chapter;
@@ -26137,7 +26147,11 @@ async function openWordStudyGuide(overlay, opts = {}) {
     const all = (st.kwf && st.kwf.list) || [];
     if (!all.length) return '';
     const skip = kwfSkipped(ctx.key);
-    const kept = (c) => ctx.kept.some((x) => wsSameMatch(x, kwfMatch(c)));
+    const keptOwn = (c) => ctx.kept.some((x) => wsSameMatch(x, kwfMatch(c))) || !!kwfCoveredBy(ctx.kept, c);
+    // A word found only inside a phrase already studied ("such" only in "such a time") is that phrase.
+    const inPhrase = (c) => !/\s/.test(String(c.word || '').trim()) && (c.verses || []).length && all.some((p) => p !== c && /\s/.test(String(p.word || '')) &&
+      kwfNorm(p.word).includes(kwfNorm(c.word)) && c.verses.every((v) => (p.verses || []).includes(v)) && keptOwn(p));
+    const kept = (c) => keptOwn(c) || inPhrase(c);
     const open = all.filter((c) => !skip.has(c.key) && !kept(c));
     const keptN = all.filter(kept).length;
     const shown = st.kwfMore ? open : open.slice(0, 12);
