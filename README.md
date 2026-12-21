@@ -1,3 +1,14 @@
+## New in 8.42.0 — Interlinear: the Hebrew or Greek under every word
+
+Open it from the sidebar (Words → **Interlinear**), or from a tapped word's popup (**🔤 This verse word by word**).
+
+- Every word of the chapter, with the Hebrew (or Greek, in the New Testament) word under it, how to say it, and a short meaning picked to fit the English word.
+- **×n** (blue, dashed) marks a word the chapter uses again. **Gold** marks one Hebrew or Greek word that the KJV puts in different English words in this chapter: in Ezra 4, *t`em* is "chancellor", "commanded" and "commandment"; *suwm* is "commanded", "give" and "given".
+- Tap a word: every place of it in the chapter lights up, and a box shows its meaning, the English words the KJV used for it here (tap v19 to go there), and a button to Word study for every place in the Bible.
+- Words with no Hebrew or Greek under them (added by the translators to make the English read) are in grey italics.
+- Your word highlights show on the English words. Strong's numbers can be turned on.
+- It uses the word tags already in the app: nothing new to download.
+
 ## New in 8.41.0 — faster study screens, and a better fit on a phone
 
 **Speed.** Check your writing (and Wrap up's checklist) needs the whole KJV, an English word list and their word indexes; Word study needs the Strong's numbers behind each word. Each was built the first time you opened it, which on a slow device took several seconds (Check your writing about 9 s, Word study about 4 s). They are now made ready quietly in the background, a piece at a time while you read, once Chapter study is open. Measured on a slowed-down CPU: Check your writing 9.0 s → 1.4 s, Word study 3.7 s → 0.9 s; every study screen now opens in under 1.5 s.

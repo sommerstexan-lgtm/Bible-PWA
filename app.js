@@ -23,13 +23,14 @@ import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import * as rc from './ref-check.js';
 import * as wcx from './writing-check.js';
+import * as il from './interlinear.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.41.0';
+const APP_VERSION = '8.42.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1488,6 +1489,12 @@ const SHELL_ACTIONS = {
     const cs = await openChapterStudyForShell();
     if (cs && chapterStudy) openWordStudyGuide(cs, {});
   },
+  // v8.42.0: each KJV word with its Hebrew or Greek word under it.
+  'interlinear': () => {
+    const book = books.find((b) => b.id === currentBookId);
+    if (book && currentChapter) openInterlinear(book, currentChapter);
+    else showAppStatus('Open a chapter first.', 'fail');
+  },
   'repeats': () => {
     const book = books.find((b) => b.id === currentBookId);
     if (book && currentChapter) openRepeats(book, currentChapter);
@@ -1771,6 +1778,7 @@ const SB_GROUPS = [
     { a: 'narr-settings', l: 'Narrator settings', t: 'Voices, speed and what is read', k: 'narrator voice speed settings audio rate' }
   ] },
   { id: 'words', label: 'Words', tools: [
+    { a: 'interlinear', l: 'Interlinear', t: 'Every word of this chapter with its Hebrew or Greek word, how to say it and what it means', k: 'interlinear hebrew greek original language word by word under each word strongs transliteration pronounce meaning same word different english' },
     { a: 'dict', l: 'Dictionary', t: 'Meaning of a word, with Hebrew and Greek', k: 'dictionary meaning definition define word hebrew greek strongs lexicon original language' },
     { a: 'word-list', l: 'KJV word list', t: 'Old KJV words and what they mean', k: 'kjv word list old words archaic glossary thee thou meaning' },
     { a: 'subjects', l: 'Study subjects', t: 'Figures, prophecy, end times and more', k: 'subjects topics themes figures prophecy end times satan types' },
@@ -1875,7 +1883,7 @@ function paintSidebarTop() {
 let sbNow = null; // { a, el }: the tool just opened and the window it opened
 const sbHops = []; // [{ a, at }]: look-up tools opened, to see moving around without writing
 let sbLastTyped = 0;
-const SB_LOOKUP = new Set(['search', 'focused', 'study-index', 'cs-search', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
+const SB_LOOKUP = new Set(['search', 'focused', 'study-index', 'cs-search', 'interlinear', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
 function sbNoteUse(name) {
   if (!SB_TOOLS.has(name) || SB_NO_RECENT.has(name)) return;
   sbRememberUse(name);
@@ -1908,7 +1916,7 @@ document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName =
 // 💡 Suggested now: two or three tools that fit what you are doing this minute, each with why.
 const SB_BY_Q = [
   [['repeats', 'Words it repeats show what it is about'], ['dict', 'An old or unclear word in it'], ['crossrefs', 'Where else the same thing is said']], // Main point
-  [['word-study', 'Your kept words for this chapter'], ['dict', 'The Hebrew or Greek behind a word'], ['word-list', 'Old KJV words and what they mean']], // Words
+  [['word-study', 'Your kept words for this chapter'], ['interlinear', 'The Hebrew or Greek under every word'], ['dict', 'The Hebrew or Greek behind a word']], // Words
   [['crossrefs', 'Verses that tie to it'], ['structure-shape', 'Where it sits in the outline'], ['context', 'What came before and after']], // Connects
   [['research', 'What others have noted'], ['dict', 'A word that might settle it'], ['context', 'The history behind it']], // Still open
   [['context', 'The history behind it: why it matters'], ['research', 'What others have noted'], ['crossrefs', 'Where Scripture says more about it']] // What it shows
@@ -8348,6 +8356,135 @@ function openRepeatsFromChapterStudy() {
   if (!chapterStudy) return;
   const book = books.find((b) => b.id === chapterStudy.bookId);
   if (book) openRepeats(book, chapterStudy.chapter);
+}
+
+// ----- Interlinear (v8.42.0) -----
+// Every KJV word of the chapter with the Hebrew or Greek word under it, how to say it and a short
+// meaning, from the word tags (interlinear.js builds the cells). A word the chapter uses again is
+// marked ×n; gold when the KJV puts that one Hebrew or Greek word in different English words.
+// Tap a word: every place of it in the chapter lights up, with what it means and its renderings.
+const IL_NUM = 'kjv-il-num';
+async function openInterlinear(book, chapterNum, opts = {}) {
+  if (!book) return;
+  const ch = Number(chapterNum);
+  const title = book.name + ' ' + ch;
+  const ov = showOverlay('<div class="panel search-panel il-panel">' +
+    '<div class="search-header"><div class="search-header-top"><h2 class="search-title">🔤 Interlinear — ' + escapeHtml(title) + '</h2>' +
+    '<button type="button" class="close search-close" aria-label="Close">×</button></div>' +
+    '<p class="il-help">Under each KJV word: the ' + (bible.CANONICAL_BOOKS.some((m) => m.id === book.id && m.testament === 'NT') ? 'Greek' : 'Hebrew') +
+    ' word, how to say it, what it means. <span class="il-key il-key-rep">×3</span> used again here · ' +
+    '<span class="il-key il-key-diff">×3</span> in different English words · tap a word for every place. ' +
+    '<label class="il-opt"><input type="checkbox" class="il-num-on"> Strong’s #</label></p></div>' +
+    '<div class="search-body il-body"><p class="il-wait">Loading the Hebrew and Greek…</p></div>' +
+    '<div class="il-info" hidden></div></div>');
+  ov.dataset.glKey = book.id + '.' + ch;
+  // One interlinear at a time: coming back from Word study replaces the one under it.
+  document.querySelectorAll('.overlay').forEach((o) => { if (o !== ov && o.querySelector('.il-panel')) closeOverlay(o); });
+  $('.search-close', ov).onclick = () => closeOverlay(ov);
+  const body = $('.il-body', ov);
+  const info = $('.il-info', ov);
+  const packs = await loadStrongsPacks();
+  if (!ov.isConnected) return;
+  if (!packs.ok) { body.innerHTML = '<p class="il-wait">The Hebrew and Greek word tags have not downloaded yet. Connect to the internet once and open this again.</p>'; return; }
+  const verses = chapterVerses(book, ch).map((v) => ({ key: book.id + '.' + ch + '.' + v.number, num: v.number, text: v.text }));
+  const specOf = (key) => packs.verses[key] || '';
+  const counts = il.chapterCounts(verses, specOf);
+  // Your word highlights color the English word (a whole-verse highlight is left out: it would color every word).
+  const hlBy = new Map();
+  await Promise.all(verses.map(async (v) => {
+    const rs = normalizeRanges(await storage.getHighlights(v.key).catch(() => null), v.text.length).filter((r) => r.start > 0 || r.end < v.text.length);
+    if (rs.length) hlBy.set(v.key, rs);
+  }));
+  const colorFor = (key) => (start, end) => {
+    const r = (hlBy.get(key) || []).find((x) => x.start < end && x.end > start);
+    if (!r) return '';
+    const hex = (analyze.getColorMeta(r.color) || {}).hex || '';
+    return /^#[0-9a-f]{6}$/i.test(hex) ? hex + '66' : hex;
+  };
+  let lit = '';
+  const paint = () => {
+    const num = localStorage.getItem(IL_NUM) === '1';
+    $('.il-num-on', ov).checked = num;
+    body.innerHTML = verses.length ? verses.map((v) => il.verseHtml(v.key, v.num, v.text, specOf(v.key), (id) => il.cleanEntry(packs.gloss[id]), counts, escapeHtml, { num, color: colorFor(v.key) })).join('')
+      : '<p class="il-wait">This chapter has no verses loaded.</p>';
+    if (lit) light(lit, null);
+  };
+  const cellsOf = (id) => [...body.querySelectorAll('.il-cell[data-id]')].filter((c) => c.dataset.id.split(' ').includes(id));
+  const light = (id, cell) => {
+    lit = id;
+    body.querySelectorAll('.il-on, .il-here').forEach((c) => c.classList.remove('il-on', 'il-here'));
+    if (!id) { info.hidden = true; ov.classList.remove('il-has-info'); return; }
+    cellsOf(id).forEach((c) => c.classList.add('il-on'));
+    if (cell) cell.classList.add('il-here');
+  };
+  const showInfo = (cell) => {
+    const ids = (cell.dataset.id || '').split(' ').filter(Boolean);
+    const word = $('.il-en', cell).firstChild.textContent.replace(/^[^A-Za-z]+/, '');
+    if (!ids.length) {
+      light('', null);
+      info.hidden = false;
+      ov.classList.add('il-has-info');
+      info.innerHTML = '<div class="il-info-top"><strong>' + escapeHtml(word) + '</strong><button type="button" class="il-info-x" aria-label="Close">×</button></div>' +
+        '<p class="il-info-line">No Hebrew or Greek word is tagged under it: the KJV translators added it to make the English read (often printed in italics).</p>';
+      $('.il-info-x', info).onclick = () => { info.hidden = true; ov.classList.remove('il-has-info'); };
+      return;
+    }
+    const id = il.mainId(ids);
+    light(id, cell);
+    const e = il.cleanEntry(packs.gloss[id]) || {};
+    const hits = counts.get(id) || [];
+    const rends = il.renderings(hits);
+    const heb = id.startsWith('H');
+    const outline = String(e.outline || '').split('\n').map((x) => x.replace(/^[-\s]+/, '').trim()).filter((x) => x.length > 2 && !/^\(.*\)$/.test(x)).slice(0, 4);
+    const vnum = (key) => key.split('.').pop();
+    const rendHtml = hits.length > 1 && !il.QUIET_IDS.has(id)
+      ? '<p class="il-info-line"><b>In ' + escapeHtml(title) + ' (' + hits.length + '×)' + (il.differentWords(rends) ? ', as different English words' : '') + ':</b> ' +
+        rends.map((r) => '<span class="il-rend">' + escapeHtml(r.word) + (r.n > 1 ? ' <small>×' + r.n + '</small>' : '') + ' ' +
+          r.keys.map((k) => '<button type="button" class="il-go" data-v="' + vnum(k) + '">v' + vnum(k) + '</button>').join('') + '</span>').join(' · ') + '</p>'
+      : (hits.length > 1 ? '<p class="il-info-line">A common little word (' + hits.length + '× here).</p>' : '<p class="il-info-line">Only here in ' + escapeHtml(title) + '.</p>');
+    info.hidden = false;
+    ov.classList.add('il-has-info');
+    info.innerHTML = '<div class="il-info-top"><span class="il-info-orig" lang="' + (heb ? 'he' : 'el') + '"' + (heb ? ' dir="rtl"' : '') + '>' + escapeHtml(e.lemma || id) + '</span>' +
+      '<span class="il-info-say">' + escapeHtml([e.xlit, e.pron && e.pron !== e.xlit ? '(' + e.pron + ')' : ''].filter(Boolean).join(' ')) + '</span>' +
+      '<span class="il-info-num">' + escapeHtml(id) + (e.pos ? ' · ' + escapeHtml(e.pos) : '') + '</span>' +
+      '<button type="button" class="il-info-x" aria-label="Close">×</button></div>' +
+      (outline.length ? '<p class="il-info-line">' + outline.map(escapeHtml).join('; ') + '</p>' : (e.gloss ? '<p class="il-info-line">' + escapeHtml(String(e.gloss).slice(0, 200)) + '</p>' : '')) +
+      rendHtml +
+      (ids.length > 1 ? '<p class="il-info-line il-info-also">This English word also carries ' + ids.filter((x) => x !== id).map((x) => escapeHtml(x + ' ' + ((packs.gloss[x] || {}).xlit || ''))).join(', ') + '.</p>' : '') +
+      '<div class="il-info-btns"><button type="button" class="il-more">📖 Word study: every place in the Bible</button></div>';
+    $('.il-info-x', info).onclick = () => light('', null);
+    info.querySelectorAll('.il-go').forEach((b) => { b.onclick = () => goVerse(+b.dataset.v); });
+    $('.il-more', info).onclick = () => openWordStudy(word, cell.dataset.key, +cell.dataset.start);
+  };
+  const goVerse = (n) => {
+    const row = $('#il-v-' + n, body);
+    if (!row) return;
+    row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    row.classList.add('gdc-flash');
+    setTimeout(() => row.classList.remove('gdc-flash'), 1800);
+  };
+  body.addEventListener('click', (ev) => {
+    const cell = ev.target.closest('.il-cell');
+    if (!cell) return;
+    if (cell.classList.contains('il-here') && !info.hidden) { light('', null); return; }
+    showInfo(cell);
+    // Keep the word you tapped in sight above the box that opened under it.
+    requestAnimationFrame(() => { const r = cell.getBoundingClientRect(), b = body.getBoundingClientRect(); if (r.bottom > b.bottom - 4) body.scrollTop += r.bottom - b.bottom + 24; });
+  });
+  body.addEventListener('keydown', (ev) => {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('il-cell')) { ev.preventDefault(); ev.target.click(); }
+  });
+  $('.il-num-on', ov).onchange = (ev) => { localStorage.setItem(IL_NUM, ev.target.checked ? '1' : '0'); paint(); };
+  paint();
+  if (opts.verse) {
+    const row = $('#il-v-' + opts.verse, body);
+    if (row) {
+      row.scrollIntoView({ block: 'start' });
+      const cell = opts.index != null ? row.querySelector('.il-cell[data-i="' + opts.index + '"]') : null;
+      if (cell) showInfo(cell);
+    }
+  }
+  return ov;
 }
 // The lens in Chapter study: the verse text and the verse at the top.
 function applyChapterStudyLens(overlay) {
@@ -37104,6 +37241,7 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
       ${eastonBlock}
       ${listsBlock}
       ${strongsBlock}
+      ${ids.length && verseKey ? '<button type="button" id="strong-il-btn" class="strong-mark-btn">🔤 This verse word by word (Interlinear)</button>' : ''}
       ${fullerBlock}
       ${markHtml}
     </div>
@@ -37118,6 +37256,13 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
   if (importBtn) importBtn.onclick = () => { closeOverlay(overlay); openImportLexicon(); };
   const dictBtn = $('#strong-open-dict', overlay);
   if (dictBtn) dictBtn.onclick = () => { closeOverlay(overlay); openDictionary(dictQuery || clean); };
+  const ilBtn = $('#strong-il-btn', overlay);
+  if (ilBtn) ilBtn.onclick = () => {
+    const pk = bible.parseKey(verseKey);
+    const bk = books.find((b) => b.id === pk.bookId);
+    closeOverlay(overlay);
+    if (bk) openInterlinear(bk, pk.chapter, { verse: pk.verse, index: wordIndex });
+  };
 
   const markBtn = $('#strong-mark-btn', overlay);
   if (markBtn && hasStart) {

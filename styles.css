@@ -7309,3 +7309,63 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
   /* the Insert verse tab: smaller, so it covers less */
   .collect-chip { min-height: 40px; max-width: 92px; font-size: 0.85rem; padding: 0.3rem 0.45rem 0.3rem 0.6rem; }
 }
+
+/* ----- Interlinear (v8.42.0) ----- */
+.panel.search-panel.il-panel { max-width: 960px; }
+.il-panel .search-header { padding-bottom: 0.4rem; }
+.il-body { padding-top: 0.3rem; }
+.il-help { margin: 0.35rem 0 0.2rem; font-size: 0.88rem; color: var(--text-dim); line-height: 1.45; }
+.il-key { display: inline-block; padding: 0 0.3rem; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+.il-key-rep { color: var(--accent); border: 1px dashed var(--accent); }
+.il-key-diff { color: #f4c430; border: 1px solid #f4c430; }
+.il-opt { margin-left: 0.3rem; white-space: nowrap; font-size: 0.85rem; color: var(--text-dim); display: inline-flex; gap: 0.35rem; align-items: center; }
+.il-wait { color: var(--text-dim); }
+.il-verse { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.55rem 0; border-bottom: 1px solid rgba(255,255,255,0.07); border-radius: 6px; }
+.il-verse.gdc-flash { outline: 3px solid #f4c430; outline-offset: 2px; }
+.il-vn { flex: 0 0 auto; min-width: 1.6rem; font-weight: 700; color: var(--accent); padding-top: 0.15rem; }
+.il-cells { display: flex; flex-wrap: wrap; gap: 0.45rem 0.35rem; }
+.il-cell { position: relative; display: inline-flex; flex-direction: column; align-items: center; text-align: center; padding: 0.2rem 0.35rem 0.25rem;
+  border-radius: 6px; border: 1px solid transparent; cursor: pointer; max-width: 9.5rem; line-height: 1.2; }
+.il-cell:hover, .il-cell:focus-visible { border-color: rgba(255,255,255,0.25); outline: none; }
+.il-en { font-size: 1.02rem; font-weight: 600; border-radius: 3px; padding: 0 0.1rem; }
+.il-p { font-weight: 400; color: var(--text-dim); }
+.il-orig { font-size: 1.15rem; margin-top: 0.15rem; font-family: "SBL Hebrew", "Ezra SIL", "Noto Serif Hebrew", "Noto Serif", "Times New Roman", serif; }
+.il-say { font-size: 0.78rem; font-style: italic; color: var(--text-dim); }
+.il-mean { font-size: 0.74rem; color: var(--text-dim); max-width: 9rem; }
+.il-num { font-size: 0.68rem; color: var(--text-dim); opacity: 0.8; }
+.il-blank { color: var(--text-dim); opacity: 0.45; font-size: 0.9rem; }
+.il-none .il-en { font-style: italic; font-weight: 400; color: var(--text-dim); }
+.il-quiet .il-orig, .il-quiet .il-mean { opacity: 0.6; }
+.il-n { position: absolute; top: -0.45rem; right: -0.25rem; font-size: 0.66rem; font-weight: 700; padding: 0 0.2rem; border-radius: 4px;
+  background: var(--bg); color: var(--accent); border: 1px dashed var(--accent); line-height: 1.2; }
+.il-rep { border-bottom: 2px dashed rgba(79,195,247,0.55); }
+.il-diff { border-bottom: 2px solid #f4c430; }
+.il-diff .il-n { color: #f4c430; border: 1px solid #f4c430; }
+.il-cell.il-on { background: rgba(244,196,48,0.18); border-color: #f4c430; }
+.il-cell.il-here { background: rgba(244,196,48,0.34); }
+.il-info { flex: 0 0 auto; margin: 0.4rem 0.6rem 0.6rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--bg-alt);
+  border: 1px solid #f4c430; box-shadow: 0 -4px 18px rgba(0,0,0,0.45); max-height: 40%; overflow-y: auto; }
+.il-info { position: relative; }
+.il-info-top { display: flex; align-items: baseline; gap: 0.2rem 0.6rem; flex-wrap: wrap; padding-right: 2.6rem; }
+.il-info-orig { font-size: 1.5rem; font-family: "SBL Hebrew", "Ezra SIL", "Noto Serif Hebrew", "Noto Serif", serif; }
+.il-info-say { font-style: italic; }
+.il-info-num { font-size: 0.8rem; color: var(--text-dim); }
+.il-info-x { position: absolute; top: 0.4rem; right: 0.4rem; min-width: 40px; min-height: 40px; padding: 0; font-size: 1.3rem; }
+.il-info-line { margin: 0.35rem 0 0; line-height: 1.45; font-size: 0.92rem; }
+.il-info-also { color: var(--text-dim); font-size: 0.85rem; }
+.il-rend { white-space: nowrap; }
+.il-info button.il-go { padding: 0.1rem 0.4rem; margin-left: 0.15rem; font-size: 0.78rem; min-height: 0; min-width: 0; line-height: 1.3; }
+.il-info-btns { margin-top: 0.5rem; }
+@media (max-width: 600px) {
+  .il-cell { max-width: 6.6rem; padding: 0.15rem 0.15rem; }
+  .il-mean { max-width: 6.4rem; font-size: 0.68rem; }
+  .il-en { font-size: 0.95rem; }
+  .il-verse { gap: 0.3rem; }
+  .il-orig { font-size: 1.05rem; }
+  .il-info { max-height: 48%; }
+  .il-help { font-size: 0.78rem; line-height: 1.35; }
+  .panel.il-panel h2.search-title { font-size: 1.05rem !important; }
+  .il-info { padding: 0.5rem 0.6rem; margin: 0.3rem 0.4rem 0.4rem; }
+  .il-info-orig { font-size: 1.25rem; }
+  .il-info-line { font-size: 0.86rem; }
+}
