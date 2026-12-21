@@ -1,3 +1,7 @@
+## New in 8.37.5 — the teaching point counts as written
+
+- Still to write was checking only the second box on the teaching point screen (📌 the chapter’s point, in 2 sentences), not the teaching point itself (“In one sentence: what does the writer teach…”). Now either one counts. The teaching point moves to the Written tab, and the sidebar’s Suggested now sees it too.
+
 ## New in 8.37.4 — the writing bar speaks up only when saving fails
 
 - The bar over the box you are writing no longer shows "Saving… / ✓ Saved": your writing saves by itself a moment after you stop typing, and the bar stays quiet. Only if a save fails does it say **⚠ Not saved**, in red, with **Try again**.

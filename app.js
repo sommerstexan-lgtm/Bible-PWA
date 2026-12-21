@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.4';
+const APP_VERSION = '8.37.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1927,7 +1927,7 @@ function sbProgOf(s) {
   if (!s || !Array.isArray(s.elements) || !s.elements.length) return null;
   const units = studyStepUnits(s).filter((u) => u.groupIdx >= 0 || u.center).map((u) => studyUnitWriting(s, u));
   let point = '';
-  try { point = String(tpData(s).point || '').trim(); } catch (_) {}
+  try { const d = tpData(s); point = String(d.text || '').trim() || String(d.point || '').trim(); } catch (_) {}
   return { units, point: !!point };
 }
 function sbProgress() {
@@ -25990,8 +25990,10 @@ async function stwList(ctx) {
     });
     // 4. The teaching point.
     total++;
-    const tpT = full(tpData(s).point);
-    if (tpT) { done++; written.push({ kind: 'tp', id: 'tp', rank: 1000, step: 0, place: 'the whole chapter', title: 'Teaching point', lines: [{ l: '', t: tpT }] }); }
+    // v8.37.5: the teaching point is the main box (text); the 2-sentence chapter's point is extra.
+    // Either one counts as written.
+    const tpD = tpData(s), tpT = full(tpD.text), tpP = full(tpD.point);
+    if (tpT || tpP) { done++; written.push({ kind: 'tp', id: 'tp', rank: 1000, step: 0, place: 'the whole chapter', title: 'Teaching point', lines: [tpT ? { l: '', t: tpT } : null, tpP ? { l: 'Chapter’s point', t: tpP } : null].filter(Boolean) }); }
     else rows.push({ kind: 'tp', id: 'tp', tier: 'tp', rank: 1000, step: 0, secs: 0, hits: 0, title: 'Teaching point', place: 'the whole chapter', need: 'not written yet' });
   }
   rows.sort((a, b) => a.rank - b.rank || a.step - b.step || b.secs - a.secs || b.hits - a.hits || String(a.title).localeCompare(String(b.title)));
@@ -26077,7 +26079,7 @@ async function openStillToWrite(overlay, opts = {}) {
       const back = { back: () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'written', scrollId: id })), backLabel: '◆ Back to review' };
       leave();
       if (r.kind === 'word') openWordStudyGuide(overlay, Object.assign({ id: r.it.e.id, label: (r.lines[0] && r.lines[0].l && r.lines[0].l !== 'Together' && r.lines[0].l !== 'Why it matters') ? r.lines[0].l : '' }, back));
-      else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign({ focus: 'point' }, back));
+      else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign(r.lines[0] && !r.lines[0].l ? {} : { focus: 'point' }, back));
       else { await gdcGo(overlay, Object.assign({ go: r.go }, back)); showAppStatus('Edit ' + r.title + ', then tap ◆ Back to review.', 'info'); }
     }; });
   };
