@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.40.0';
+const APP_VERSION = '8.41.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -34553,7 +34553,27 @@ function setupChapterStudyNarrator(overlay) {
   updateButtons();
 }
 
+// v8.41.0: Check your writing (and Wrap up's checklist) need the whole KJV and an English word list,
+// with their word indexes: built once a session, several seconds on a slow device the first time.
+// They are made ready quietly once Chapter study is open, a piece at a time while you read, so the
+// first check opens at once.
+let rcWarmed = false;
+function rcWarmUp() {
+  if (rcWarmed) return;
+  rcWarmed = true;
+  const idle = (fn) => new Promise((res) => (window.requestIdleCallback ? requestIdleCallback(() => res(fn()), { timeout: 4000 }) : setTimeout(() => res(fn()), 200)));
+  setTimeout(async () => {
+    try {
+      await idle(() => loadStrongsPacks()); // Word study's Hebrew and Greek behind each word
+      await idle(() => loadEnglishWords());
+      await idle(() => rcAllVerses());
+      await idle(() => kjvVocabulary());
+      await idle(() => rcCheckAll('In the beginning God created the heaven and the earth (Genesis 1:1).'));
+    } catch (_) { rcWarmed = false; }
+  }, 6000);
+}
 async function openChapterStudy(startKey, initialView) {
+  try { rcWarmUp(); } catch (_) {}
   // v8.37.0: a Chapter study set aside (☰ Sidebar) comes back first; for the same chapter, that is all.
   try { if (window.saBringBack && window.saBringBack('chapter-study')) { const k = String(startKey || '').split('.'); const bid = k.length >= 2 ? k[0] : currentBookId; const ch = k.length >= 2 ? Number(k[1]) : Number(currentChapter);
     if (chapterStudy && chapterStudy.bookId === bid && Number(chapterStudy.chapter) === ch && chapterStudyOverlayEl()) return; } } catch (_) {}
@@ -39072,7 +39092,16 @@ function refreshCollectChip() {
   if (!chip) return;
   const n = collectedVerses().length;
   const target = liveCollectTarget();
-  chip.hidden = (!n && !target) || !!document.querySelector('.collect-panel');
+  // v8.41.0: a box under another window (Wrap up, Shape, Still to write…) is not where a verse
+  // would go: no "Insert verse" tab floating over that window.
+  let covered = false;
+  try {
+    const ov = target && target.el && target.el.closest('.overlay');
+    const tops = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && !o.classList.contains('is-minimized') && getComputedStyle(o).display !== 'none');
+    const top = tops[tops.length - 1];
+    covered = !!(ov && top && top !== ov && !ov.contains(top));
+  } catch (_) {}
+  chip.hidden = (!n && (!target || covered)) || !!document.querySelector('.collect-panel');
   chip.textContent = n ? '📋 ' + n + ' verse' + (n === 1 ? '' : 's') : '📋 Insert verse';
   chip.title = n ? n + ' collected verse' + (n === 1 ? '' : 's') + ': tap to insert or copy them' : 'Insert a verse into this note';
 }

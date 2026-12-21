@@ -7288,3 +7288,24 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .bk-restore, .wrap-bk { background: none; border: 0; padding: 0; color: #7cc8ff; text-decoration: underline; cursor: pointer; font: inherit; }
 .bk-msg { font-weight: 600; color: #7bd88f; opacity: 1; }
 .bk-msg.bk-bad { color: #ff9a6b; }
+
+/* v8.41.0: phone fit */
+@media (max-width: 600px) {
+  /* Wrap up's checklist: the button goes under its words, not beside them in a narrow column */
+  .wrap-ck { flex-wrap: wrap; }
+  .wrap-ck-t { flex: 1 1 calc(100% - 2.4rem); }
+  .wrap-ck-go { margin-left: 2.2rem; }
+  /* the "from …" bar: one short line of what it is, the buttons in a row */
+  .cs-focus-bar { gap: 0.3rem 0.5rem; padding: 0.4rem 0.5rem; }
+  .cs-focus-what { font-size: 0.95rem; }
+  .cs-focus-btns { flex-wrap: nowrap; overflow-x: auto; gap: 0.3rem; width: 100%; }
+  .cs-focus-btns button { min-height: 32px; padding: 0 0.55rem; font-size: 0.82rem; white-space: nowrap; flex: 0 0 auto; }
+  /* Chapter study's tiles: three to a row, each name whole */
+  .study-steps .sd { flex-wrap: wrap; }
+  .study-steps .sd .sd-tile { flex: 1 1 calc(33% - 0.45rem); min-width: 0; height: auto; min-height: 44px; }
+  .study-steps .sd .sd-ico { display: none; }
+  .study-steps .sd .sd-lab { font-size: 0.9rem; white-space: normal; }
+  .study-steps .sd .sd-sub { display: none; }
+  /* the Insert verse tab: smaller, so it covers less */
+  .collect-chip { min-height: 40px; max-width: 92px; font-size: 0.85rem; padding: 0.3rem 0.45rem 0.3rem 0.6rem; }
+}

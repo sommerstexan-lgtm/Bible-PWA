@@ -1,3 +1,13 @@
+## New in 8.41.0 — faster study screens, and a better fit on a phone
+
+**Speed.** Check your writing (and Wrap up's checklist) needs the whole KJV, an English word list and their word indexes; Word study needs the Strong's numbers behind each word. Each was built the first time you opened it, which on a slow device took several seconds (Check your writing about 9 s, Word study about 4 s). They are now made ready quietly in the background, a piece at a time while you read, once Chapter study is open. Measured on a slowed-down CPU: Check your writing 9.0 s → 1.4 s, Word study 3.7 s → 0.9 s; every study screen now opens in under 1.5 s.
+
+**Phone fit.**
+- Chapter study's tiles go three to a row, each name whole (no more "Teachin").
+- The "from …" bar over a box is one short line with its buttons in a row, not a third of the screen.
+- Wrap up's checklist puts each button under its words, instead of squeezing the words into a narrow column.
+- The yellow Insert verse tab is smaller on a phone, and no longer floats over another window (Wrap up, Shape, Still to write…) when the box it would fill is underneath.
+
 ## New in 8.40.0 — one way back, everywhere
 
 Every screen that sends you to a box now does it the same way: the box opens alone, the bar above it says what it is and where you came from ("· from Shape"), and one button takes you back: **← Back to Shape**, **← Back to Still to write**, **← Back to Check your writing**, **← Back to Wrap up**, **← Back to Teaching point**, **← Back to Word study**, **← Back to Fixes**.
