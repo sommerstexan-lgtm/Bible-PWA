@@ -7224,3 +7224,12 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .stw-rlab { color: var(--accent); font-weight: 600; }
 .stw-edit { min-height: 34px; padding: 0 0.8rem; border-radius: 6px; font-weight: 600; flex: 0 0 auto; }
 .cs-focus-rev { background: transparent; border: 1px solid #8fd694; color: #8fd694; }
+
+/* v8.37.0: ☰ Sidebar sets the stacked windows aside; ↩ Back to … brings them back as they were */
+.sa-aside-btn { position: fixed; left: 10px; top: 56px; z-index: 10075; min-height: 40px; padding: 0 0.9rem; border-radius: 999px;
+  border: 2px solid #f4c430; background: #1d2438; color: #f4c430; font-weight: 700; font-size: 0.95rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); cursor: pointer; }
+.sa-aside-btn:hover { background: #f4c430; color: #111; }
+.sa-return { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 10072; padding: 0.75rem 1.3rem; font-size: 1.05rem; font-weight: 700;
+  border-radius: 999px; border: none; background: #8fd694; color: #10220f; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); cursor: pointer; max-width: 92vw; }
+.sa-return .sa-more { font-weight: 500; opacity: 0.8; }
+.sa-aside-btn[hidden], .sa-return[hidden] { display: none; }

@@ -1,3 +1,11 @@
+## New in 8.37.0 — set your windows aside, use the sidebar, come back
+
+- Deep in a study, windows stack up over the sidebar (Chapter study, Shape, Word study …), and reaching the sidebar meant closing each one, with no way back to where you were.
+- Now a **☰ Sidebar** button sits over the sidebar's top corner whenever windows cover it. Tap it: the whole stack is set aside as it is (nothing closes; your place, scroll and what you typed are kept). Use the sidebar or the text.
+- Then tap **↩ Back to Shape and Chapter study** (bottom middle): every window comes back, in the same order, on top of anything you opened meanwhile.
+- Keyboard: **Alt+S** sets aside and brings back.
+- Opening Chapter study, Shape or Word study (from the sidebar or the reader's Chapter study button) while it is set aside brings the set-aside windows back, rather than a second copy.
+
 ## New in 8.36.0 — Review what you wrote
 
 - **Still to write** has two tabs: **📋 To write** (what is empty, as before) and **📖 Written — review**: everything you have written, in full, in the order of the chapter (each pair from the outside in: its Main points, its In one sentence, then its words' notes for each side and together; the center; the whole chapter's words; the teaching point).

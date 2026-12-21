@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.36.0';
+const APP_VERSION = '8.37.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -31103,6 +31103,9 @@ async function saveChapterStudyCurrent(overlay) {
 
 /** From a verse Tools button: open Chapter study for this chapter, starting at this verse. */
 async function openChapterStudyFromVerse(key, initialView) {
+  // v8.37.0: a Chapter study set aside (☰ Sidebar) comes back first; for the same chapter, that is all.
+  try { if (window.saBringBack && window.saBringBack('chapter-study')) { const k = String(key || '').split('.'); const bid = k.length >= 2 ? k[0] : currentBookId; const ch = k.length >= 2 ? Number(k[1]) : Number(currentChapter);
+    if (chapterStudy && chapterStudy.bookId === bid && Number(chapterStudy.chapter) === ch && chapterStudyOverlayEl()) return; } } catch (_) {}
   const parsed = key ? bible.parseKey(key) : null;
   if (parsed && parsed.bookId && parsed.chapter &&
       (parsed.bookId !== currentBookId || Number(parsed.chapter) !== Number(currentChapter))) {
@@ -34289,6 +34292,9 @@ function setupChapterStudyNarrator(overlay) {
 }
 
 async function openChapterStudy(startKey, initialView) {
+  // v8.37.0: a Chapter study set aside (☰ Sidebar) comes back first; for the same chapter, that is all.
+  try { if (window.saBringBack && window.saBringBack('chapter-study')) { const k = String(startKey || '').split('.'); const bid = k.length >= 2 ? k[0] : currentBookId; const ch = k.length >= 2 ? Number(k[1]) : Number(currentChapter);
+    if (chapterStudy && chapterStudy.bookId === bid && Number(chapterStudy.chapter) === ch && chapterStudyOverlayEl()) return; } } catch (_) {}
   // If a Chapter study session is already minimized for this chapter, restore it
   // instead of creating a second overlay that would orphan the first.
   if (minimizedChapterStudyOverlay && chapterStudy &&
@@ -38861,3 +38867,94 @@ async function studyGoFromHash() {
 try { studyGoFromHash(); window.addEventListener('hashchange', () => { try { studyGoFromHash(); } catch (_) {} }); } catch (_) {}
 // v8.15.0: a fixes list sent by link (#fixes=…).
 try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { try { studyFixesImportFromHash(); } catch (_) {} }); } catch (_) {}
+// ---------- v8.37.0: Set the windows aside, use the sidebar, come back ----------
+// Deep in a study, windows stack up (Chapter study, Shape, Word study …) over the sidebar. ☰ Sidebar
+// puts the whole stack aside, as it is (nothing closes, nothing is lost: places, scroll and what you
+// typed stay), so the sidebar can be used. ↩ Back to … brings every window back, in the same order,
+// on top of anything opened meanwhile.
+(() => {
+  let stash = null; // [{ el, pills }] the windows set aside, bottom first
+  const PILLS = '.gdc-land-back, .gdc-read-back, .wc-float, .wc-pop';
+  const shown = (o) => o.isConnected && o.style.display !== 'none' && !o.classList.contains('is-minimized') && o.offsetParent !== null;
+  const windows = () => [...document.querySelectorAll('body > .overlay')].filter(shown);
+  const sidebar = () => document.getElementById('study-sidebar');
+  const sidebarVisible = () => { const s = sidebar(); if (!s) return false; const r = s.getBoundingClientRect(); return r.width > 40 && r.right > 40; };
+  const nameOf = (o) => {
+    const h = o.querySelector('h2, .gdc-title, .cs-title, .panel h3');
+    const t = h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
+    return t.split(/\s[·—–]\s/)[0].replace(/^[^A-Za-z]+/, '').trim().slice(0, 40) || 'your window';
+  };
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sa-aside-btn';
+  btn.innerHTML = '☰ Sidebar';
+  btn.title = 'Set these windows aside to use the sidebar; ↩ Back brings them back as they are';
+  btn.hidden = true;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'sa-return';
+  back.hidden = true;
+  const ready = () => { if (!btn.isConnected) document.body.appendChild(btn); if (!back.isConnected) document.body.appendChild(back); };
+  const aside = () => {
+    const ws = windows();
+    if (!ws.length) return;
+    try { const ov = chapterStudyOverlayEl(); if (ov && ws.includes(ov)) flushStructureAnalysis(ov); } catch (_) {}
+    const pills = [...document.querySelectorAll(PILLS)].filter((p) => !p.hidden && p.style.display !== 'none');
+    stash = { ws, pills, focus: document.activeElement };
+    ws.forEach((o) => { o.dataset.saAside = '1'; o.style.display = 'none'; });
+    pills.forEach((p) => { p.dataset.saAside = '1'; p.style.display = 'none'; });
+    const names = ws.slice().reverse().map(nameOf);
+    back.innerHTML = '↩ Back to ' + escapeHtml(names[0]) + (names.length === 2 ? ' <span class="sa-more">and ' + escapeHtml(names[1]) + '</span>' : names.length > 2 ? ' <span class="sa-more">+ ' + (names.length - 1) + ' more</span>' : '');
+    back.title = 'Bring back, as you left them: ' + names.join(', ');
+    back.hidden = false;
+    btn.hidden = true;
+    showAppStatus('Your ' + (ws.length === 1 ? 'window is' : ws.length + ' windows are') + ' set aside. Use the sidebar, then tap ↩ Back.', 'info');
+    try { sbRefreshSoon(); } catch (_) {}
+  };
+  const restore = () => {
+    if (!stash) return;
+    const { ws, pills, focus } = stash;
+    stash = null;
+    back.hidden = true;
+    const live = ws.filter((o) => o.isConnected);
+    const others = windows().length > 0;
+    live.forEach((o) => { delete o.dataset.saAside; o.style.display = ''; if (others) document.body.appendChild(o); });
+    pills.forEach((p) => { if (!p.isConnected) return; delete p.dataset.saAside; p.style.display = ''; });
+    try { if (focus && focus.isConnected && focus.tagName === 'TEXTAREA') focus.focus({ preventScroll: true }); } catch (_) {}
+    if (!live.length) showAppStatus('Those windows were closed meanwhile.', 'info');
+    try { sbRefreshSoon(); } catch (_) {}
+    place();
+  };
+  btn.onclick = aside;
+  back.onclick = restore;
+  // A sidebar tool whose window is among those set aside (Chapter study, Shape, Word study) brings
+  // them back, rather than opening a second copy of a window you already have.
+  const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body'), 'structure-shape': (o) => !!o.querySelector('.shape-panel'), 'word-study': (o) => o.classList.contains('wsg-overlay') };
+  // Any route that opens one of those windows (the reader's Chapter study button …) brings the set-aside
+  // windows back first, so it finds its own window there and is not opened twice.
+  window.saBringBack = (kind) => { if (stash && SAME[kind] && stash.ws.some((o) => o.isConnected && SAME[kind](o))) { restore(); return true; } return false; };
+  document.addEventListener('click', (e) => {
+    if (!stash) return;
+    const b = e.target.closest && e.target.closest('#study-sidebar [data-sb]');
+    const test = b && SAME[b.dataset.sb];
+    if (!test || !stash.ws.some((o) => o.isConnected && test(o))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    restore();
+  }, true);
+  // Shown over the sidebar's corner whenever a window covers it, and nothing is set aside.
+  const place = () => {
+    ready();
+    const want = !stash && sidebarVisible() && windows().length > 0;
+    if (btn.hidden === !want) return;
+    btn.hidden = !want;
+  };
+  let t = 0;
+  new MutationObserver(() => { if (!t) t = requestAnimationFrame(() => { t = 0; place(); }); }).observe(document.body, { childList: true });
+  setInterval(place, 800); // a window shown or hidden by its own buttons (– minimize) changes no children
+  document.addEventListener('click', () => setTimeout(place, 50), true);
+  window.addEventListener('resize', place);
+  // Alt+S: set aside / bring back from the keyboard.
+  document.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (stash) restore(); else aside(); } });
+  setTimeout(place, 1500);
+})();
