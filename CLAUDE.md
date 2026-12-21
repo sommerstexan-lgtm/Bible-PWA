@@ -29,3 +29,17 @@ checks/highlight-rules.js, checks/highlight-engine.mjs and checks/highlight-brow
 
 Bump the version in app.js (APP_VERSION), version.json, index.html (?v= twice) and sw.js (header and
 CACHE_NAME), and add a "## New in X" entry at the top of README.md.
+
+## app.js: split it gradually
+
+app.js is one large file (~39,000 lines). The owner chose to split it gradually, never in one big
+rewrite: when you work on an area, move that area's self-contained code into its own module (as
+ref-check.js, writing-check.js and structure-shape.js already are), test it, and ship it with that
+change. Keep each move small enough to test fully; leave untouched areas where they are.
+
+## Going to a box and coming back
+
+Every screen that sends you to a box uses gdcGo with `back` and a `backLabel` worded
+"← Back to <screen>" (Shape, Still to write, Check your writing, Wrap up, Teaching point, Word study,
+Fixes). The bar over the box shows "from <screen>" from that label. Never send someone to a box
+without a way back, and never add a second back button (no floating pills where the bar has one).
