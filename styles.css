@@ -6510,6 +6510,7 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-shape { --sd-c: #f4c430; }
 .sd-ws { --sd-c: #8fd694; }
 .sd-tp { --sd-c: #f0a868; }
+.sd-stw { --sd-c: #ffb300; }
 .sd-cmp { --sd-c: #f4c430; }
 .sd-sess { --sd-c: var(--border); }
 .study-steps .sd .sd-tile {
@@ -6548,7 +6549,7 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd .cs-st-pill.is-on .sd-lab { color: var(--accent, #4fc3f7); }
 .study-steps .sd .gdc-bar-wrap { border-color: color-mix(in srgb, #2e8b57 65%, var(--border)); }
 @media (max-width: 1400px) {
-  .sd-tool .sd-ico, .sd-shape .sd-ico, .sd-ws .sd-ico, .sd-tp .sd-ico { display: none; }
+  .sd-tool .sd-ico, .sd-shape .sd-ico, .sd-ws .sd-ico, .sd-tp .sd-ico, .sd-stw .sd-ico { display: none; }
 }
 /* Narrow: Guided and the study time on the first line; the three tools and Wrap up on the second. */
 @media (max-width: 760px) {
@@ -6556,24 +6557,24 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
   .study-steps .sd .sd-guided { order: 0; flex: 1 1 0; }
   .study-steps .sd .cs-st-pill { order: 1; margin-left: 0; }
   .sd-break { display: block; order: 2; flex-basis: 100%; height: 0; }
-  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-cmp, .study-steps .sd .gdc-bar-wrap { order: 3; flex: 1 1 0; min-width: 0; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
+  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-cmp, .study-steps .sd .gdc-bar-wrap, .study-steps .sd .sd-stw { order: 3; flex: 1 1 0; min-width: 0; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
   .study-steps .sd .gdc-bar-wrap { align-items: center; }
-  .sd-shape .sd-sub, .sd-ws .sd-sub, .sd-tp .sd-sub, .gdc-bar-wrap .sd-sub { display: none; }
-  .sd-shape .sd-lab, .sd-ws .sd-lab, .sd-tp .sd-lab, .gdc-bar-wrap .sd-lab { white-space: normal; font-size: 0.85rem; line-height: 1.1; }
+  .sd-shape .sd-sub, .sd-ws .sd-sub, .sd-tp .sd-sub, .gdc-bar-wrap .sd-sub, .sd-stw .sd-sub { display: none; }
+  .sd-shape .sd-lab, .sd-ws .sd-lab, .sd-tp .sd-lab, .gdc-bar-wrap .sd-lab, .sd-stw .sd-lab { white-space: normal; font-size: 0.85rem; line-height: 1.1; }
   .study-steps .sd .sd-guided .sd-ico { display: none; }
   .study-steps .sd .sd-go { padding: 0 0.7rem; margin-right: 0.4rem; }
 }
 /* The three tools take the room their names need (at least a common width); Guided takes the rest. */
-.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 0 0 auto; width: 196px; min-width: max-content; }
-@media (max-width: 1400px) { .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { width: 150px; } }
+.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-stw { flex: 0 0 auto; width: 196px; min-width: max-content; }
+@media (max-width: 1400px) { .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-stw { width: 150px; } }
 .sd-txt { flex: 1 1 auto; }
 @media (max-width: 760px) {
-  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp { flex: 1 1 0; width: auto; min-width: 0; }
+  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-stw { flex: 1 1 0; width: auto; min-width: 0; }
 }
 /* v8.23.0: Guided is gone: Shape, Word study, Teaching point, Wrap up (and Fixes) share the row. */
 .sd-wrap { --sd-c: #2e8b57; }
 .sd-fix { --sd-c: #c792ea; }
-.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix { flex: 1 1 0; width: auto; min-width: 0; }
+.study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix, .study-steps .sd .sd-stw { flex: 1 1 0; width: auto; min-width: 0; }
 @media (max-width: 760px) {
   .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix { order: 3; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
   .sd-wrap .sd-sub, .sd-fix .sd-sub { display: none; }
@@ -7149,3 +7150,35 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 :root [data-ctl="alarm-clear"][data-ctl][data-ctl] { background: transparent !important; color: var(--ctl-stop) !important; border: 2px solid var(--ctl-stop) !important; font-weight: 700; }
 [data-ctl] * { color: inherit !important; }
 .cs-st-pill[data-ctl] .sd-sub { opacity: 0.85; }
+/* v8.31.0: Shape: "Your writing here" (Main point, In one sentence) */
+.shape-write:empty { display: none; }
+.shape-write { margin: 0.5rem 0 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border, #334); border-left: 4px solid var(--ctl-pause, #ffb300); border-radius: 10px; background: rgba(255,179,0,0.06); }
+.shape-write-h { font-weight: 700; margin-bottom: 0.35rem; }
+.shape-write-n { font-weight: 400; color: var(--text-dim, #9aa4b8); font-size: 0.9em; margin-left: 0.3rem; }
+.shape-wr { margin: 0.3rem 0; line-height: 1.45; }
+.shape-wr.is-done { color: var(--text-dim, #9aa4b8); }
+.shape-wr-ok { color: var(--ctl-start, #2ecc71); font-weight: 700; }
+.shape-wr-t { font-style: italic; }
+.shape-wr-go { min-height: 32px; padding: 0.1rem 0.6rem; border-radius: 8px; }
+
+/* v8.31.0: Still to write */
+.sd-stw.stw-has .sd-sub { color: var(--ctl-pause, #ffb300); font-weight: 600; }
+.stw-panel { max-width: 720px; }
+.stw-intro, .stw-empty { margin: 0.2rem 0 0.8rem; opacity: 0.9; }
+.stw-all { color: #8fd694; font-weight: 600; }
+.stw-group { margin: 0 0 1rem; }
+.stw-gh { font-weight: 700; font-size: 1.02rem; padding-left: 0.5rem; border-left: 4px solid var(--ctl-pause, #ffb300); }
+.stw-t-center .stw-gh { border-left-color: #ef5350; }
+.stw-t-chapter .stw-gh { border-left-color: #f0a868; }
+.stw-t-unsorted .stw-gh, .stw-done .stw-gh { border-left-color: #8fd694; }
+.stw-hint { font-size: 0.85rem; opacity: 0.75; margin: 0.15rem 0 0.4rem 0.75rem; }
+.stw-list { margin: 0; padding-left: 2rem; }
+.stw-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border, #334); }
+.stw-main { flex: 1 1 auto; min-width: 0; }
+.stw-place { font-size: 0.85rem; opacity: 0.75; }
+.stw-need { display: block; font-size: 0.85rem; color: var(--ctl-pause, #ffb300); }
+.stw-btns { display: flex; gap: 0.35rem; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+.stw-btns button { white-space: nowrap; }
+.stw-row-done { opacity: 0.7; }
+.stw-ok { color: #8fd694; font-weight: 700; }
+.stw-go { background: var(--ctl-start, #2ecc71); color: #0b1a10; font-weight: 700; }

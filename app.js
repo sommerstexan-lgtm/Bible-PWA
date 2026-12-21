@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.30.3';
+const APP_VERSION = '8.31.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8522,7 +8522,9 @@ function wsMountPanel(cmp, panel, ctx) {
       if (add) add.onclick = async () => {
         const chosen = review.filter((c) => c.on);
         const now = new Date().toISOString();
-        chosen.forEach((c) => items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: c.text, scope: c.scope, tag: '', why: c.whyBy ? '' : c.why || '', whyBy: c.whyBy || undefined, split: !!c.whyBy || !c.why, from: c.line, createdAt: now }, wsMatchOf(c.text))));
+        // v8.31.0: checked again as they are added, in case one was kept meanwhile (in Shape, say).
+        chosen.filter((c) => { const mm = wsMatchOf(c.text); return !items.some((x) => wsSameMatch(x, mm) && wsScopeKey(x.scope) === wsScopeKey(c.scope)); })
+          .forEach((c) => items.push(Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: c.text, scope: c.scope, tag: '', why: c.whyBy ? '' : c.why || '', whyBy: c.whyBy || undefined, split: !!c.whyBy || !c.why, from: c.line, createdAt: now }, wsMatchOf(c.text))));
         review = null;
         await save();
         paint();
@@ -9488,7 +9490,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (opts.studyOverlay ? ' <button type="button" id="shape-brackets" class="shape-back" title="Put each section’s outline line in its first verse note, with the verse range, so the sections are bracketed in the verses">📑 Section brackets in the verses</button>' : '') +
         '<p class="shape-hint shape-resumed" hidden>Picked up where you left off. <button type="button" class="shape-fresh">↺ Start fresh</button></p>' +
         '<p class="shape-hint">Tap a section to see it beside its partner.' + (hasSubs ? ' Tap ▸ parts to open the parts inside a section.' : '') +
-          ' <button type="button" class="shape-wsall" title="Every word in this chapter\'s word study, pair by pair">Word study · all words</button></p>' +
+          ' <button type="button" class="shape-wsall" title="Every word in this chapter\'s word study, pair by pair">Word study · all words</button>' +
+          (opts.studyOverlay && chapterStudy ? ' <button type="button" class="shape-stw" title="Every word study still needing a note, most important first">📋 Still to write</button>' : '') + '</p>' +
         '<div class="lens-bar shape-lens-bar"></div>' +
         shapeLadderHtml(shape, { subsFor }) +
         '<div id="shape-compare"></div>' +
@@ -9551,6 +9554,43 @@ async function openStructureShape(book, chapterNum, opts = {}) {
       '<button type="button" class="shape-go" data-label="' + escapeHtml(el.label) + '" data-go="' + escapeHtml(String(vv[0] ? vv[0].number : 1)) + '">Go to ' + escapeHtml(el.label) + (opts.studyOverlay ? ' in Chapter study' : ' in the text') + '</button>' +
     '</div>';
   };
+  // v8.31.0: "Your writing here": each section's Main point and the pair's In one sentence, the
+  // boxes Guided used to remind you of. Written: a check mark and its first words. Not yet: write it.
+  // Either opens the box in its place in Chapter study, with Back to Shape.
+  const shapeWriteStrip = async (host, labels) => {
+    if (!host) return;
+    const m = await commentaryModel(book.id, chapterNum).catch(() => null);
+    if (!m || !m.s || !host.isConnected) return;
+    const first = (t) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > 110 ? x.slice(0, 110).replace(/\s+\S*$/, '') + '…' : x; };
+    const rows = [];
+    labels.forEach((l) => {
+      const x = m.sections.find((z) => z.label === l);
+      if (x) rows.push({ lab: l, box: 'Main point', text: (x.answers.find((y) => y.i === 0) || {}).text || '', go: { kind: 'el', ei: Number(x.id.slice(3)), pis: [0] } });
+    });
+    if (labels.length === 2) {
+      const want = labels.slice().sort().join('|');
+      const pr = m.pairs.find((z) => z.sects.map((q) => q.label).sort().join('|') === want);
+      if (pr) rows.push({ lab: labels.join(' / '), box: 'In one sentence', text: (pr.answers.find((y) => y.i === 3) || {}).text || '', go: { kind: 'group', gi: Number(pr.id.slice(4)), pis: [3] } });
+    }
+    if (!rows.length) return;
+    const has = (r) => !!String(r.text).trim();
+    const done = rows.filter(has).length;
+    host.innerHTML = '<div class="shape-write-h">✍ Your writing here <span class="shape-write-n">' + done + ' of ' + rows.length + ' written</span></div>' +
+      rows.map((r, i) => '<div class="shape-wr' + (has(r) ? ' is-done' : '') + '"><b>' + escapeHtml(r.lab) + '</b> · ' + escapeHtml(r.box) + ' — ' +
+        (has(r)
+          ? '<span class="shape-wr-ok">✓</span> <span class="shape-wr-t">' + escapeHtml(first(r.text)) + '</span> <button type="button" class="shape-wr-go" data-i="' + i + '">Edit</button>'
+          : '<button type="button" class="shape-wr-go tp-gap" data-i="' + i + '">not yet — write it ›</button>') + '</div>').join('');
+    $$('.shape-wr-go', host).forEach((b) => {
+      b.onclick = async () => {
+        const r = rows[Number(b.dataset.i)];
+        if (!opts.studyOverlay || !opts.studyOverlay.isConnected) { showAppStatus('Open Shape from Chapter study to write ' + r.lab + ' · ' + r.box + ' here.', 'info'); return; }
+        try { setShapePlace(userKey, snapshot()); } catch (_) {}
+        closeOverlay(ov);
+        await gdcGo(opts.studyOverlay, { go: r.go, back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '◆ Back to Shape' });
+        showAppStatus('Write ' + r.lab + ' · ' + r.box + ', then tap ◆ Back to Shape.', 'info');
+      };
+    });
+  };
   const pick = (i, noScroll) => {
     wsOverviewOn = false;
     $$('.shape-row', ov).forEach((b) => b.classList.remove('shape-on', 'shape-partner'));
@@ -9584,6 +9624,14 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
     }
     cmp.innerHTML = html;
+    // v8.31.0: what you still have to write for these sections, right under the heading.
+    const subHead = cmp.querySelector('.shape-sub');
+    if (subHead) {
+      subHead.insertAdjacentHTML('afterend', '<div class="shape-write"></div>');
+      const labs = row.isCenter || partnerPos < 0 ? [row.el.label]
+        : [row, shape.rows[partnerPos]].sort((x, y) => x.index - y.index).map((r) => r.el.label);
+      shapeWriteStrip(cmp.querySelector('.shape-write'), labs);
+    }
     cmp._wsOffer = null; // v7.59.1: set again below for this view's own pair or section
     $$('.shape-vtext[data-keep]', cmp).forEach((sp) => {
       const n = Number(sp.dataset.n);
@@ -9713,6 +9761,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
   };
   window.addEventListener('lens-changed', onLens);
   $$('.shape-wsall', ov).forEach((b) => { b.onclick = () => showWsOverview(); });
+  $$('.shape-stw', ov).forEach((b) => { b.onclick = () => openStillToWrite(opts.studyOverlay); });
   // v7.7.0: open / close a section's parts; tap a part to read it.
   $$('.shape-subtoggle', ov).forEach((t) => {
     t.onclick = () => {
@@ -25701,6 +25750,138 @@ function wsgModel(ctx) {
   const items = groups.reduce((a, g) => a.concat(g.items), []);
   return { units, groups, items, done: items.filter((x) => !x.needs.length).length };
 }
+// ----- v8.31.0: Still to write -----
+// Every word in your word study that still needs a note, on one screen, most important first. The
+// order follows the passage's own shape: the center carries the writer's point, the whole-chapter
+// words carry it through, the outer frame opens and closes it, then each pair inward. In each
+// group a word found in more sections, then used more often, comes first (the writer's emphasis).
+// Words not yet sorted Key or Just counted come last, with both choices on the row.
+const STW_TIERS = {
+  center: { h: 'The center — the writer’s main point', hint: 'A gap here leaves your teaching point without its support.' },
+  chapter: { h: 'The whole chapter — its leading words', hint: 'How the writer carries the theme from section to section.' },
+  frame: { h: 'The outer frame', hint: 'Where the writer opens the theme and where it is resolved.' },
+  pair: { h: 'The pairs, working inward', hint: 'The words that tie each pair, toward the center.' },
+  unsorted: { h: 'Not sorted yet', hint: 'Key words get notes; Just counted words stay marked and ask for none.' },
+};
+// [{ it, tier, rank, place, secs, hits }] in order, and the model it came from.
+function stwList(ctx) {
+  const m = wsgModel(ctx);
+  const els = (ctx.s && ctx.s.elements) || [];
+  const at = (u) => Math.min(...u.els.map((el) => els.indexOf(el)).filter((i) => i >= 0), 1e9);
+  const outer = m.units.filter((u) => !u.center).map((u) => ({ u, at: at(u) })).sort((a, b) => a.at - b.at).map((x) => x.u);
+  const rows = [];
+  m.groups.forEach((g) => g.items.forEach((it) => {
+    if (!it.needs.length) return;
+    let tier, rank;
+    if (!g.unit) { tier = 'chapter'; rank = 1; }
+    else if (g.unit.center) { tier = 'center'; rank = 0; }
+    else { const k = outer.indexOf(g.unit); tier = k === 0 ? 'frame' : 'pair'; rank = 2 + Math.max(0, k); }
+    const per = (it.w && it.w.per) || [];
+    const secs = per.filter((x) => x.hits && x.hits.length).length;
+    const hits = per.reduce((a, x) => a + ((x.hits && x.hits.length) || 0), 0);
+    const unsorted = !wsRanked(it.e);
+    rows.push({ it, tier: unsorted ? 'unsorted' : tier, home: tier, rank: (unsorted ? 100 : 0) + rank, secs, hits,
+      place: g.unit ? g.unit.els.map((e) => e.label).join(' / ') + (g.unit.center ? ' (center)' : '') : 'whole chapter' });
+  }));
+  rows.sort((a, b) => a.rank - b.rank || b.secs - a.secs || b.hits - a.hits || String(a.it.e.text).localeCompare(String(b.it.e.text)));
+  return { rows, model: m };
+}
+// What it still needs, said for its place: a pair's why is why it matters in the two sections.
+function stwNeedText(it) {
+  const sc = (it.e && it.e.scope) || {};
+  if (sc.type !== 'pair' && sc.type !== 'sect') return wsgNeedText(it.needs);
+  const secs = it.needs.filter(Boolean);
+  const why = it.needs.includes('') ? (sc.type === 'pair' ? 'why it matters in ' + (sc.labels || []).join(' and ') : 'why it matters in ' + sc.label) : '';
+  return 'needs ' + [secs.length ? 'a note for ' + secs.join(', ') : '', why].filter(Boolean).join(' and ');
+}
+// The words that were on the list and are done now (this chapter, since the list was first opened).
+let stwSeen = { key: '', ids: new Set() };
+// The count for the button: words still needing a note ('' when none are kept).
+async function stwCount(overlay) {
+  const ctx = await wsgContext(overlay).catch(() => null);
+  if (!ctx) return null;
+  return stwList(ctx).rows.length;
+}
+async function openStillToWrite(overlay, opts = {}) {
+  overlay = overlay || chapterStudyOverlayEl();
+  if (!overlay || !chapterStudy) return;
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const ctx = await wsgContext(overlay);
+  if (!ctx) return;
+  document.querySelectorAll('.stw-overlay').forEach((o) => o.remove());
+  if (stwSeen.key !== ctx.key) stwSeen = { key: ctx.key, ids: new Set() };
+  const ov = document.createElement('div');
+  ov.className = 'overlay center stw-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel stw-panel"><div class="gdc-head"><h2 class="gdc-title">📋 Still to write · ' + escapeHtml(chapterStudyTitle().trim()) + '</h2>' +
+    '<span class="gdc-count stw-count"></span>' +
+    (opts.back ? '<button type="button" class="win-back stw-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
+    '<button type="button" class="close gdc-close stw-close" aria-label="Close">×</button></div>' +
+    '<div class="gdc-body stw-body"></div></div>';
+  document.body.appendChild(ov);
+  const body = $('.stw-body', ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  $('.stw-close', ov).onclick = close;
+  const bk = $('.stw-back', ov);
+  if (bk) bk.onclick = () => { close(); opts.back(); };
+  const paint = async () => {
+    const c = await wsgContext(overlay);
+    if (!c || c.key !== ctx.key || !ov.isConnected) return;
+    const { rows, model } = stwList(c);
+    const done = model.items.filter((x) => !x.needs.length && stwSeen.ids.has(x.e.id));
+    rows.forEach((r) => stwSeen.ids.add(r.it.e.id));
+    $('.stw-count', ov).textContent = model.items.length ? model.done + ' of ' + model.items.length + ' done' : '';
+    let html = '';
+    if (!model.items.length) html = '<p class="stw-empty">No words kept yet. Open <b>Word study</b> and keep the words the text points to; this list then shows the ones still needing a note.</p>';
+    else if (!rows.length) html = '<p class="stw-empty stw-all">✓ Every word you kept has its notes. Next: the one point the chapter teaches.</p>';
+    else html = '<p class="stw-intro">Most important first: the center, then the whole chapter’s words, the outer frame, and each pair inward. In each group, words in more sections and used more often come first. Tap <b>Go</b> to write it; <b>◆ Back to list</b> brings you here.</p>';
+    let tier = '', n = 0;
+    rows.forEach((r) => {
+      if (r.tier !== tier) {
+        if (tier) html += '</ol></section>';
+        tier = r.tier;
+        const t = STW_TIERS[tier];
+        html += '<section class="stw-group stw-t-' + tier + '"><div class="stw-gh">' + escapeHtml(t.h) + '</div><div class="stw-hint">' + escapeHtml(t.hint) + '</div><ol class="stw-list" start="' + (n + 1) + '">';
+      }
+      n++;
+      const e = r.it.e;
+      html += '<li class="stw-row" data-id="' + attrEsc(e.id) + '">' +
+        '<div class="stw-main"><b class="stw-word">' + escapeHtml(e.text) + '</b> <span class="stw-place">' + escapeHtml(r.place) +
+          '</span>' +
+          '<span class="stw-need">' + escapeHtml(stwNeedText(r.it)) + (r.secs ? ' · in ' + r.secs + (r.secs === 1 ? ' section' : ' sections') : '') + (r.hits > 1 ? ', ' + r.hits + '×' : '') + '</span></div>' +
+        '<span class="stw-btns">' + (r.tier === 'unsorted' ? '<button type="button" class="stw-key" title="A key word: it gets your notes">🔑 Key</button><button type="button" class="stw-count-it" title="Keep it counted and marked, with no notes">Just count it</button>' : '') +
+        '<button type="button" class="gdc-go stw-go">Go ›</button></span></li>';
+    });
+    if (tier) html += '</ol></section>';
+    if (done.length) html += '<section class="stw-group stw-done"><div class="stw-gh">✓ Finished since you opened this list</div><ul class="stw-list">' +
+      done.map((x) => '<li class="stw-row stw-row-done"><span class="stw-main"><b class="stw-word">' + escapeHtml(x.e.text) + '</b> <span class="stw-place">' + escapeHtml(wsScopeName(x.e.scope)) + '</span></span><span class="stw-ok">✓</span></li>').join('') + '</ul></section>';
+    const top = body.scrollTop;
+    body.innerHTML = html;
+    body.scrollTop = top;
+    const rowOf = (b) => rows.find((r) => r.it.e.id === b.closest('.stw-row').dataset.id);
+    $$('.stw-go', body).forEach((b) => { b.onclick = () => {
+      const r = rowOf(b);
+      if (!r) return;
+      const lab = r.it.needs.find(Boolean) || '';
+      close();
+      openWordStudyGuide(overlay, { id: r.it.e.id, label: lab, why: !lab, back: () => openStillToWrite(overlay, opts), backLabel: '◆ Back to list' });
+    }; });
+    const setRank = async (b, rank) => {
+      const r = rowOf(b);
+      if (!r) return;
+      const list = await wsLoad(c.book.id, c.chapter);
+      const x = list.find((y) => y.id === r.it.e.id);
+      if (!x) return;
+      x.rank = rank;
+      await wsSave(c.book.id, c.chapter, list);
+      showAppStatus(rank === 'key' ? '“' + x.text + '” is a key word.' : '“' + x.text + '” is counted; it needs no notes.', 'done');
+      paint();
+    };
+    $$('.stw-key', body).forEach((b) => { b.onclick = () => setRank(b, 'key'); });
+    $$('.stw-count-it', body).forEach((b) => { b.onclick = () => setRank(b, 'count'); });
+  };
+  await paint();
+}
 let wsgOv = null;
 async function openWordStudyGuide(overlay, opts = {}) {
   overlay = overlay || chapterStudyOverlayEl();
@@ -25983,7 +26164,19 @@ async function openWordStudyGuide(overlay, opts = {}) {
         const word = b.dataset.w;
         const sc = g.unit.els.length === 2 ? { type: 'pair', labels: g.unit.els.map((e) => e.label) } : { type: 'sect', label: g.unit.els[0].label };
         const list = await wsLoad(ctx.book.id, ctx.chapter);
-        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', split: true, rank: 'key', createdAt: new Date().toISOString() }, wsMatchOf(word));
+        // v8.31.0: one word, one entry. Kept already for this pair (in Shape or here)? Open that one,
+        // with its notes, and make it a key word; never a second copy with empty notes.
+        const match = wsMatchOf(word);
+        const had = list.find((x) => wsSameMatch(x, match) && wsScopeKey(x.scope) === wsScopeKey(sc));
+        if (had) {
+          if (had.rank !== 'key') { had.rank = 'key'; delete had.rankAuto; }
+          st.open = had.id; st.removed = null; st.scrollTo = had.id;
+          wsgPlace(key, { open: had.id });
+          await wsSave(ctx.book.id, ctx.chapter, list);
+          showAppStatus('“' + word + '” is already in your word study for ' + wsScopeName(sc) + ' (with its notes). Opened it as a key word.', 'info');
+          return;
+        }
+        const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text: word, scope: sc, tag: '', why: '', split: true, rank: 'key', createdAt: new Date().toISOString() }, match);
         list.push(e);
         st.open = e.id;
         st.removed = null;
@@ -26033,7 +26226,8 @@ async function openWordStudyGuide(overlay, opts = {}) {
       // v8.4.1: opened for one section (the note it is missing): go to that box, cursor in it.
       const lab = st.focusLabel;
       st.focusLabel = '';
-      const box = lab && row && row.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(lab) + '"]');
+      // v8.31.0: o.why (from Still to write): the box for why it matters across the chapter.
+      const box = lab && row && row.querySelector('textarea.ws-ed-why[data-f="' + (lab === '\u0000why' ? '' : CSS.escape(lab)) + '"]');
       if (box) {
         body.scrollTop += box.getBoundingClientRect().top - body.getBoundingClientRect().top - 60;
         try { box.focus({ preventScroll: true }); } catch (_) {}
@@ -26072,7 +26266,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     paint(st.open);
   };
   ov._go = (o) => {
-    st.focusLabel = (o && o.label) || '';
+    st.focusLabel = (o && o.label) || (o && o.why ? '\u0000why' : '');
     if (o && o.id) { st.open = o.id; wsgPlace(key, { open: o.id }); paint(o.id); return; }
     if (o && o.unit && o.first && st.model) {
       // The first word in this pair that still needs a note (Just counted words need none).
@@ -30172,6 +30366,7 @@ const SD_ICON = {
   guided: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
   shape: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M7 9.5h10M10 14h4M7 18.5h10"/></svg>',
   ws: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5-14 5 14M5 14h6"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M21 12v7"/></svg>',
+  stw: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9zM8.5 11h7M8.5 15h4.5"/></svg>',
   tp: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
 };
 // Keep the Steps line and an open checklist current: typing in a box, word notes, Repeats.
@@ -30220,6 +30415,7 @@ function renderStudySteps(overlay) {
     let html = '<div class="sd">' +
       (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +
       tile('ws', 'cs-ws-btn', 'Word study', sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: shared words, finding key words, your notes') +
+      tile('stw', 'cs-stw-btn', 'Still to write', 'Word notes not written yet', 'Every word study still needing a note, most important first; Go takes you to its box') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
       '<button type="button" class="sd-tile sd-wrap gdc-bar-wrap" title="' + (wrapped ? 'Save again to General Notes' : 'Save what you have written to General Notes and move on') + '">' +
         '<span class="sd-txt"><span class="sd-lab">' + (wrapped ? '✅ Update note' : '✅ Wrap up') + '</span><span class="sd-sub">' + (wrapped ? 'wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · save again' : 'save to General Notes') + '</span></span></button>' +
@@ -30243,6 +30439,17 @@ function renderStudySteps(overlay) {
     if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
     const csWs = box.querySelector('#cs-ws-btn');
     if (csWs) csWs.onclick = () => openWordStudyGuide(overlay);
+    // v8.31.0: Still to write, with its count.
+    const csStw = box.querySelector('#cs-stw-btn');
+    if (csStw) {
+      csStw.onclick = () => openStillToWrite(overlay);
+      stwCount(overlay).then((n) => {
+        const sb = csStw.querySelector('.sd-sub');
+        if (!sb || n == null || overlay._gdcTok !== tok) return;
+        sb.textContent = n ? n + ' word ' + (n === 1 ? 'note' : 'notes') + ' to write' : '✓ nothing left to write';
+        csStw.classList.toggle('stw-has', n > 0);
+      }).catch(() => {});
+    }
     const csTp = box.querySelector('#cs-tp-btn');
     if (csTp) csTp.onclick = () => openTeachingPoint(overlay);
     const fxb = box.querySelector('#cs-fixes-btn');

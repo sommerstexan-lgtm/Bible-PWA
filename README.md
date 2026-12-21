@@ -1,3 +1,19 @@
+## New in 8.31.0 — what still needs writing, back where you study; one word, one entry; Still to write
+
+- **📋 Still to write** — a new button in Chapter study's row (with how many word notes are left) and in Shape. It opens one screen listing every word study still needing a note, most important first:
+  1. **The center**: the writer's main point, so a gap here leaves your teaching point unsupported.
+  2. **The whole chapter's leading words**: how the theme is carried from section to section.
+  3. **The outer frame**: where the theme opens and where it is resolved.
+  4. **The pairs, working inward** toward the center.
+  5. **Not sorted yet**: words not marked Key or Just counted, with both choices right on the row.
+  In each group, a word found in more sections, then used more often, comes first. Just counted words never appear. **Go ›** opens the word in Word study with the cursor in the empty box and **◆ Back to list** at the top. Words you finish move to "✓ Finished since you opened this list".
+
+- **Shape shows "✍ Your writing here"** under each pair or section: each section's **Main point** and the pair's **In one sentence**, the boxes Guided used to remind you of before it was removed in 8.23.0 (since then only Teaching point listed them). Written: ✓ and its first words, with Edit. Not yet: **write it ›** in amber. Either opens the box in its place in Chapter study, with ◆ Back to Shape, and the count updates when you come back.
+- **One word, one word study entry.** Shape and Word study share one list, so a word kept for a pair in either place is the same entry, with the same notes. Two ways of keeping could still make a second copy; both now open the one you have:
+  - Word study's 🔑 Keep as a key word (under each pair) opens the word you already kept, with its notes, and makes it a key word.
+  - Bring in from notes checks again as it adds, in case you kept the word meanwhile.
+- A new check (checks/study-rules.js) guards all three on every push.
+
 ## New in 8.30.3 — the study time card where you will see it
 
 - The "Studying Ezra 4?" card now appears in the center of the screen, larger, with one soft green pulse. No dimming and no lock: the rest of the screen stays usable.

@@ -8,6 +8,7 @@ run node checks/guided-counts.js
 run node checks/half-verses.js
 run node checks/writing-check.mjs
 run node checks/highlight-rules.js
+run node checks/study-rules.js
 run node checks/highlight-engine.mjs
 run node checks/highlight-browser.js
 run node checks/study-time-browser.js
