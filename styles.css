@@ -4679,6 +4679,8 @@ button.ctk-verse { display: inline; min-height: 0; min-width: 0; padding: 0 0.35
 .struct-sub { margin: 0 0 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,0.02); }
 .struct-sub > summary { cursor: pointer; padding: 0.55rem 0.6rem; min-height: 44px; line-height: 1.35; font-size: 0.95rem; list-style-position: inside; }
 .struct-sub[open] > summary { border-bottom: 1px solid var(--border); }
+.struct-sub > .cs-box { margin: 0 0.6rem; }
+.struct-sub > .cs-box:last-child { margin-bottom: 0.6rem; }
 .struct-sub > .sn-q-label, .struct-sub > textarea { margin-left: 0.6rem; margin-right: 0.6rem; width: calc(100% - 1.2rem); }
 .struct-sub > textarea:last-child { margin-bottom: 0.6rem; }
 .struct-sub-range { color: var(--text-dim); font-weight: 600; }
@@ -7193,3 +7195,20 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .stw-row-done { opacity: 0.7; }
 .stw-ok { color: #8fd694; font-weight: 700; }
 .stw-go { background: var(--ctl-start, #2ecc71); color: #0b1a10; font-weight: 700; }
+
+/* v8.34.0: one box at a time. A box opened from Shape, Still to write, Word study, Fixes … is shown
+   alone on its card (its verses and word study kept), under a bar that says where you came from and
+   what you came for. */
+#cs-body.cs-focus .cs-focus-hide { display: none !important; }
+#cs-body.cs-focus .cs-focus-on.struct-el, #cs-body.cs-focus .cs-focus-on.struct-group { border-color: #f4c430 !important; }
+.cs-focus-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem;
+  margin: 0 0 0.6rem; padding: 0.45rem 0.7rem; background: #1d2438; border: 2px solid #f4c430; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+.cs-focus-txt { flex: 1 1 22rem; min-width: 0; }
+.cs-focus-from { color: var(--text-dim); font-size: 0.9rem; }
+.cs-focus-from b { color: var(--text); }
+.cs-focus-what { font-weight: 700; font-size: 1.1rem; color: #f4c430; }
+.cs-focus-q { color: var(--text); }
+@media (min-width: 900px) { .cs-focus-bar { margin-right: 7.5rem; } }
+.cs-focus-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.cs-focus-btns button { min-height: 40px; padding: 0 0.9rem; border-radius: 8px; font-weight: 600; }
+.cs-focus-back { background: #f4c430; color: #111; border: none; }

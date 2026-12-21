@@ -1,3 +1,10 @@
+## New in 8.34.0 — one box at a time, and where you came from
+
+- When Shape's **not yet — write it ›**, Still to write, Word study, Fixes, Check your writing or Guided opens a box, Chapter study now shows **only that box**: its card's verses (with Listen) and word study, and the one box to write in. Other cards (B / B′ under A / A′) and the card's other boxes are put away.
+- A gold bar at the top stays in view as you scroll: **"You came from Shape to write one box: A / A′ together · In one sentence"**, with **◆ Back to Shape** and **Show the whole page**. The Back button no longer floats over the verses.
+- Going to a word's note from a list does the same: that card's word study, alone.
+- A place letter (A, B′, A/A′ …) or Clear place shows the whole page again.
+
 ## New in 8.33.0 — the first sister on the left
 
 - Word study's pair compare ("A and A′ side by side") now always puts the **first sister on the left and her prime on the right**, whichever card you open it from. On the A′ card it used to show A′ first.

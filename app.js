@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.33.0';
+const APP_VERSION = '8.34.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -24811,8 +24811,9 @@ async function paintChapterStudyBody(overlay) {
       const gateRaw = csGateFor(overlay, s, partNotes);
       const gate = (...a) => { gateArgs = a; return gateRaw(...a); };
       let gateArgs = null;
-      const gated = (reason, val, inner) => (!reason || String(val || '').trim() ? inner
-        : '<div class="cs-gated" data-gate="' + attrEsc(JSON.stringify(gateArgs)) + '">' + inner + '<p class="cs-gate-note">⏳ ' + escapeHtml(reason) + ' <button type="button" class="cs-gate-open">Write it now anyway</button></p></div>');
+      // v8.34.0: every box (its question and its answer) in one wrapper, so a box can be shown alone.
+      const gated = (reason, val, inner) => '<div class="cs-box">' + (!reason || String(val || '').trim() ? inner
+        : '<div class="cs-gated" data-gate="' + attrEsc(JSON.stringify(gateArgs)) + '">' + inner + '<p class="cs-gate-note">⏳ ' + escapeHtml(reason) + ' <button type="button" class="cs-gate-open">Write it now anyway</button></p></div>') + '</div>';
       const wsBook = chapterStudyBook();
       const wsKeptNow = wsBook ? await wsLoad(wsBook.id, chapterStudy.chapter) : [];
       // v7.71.0: once a word you keep has its own note for this section, that is the word study;
@@ -24939,7 +24940,7 @@ async function paintChapterStudyBody(overlay) {
           const vh = gdcFocusVersesHtml(overlay, ta);
           if (!vh) return;
           const lab = ta.previousElementSibling && ta.previousElementSibling.classList.contains('sn-q-label') ? ta.previousElementSibling : ta;
-          const at = lab.closest('.cs-gated') || lab;
+          const at = lab.closest('.cs-box') || lab.closest('.cs-gated') || lab;
           at.insertAdjacentHTML('beforebegin', vh.replace('<details class="gfx-vbox" open>', '<details class="gfx-vbox cs-card-verses"' + (vOpen ? ' open' : '') + '>'));
         });
         body.querySelectorAll('.cs-card-verses').forEach((dv) => dv.addEventListener('toggle', () => { try { localStorage.setItem('kjv-cs-verses-open', dv.open ? '1' : '0'); } catch (_) {} }));
@@ -29095,19 +29096,95 @@ function gdcReturnWatch(overlay) {
 // v8.23.0: a box opened from Shape, Word study, Fixes or Check your writing: the box itself, on its
 // card, with one button back to where you came from.
 function gdcLandBack(overlay, ta, back, label) {
+  csFocusBox(overlay, ta, back, label);
   gdcLand(overlay, ta);
   document.querySelectorAll('.gdc-land-back').forEach((x) => x.remove());
-  if (!back) return;
+  // v8.34.0: shown alone, the way back is in the bar at the top, not over the verses.
+  if (!back || ta.closest('#cs-body.cs-focus')) return;
+  gdcBackPill(overlay, back, label);
+}
+function gdcBackPill(overlay, back, label) {
+  document.querySelectorAll('.gdc-land-back').forEach((x) => x.remove());
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'gdc-read-back gdc-land-back';
   b.textContent = label || '← Back';
   b.onmousedown = (e) => e.preventDefault();
-  b.onclick = async () => { b.remove(); try { await flushStructureAnalysis(overlay); } catch (_) {} back(); };
+  b.onclick = async () => { b.remove(); try { await flushStructureAnalysis(overlay); } catch (_) {} csFocusClear(overlay); back(); };
   document.body.appendChild(b);
   // Gone when Chapter study closes, or after a while once you are writing.
   const t = setInterval(() => { if (!b.isConnected || !overlay.isConnected) { clearInterval(t); b.remove(); } }, 1000);
 }
+// v8.34.0: a box opened from somewhere (Shape, Still to write, Word study, Fixes, Check your writing,
+// Guided) is shown alone: its card's verses and word study, and that one box. Every other card (B / B′
+// below A / A′) and every other box on its card is put away, and a bar at the top says where you came
+// from and what you came for, with the way back. "Show the whole page" (or a place letter) brings back
+// the rest. Nothing is taken out of the page: the boxes are only hidden, so saving works as before.
+function csFocusOrigin(label) {
+  const t = String(label || '').replace(/^[^A-Za-z]+/, '').replace(/^Back to\s+/i, '').trim();
+  if (!t) return '';
+  return /^list$/i.test(t) ? 'Still to write' : t.charAt(0).toUpperCase() + t.slice(1);
+}
+function csFocusClear(overlay, keepBar) {
+  const body = overlay && overlay.querySelector('#cs-body');
+  if (!body) return;
+  body.classList.remove('cs-focus');
+  body.querySelectorAll('.cs-focus-hide').forEach((x) => x.classList.remove('cs-focus-hide'));
+  body.querySelectorAll('.cs-focus-on').forEach((x) => x.classList.remove('cs-focus-on'));
+  if (!keepBar) body.querySelectorAll('.cs-focus-bar').forEach((x) => x.remove());
+}
+function csFocusBox(overlay, ta, back, label, opts) {
+  opts = opts || {};
+  const body = overlay && overlay.querySelector('#cs-body');
+  if (!body || !ta || !body.contains(ta) || !(ta.classList.contains('cs-struct-answer') || ta.classList.contains('cs-ws-slot'))) return;
+  csFocusClear(overlay);
+  const card = gdcFocusCard(ta);
+  const box = ta.closest('.cs-box') || ta;
+  const where = gdcFocusWhere(ta) + (opts.what ? ' · ' + opts.what : '');
+  const q = opts.q != null ? opts.q : gdcNoCenterQ(gdcFocusQuestion(ta));
+  // Up from the box to the page: everything beside the way up is put away, except the headings of
+  // the cards on the way and, on the box's own card, its verses and its word study.
+  const keepOnCard = '.cs-card-verses, .gfx-vbox, .cs-ws-slot, .cs-ws-cmp-wrap, h3, summary';
+  for (let n = box; n && n !== body; n = n.parentElement) {
+    n.classList.add('cs-focus-on');
+    const par = n.parentElement;
+    if (!par) break;
+    [...par.children].forEach((sib) => {
+      if (sib === n || sib.matches('h3, summary')) return;
+      if (par === card && sib.matches(keepOnCard)) return;
+      sib.classList.add('cs-focus-hide');
+    });
+  }
+  body.classList.add('cs-focus');
+  const from = csFocusOrigin(label);
+  const bar = document.createElement('div');
+  bar.className = 'cs-focus-bar';
+  bar.innerHTML = '<div class="cs-focus-txt">' +
+    (from ? '<div class="cs-focus-from">You came from <b>' + escapeHtml(from) + '</b> to write one box:</div>' : '<div class="cs-focus-from">You are writing one box:</div>') +
+    '<div class="cs-focus-what">✍️ ' + escapeHtml(where) + (q ? ' · <span class="cs-focus-q">' + escapeHtml(q.replace(/\s+—.*$/, '').replace(/\?$/, '')) + '</span>' : '') + '</div></div>' +
+    '<div class="cs-focus-btns">' + (back ? '<button type="button" class="cs-focus-back">' + escapeHtml(label || '← Back') + '</button>' : '') +
+    '<button type="button" class="cs-focus-all" title="Show every card and box again">Show the whole page</button></div>';
+  body.insertBefore(bar, body.firstChild);
+  bar.querySelector('.cs-focus-all').onclick = () => {
+    csFocusClear(overlay);
+    if (back) gdcBackPill(overlay, back, label); // the whole page: the way back floats again
+    setTimeout(() => { if (ta.isConnected) ta.scrollIntoView({ block: 'center' }); }, 30);
+  };
+  const bb = bar.querySelector('.cs-focus-back');
+  if (bb) bb.onclick = async () => {
+    document.querySelectorAll('.gdc-land-back').forEach((x) => x.remove());
+    try { await flushStructureAnalysis(overlay); } catch (_) {}
+    csFocusClear(overlay);
+    back();
+  };
+}
+// A place letter (A, B′, A/A′ …) or Clear place: the whole page again.
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest && ev.target.closest('.cs-sect');
+  if (!b) return;
+  const ov = b.closest('.overlay');
+  if (ov && ov.querySelector('#cs-body.cs-focus')) csFocusClear(ov);
+}, true);
 // Reading a section in the reader: one button brings Chapter study back.
 function gdcReadBackButton(overlay) {
   document.querySelectorAll('.gdc-read-back').forEach((x) => x.remove());
@@ -29237,6 +29314,9 @@ async function gdcGo(overlay, it) {
       while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
       ctx.edit = { slot: sid, id: g.id, focus: true };
       csWsFill(overlay, ctx);
+      // v8.34.0: the word's note on its card, alone (the card's other boxes and cards put away).
+      const w = (ctx.kept || []).find((x) => x.id === g.id);
+      csFocusBox(overlay, slot, it.back, it.backLabel, { what: 'word study' + (w ? ': “' + w.text + '”' : ''), q: 'Write what this word shows in ' + g.label + '.' });
       setTimeout(() => {
         const ed = slot.querySelector('.cs-ws-ed') || slot;
         const ta = document.activeElement && slot.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement : null;
