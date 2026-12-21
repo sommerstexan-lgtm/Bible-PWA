@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.35.1';
+const APP_VERSION = '8.35.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -10128,7 +10128,22 @@ async function openShapeFromChapterStudy(overlay) {
     const el = overlay._csStruct.elements.find((e) => sectionVerses(book, chapterStudy.chapter, e.range).some((x) => Number(x.number) === v));
     if (el) label = el.label;
   }
+  // v8.35.2: the pair you are on is all written (or you are on none): Shape opens on the next pair
+  // still to write, in the same order as the tile's "next", and says so.
+  let toNext = '';
+  try {
+    const sx = liveStructDraft() || overlay._csStruct;
+    if (sx) {
+      const us = studyStepUnits(sx).filter((u) => u.groupIdx >= 0);
+      const ws = us.map((u) => studyUnitWriting(sx, u));
+      const hereI = us.findIndex((u) => u.els.some((e) => e.label === label));
+      const nextI = ws.findIndex((w) => w.done < w.total);
+      const hereDone = hereI < 0 || ws[hereI].done === ws[hereI].total;
+      if (nextI >= 0 && nextI !== hereI && hereDone && !part) { label = us[nextI].els[0].label; toNext = ws[nextI].name; }
+    }
+  } catch (_) {}
   await openStructureShape(book, chapterStudy.chapter, { focusLabel: label, focusPart: part, studyOverlay: overlay });
+  if (toNext) showAppStatus('Shape: next to write, ' + toNext + '.', 'info');
 }
 
 async function openBookStructure(book) {
@@ -30731,8 +30746,8 @@ function renderStudySteps(overlay) {
     const wNext = wUnits.find((w) => w.done < w.total);
     const shSub = !wUnits.length ? 'Pairs side by side'
       : !wNext ? '✓ all ' + wUnits.length + ' pairs written'
-      : wDone.length + ' of ' + wUnits.length + ' pairs written · next ' + wNext.name;
-    const shTitle = 'Each pair: both Main points and In one sentence\n' + wUnits.map((w) => (w.done === w.total ? '✓ ' : '○ ') + w.name + ' — ' + w.done + ' of ' + w.total + ' written').join('\n');
+      : wDone.length + ' of ' + wUnits.length + ' · next ' + wNext.name; // short, so it is not cut off
+    const shTitle = wDone.length + ' of ' + wUnits.length + ' pairs written. Tap to open Shape on ' + (wNext ? 'the next pair to write, ' + wNext.name : 'your place') + '.\nEach pair: both Main points and In one sentence\n' + wUnits.map((w) => (w.done === w.total ? '✓ ' : '○ ') + w.name + ' — ' + w.done + ' of ' + w.total + ' written').join('\n');
     const nFix = studyHasFixes();
     let html = '<div class="sd">' +
       (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +

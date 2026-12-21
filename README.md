@@ -1,3 +1,8 @@
+## New in 8.35.2 — the Shape tile opens on what is next
+
+- Tapping **Shape** in Chapter study opened Shape on the pair you were on, even when that pair was all written. Now, when the pair you are on is done, Shape opens on the **next pair still to write** (C / C′ after A / A′ and B / B′), and says "Shape: next to write, C / C′". A pair you are still writing opens as before.
+- The tile's line is shorter so it is no longer cut off: **"2 of 3 · next C / C′"** (hold the pointer on it for each pair's count).
+
 ## New in 8.35.1 — the Shape tile and Shape count the same thing
 
 - The Shape tile said "1 of 3 pairs read" while Shape said "3 of 3 written": one counted pairs in the chapter, the other the boxes of the pair on screen, and neither said so.
