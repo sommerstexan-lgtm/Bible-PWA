@@ -7,9 +7,10 @@
 //  2. What still needs writing is shown where you study: Shape's "Your writing here" lists each
 //     section's Main point and the pair's In one sentence (the boxes Guided used to remind you of),
 //     and opens the box in its place with Back to Shape.
-//  3. Still to write (Chapter study and Shape) lists every word note not yet written, most important
-//     first: the center, the whole chapter's words, the outer frame, the pairs inward, then words not
-//     yet sorted. Go opens the word's box in Word study with Back to list.
+//  3. Still to write (Chapter study and Shape) lists everything not yet written (word notes, places
+//     with no key words, Main points, In one sentence, the teaching point), most important first: the
+//     center, the whole chapter's words, the outer frame, the pairs inward, then words not yet sorted,
+//     the teaching point last. Go opens the box in its place with Back to list.
 //
 // Run:  node checks/study-rules.js     (exit code 1 when a rule breaks)
 const fs = require('fs');
@@ -35,16 +36,18 @@ if (!/'Main point'/.test(strip) || !/'In one sentence'/.test(strip)) bad.push('R
 if (!/gdcGo\(opts\.studyOverlay, \{ go: r\.go, back:/.test(strip)) bad.push('Rule 2: "Your writing here" must open the box in place with a way back to Shape.');
 
 // 3.
-const stw = (app.match(/function stwList\(ctx\)[\s\S]*?\n\}/) || [''])[0];
+const stw = (app.match(/async function stwList\(ctx\)[\s\S]*?\n\}/) || [''])[0];
 if (!stw) bad.push('Rule 3: Still to write is gone (stwList).');
 else {
-  if (!/g\.unit\.center\) \{ tier = 'center'; rank = 0;/.test(stw) || !/tier = 'chapter'; rank = 1;/.test(stw) || !/k === 0 \? 'frame' : 'pair'; rank = 2 \+/.test(stw))
+  if (!/u\.center\) return \{ tier: 'center', rank: 0 \}/.test(stw) || !/tier: 'chapter', rank: 1/.test(stw) || !/k === 0 \? 'frame' : 'pair', rank: 2 \+/.test(stw))
     bad.push('Rule 3: Still to write must rank the center first, then the whole chapter, the outer frame and the pairs inward.');
-  if (!/unsorted \? 100 : 0/.test(stw)) bad.push('Rule 3: words not yet sorted Key or Just counted go last in Still to write.');
-  if (!/b\.secs - a\.secs \|\| b\.hits - a\.hits/.test(stw)) bad.push('Rule 3: in each group, words in more sections and used more often come first.');
+  if (!/unsorted \? 100 : 0/.test(stw)) bad.push('Rule 3: words not yet sorted Key or Just counted go after the pairs.');
+  if (!/kind: 'tp', id: 'tp', tier: 'tp', rank: 1000/.test(stw)) bad.push('Rule 3: the teaching point is listed, last.');
+  if (!/STW_STEP\.main/.test(stw) || !/STW_STEP\.sentence/.test(stw) || !/STW_STEP\.keep/.test(stw)) bad.push('Rule 3: Still to write must list Main points, In one sentence and places with no key words, not only word notes.');
+  if (!/a\.rank - b\.rank \|\| a\.step - b\.step \|\| b\.secs - a\.secs \|\| b\.hits - a\.hits/.test(stw)) bad.push('Rule 3: in each place: key words, notes, Main point, In one sentence; words in more sections and used more often first.');
 }
-if (!/openWordStudyGuide\(overlay, \{ id: r\.it\.e\.id, label: lab, why: !lab, back: \(\) => openStillToWrite\(overlay, opts\), backLabel: '◆ Back to list' \}\)/.test(app))
-  bad.push('Rule 3: Go in Still to write must open the word in Word study at its box, with Back to list.');
+if (!/backLabel: '◆ Back to list'/.test(app) || !/openWordStudyGuide\(overlay, Object\.assign\(\{ id: r\.it\.e\.id, label: lab, why: !lab \}, back\)\)/.test(app) || !/gdcGo\(overlay, Object\.assign\(\{ go: r\.go \}, back\)\)/.test(app))
+  bad.push('Rule 3: Go in Still to write must open the box in its place, with Back to list.');
 if (!/id="cs-stw-btn"|'cs-stw-btn'/.test(app) || !/class="shape-stw"/.test(app)) bad.push('Rule 3: the Still to write button must be in Chapter study and in Shape.');
 
 if (bad.length) {
@@ -52,4 +55,4 @@ if (bad.length) {
   bad.forEach((b) => console.log('  ' + b));
   process.exit(1);
 }
-console.log('ok: one word, one word study entry (every way of keeping checks first); Shape shows what still needs writing; Still to write lists word notes, most important first');
+console.log('ok: one word, one word study entry (every way of keeping checks first); Shape shows what still needs writing; Still to write lists all your writing, most important first');

@@ -1,3 +1,11 @@
+## New in 8.32.1 — Still to write lists all your writing
+
+- **Still to write** counted only word notes, so with one word kept it said "nothing left to write" while Main points and the teaching point were still empty. It now lists everything not written yet, in the same order of importance (the center, the whole chapter's words, the outer frame, the pairs inward):
+  - in each place: **Key words** (when none are kept there yet), the words' notes, each section's **Main point**, then the pair's **In one sentence**;
+  - words not sorted yet after the pairs, and the **teaching point last**, since it is written from all the rest.
+- The button says how many are left ("10 left to write"), the list says "3 of 12 written", and Go opens each box in its place with ◆ Back to list (from Shape too).
+- Shape's "0 of 3 pairs read" is different: it counts pairs you have opened side by side in Shape, not writing.
+
 ## New in 8.32.0 — an opening screen worth looking at
 
 - The plain "Loading…" is replaced by a proper opening screen: an open Bible with a lamp drawn in as it loads (Psalm 119:105), **KJV Study**, a soft gold progress bar, and what is happening in plain words (Opening your study… · Checking for updates… · Opening the books… · Almost ready…).
