@@ -1,3 +1,10 @@
+## New in 8.42.2 — take a word from the Interlinear into your notes
+
+Tap a word in the Interlinear, and its box now has:
+- **✍️ Insert into my note**: puts the word, written up, into the note box you were writing in, where your cursor was. For example: *commanded (Ezra 4:19): Aramaic suwm (שִׂים, soom, Strong's H7761), "to set, make, appoint". In Ezra 4 the KJV renders it "commanded" (v19); "give", "given" (v21).* It takes you back to the box with the new text marked. Open Interlinear again and it is where you left it. (Tap in the note box first, then open Interlinear from the sidebar.)
+- **📋 Copy**: the same text, to paste anywhere.
+- **+ Collect its verses**: the verses where the word comes in this chapter go into Collected verses, for the yellow 📋 tab to put in a note as proof.
+
 ## New in 8.42.1 — tapped words read cleanly
 
 - About 170 Hebrew and Aramaic words (many in Ezra 4–7 and Daniel) showed their meaning as code ("<OL TYPE="1"><LI>to set, make…") in a tapped word's popup. They now read as a plain list, everywhere the meaning shows.

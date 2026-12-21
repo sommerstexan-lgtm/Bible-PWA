@@ -137,3 +137,23 @@ export function cleanEntry(e) {
   cleanCache.set(e, out);
   return out;
 }
+
+// A word written up for a note (v8.42.2):
+// commanded (Ezra 4:19): Aramaic suwm (שִׂים, soom, Strong's H7761), "to set, make, appoint". In Ezra 4 the KJV renders it "commanded" (v19), "give", "given" (v21).
+export function wordNote(o) {
+  const say = [o.lemma, o.pron && o.pron !== o.xlit ? o.pron : '', o.id ? "Strong's " + o.id : ''].filter(Boolean).join(', ');
+  let t = o.word + ' (' + o.ref + '): ' + (o.lang ? o.lang + ' ' : '') + (o.xlit || o.lemma || o.id) + (say ? ' (' + say + ')' : '') +
+    (o.meaning ? ', “' + o.meaning + '”' : '') + '.';
+  const rs = (o.rends || []).filter((r) => r.word);
+  if (rs.length > 1 || (rs[0] && rs[0].n > 1)) {
+    // Words in the same verses go together: "give", "given" (v21).
+    const groups = [];
+    rs.forEach((r) => {
+      const vs = r.keys.map((k) => 'v' + k.split('.').pop()).join(', ');
+      const g = groups.find((x) => x.vs === vs);
+      if (g) g.words.push(r.word); else groups.push({ vs, words: [r.word] });
+    });
+    t += ' In ' + o.chapter + ' the KJV renders it ' + groups.map((g) => g.words.map((w) => '“' + w + '”').join(', ') + ' (' + g.vs + ')').join('; ') + '.';
+  }
+  return t;
+}

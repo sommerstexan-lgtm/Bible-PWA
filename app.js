@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.1';
+const APP_VERSION = '8.42.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8364,6 +8364,7 @@ function openRepeatsFromChapterStudy() {
 // marked ×n; gold when the KJV puts that one Hebrew or Greek word in different English words.
 // Tap a word: every place of it in the chapter lights up, with what it means and its renderings.
 const IL_NUM = 'kjv-il-num';
+let ilLast = null; // { glKey, scroll }: where the last Interlinear was, so it reopens there after an Insert
 async function openInterlinear(book, chapterNum, opts = {}) {
   if (!book) return;
   const ch = Number(chapterNum);
@@ -8437,6 +8438,8 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     const heb = id.startsWith('H');
     const outline = String(e.outline || '').split('\n').map((x) => x.replace(/^[-\s]+/, '').trim()).filter((x) => x.length > 2 && !/^\(.*\)$/.test(x)).slice(0, 4);
     const vnum = (key) => key.split('.').pop();
+    const vkeys = [...new Set((hits.length ? hits : [{ key: cell.dataset.key }]).map((h) => h.key))];
+    const noteBox = !!liveCollectTarget();
     const rendHtml = hits.length > 1 && !il.QUIET_IDS.has(id)
       ? '<p class="il-info-line"><b>In ' + escapeHtml(title) + ' (' + hits.length + '×)' + (il.differentWords(rends) ? ', as different English words' : '') + ':</b> ' +
         rends.map((r) => '<span class="il-rend">' + escapeHtml(r.word) + (r.n > 1 ? ' <small>×' + r.n + '</small>' : '') + ' ' +
@@ -8451,10 +8454,46 @@ async function openInterlinear(book, chapterNum, opts = {}) {
       (outline.length ? '<p class="il-info-line">' + outline.map(escapeHtml).join('; ') + '</p>' : (e.gloss ? '<p class="il-info-line">' + escapeHtml(String(e.gloss).slice(0, 200)) + '</p>' : '')) +
       rendHtml +
       (ids.length > 1 ? '<p class="il-info-line il-info-also">This English word also carries ' + ids.filter((x) => x !== id).map((x) => escapeHtml(x + ' ' + ((packs.gloss[x] || {}).xlit || ''))).join(', ') + '.</p>' : '') +
-      '<div class="il-info-btns"><button type="button" class="il-more">📖 Word study: every place in the Bible</button></div>';
+      '<div class="il-info-btns">' +
+        (noteBox ? '<button type="button" class="il-insert">✍️ Insert into my note</button>' : '') +
+        '<button type="button" class="il-copy">📋 Copy</button>' +
+        '<button type="button" class="il-collect">+ Collect ' + (vkeys.length === 1 ? 'the verse' : 'its ' + vkeys.length + ' verses') + '</button>' +
+        '<button type="button" class="il-more">📖 Word study: every place in the Bible</button></div>' +
+      (noteBox ? '' : '<p class="il-info-tip">To insert it into a note: tap in the note box first, then open Interlinear from the sidebar. Or Copy it and paste it anywhere.</p>');
     $('.il-info-x', info).onclick = () => light('', null);
     info.querySelectorAll('.il-go').forEach((b) => { b.onclick = () => goVerse(+b.dataset.v); });
     $('.il-more', info).onclick = () => openWordStudy(word, cell.dataset.key, +cell.dataset.start);
+    // v8.42.2: take the word with you: into the note you were writing, the clipboard, or Collected verses.
+    const pk = bible.parseKey(cell.dataset.key);
+    const text = il.wordNote({ word, ref: book.name + ' ' + pk.chapter + ':' + pk.verse, id,
+      lang: heb ? (/\(Aramaic\)/.test(e.gloss || '') ? 'Aramaic' : 'Hebrew') : 'Greek',
+      lemma: e.lemma, xlit: e.xlit, pron: e.pron, meaning: outline[0] || il.shortGloss(e, word), chapter: title,
+      rends: hits.length > 1 && !il.QUIET_IDS.has(id) ? rends : [] });
+    $('.il-copy', info).onclick = async () => {
+      showAppStatus((await copyText(text)) ? 'Copied: ' + text.slice(0, 90) + (text.length > 90 ? '…' : '') : 'Could not copy on this device.', 'ok');
+    };
+    $('.il-collect', info).onclick = () => {
+      const { added, total } = collectVerseKeys(vkeys);
+      showAppStatus((added ? 'Added ' : 'Already collected: ') + verseRuns(vkeys).map(runLabel).join('; ') + ' · ' + total + ' collected. The yellow 📋 tab puts them in a note.', 'ok');
+    };
+    const ins = $('.il-insert', info);
+    if (ins) {
+      ins.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      ins.onclick = () => {
+        const t = liveCollectTarget();
+        if (!t) { showAppStatus('The note box is no longer open. Copy it instead.', 'fail'); return; }
+        ilLast = { glKey: ov.dataset.glKey, scroll: body.scrollTop };
+        closeOverlay(ov);
+        insertIntoNote(t, text);
+        const el = t.el;
+        const end = el.selectionEnd;
+        try { el.setSelectionRange(end - text.length, end); } catch (_) {}
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('gdc-flash');
+        setTimeout(() => el.classList.remove('gdc-flash'), 2000);
+        showAppStatus('Inserted into your note. Open Interlinear again to add another word: it opens where you were.', 'ok');
+      };
+    }
   };
   const goVerse = (n) => {
     const row = $('#il-v-' + n, body);
@@ -8476,6 +8515,8 @@ async function openInterlinear(book, chapterNum, opts = {}) {
   });
   $('.il-num-on', ov).onchange = (ev) => { localStorage.setItem(IL_NUM, ev.target.checked ? '1' : '0'); paint(); };
   paint();
+  if (!opts.verse && ilLast && ilLast.glKey === ov.dataset.glKey) body.scrollTop = ilLast.scroll;
+  ilLast = null;
   if (opts.verse) {
     const row = $('#il-v-' + opts.verse, body);
     if (row) {

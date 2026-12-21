@@ -7369,3 +7369,6 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
   .il-info-orig { font-size: 1.25rem; }
   .il-info-line { font-size: 0.86rem; }
 }
+.il-info-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-insert { background: #f4c430 !important; color: #1a1a1a !important; font-weight: 700; }
+.il-info-tip { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--text-dim); }
