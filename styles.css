@@ -7372,3 +7372,5 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .il-info-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .il-insert { background: #f4c430 !important; color: #1a1a1a !important; font-weight: 700; }
 .il-info-tip { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--text-dim); }
+.note-autosave { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--text-dim); }
+.note-autosave.note-autosave-bad { color: #f4c430; }

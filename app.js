@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.2';
+const APP_VERSION = '8.42.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -14722,12 +14722,13 @@ async function openNote(key, place) {
         <button type="button" id="add-links" style="width:100%;margin-top:0.5rem;min-height:48px">Add links</button>
       </div>
 
-      <button type="button" id="save-note" style="width:100%;margin-top:1rem;min-height:52px;background:var(--accent);color:#111;font-weight:600">Save Note</button>
+      <p id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself as you write.</p>
+      <button type="button" id="save-note" style="width:100%;margin-top:0.4rem;min-height:52px;background:var(--accent);color:#111;font-weight:600">Save Note</button>
       <button type="button" id="note-print-chapter" style="width:100%;margin-top:0.45rem;min-height:52px">Print this chapter’s notes</button>
       <button type="button" id="note-copy-chapter" style="width:100%;margin-top:0.45rem;min-height:52px">Copy this chapter’s notes</button>
       ${shared ? `<button type="button" id="unlink-this" style="width:100%;margin-top:0.45rem;min-height:48px;color:var(--danger)">Unlink this verse from shared note</button>
       <button type="button" id="delete-shared" style="width:100%;margin-top:0.45rem;min-height:48px;color:var(--danger)">Delete shared note entirely</button>` : ''}
-      <button type="button" id="cancel-note" style="width:100%;margin-top:0.45rem;min-height:48px">Cancel</button>
+      <button type="button" id="cancel-note" style="width:100%;margin-top:0.45rem;min-height:48px">Close</button>
     </div>
   `);
 
@@ -14743,7 +14744,39 @@ async function openNote(key, place) {
     growSummaryBox(noteBox);
     attachChapterStudyKeyboardFix(noteBox);
   }
-  const close = () => closeOverlay(overlay);
+  // v8.42.3: the note saves itself: 1.2 s after you stop typing, and when the note closes any way
+  // (×, Close, a tap outside, leaving the app). A range that cannot be read is left as it was saved.
+  let savedText = text;
+  let savedRange = initialRange;
+  let autoTimer = null;
+  const autoEl = $('#note-autosave', overlay);
+  const autoMsg = (t, bad) => { if (autoEl) { autoEl.textContent = t; autoEl.classList.toggle('note-autosave-bad', !!bad); } };
+  const dirty = () => {
+    if (!overlay.querySelector('#note-text')) return false;
+    return ($('#note-text', overlay).value || '') !== savedText || ($('#note-range', overlay).value || '').trim() !== savedRange || noteImgs.getIds().join(',') !== workingImageIds.join(',');
+  };
+  async function autoSave() {
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    // Only while the note is open: after Save Note, Delete or Unlink closed it, nothing is saved again.
+    if (!overlay.isConnected || !dirty()) return;
+    const body = $('#note-text', overlay).value || '';
+    const rangeTyped = ($('#note-range', overlay).value || '').trim();
+    try {
+      const ok = await saveOpenNote({ quiet: true });
+      savedText = body;
+      workingImageIds = noteImgs.getIds();
+      if (ok === true) { savedRange = rangeTyped; autoMsg('Saved ✓ ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); }
+    } catch (_) { autoMsg('Could not save just now. Tap Save Note.', true); }
+  }
+  const autoSoon = () => { clearTimeout(autoTimer); autoMsg('Saving…'); autoTimer = setTimeout(autoSave, 1200); };
+  ['input', 'change'].forEach((ev) => overlay.addEventListener(ev, (e) => { if (e.target && (e.target.id === 'note-text' || e.target.id === 'note-range')) autoSoon(); }, true));
+  const onHide = () => { if (document.visibilityState === 'hidden') autoSave(); };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', autoSave);
+  const stopAuto = () => { clearTimeout(autoTimer); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', autoSave); };
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) { autoSave().finally(stopAuto); } }, true); // before the tap outside closes it
+  const close = () => { autoSave().finally(stopAuto); closeOverlay(overlay); };
   const chapterTitle = chapterTitleFromKey(key);
   const noteMapBtn = $('#note-show-map', overlay);
   if (noteMapBtn) noteMapBtn.onclick = () => restoreActiveMap();
@@ -14755,25 +14788,33 @@ async function openNote(key, place) {
       : ('Chapter summary · ' + (chapterTitle || 'this chapter'));
     summaryBtn.onclick = () => openSummaryFromVerseNote();
   }
-  async function saveOpenNote() {
+  async function saveOpenNote(o = {}) {
     const body = $('#note-text', overlay).value || '';
     const imgs = noteImgs.getIds();
     const rangeRaw = ($('#note-range', overlay).value || '').trim();
     let rangeNorm = '';
     let span = null;
+    let rangeOk = true;
+    // Quiet (the save that happens by itself): a range that cannot be used keeps the one saved
+    // before, the text is saved anyway, and the reason shows under the note instead of a pop-up.
+    const rangeBad = (msg) => {
+      if (!o.quiet) { alert(msg); return false; }
+      autoMsg('Text saved. Range not saved: ' + msg.split('.')[0] + '.', true);
+      rangeOk = false;
+      return true;
+    };
     if (rangeRaw) {
       span = parseNoteRange(rangeRaw, chapter);
       if (!span) {
-        alert('Could not read that range. Use 17:1 or 17:1-2 (or just 1-2). For part of a verse add a or b: 17:1a, 17:1b-3.');
-        return false;
+        if (!rangeBad('Could not read that range. Use 17:1 or 17:1-2 (or just 1-2). For part of a verse add a or b: 17:1a, 17:1b-3.')) return false;
+      } else {
+        const conflict = await findRangeConflict(bookId, chapter, span, { privateKey: shared ? null : key, sharedId: shared ? shared.id : null });
+        if (conflict) {
+          if (!rangeBad('Overlaps note on ' + conflict.label + '. Change the Range, clear it, or adjust the other note first. Your text is still here.')) return false;
+        } else rangeNorm = formatNoteRange(chapter, span);
       }
-      const conflict = await findRangeConflict(bookId, chapter, span, { privateKey: shared ? null : key, sharedId: shared ? shared.id : null });
-      if (conflict) {
-        alert('Overlaps note on ' + conflict.label + '. Change the Range, clear it, or adjust the other note first. Your text is still here.');
-        return false;
-      }
-      rangeNorm = formatNoteRange(chapter, span);
     }
+    if (!rangeOk) rangeNorm = savedRange;
     if (shared) {
       shared.text = body;
       shared.imageIds = imgs;
@@ -14785,7 +14826,7 @@ async function openNote(key, place) {
       await storage.setNote(key, body, imgs, rangeNorm);
     }
     await paintVerseNoteState(key);
-    return true;
+    return rangeOk ? true : 'text-only';
   }
   async function openSummaryFromVerseNote() {
     if (!chapterTitle) {

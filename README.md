@@ -1,3 +1,12 @@
+## New in 8.42.3 — verse notes save themselves
+
+A verse's note (the Note button on a verse) saved only when you tapped **Save Note**: closing it any other way lost what you wrote. Now it saves by itself, like Chapter study's boxes:
+- a moment after you stop typing (the line above Save Note says "Saved ✓" and the time);
+- when you close it with ×, **Close** (was Cancel), or a tap outside it;
+- when you leave the app or switch tabs.
+
+A Range that cannot be read (or overlaps another note) no longer stops the save: your text is saved, the range stays as it was, and the reason shows in yellow under the note.
+
 ## New in 8.42.2 — take a word from the Interlinear into your notes
 
 Tap a word in the Interlinear, and its box now has:
