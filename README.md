@@ -1,3 +1,8 @@
+## New in 8.35.0 — Shape's count and Suggested now follow your work
+
+- Chapter study's **Shape** tile said "0 of 3 pairs read" even after you opened A / A′ in Shape and wrote all three of its boxes: only the old Guided checklist ever marked a pair read. Now a pair counts as read when you open it side by side in Shape (from anywhere, the sidebar too), and when its boxes (both Main points and In one sentence) are all written.
+- The sidebar's **💡 Suggested now** used to say the same thing always ("Each section beside its partner"). It now reads what you have written: **"Next: B / B′ · 0 of 3 written · 1 of 3 pairs done"**, and Word study for that pair. With every pair written it points to the teaching point, then to wrap up. It follows Chapter study as you type, and the saved copy when Chapter study is closed.
+
 ## New in 8.34.3 — Shape shows what you just wrote
 
 - Write a box, go back to Shape, and "Your writing here" could still say "not yet — write it ›": Shape opened (from the Shape tile above all) before your writing had been saved, and read the saved copy. Shape now reads your writing as it is, and the Shape tile saves first. It shows right the first time.

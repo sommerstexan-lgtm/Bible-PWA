@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.34.3';
+const APP_VERSION = '8.35.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1897,6 +1897,7 @@ document.addEventListener('input', (e) => { if (e.target && (e.target.tagName ==
 let sbRefreshT = null;
 function sbRefreshSoon() {
   clearTimeout(sbRefreshT);
+  try { sbProg.at = 0; } catch (_) {} // v8.35.0: read the chapter's writing again
   sbRefreshT = setTimeout(() => { try { updateSidebarActive(); paintSbSuggest(); } catch (_) {} }, 250);
 }
 // Windows opening and closing, and the box you are writing in, change what is open now and what is suggested.
@@ -1918,6 +1919,34 @@ function sbWritingNow() {
   const kind = g.dataset.kind || g.dataset.sbkind;
   if (pi == null || !kind) return null;
   return { pi: Number(pi), kind, where: g.dataset.sbwhere || '' };
+}
+// v8.35.0: this chapter's writing, pair by pair, for Suggested now: what is open in Chapter study as
+// you type it, otherwise the saved copy (read in the background; Suggested now is painted again).
+let sbProg = { key: '', at: 0, p: null };
+function sbProgOf(s) {
+  if (!s || !Array.isArray(s.elements) || !s.elements.length) return null;
+  const units = studyStepUnits(s).filter((u) => u.groupIdx >= 0 || u.center).map((u) => studyUnitWriting(s, u));
+  let point = '';
+  try { point = String(tpData(s).point || '').trim(); } catch (_) {}
+  return { units, point: !!point };
+}
+function sbProgress() {
+  if (!currentBookId) return null;
+  const key = currentBookId + '.' + currentChapter;
+  const live = chapterStudy && chapterStudy.bookId === currentBookId && Number(chapterStudy.chapter) === Number(currentChapter) ? liveStructDraft() : null;
+  if (live) return sbProgOf(live);
+  if (sbProg.key !== key) sbProg = { key, at: 0, p: null };
+  if (Date.now() - sbProg.at > 4000) {
+    sbProg.at = Date.now();
+    getStructureRec(key).then((rec) => {
+      if (sbProg.key !== key) return;
+      const p = sbProgOf(rec && rec.structure);
+      const changed = JSON.stringify(p) !== JSON.stringify(sbProg.p);
+      sbProg.p = p;
+      if (changed) paintSbSuggest();
+    }).catch(() => {});
+  }
+  return sbProg.p;
 }
 function sbSuggestions() {
   const out = [];
@@ -1942,7 +1971,20 @@ function sbSuggestions() {
   if (!out.length && currentBookId) {
     const n = currentChapterStructure && currentChapterStructure.elements ? currentChapterStructure.elements.length : 0;
     if (!n) { add('edit-structure', 'This chapter has no outline yet: start there'); add('repeats', 'Its repeated words help you find the sections'); }
-    else { add('structure-shape', 'Each section beside its partner'); add('word-study', 'The words you keep for this chapter'); }
+    else {
+      // v8.35.0: from what you have written: the next pair to finish, then the teaching point.
+      const pr = sbProgress();
+      const next = pr && pr.units.find((u) => u.done < u.total);
+      const pairs = pr ? pr.units.filter((u) => u.pair) : [];
+      const pDone = pairs.filter((u) => u.done === u.total).length;
+      if (pr && next) {
+        add('structure-shape', 'Next: ' + next.name + (next.center ? ' (the center)' : '') + ' · ' + next.done + ' of ' + next.total + ' written' + (pairs.length ? ' · ' + pDone + ' of ' + pairs.length + ' pairs done' : ''));
+        add('word-study', 'The words of ' + next.name);
+      } else if (pr && pr.units.length) {
+        add('chapter-study', pr.point ? 'Every pair and the teaching point written: wrap up' : 'Every pair written: now the teaching point');
+        add('structure-shape', '✓ All ' + pairs.length + ' pairs written: read the whole shape again');
+      } else { add('structure-shape', 'Each section beside its partner'); add('word-study', 'The words you keep for this chapter'); }
+    }
   }
   return { list: out, hunting };
 }
@@ -9659,6 +9701,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         '<p class="shape-hint shape-echo-hint">Tap a phrase or word, or any word in the verses (or select a few words for a phrase), to mark it in both sections and count it.</p><div class="shape-echo-count" hidden></div>' +
         '<div class="ws-panel" data-pair="' + attrEsc(a.el.label + '/' + b.el.label) + '"></div>' +
         '<div class="shape-pair">' + sectionCard(a) + sectionCard(b) + '</div>';
+      shapeMarkPairRead(book.id, chapterNum, [a.el.label, b.el.label]); // v8.35.0: counts as read
     } else {
       html = '<div class="shape-sub">' + escapeHtml(row.el.label) + (ghostPos >= 0 ? ' — its partner is missing' : '') + '</div><div class="shape-echo-count" hidden></div><div class="ws-panel" data-sect="' + attrEsc(row.el.label) + '"></div>' + sectionCard(row) +
         (ghostPos >= 0 ? '<p class="shape-why">No ' + escapeHtml(shape.rows[ghostPos].label) + ' in the outline. Look in the second half for words that echo this section, or keep it as a section that stands alone.</p>' : '');
@@ -28079,6 +28122,46 @@ function studyStepUnitFor(overlay) {
   if (!el) return null;
   return units.find((u) => u.els.includes(el)) || null;
 }
+// v8.35.0: a pair opened side by side in Shape is a pair read (Chapter study's Shape tile counts
+// them). Guided used to mark this; since Guided was folded in (v8.23.0) nothing did.
+async function shapeMarkPairRead(bookId, chapter, labels) {
+  try {
+    const key = bookId + '.' + chapter;
+    const same = (u) => u.groupIdx >= 0 && u.els.length === labels.length && labels.every((l) => u.els.some((e) => e.label === l));
+    const ov = chapterStudyOverlayEl();
+    if (ov && chapterStudy && chapterStudy.bookId === bookId && Number(chapterStudy.chapter) === Number(chapter)) {
+      const sx = liveStructDraft() || ov._csStruct;
+      const u = sx && studyStepUnits(sx).find(same);
+      if (!u) return;
+      const d = gdcData(ov);
+      const su = d.units[u.key] || (d.units[u.key] = {});
+      if (su.shape) return;
+      su.shape = true;
+      await saveStudySteps(ov);
+      renderStudySteps(ov);
+      return;
+    }
+    const rec = await getStructureRec(key).catch(() => null);
+    const u = rec && rec.structure && studyStepUnits(rec.structure).find(same);
+    if (!u) return;
+    const steps = rec.studySteps ? JSON.parse(JSON.stringify(rec.studySteps)) : { listened: 0, units: {} };
+    if (!steps.units) steps.units = {};
+    const su = steps.units[u.key] || (steps.units[u.key] = {});
+    if (su.shape) return;
+    su.shape = true;
+    await storage.setStudySteps(key, steps);
+  } catch (_) {}
+}
+// v8.35.0: what is written for each pair (and the center): its sections' Main points and, for a pair,
+// its In one sentence; the same boxes Shape's "Your writing here" lists.
+function studyUnitWriting(s, u) {
+  const has = (t) => !!String(t || '').trim();
+  const els = u.els.map((e) => findElByLabel(s, e.label) || e);
+  let done = els.filter((e) => has((e.answers || [])[0])).length;
+  let total = els.length;
+  if (u.groupIdx >= 0) { total++; if (has((((s.groups || [])[u.groupIdx] || {}).answers || [])[3])) done++; }
+  return { name: u.els.map((e) => e.label).join(' / '), done, total, pair: u.groupIdx >= 0, center: !!u.center };
+}
 function studyStepsData(overlay) {
   if (!overlay._csSteps) overlay._csSteps = { listened: 0, units: {} };
   if (!overlay._csSteps.units) overlay._csSteps.units = {};
@@ -30635,6 +30718,8 @@ function renderStudySteps(overlay) {
       '<span class="sd-txt"><span class="sd-lab">' + escapeHtml(lab) + '</span><span class="sd-sub">' + escapeHtml(subTxt) + '</span></span></button>';
     const wsT = tally(isWords);
     const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
+    // v8.35.0: a pair whose boxes are all written was read, whether or not it was opened from here.
+    if (sx) sides.forEach((it) => { if (!it.done && it.unit) { const w = studyUnitWriting(sx, it.unit); if (w.total && w.done === w.total) it.done = true; } });
     const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
     const shSub = !sides.length ? 'Pairs side by side'
       : sides.every((it) => it.done) ? '✓ every pair read' : sides.filter((it) => it.done).length + ' of ' + sides.length + ' pairs read';
