@@ -1,3 +1,7 @@
+## New in 8.37.2 — your writing saves itself as you type
+
+- Writing a Main point, In one sentence or any structure box, the bar could say **"Not saved yet: structure analysis. Tap Save…"** in the middle of a sentence: it saved only when you left the box or tapped Save. Now it saves by itself a moment (1.5 seconds) after you stop typing, quietly, and the warning does not come up while you write. Save and Save now still work as before.
+
 ## New in 8.37.1 — the sidebar icon beside the clock
 
 - The **☰ Sidebar** pill covered Chapter study's letter buttons. It is now a small **sidebar icon right after the time** in the clock row, shown when windows cover the sidebar. Tap it to set the windows aside; it turns green, **↩ Back**: tap it to bring them all back as you left them. No pills float over your work any more. Alt+S still does both.

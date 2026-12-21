@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.1';
+const APP_VERSION = '8.37.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25042,12 +25042,12 @@ async function paintChapterStudyBody(overlay) {
           rememberLastSection(chapterStudy.bookId, chapterStudy.chapter, id);
           updateSectionBar(overlay);
         });
-        const saveStructNow = async () => {
+        const saveStructNow = async (quiet) => {
           if (chapterStudyUserKey() !== userKey || chapterStudy.structDraft !== s) return;
           try {
             await storage.saveLiteraryStructure(userKey, (userRec && userRec.outlineText) || '', s);
             chapterStudy.structDirty = false;
-            showAppStatus('Structure analysis saved.', 'ok');
+            if (!quiet) showAppStatus('Structure analysis saved.', 'ok');
             updateSectionBar(overlay);
           } catch (_) {
             showAppStatus('Could not save structure analysis.', 'fail');
@@ -25081,6 +25081,9 @@ async function paintChapterStudyBody(overlay) {
             if (cnt) cnt.textContent = n ? ' · ' + n + ' of ' + INDIVIDUAL_PROMPTS.length + ' answered' : '';
           }
           chapterStudy.structDirty = true;
+          // v8.37.2: saved by itself a moment after you stop typing, quietly; no "Not saved yet" while you write.
+          clearTimeout(overlay._structAutoT);
+          overlay._structAutoT = setTimeout(() => { if (chapterStudy && chapterStudy.structDirty) saveStructNow(true); }, 1500);
         });
         box.addEventListener('blur', () => {
           // Closing Chapter study saves first and then clears it; a late blur has nothing to do.
@@ -31437,7 +31440,7 @@ function chapterStudyUnsaved(overlay) {
   if (nums.length === 1) out.push('verse note ' + nums[0]);
   else if (nums.length > 1) out.push('verse notes ' + nums.slice(0, 5).join(', ') + (nums.length > 5 ? ' and ' + (nums.length - 5) + ' more' : ''));
   if (chapterStudy.summaryDirty) out.push('Key verse answers');
-  if (chapterStudy.structDirty) out.push('structure analysis');
+  if (chapterStudy.structDirty && !(overlay && overlay._structAutoT && document.activeElement && document.activeElement.matches && document.activeElement.matches('textarea.cs-struct-answer'))) out.push('structure analysis'); // v8.37.2: not while you are typing (it saves itself)
   return out;
 }
 
