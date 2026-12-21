@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.34.1';
+const APP_VERSION = '8.34.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21394,6 +21394,15 @@ function writingCheck(text) {
   const place = (roomy) => {
     if (!ta || !ta.isConnected || !ta.offsetParent) { btn.hidden = true; panel.hidden = true; return; }
     const r = ta.getBoundingClientRect();
+    // v8.34.2: the box is under another window (Shape opened over Chapter study): no button over that window.
+    try {
+      const myOv = ta.closest('.overlay');
+      const px = Math.min(Math.max(r.left + 8, 0), window.innerWidth - 1), py = Math.min(Math.max(r.top + 8, 0), window.innerHeight - 1);
+      const hit = document.elementFromPoint(px, py);
+      const hitOv = hit && hit !== btn && !panel.contains(hit) && hit.closest('.overlay');
+      if (hitOv && myOv && hitOv !== myOv && !myOv.contains(hitOv)) { btn.hidden = true; panel.hidden = true; return; }
+    } catch (_) {}
+    if (btn.hidden && document.activeElement === ta) btn.hidden = false; // the window over it closed
     const bodyTop = document.body.getBoundingClientRect().top;
     const wasMini = btn.classList.contains('wc-mini');
     const bw = wasMini ? 130 : (btn.offsetWidth || 130), bh = wasMini ? 32 : (btn.offsetHeight || 32);
@@ -21494,7 +21503,12 @@ function writingCheck(text) {
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
   document.addEventListener('input', (e) => { if (e.target === ta) place(true); }, true);
   // The box gone (its screen closed): the button and the list go with it.
-  new MutationObserver(() => { if (ta && !ta.isConnected) { btn.hidden = true; panel.hidden = true; ta = null; } }).observe(document.body, { childList: true, subtree: true });
+  // v8.34.2: and a window opened over the box (Shape over Chapter study) hides it; closed, it is back.
+  let mo = 0;
+  new MutationObserver(() => {
+    if (ta && !ta.isConnected) { btn.hidden = true; panel.hidden = true; ta = null; return; }
+    if (ta && !mo) mo = requestAnimationFrame(() => { mo = 0; if (ta) place(); });
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 // ---------- v8.11.11: a verse named in a note shows right there ----------
 // "Ezra 1:2–3" in a General Note is a link: a tap shows the verses in a small box over the note,
@@ -29112,6 +29126,7 @@ function gdcReturnWatch(overlay) {
 function gdcLandBack(overlay, ta, back, label) {
   csFocusBox(overlay, ta, back, label);
   gdcLand(overlay, ta);
+  csFocusScroll(overlay, ta);
   document.querySelectorAll('.gdc-land-back').forEach((x) => x.remove());
   // v8.34.0: shown alone, the way back is in the bar at the top, not over the verses.
   if (!back || ta.closest('#cs-body.cs-focus')) return;
@@ -29154,7 +29169,9 @@ function csFocusBox(overlay, ta, back, label, opts) {
   csFocusClear(overlay);
   const card = gdcFocusCard(ta);
   const box = ta.closest('.cs-box') || ta;
-  const where = gdcFocusWhere(ta) + (opts.what ? ' · ' + opts.what : '');
+  // v8.34.2: the bar is one short line ("A (1-3) · Main point"), not the outline's whole note, so it
+  // never covers the box you came to write.
+  const where = gdcFocusWhere(ta).replace(/\s+—\s.*$/, '') + (opts.what ? ' · ' + opts.what : '');
   const q = opts.q != null ? opts.q : gdcNoCenterQ(gdcFocusQuestion(ta));
   // Up from the box to the page: everything beside the way up is put away, except the headings of
   // the cards on the way and, on the box's own card, its verses and its word study.
@@ -29174,8 +29191,8 @@ function csFocusBox(overlay, ta, back, label, opts) {
   const bar = document.createElement('div');
   bar.className = 'cs-focus-bar';
   bar.innerHTML = '<div class="cs-focus-txt">' +
-    (from ? '<div class="cs-focus-from">You came from <b>' + escapeHtml(from) + '</b> to write one box:</div>' : '<div class="cs-focus-from">You are writing one box:</div>') +
-    '<div class="cs-focus-what">✍️ ' + escapeHtml(where) + (q ? ' · <span class="cs-focus-q">' + escapeHtml(q.replace(/\s+—.*$/, '').replace(/\?$/, '')) + '</span>' : '') + '</div></div>' +
+    '<div class="cs-focus-what">✍️ ' + escapeHtml(where) + (q ? ' · <span class="cs-focus-q">' + escapeHtml(q.replace(/\s+—.*$/, '').replace(/\?$/, '')) + '</span>' : '') +
+      ' <span class="cs-focus-from">' + (from ? '· from ' + escapeHtml(from) : '· one box') + '</span></div></div>' +
     '<div class="cs-focus-btns">' + (back ? '<button type="button" class="cs-focus-back">' + escapeHtml(label || '← Back') + '</button>' : '') +
     '<button type="button" class="cs-focus-all" title="Show every card and box again">Show the whole page</button></div>';
   body.insertBefore(bar, body.firstChild);
@@ -29191,6 +29208,20 @@ function csFocusBox(overlay, ta, back, label, opts) {
     csFocusClear(overlay);
     back();
   };
+}
+// v8.34.2: shown alone, the box's question sits just under the bar (not centered, where the bar or
+// the player at the bottom could cover it), and the box is tall enough to edit what is there.
+function csFocusScroll(overlay, ta) {
+  const body = overlay && overlay.querySelector('#cs-body.cs-focus');
+  if (!body || !ta || !ta.isConnected) return;
+  const bar = body.querySelector('.cs-focus-bar');
+  const box = ta.closest('.cs-box') || ta;
+  box.style.scrollMarginTop = ((bar ? bar.offsetHeight : 0) + 10) + 'px';
+  if (ta.tagName === 'TEXTAREA' && ta.value && ta.scrollHeight > ta.clientHeight) ta.style.height = Math.min(ta.scrollHeight + 8, Math.round(window.innerHeight * 0.45)) + 'px';
+  const go = () => { if (box.isConnected) box.scrollIntoView({ block: 'start' }); };
+  go();
+  setTimeout(go, 120); // after the card's word study fills in above it
+  setTimeout(go, 500);
 }
 // A place letter (A, B′, A/A′ …) or Clear place: the whole page again.
 document.addEventListener('click', (ev) => {

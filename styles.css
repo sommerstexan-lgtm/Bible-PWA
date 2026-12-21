@@ -7202,13 +7202,13 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 #cs-body.cs-focus .cs-focus-hide { display: none !important; }
 #cs-body.cs-focus .cs-focus-on.struct-el, #cs-body.cs-focus .cs-focus-on.struct-group { border-color: #f4c430 !important; }
 .cs-focus-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem;
-  margin: 0 0 0.6rem; padding: 0.45rem 0.7rem; background: #1d2438; border: 2px solid #f4c430; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+  margin: 0 0 0.6rem; padding: 0.35rem 0.6rem; background: #1d2438; border: 2px solid #f4c430; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 .cs-focus-txt { flex: 1 1 22rem; min-width: 0; }
-.cs-focus-from { color: var(--text-dim); font-size: 0.9rem; }
+.cs-focus-from { color: var(--text-dim); font-size: 0.85rem; font-weight: 400; }
 .cs-focus-from b { color: var(--text); }
-.cs-focus-what { font-weight: 700; font-size: 1.1rem; color: #f4c430; }
+.cs-focus-what { font-weight: 700; font-size: 1.02rem; color: #f4c430; line-height: 1.3; }
 .cs-focus-q { color: var(--text); }
 @media (min-width: 900px) { .cs-focus-bar { margin-right: 7.5rem; } }
 .cs-focus-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.cs-focus-btns button { min-height: 40px; padding: 0 0.9rem; border-radius: 8px; font-weight: 600; }
+.cs-focus-btns button { min-height: 36px; padding: 0 0.8rem; border-radius: 8px; font-weight: 600; }
 .cs-focus-back { background: #f4c430; color: #111; border: none; }

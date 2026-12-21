@@ -1,3 +1,8 @@
+## New in 8.34.2 — Edit opens the box where you can see it
+
+- Edit (or write it ›) from Shape opened the box under the "You came from" bar: the bar carried the outline's whole note for the section (three lines), and it stays at the top as you scroll, so it covered the box. The bar is now one short line ("✍️ A (1-3) · Main point · from Shape"), and the box's question sits just under it, with what you wrote in view. A box with a lot written opens taller.
+- ✓ Check writing no longer shows on top of Shape (or any window opened over the box you were writing in); it comes back when that window closes.
+
 ## New in 8.34.1 — a phrase you already studied is not asked for again
 
 - Finding key words asked you to decide on **"such a time"** in Ezra 4 even though you had studied it: you kept **"time"** for X, and your note on it is about “such a time” (vv. 10, 17). A phrase now counts as kept when one of your kept words has a note that quotes it. It no longer shows as "to decide", and it counts among the kept.
