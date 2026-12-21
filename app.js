@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.0';
+const APP_VERSION = '8.42.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -36136,7 +36136,10 @@ function loadStrongsPacks() {
           }
         }
       }
-      return { verses, byNum, gloss: (gloss && gloss.entries) || {}, ok: !!(align && align.verses) };
+      // v8.42.1: about 170 entries (Aramaic mostly) keep their meanings as HTML in pos: made plain lines here, for every screen.
+      const entries = (gloss && gloss.entries) || {};
+      for (const id of Object.keys(entries)) if (/</.test(entries[id].pos || '')) entries[id] = il.cleanEntry(entries[id]);
+      return { verses, byNum, gloss: entries, ok: !!(align && align.verses) };
     });
   }
   return strongsPackPromise;
@@ -37240,8 +37243,8 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
       ${englishBlock}
       ${eastonBlock}
       ${listsBlock}
-      ${strongsBlock}
       ${ids.length && verseKey ? '<button type="button" id="strong-il-btn" class="strong-mark-btn">🔤 This verse word by word (Interlinear)</button>' : ''}
+      ${strongsBlock}
       ${fullerBlock}
       ${markHtml}
     </div>

@@ -1,3 +1,8 @@
+## New in 8.42.1 — tapped words read cleanly
+
+- About 170 Hebrew and Aramaic words (many in Ezra 4–7 and Daniel) showed their meaning as code ("<OL TYPE="1"><LI>to set, make…") in a tapped word's popup. They now read as a plain list, everywhere the meaning shows.
+- The **🔤 This verse word by word (Interlinear)** button now sits near the top of a tapped word's popup, where it is seen.
+
 ## New in 8.42.0 — Interlinear: the Hebrew or Greek under every word
 
 Open it from the sidebar (Words → **Interlinear**), or from a tapped word's popup (**🔤 This verse word by word**).
