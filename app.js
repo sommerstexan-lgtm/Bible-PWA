@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.31.0';
+const APP_VERSION = '8.32.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1367,7 +1367,9 @@ function applySettings() {
 
 // ---------- Boot ----------
 async function init() {
-  const mark = (m) => { const el = document.getElementById('boot-msg'); if (el) el.textContent = m; };
+  // v8.32.0: the opening screen says what is happening in plain words.
+  const BOOT_SAY = { 'init start': 'Opening your study…', 'after password': 'Getting names ready…', 'before SW': 'Checking for updates…', 'after SW': 'Opening the books…', 'render shell': 'Almost ready…' };
+  const mark = (m) => { const el = document.getElementById('boot-msg'); const t = BOOT_SAY[m] || (/^after books/.test(m) ? 'Opening the books…' : ''); if (el && t) el.textContent = t; };
   mark('init start');
   // Password gate first
   await checkPassword();

@@ -1,3 +1,9 @@
+## New in 8.32.0 — an opening screen worth looking at
+
+- The plain "Loading…" is replaced by a proper opening screen: an open Bible with a lamp drawn in as it loads (Psalm 119:105), **KJV Study**, a soft gold progress bar, and what is happening in plain words (Opening your study… · Checking for updates… · Opening the books… · Almost ready…).
+- A KJV verse about the Word, a different one each time (Psalm 119:105, 119:18, 119:11, 119:130, Psalm 1:2, Isaiah 40:8, 2 Timothy 2:15), and the version at the bottom.
+- It shows at once, before the app's code loads, and the app replaces it as soon as it is ready. With reduced motion on, nothing animates.
+
 ## New in 8.31.0 — what still needs writing, back where you study; one word, one entry; Still to write
 
 - **📋 Still to write** — a new button in Chapter study's row (with how many word notes are left) and in Shape. It opens one screen listing every word study still needing a note, most important first:

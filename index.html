@@ -12,13 +12,81 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8.31.0">
+  <link rel="stylesheet" href="styles.css?v=8.32.0">
+  <style>
+    /* v8.32.0: the opening screen. Inline so it shows at once, before styles.css and app.js load. */
+    .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1.1rem; padding: 2rem 1.5rem; box-sizing: border-box; color: #e8e8e8; text-align: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(ellipse 60% 45% at 50% 42%, rgba(244,196,48,0.10), rgba(26,26,46,0) 70%), #1a1a2e; }
+    .boot-mark { width: 112px; height: 112px; filter: drop-shadow(0 0 18px rgba(244,196,48,0.25)); }
+    .boot-mark .bk { fill: none; stroke: #e8e8e8; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 240; stroke-dashoffset: 240; animation: boot-draw 1.4s ease-out forwards; }
+    .boot-mark .flame { fill: #f4c430; transform-origin: 60px 40px; opacity: 0; animation: boot-glow 1s 0.9s ease-out forwards, boot-flicker 2.6s 1.9s ease-in-out infinite; }
+    .boot-mark .rays { stroke: #f4c430; stroke-width: 2; stroke-linecap: round; opacity: 0; animation: boot-rays 1s 1.2s ease-out forwards; }
+    .boot-title { margin: 0; font-size: 1.9rem; font-weight: 700; letter-spacing: 0.04em; }
+    .boot-title span { color: #f4c430; }
+    .boot-sub { margin: -0.6rem 0 0; font-size: 0.9rem; color: #9aa0b4; }
+    .boot-bar { width: min(240px, 60vw); height: 3px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .boot-bar i { display: block; width: 40%; height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, rgba(244,196,48,0), #f4c430, rgba(244,196,48,0)); animation: boot-slide 1.6s ease-in-out infinite; }
+    #boot-msg { margin: -0.4rem 0 0; min-height: 1.2em; font-size: 0.85rem; color: #9aa0b4; }
+    .boot-verse { max-width: 34rem; margin: 1.2rem 0 0; font-family: Georgia, "Times New Roman", serif; font-style: italic;
+      font-size: 1.12rem; line-height: 1.6; color: #d8d4c4; opacity: 0; animation: boot-in 1.2s 0.6s ease-out forwards; }
+    .boot-verse cite { display: block; margin-top: 0.4rem; font-style: normal; font-family: system-ui, sans-serif; font-size: 0.82rem; color: #f4c430; letter-spacing: 0.06em; }
+    .boot-ver { position: absolute; bottom: 1rem; font-size: 0.75rem; color: #5d6278; }
+    @keyframes boot-draw { to { stroke-dashoffset: 0; } }
+    @keyframes boot-glow { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+    @keyframes boot-flicker { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08) translateY(-0.5px); } }
+    @keyframes boot-rays { to { opacity: 0.55; } }
+    @keyframes boot-slide { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+    @keyframes boot-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-mark .bk { stroke-dashoffset: 0; animation: none; }
+      .boot-mark .flame, .boot-mark .rays, .boot-verse { opacity: 1; animation: none; }
+      .boot-mark .rays { opacity: 0.55; }
+      .boot-bar i { animation: none; width: 100%; opacity: 0.5; }
+    }
+  </style>
 </head>
 <body>
   <div id="app" role="application" aria-label="KJV Study Application">
-    <p id="boot-msg" style="padding:2rem;text-align:center;color:#aaa">Loading…</p>
+    <div class="boot" id="boot">
+      <svg class="boot-mark" viewBox="0 0 120 120" aria-hidden="true">
+        <g class="rays"><path d="M60 14v-7M42 21l-4-6M78 21l4-6M33 36l-6-3M87 36l6-3"/></g>
+        <path class="flame" d="M60 24c5 6 8 10 8 15a8 8 0 0 1-16 0c0-5 3-9 8-15z"/>
+        <path class="bk" d="M60 60c-9-7-22-9-38-7v42c16-2 29 0 38 7c9-7 22-9 38-7V53c-16-2-29 0-38 7z"/>
+        <path class="bk" d="M60 60v42M30 64c9-1 17 1 23 4M30 74c9-1 17 1 23 4M90 64c-9-1-17 1-23 4M90 74c-9-1-17 1-23 4"/>
+      </svg>
+      <h1 class="boot-title">KJV <span>Study</span></h1>
+      <p class="boot-sub">Private · your study stays on this device</p>
+      <div class="boot-bar" aria-hidden="true"><i></i></div>
+      <p id="boot-msg" role="status">Opening your study…</p>
+      <blockquote class="boot-verse" id="boot-verse"></blockquote>
+      <div class="boot-ver" id="boot-ver"></div>
+    </div>
+    <script>
+      // A verse about the Word while the app opens, a different one each time.
+      (function () {
+        var v = [
+          ['Thy word is a lamp unto my feet, and a light unto my path.', 'Psalm 119:105'],
+          ['Open thou mine eyes, that I may behold wondrous things out of thy law.', 'Psalm 119:18'],
+          ['Study to shew thyself approved unto God, a workman that needeth not to be ashamed, rightly dividing the word of truth.', '2 Timothy 2:15'],
+          ['The grass withereth, the flower fadeth: but the word of our God shall stand for ever.', 'Isaiah 40:8'],
+          ['The entrance of thy words giveth light; it giveth understanding unto the simple.', 'Psalm 119:130'],
+          ['But his delight is in the law of the LORD; and in his law doth he meditate day and night.', 'Psalm 1:2'],
+          ['Thy word have I hid in mine heart, that I might not sin against thee.', 'Psalm 119:11']
+        ];
+        var x = v[Math.floor(Math.random() * v.length)];
+        var el = document.getElementById('boot-verse');
+        if (el) { el.textContent = x[0]; var c = document.createElement('cite'); c.textContent = x[1]; el.appendChild(c); }
+        // The version, from the stylesheet link (?v=), so there is no extra place to bump.
+        var l = document.querySelector('link[href^="styles.css?v="]'), ve = document.getElementById('boot-ver');
+        if (l && ve) ve.textContent = 'v' + l.getAttribute('href').split('?v=')[1];
+      })();
+    </script>
   </div>
-  <script type="module" src="app.js?v=8.31.0"></script>
+  <script type="module" src="app.js?v=8.32.0"></script>
   <script>
     // Only show this if the module itself failed to load (not runtime errors later)
     window.addEventListener('error', function (e) {
