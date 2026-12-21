@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.6';
+const APP_VERSION = '8.37.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27813,7 +27813,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       });
       m.pairs.forEach((p) => { const a1 = p.answers.find((y) => y.i === 1) || p.answers.find((y) => y.i === 3); if (a1) brief.push(row(escapeHtml(p.label) + ' together', a1.text)); });
       ov._tpUse = useTxt;
-      html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
+      html = '<section class="tp-sec tp-top"><p class="tp-q">In one sentence: what does the writer teach through this chapter?</p><p class="tp-note tp-more">Start with that one sentence; then add what supports it (a Main point, a pair’s sentence, a verse) as much as helps.</p>' +
         '<textarea class="tp-text" rows="4" placeholder="Tap “Draft it from my notes”, or write: The writer shows that …">' + escapeHtml(tp.text) + '</textarea>' +
         '<div class="tp-point-row"><button type="button" class="tp-draft-main">✍️ Draft it from my notes</button><span class="tp-note">a start made only from your own sentences: change it, shorten it, make it yours</span></div>' +
         versesHtml +
@@ -27879,7 +27879,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
         m.centers.forEach((x) => links.push('<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + (main(x) ? escapeHtml(main(x)) : gap('no main point yet', 'data-ei="' + Number(x.id.slice(3)) + '" data-pis="0" data-what="' + escapeHtml(x.label + '’s main point') + '"')) + '</li>'));
         return links.length ? '<div class="tp-chain"><p class="tp-sub">Read the chain, outside in</p><ol>' + links.join('') + '</ol><p class="tp-note">' + (noCenter ? 'Read from the outside in, what do the pairs build toward? Does the key verse say it most sharply?' : 'Does the center say most sharply what the outer pair said first?') + '</p></div>' : '';
       })() +
-      (lean ? '' : '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p>' +
+      (lean ? '' : '<p class="tp-q">In one sentence: what does the writer teach through this chapter?</p><p class="tp-note tp-more">Start with that one sentence; then add what supports it (a Main point, a pair’s sentence, a verse) as much as helps.</p>' +
       '<textarea class="tp-text" rows="3" placeholder="The writer shows that …">' + escapeHtml(tp.text) + '</textarea>') +
       // v7.91.0: the chapter's point, in two sentences, for quick access later.
       '<div class="tp-point-box"><p class="tp-q">📌 The chapter’s point, in 2 sentences</p>' +
@@ -30376,7 +30376,11 @@ function studyDuplicates(boxes) {
     }
   });
   const out = [];
+  // v8.37.7: the teaching point is built from what you wrote: quoting a Main point or a pair's
+  // sentence there, to support it, is the point, not a copy. So it is never warned about.
+  const isTp = (b) => !!(b && b.it && (b.it.go === 'teaching' || b.it.go === 'point'));
   pairs.forEach((pr) => {
+    if (isTp(boxes[pr.i]) || isTp(boxes[pr.j])) return;
     const same = studyNorm(boxes[pr.i].text) === studyNorm(boxes[pr.j].text);
     const n = pr.keys.length;
     const snip = pr.raws[0].length > 300 ? pr.raws[0].slice(0, 298).replace(/\s+\S*$/, '') + '…' : pr.raws[0];

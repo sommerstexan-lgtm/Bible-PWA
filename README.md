@@ -1,3 +1,8 @@
+## New in 8.37.7 — the teaching point can quote your other writing
+
+- Check your writing no longer warns when a sentence from a Main point or a pair's sentence is also in your Teaching point (or the 📌 chapter's point). The teaching point is built from what you wrote, so quoting it there as support is expected, not a copy. Copies between other boxes are still caught.
+- The teaching point box now says: start with the one sentence, then add as much support as helps.
+
 ## New in 8.37.6 — a written teaching point opens to read, with Edit
 
 - Once the teaching point is written, the Teaching point tile opens to it read only: ✓ Written, your teaching point, your 2-sentence chapter's point (or a note that it's optional), the chain of pair sentences it was built from, and an **✏️ Edit** button. Edit opens the writing screen with the cursor in the box. Edit from Still to write › Written goes straight to writing.
