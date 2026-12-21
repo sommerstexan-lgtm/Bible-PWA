@@ -1,3 +1,11 @@
+## New in 8.39.0 — Backups: your study kept safe
+
+- **💾 Backups** (sidebar › Backups, or Menu) shows whether your study is safe: storage protected, when the last backup was, and automatic backups.
+- **Storage protected:** the app asks the browser to keep its data and not clear it when the device runs short of space.
+- **Complete backups:** the backup file now also has what the app keeps in the browser's small store (collected verses, drafts not yet saved, the chain library, words you marked as right, your sidebar and more). Restoring puts it back.
+- **Automatic backups (Chrome, Edge, Chromebook):** choose a folder once. A backup is written there each day you open the app, every few hours while it stays open, and after each Wrap up. The 7 newest are kept. Only the app's own automatic files (kjv-study-autobackup-….json) are ever removed; anything else in the folder is left alone.
+- **Reminders:** when the last backup is a week old, or there has never been one, Suggested now says so. Wrap up's finished screen says whether today is backed up.
+
 ## New in 8.38.1 — a box opened from elsewhere starts at your first line
 
 - Edit (from Wrap up, Shape, Still to write, Check your writing…) opened a long box with its top under the "from …" bar, so the start of what you wrote was hidden. The box is now sized to the space actually there under the bar, starts at its first line, and is set right again if anything moves it after it opens.

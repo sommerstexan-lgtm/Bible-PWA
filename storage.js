@@ -758,9 +758,20 @@ export async function exportAllData() {
     imagesOut.push(await noteImageToExport(img));
   }
 
+  // v8.39.0: what the app keeps in the browser's small store (collected verses, drafts not yet
+  // saved, the chain library, words you marked as right, your sidebar…) was not in the backup.
+  // Everything of the app's is now, except how backups themselves are set up.
+  const localStore = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && /^kjv-/.test(k) && !/^kjv-(backup|unlocked)/.test(k)) localStore[k] = localStorage.getItem(k);
+    }
+  } catch (_) {}
   return {
     format: 'kjv-study-backup',
     version: 6,
+    localStore,
     exportedAt: new Date().toISOString(),
     books,
     highlights,
@@ -868,6 +879,13 @@ export async function importAllData(data, { replace = true } = {}) {
   if (data.generalNoteCategories && typeof data.generalNoteCategories === 'object') {
     const merged = Object.assign({}, data.generalNoteCategories, readCustomCategories());
     try { localStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(merged)); } catch (_) {}
+  }
+
+  // v8.39.0: the browser's small store, as it was when the backup was made.
+  if (data.localStore && typeof data.localStore === 'object') {
+    for (const [k, v] of Object.entries(data.localStore)) {
+      if (/^kjv-/.test(k) && !/^kjv-(backup|unlocked)/.test(k) && typeof v === 'string') { try { localStorage.setItem(k, v); } catch (_) {} }
+    }
   }
 
   if (Array.isArray(data.summaryNotes)) {

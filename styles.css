@@ -7280,3 +7280,11 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .wrap-title-ex { padding: 0.1rem 0.4rem; border: 1px solid var(--border); border-radius: 6px; }
 .wrap-title-bad { color: #ff6b6b; }
 .gn-title-sub { color: #f4c430; font-weight: 700; }
+
+/* v8.39.0: Backups */
+.bk-btns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+.bk-btns button { padding: 0.55rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+.bk-now { background: #2e7d4f; color: #fff; border: 0; }
+.bk-restore, .wrap-bk { background: none; border: 0; padding: 0; color: #7cc8ff; text-decoration: underline; cursor: pointer; font: inherit; }
+.bk-msg { font-weight: 600; color: #7bd88f; opacity: 1; }
+.bk-msg.bk-bad { color: #ff9a6b; }

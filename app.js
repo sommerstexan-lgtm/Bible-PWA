@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.38.1';
+const APP_VERSION = '8.39.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1433,6 +1433,7 @@ async function init() {
   }
 
   mark('render shell');
+  try { bkStart(); } catch (_) {}
   renderShell();
   setupVerseNavDelegation();
   if (currentBookId) {
@@ -1789,7 +1790,7 @@ const SB_GROUPS = [
   ] },
   { id: 'save', label: 'Save & share', tools: [
     { a: 'print-copy', l: 'Print or copy', t: 'Print or copy a chapter, notes or summaries', k: 'print copy share paper pdf send' },
-    { a: 'export', l: 'Export study data', t: 'Save a backup file of all your study', k: 'export backup save file download copy data' }
+    { a: 'export', l: 'Backups', t: 'Back up now, automatic backups to a folder, restore', k: 'export backup backups save file download copy data restore automatic folder safe' }
   ] },
   { id: 'display', label: 'Display', tools: [
     { a: 'font-down', l: 'A− Smaller text', t: 'Smaller text', k: 'font size smaller text zoom out' },
@@ -1986,6 +1987,12 @@ function sbSuggestions() {
       } else { add('structure-shape', 'Each section beside its partner'); add('word-study', 'The words you keep for this chapter'); }
     }
   }
+  // v8.39.0: a backup reminder when the last one is a week old (or there has never been one):
+  // it takes the last place rather than wait for room.
+  try {
+    const d = bkDaysSince();
+    if (d >= 7) { if (out.length >= 3) out.pop(); add('export', d === Infinity ? 'Your study has never been backed up on this device' : 'Back up your study: the last backup was ' + Math.floor(d) + ' days ago'); }
+  } catch (_) {}
   return { list: out, hunting };
 }
 function paintSbSuggest() {
@@ -27436,12 +27443,15 @@ async function openWrapUp(overlay) {
       d.wrapped = new Date().toISOString();
       await saveStudySteps(overlay);
       renderStudySteps(overlay);
+      const bk = await bkAutoMaybe('wrap');
       body.innerHTML = '<p class="wrap-done">✅ ' + escapeHtml(name) + ' is finished.</p>' +
+        (bk && bk.ok ? '<p class="tp-note">💾 Backed up to “' + escapeHtml(bk.folder) + '”.</p>' : '<p class="tp-note">💾 ' + (bkDaysSince() < 1 ? 'Backed up today.' : 'Not backed up today.') + ' <button type="button" class="wrap-bk">Backups…</button></p>') +
         '<p class="wrap-intro">Saved to your General Note <b>“' + escapeHtml(note.title) + '”</b>' + (point ? ', with the point at the top and in Chapter points.' : '.') + ' You can wrap up again any time to bring the note up to date.</p>';
       $('.wrap-foot', ov).innerHTML = '<button type="button" class="wrap-note">Open the note</button>' +
         (next ? '<button type="button" class="wrap-next">Start ' + escapeHtml(book.name + ' ' + next) + ' ›</button>' : '') + '<button type="button" class="wrap-cancel">Close</button>';
       $('.wrap-cancel', ov).onclick = close;
       $('.wrap-note', ov).onclick = () => { close(); openGeneralNoteEditor(note); };
+      const wb = $('.wrap-bk', ov); if (wb) wb.onclick = () => openBackups();
       const nx = $('.wrap-next', ov);
       if (nx) nx.onclick = async () => {
         close();
@@ -34833,7 +34843,7 @@ function openMenu() {
         <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
       </div>
       <p class="menu-hint" style="margin:0 0 0.7rem;color:var(--text-dim);font-size:0.9em;line-height:1.4">Study tools (notes, Chapter study, word lists, Chains, Help…) are in the sidebar: tap ☰ and type in <b>Find a tool</b>.</p>
-      <button type="button" id="menu-export" style="width:100%;margin-bottom:0.5rem;min-height:52px">Export study data</button>
+      <button type="button" id="menu-export" style="width:100%;margin-bottom:0.5rem;min-height:52px">💾 Backups (back up now, automatic backups)</button>
       <button type="button" id="menu-import-data" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import study data</button>
       <button type="button" id="menu-import-lex" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import Dictionary (Strong's)</button>
       <button type="button" id="menu-import-tsk" style="width:100%;margin-bottom:0.5rem;min-height:52px">Load More Cross-References (optional)</button>
@@ -35231,23 +35241,176 @@ function openSettings() {
 
 
 
-async function doExportData() {
+// ---------- v8.39.0: Backups: your study kept safe ----------
+// 1. The browser is asked to keep the app's storage (not clear it when the device runs short).
+// 2. A backup file has everything (the browser's small store too, see storage.js).
+// 3. Automatic backups: choose a folder once; a backup is written there each day you open the
+//    app and after each Wrap up, the 7 newest kept (only the app's own automatic files are removed).
+// 4. When the last backup was, and a reminder in Suggested now when it is old.
+const BK_LAST = 'kjv-backup-last';      // { at, how: 'download' | 'folder', folder }
+const BK_AUTO_RE = /^kjv-study-autobackup-\d{4}-\d{2}-\d{2}\.json$/;
+const BK_KEEP = 7;
+const bkName = (dir) => (dir && dir.name) || 'your backup folder';
+let bkBusy = false;
+function bkLast() { try { return JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch (_) { return null; } }
+function bkSetLast(how, folder) { try { localStorage.setItem(BK_LAST, JSON.stringify({ at: new Date().toISOString(), how, folder: folder || '' })); } catch (_) {} try { sbRefreshSoon(); } catch (_) {} }
+function bkAgo(iso) {
+  if (!iso) return 'never';
+  const d = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+  const when = new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago') + ' (' + when + ')';
+}
+function bkDaysSince() { const l = bkLast(); return l && l.at ? (Date.now() - Date.parse(l.at)) / 86400000 : Infinity; }
+// The chosen folder is kept in its own small database (a folder handle cannot go in a backup).
+function bkDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('kjv-backup', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('h');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function bkFolder(set) {
   try {
-    const data = await storage.exportAllData();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const stamp = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `kjv-study-backup-${stamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    alert('Backup downloaded. Keep this file private — it contains your notes and highlights.');
-  } catch (e) {
-    alert('Export failed: ' + (e.message || e));
-  }
+    const db = await bkDb();
+    return await new Promise((res, rej) => {
+      const t = db.transaction('h', 'readwrite').objectStore('h');
+      const r = set === undefined ? t.get('dir') : set === null ? t.delete('dir') : t.put(set, 'dir');
+      r.onsuccess = () => res(set === undefined ? r.result || null : set);
+      r.onerror = () => rej(r.error);
+    });
+  } catch (_) { return null; }
+}
+const bkCanFolder = () => typeof window.showDirectoryPicker === 'function';
+async function bkProtect() {
+  try {
+    if (!navigator.storage || !navigator.storage.persist) return null;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch (_) { return null; }
+}
+async function bkJson() { return JSON.stringify(await storage.exportAllData()); }
+function bkStamp() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// Write one backup into the folder. ask: may ask for permission (only from a tap).
+async function bkToFolder(ask) {
+  const dir = await bkFolder();
+  if (!dir) return { ok: false, why: 'nofolder' };
+  try {
+    let perm = await dir.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && ask) perm = await dir.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') return { ok: false, why: 'permission', folder: bkName(dir) };
+    if (bkBusy) return { ok: false, why: 'busy' };
+    bkBusy = true;
+    const name = 'kjv-study-autobackup-' + bkStamp() + '.json';
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(await bkJson());
+    await w.close();
+    // Only the app's own automatic files are ever removed: the 7 newest are kept.
+    const mine = [];
+    for await (const [n, h] of dir.entries()) if (h.kind === 'file' && BK_AUTO_RE.test(n)) mine.push(n);
+    mine.sort().reverse().slice(BK_KEEP).forEach((n) => { dir.removeEntry(n).catch(() => {}); });
+    bkSetLast('folder', bkName(dir));
+    return { ok: true, folder: bkName(dir), name };
+  } catch (err) {
+    console.warn('Backup:', err);
+    return { ok: false, why: 'error', folder: bkName(dir), msg: String(err && err.message || err) };
+  } finally { bkBusy = false; }
+}
+async function bkDownload() {
+  const data = await bkJson();
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kjv-study-backup-' + bkStamp() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  bkSetLast('download');
+}
+// Once a day, quietly, when the folder may be written without asking.
+async function bkAutoMaybe(reason) {
+  try {
+    if (!(await bkFolder())) return null;
+    const l = bkLast();
+    if (reason !== 'wrap' && l && l.how === 'folder' && l.at && new Date(l.at).toDateString() === new Date().toDateString()) return null;
+    return await bkToFolder(false);
+  } catch (_) { return null; }
+}
+async function doExportData() { return openBackups(); }
+async function openBackups() {
+  document.querySelectorAll('.bk-overlay').forEach((o) => o.remove());
+  const ov = document.createElement('div');
+  ov.className = 'overlay center bk-overlay';
+  ov.innerHTML = '<div class="panel gdc-panel bk-panel"><div class="gdc-head"><h2 class="gdc-title">💾 Backups</h2>' +
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body bk-body"></div></div>';
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  $('.gdc-close', ov).onclick = close;
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  const body = $('.bk-body', ov);
+  const paint = async () => {
+    const prot = await bkProtect();
+    const dir = await bkFolder();
+    const l = bkLast();
+    let perm = '';
+    try { perm = dir ? await dir.queryPermission({ mode: 'readwrite' }) : ''; } catch (_) {}
+    const row = (ok, t, sub) => '<li class="wrap-ck ' + (ok ? 'is-ok' : 'is-todo') + '"><span class="wrap-ck-i">' + (ok ? '✓' : '!') + '</span><span class="wrap-ck-t"><b>' + t + '</b>' + (sub ? '<span class="wrap-ck-s">' + sub + '</span>' : '') + '</span></li>';
+    body.innerHTML = '<p class="wrap-intro">Your study lives in this browser on this device. A backup is a file with all of it: notes, highlights, outlines, everything you wrote, key words, pictures and your settings. Keep it somewhere safe, and private.</p>' +
+      '<ul class="wrap-cks">' +
+      row(prot === true, prot === true ? 'Storage protected' : 'Storage not protected', prot === true ? 'the browser will not clear the app’s data on its own' : 'the browser may clear it when the device runs short of space: back up often') +
+      row(bkDaysSince() < 7, 'Last backup: ' + escapeHtml(l ? bkAgo(l.at) : 'never'), l ? (l.how === 'folder' ? 'automatic, to the folder “' + escapeHtml(l.folder || '') + '”' : 'downloaded') : 'nothing has been backed up on this device yet') +
+      (bkCanFolder() ? row(!!dir && perm === 'granted', dir ? 'Automatic backups to “' + escapeHtml(bkName(dir)) + '”' : 'Automatic backups are off',
+        dir ? (perm === 'granted' ? 'each day you open the app, and after each Wrap up; the 7 newest are kept' : 'the browser needs your OK again: tap Back up now') : 'choose a folder once, and a backup is written there each day you study')
+        : row(false, 'Automatic backups are not available in this browser', 'use Back up now; Chrome or Edge can back up to a folder by themselves')) +
+      '</ul>' +
+      '<div class="bk-btns"><button type="button" class="bk-now">💾 Back up now</button>' +
+      (bkCanFolder() ? '<button type="button" class="bk-pick">' + (dir ? '📁 Change folder' : '📁 Choose a folder for automatic backups') + '</button>' : '') +
+      (dir ? '<button type="button" class="bk-dl">⬇ Download a copy</button><button type="button" class="bk-off">Turn off automatic backups</button>' : '') +
+      '</div>' +
+      '<p class="tp-note">To put a backup back (on this device, or a new one): <button type="button" class="bk-restore">Restore from a backup…</button></p>' +
+      '<p class="bk-msg tp-note" aria-live="polite"></p>';
+    const msg = (t, bad) => { const m = $('.bk-msg', body); m.textContent = t; m.classList.toggle('bk-bad', !!bad); };
+    const busy = (b, t) => { b.disabled = true; b.dataset.t = b.textContent; b.textContent = t; };
+    $('.bk-now', body).onclick = async (e) => {
+      const b = e.currentTarget; busy(b, 'Backing up…');
+      try {
+        if (dir) {
+          const r = await bkToFolder(true);
+          if (r.ok) { await paint(); msg('✓ Backed up to “' + r.folder + '” as ' + r.name + '.'); return; }
+          if (r.why === 'permission') { b.disabled = false; b.textContent = b.dataset.t; msg('The browser did not allow the folder. Tap Back up now again and choose Allow, or download a copy.', true); return; }
+          if (r.why === 'busy') { b.disabled = false; b.textContent = b.dataset.t; msg('A backup is being written: try again in a moment.'); return; }
+          msg('Could not write to the folder (' + (r.msg || 'error') + '): a copy is downloaded instead.', true);
+        }
+        await bkDownload(); await paint(); msg('✓ Backup downloaded. Keep the file private: it contains your notes and highlights.');
+      } catch (err) { b.disabled = false; b.textContent = b.dataset.t; msg('Backup failed: ' + (err.message || err), true); }
+    };
+    const pick = $('.bk-pick', body);
+    if (pick) pick.onclick = async () => {
+      let h = null;
+      try { h = await window.showDirectoryPicker({ id: 'kjv-backups', mode: 'readwrite', startIn: 'documents' }); } catch (_) { return; }
+      await bkFolder(h);
+      busy(pick, 'Backing up…');
+      const r = await bkToFolder(true);
+      await paint();
+      msg(r.ok ? '✓ Automatic backups are on. The first one is in “' + r.folder + '”: ' + r.name + '.' : 'The folder is chosen, but could not be written yet: tap Back up now.', !r.ok);
+    };
+    const dl = $('.bk-dl', body);
+    if (dl) dl.onclick = async () => { busy(dl, 'Downloading…'); try { await bkDownload(); } catch (_) {} await paint(); msg('✓ A copy is downloaded.'); };
+    const off = $('.bk-off', body);
+    if (off) off.onclick = async () => { await bkFolder(null); await paint(); msg('Automatic backups are off. The files already in the folder are kept.'); };
+    $('.bk-restore', body).onclick = () => { close(); openImportData(); };
+  };
+  await paint();
+}
+// Started with the app: protect storage, then the day's automatic backup (after the app settles),
+// and again every few hours while it stays open.
+function bkStart() {
+  bkProtect();
+  setTimeout(() => bkAutoMaybe('start'), 60 * 1000);
+  setInterval(() => bkAutoMaybe('timer'), 3 * 60 * 60 * 1000);
 }
 
 function openImportData() {
