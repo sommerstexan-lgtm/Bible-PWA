@@ -7212,3 +7212,15 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .cs-focus-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .cs-focus-btns button { min-height: 36px; padding: 0 0.8rem; border-radius: 8px; font-weight: 600; }
 .cs-focus-back { background: #f4c430; color: #111; border: none; }
+
+/* v8.36.0: Still to write's two tabs, and the Written tab: what you wrote, in full, with Edit */
+.stw-tabs { display: flex; gap: 0.4rem; padding: 0.4rem 1rem 0; flex-wrap: wrap; }
+.stw-tab { min-height: 38px; padding: 0 0.9rem; border-radius: 8px 8px 0 0; border: 1px solid var(--border); border-bottom: none; background: transparent; color: var(--text-dim); font-weight: 600; }
+.stw-tab.is-on { background: rgba(244, 196, 48, 0.16); color: var(--text); border-color: #f4c430; }
+.stw-rev .stw-gh { border-left-color: #8fd694; margin-bottom: 0.35rem; }
+.stw-rrow { padding: 0.5rem 0.2rem 0.6rem 0.75rem; border-bottom: 1px solid var(--border, #334); }
+.stw-rhead { display: flex; align-items: center; gap: 0.6rem; justify-content: space-between; }
+.stw-rtext { margin-top: 0.25rem; line-height: 1.5; white-space: normal; }
+.stw-rlab { color: var(--accent); font-weight: 600; }
+.stw-edit { min-height: 34px; padding: 0 0.8rem; border-radius: 6px; font-weight: 600; flex: 0 0 auto; }
+.cs-focus-rev { background: transparent; border: 1px solid #8fd694; color: #8fd694; }

@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.35.2';
+const APP_VERSION = '8.36.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25921,12 +25921,23 @@ async function stwList(ctx) {
   };
   const placeOf = (u) => (u ? u.els.map((e) => e.label).join(' / ') + (u.center ? ' (center)' : '') : 'whole chapter');
   const rows = [];
+  // v8.36.0: what is written, for the Written tab: in the order you read the chapter (the pairs from
+  // the outside in, the center, the whole chapter's words, the teaching point), each in full.
+  const written = [];
+  const revRank = (u) => (!u ? 950 : u.center ? 900 : Math.max(0, outer.indexOf(u)));
+  const full = (t) => String(t || '').trim();
   let total = 0, done = 0;
   // 1. Word notes.
   m.groups.forEach((g) => g.items.forEach((it) => {
     if (wsCounted(it.e)) return;
     total++;
-    if (!it.needs.length) { done++; return; }
+    if (!it.needs.length) {
+      done++;
+      const lines = Object.entries(it.e.whyBy || {}).filter(([, t]) => full(t)).map(([l, t]) => ({ l, t: full(t) }));
+      if (full(it.e.why)) lines.push({ l: (it.e.scope && it.e.scope.type === 'pair') ? 'Together' : lines.length ? 'Why it matters' : '', t: full(it.e.why) });
+      written.push({ kind: 'word', it, id: it.e.id, rank: revRank(g.unit), step: 2, place: placeOf(g.unit), title: 'Word: “' + it.e.text + '”', lines });
+      return;
+    }
     const t = tierOf(g.unit);
     const per = (it.w && it.w.per) || [];
     const secs = per.filter((x) => x.hits && x.hits.length).length;
@@ -25952,7 +25963,8 @@ async function stwList(ctx) {
         const x = cm.sections.find((z) => z.label === el.label);
         if (!x) return;
         total++;
-        if (String((x.answers.find((y) => y.i === 0) || {}).text || '').trim()) { done++; return; }
+        const mainT = full((x.answers.find((y) => y.i === 0) || {}).text);
+        if (mainT) { done++; written.push({ kind: 'write', id: 'main:' + x.id, go: { kind: 'el', ei: Number(x.id.slice(3)), pis: [0], any: true }, rank: revRank(u), step: 0, place: placeOf(u), title: el.label + ' · Main point', lines: [{ l: '', t: mainT }] }); return; }
         rows.push({ kind: 'write', id: 'main:' + x.id, go: { kind: 'el', ei: Number(x.id.slice(3)), pis: [0] }, tier: t.tier, rank: t.rank, step: STW_STEP.main, secs: 0, hits: 0,
           title: el.label + ' · Main point', place: placeOf(u), need: 'not written yet' });
       });
@@ -25961,18 +25973,21 @@ async function stwList(ctx) {
         const pr = cm.pairs.find((z) => z.sects.map((q) => q.label).sort().join('|') === want);
         if (!pr) return;
         total++;
-        if (String((pr.answers.find((y) => y.i === 3) || {}).text || '').trim()) { done++; return; }
+        const sentT = full((pr.answers.find((y) => y.i === 3) || {}).text);
+        if (sentT) { done++; written.push({ kind: 'write', id: 'sent:' + pr.id, go: { kind: 'group', gi: Number(pr.id.slice(4)), pis: [3], any: true }, rank: revRank(u), step: 1, place: placeOf(u), title: u.els.map((e) => e.label).join(' / ') + ' · In one sentence', lines: [{ l: '', t: sentT }] }); return; }
         rows.push({ kind: 'write', id: 'sent:' + pr.id, go: { kind: 'group', gi: Number(pr.id.slice(4)), pis: [3] }, tier: t.tier, rank: t.rank, step: STW_STEP.sentence, secs: 0, hits: 0,
           title: u.els.map((e) => e.label).join(' / ') + ' · In one sentence', place: placeOf(u), need: 'not written yet — what ties the two' });
       }
     });
     // 4. The teaching point.
     total++;
-    if (String(tpData(s).point || '').trim()) done++;
+    const tpT = full(tpData(s).point);
+    if (tpT) { done++; written.push({ kind: 'tp', id: 'tp', rank: 1000, step: 0, place: 'the whole chapter', title: 'Teaching point', lines: [{ l: '', t: tpT }] }); }
     else rows.push({ kind: 'tp', id: 'tp', tier: 'tp', rank: 1000, step: 0, secs: 0, hits: 0, title: 'Teaching point', place: 'the whole chapter', need: 'not written yet' });
   }
   rows.sort((a, b) => a.rank - b.rank || a.step - b.step || b.secs - a.secs || b.hits - a.hits || String(a.title).localeCompare(String(b.title)));
-  return { rows, total, done };
+  written.sort((a, b) => a.rank - b.rank || a.step - b.step || String(a.title).localeCompare(String(b.title)));
+  return { rows, total, done, written };
 }
 // The things that were on the list and are done now (this chapter, since the list was first opened).
 let stwSeen = { key: '', rows: new Map() };
@@ -25996,6 +26011,7 @@ async function openStillToWrite(overlay, opts = {}) {
     '<span class="gdc-count stw-count"></span>' +
     (opts.back ? '<button type="button" class="win-back stw-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
     '<button type="button" class="close gdc-close stw-close" aria-label="Close">×</button></div>' +
+    '<div class="stw-tabs" role="tablist"><button type="button" class="stw-tab" data-tab="todo" role="tab">📋 To write</button><button type="button" class="stw-tab" data-tab="written" role="tab">📖 Written — review</button></div>' +
     '<div class="gdc-body stw-body"></div></div>';
   document.body.appendChild(ov);
   const body = $('.stw-body', ov);
@@ -26006,12 +26022,63 @@ async function openStillToWrite(overlay, opts = {}) {
   if (bk) bk.onclick = () => { close(); opts.back(); };
   // Opened over Shape: Shape is put away (its place kept) before going to a box in Chapter study.
   const leave = () => { close(); if (opts.beforeGo) { try { opts.beforeGo(); } catch (_) {} } };
-  const again = () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null }));
+  const again = () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'todo' }));
+  // v8.36.0: two tabs: To write (what is empty) and Written (what you wrote, in full, to read over;
+  // Edit opens that one box, and ◆ Back to review comes back here, at the same place).
+  let tab = opts.tab === 'written' ? 'written' : 'todo';
+  const paintTabs = (nTodo, nDone) => {
+    const h = $('.gdc-title', ov);
+    if (h) h.textContent = (tab === 'written' ? '📖 Your writing · ' : '📋 Still to write · ') + chapterStudyTitle().trim();
+    paintTabBtns(nTodo, nDone);
+  };
+  const paintTabBtns = (nTodo, nDone) => $$('.stw-tab', ov).forEach((b) => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (nTodo != null) b.textContent = b.dataset.tab === 'todo' ? '📋 To write (' + nTodo + ')' : '📖 Written — review (' + nDone + ')';
+  });
+  $$('.stw-tab', ov).forEach((b) => { b.onclick = () => { if (tab === b.dataset.tab) return; tab = b.dataset.tab; body.scrollTop = 0; paint(); }; });
+  const paintWritten = (c, written, left) => {
+    paintTabs(left, written.length);
+    let html = written.length
+      ? '<p class="stw-intro">Everything you have written, in the order of the chapter: each pair from the outside in, the center, the whole chapter’s words, then the teaching point. Read it over; <b>Edit</b> opens that one box, and <b>◆ Back to review</b> brings you back here.</p>'
+      : '<p class="stw-empty">Nothing written yet. The <b>To write</b> tab lists where to start.</p>';
+    let place = null;
+    written.forEach((r) => {
+      if (r.place !== place) {
+        if (place !== null) html += '</section>';
+        place = r.place;
+        html += '<section class="stw-group stw-rev"><div class="stw-gh">' + escapeHtml(place.charAt(0).toUpperCase() + place.slice(1)) + '</div>';
+      }
+      html += '<div class="stw-rrow" data-id="' + attrEsc(r.id) + '"><div class="stw-rhead"><b class="stw-word">' + escapeHtml(r.title) + '</b>' +
+        '<button type="button" class="stw-edit">Edit ›</button></div>' +
+        r.lines.map((x) => '<div class="stw-rtext">' + (x.l ? '<span class="stw-rlab">' + escapeHtml(x.l) + ':</span> ' : '') + escapeHtml(x.t).replace(/\n/g, '<br>') + '</div>').join('') + '</div>';
+    });
+    if (place !== null) html += '</section>';
+    body.innerHTML = html;
+    if (opts.scrollId) {
+      const at = body.querySelector('.stw-rrow[data-id="' + CSS.escape(opts.scrollId) + '"]');
+      if (at) { at.scrollIntoView({ block: 'center' }); at.classList.add('gdc-flash'); setTimeout(() => at.classList.remove('gdc-flash'), 1800); }
+      opts.scrollId = null;
+    }
+    $$('.stw-edit', body).forEach((b) => { b.onclick = async () => {
+      const id = b.closest('.stw-rrow').dataset.id;
+      const r = written.find((x) => x.id === id);
+      if (!r) return;
+      const back = { back: () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'written', scrollId: id })), backLabel: '◆ Back to review' };
+      leave();
+      if (r.kind === 'word') openWordStudyGuide(overlay, Object.assign({ id: r.it.e.id, label: (r.lines[0] && r.lines[0].l && r.lines[0].l !== 'Together' && r.lines[0].l !== 'Why it matters') ? r.lines[0].l : '' }, back));
+      else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign({ focus: 'point' }, back));
+      else { await gdcGo(overlay, Object.assign({ go: r.go }, back)); showAppStatus('Edit ' + r.title + ', then tap ◆ Back to review.', 'info'); }
+    }; });
+  };
   const paint = async () => {
     const c = await wsgContext(overlay);
     if (!c || c.key !== ctx.key || !ov.isConnected) return;
-    const { rows, total, done } = await stwList(c);
+    const { rows, total, done, written } = await stwList(c);
     if (!ov.isConnected) return;
+    if (tab === 'written') { $('.stw-count', ov).textContent = written.length + ' written · ' + rows.length + ' left'; paintWritten(c, written, rows.length); return; }
+    paintTabs(rows.length, written.length);
     const open = new Set(rows.map((r) => r.id));
     const finished = [...stwSeen.rows.values()].filter((r) => !open.has(r.id));
     rows.forEach((r) => stwSeen.rows.set(r.id, { id: r.id, title: r.title, place: r.place }));
@@ -29303,12 +29370,17 @@ function csFocusBox(overlay, ta, back, label, opts) {
     '<div class="cs-focus-what">✍️ ' + escapeHtml(where) + (q ? ' · <span class="cs-focus-q">' + escapeHtml(q.replace(/\s+—.*$/, '').replace(/\?$/, '')) + '</span>' : '') +
       ' <span class="cs-focus-from">' + (from ? '· from ' + escapeHtml(from) : '· one box') + '</span></div></div>' +
     '<div class="cs-focus-btns">' + (back ? '<button type="button" class="cs-focus-back">' + escapeHtml(label || '← Back') + '</button>' : '') +
+    '<button type="button" class="cs-focus-rev" title="Read over everything you have written; Edit opens a box">📖 Review</button>' +
     '<button type="button" class="cs-focus-all" title="Show every card and box again">Show the whole page</button></div>';
   body.insertBefore(bar, body.firstChild);
   bar.querySelector('.cs-focus-all').onclick = () => {
     csFocusClear(overlay);
     if (back) gdcBackPill(overlay, back, label); // the whole page: the way back floats again
     setTimeout(() => { if (ta.isConnected) ta.scrollIntoView({ block: 'center' }); }, 30);
+  };
+  bar.querySelector('.cs-focus-rev').onclick = async () => {
+    try { await flushStructureAnalysis(overlay); } catch (_) {}
+    openStillToWrite(overlay, { tab: 'written' });
   };
   const bb = bar.querySelector('.cs-focus-back');
   if (bb) bb.onclick = async () => {

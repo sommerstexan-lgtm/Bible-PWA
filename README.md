@@ -1,3 +1,9 @@
+## New in 8.36.0 — Review what you wrote
+
+- **Still to write** has two tabs: **📋 To write** (what is empty, as before) and **📖 Written — review**: everything you have written, in full, in the order of the chapter (each pair from the outside in: its Main points, its In one sentence, then its words' notes for each side and together; the center; the whole chapter's words; the teaching point).
+- **Edit ›** opens that one box alone, as "write it ›" does, with **◆ Back to review**, which brings you back to the Written tab at the same place.
+- The bar over a box you are writing has **📖 Review**, to read over what you wrote before you go on.
+
 ## New in 8.35.2 — the Shape tile opens on what is next
 
 - Tapping **Shape** in Chapter study opened Shape on the pair you were on, even when that pair was all written. Now, when the pair you are on is done, Shape opens on the **next pair still to write** (C / C′ after A / A′ and B / B′), and says "Shape: next to write, C / C′". A pair you are still writing opens as before.
