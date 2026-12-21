@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.39.0';
+const APP_VERSION = '8.40.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9683,8 +9683,8 @@ async function openStructureShape(book, chapterNum, opts = {}) {
         if (!opts.studyOverlay || !opts.studyOverlay.isConnected) { showAppStatus('Open Shape from Chapter study to write ' + r.lab + ' · ' + r.box + ' here.', 'info'); return; }
         try { setShapePlace(userKey, snapshot()); } catch (_) {}
         closeOverlay(ov);
-        await gdcGo(opts.studyOverlay, { go: r.go, back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '◆ Back to Shape' });
-        showAppStatus('Write ' + r.lab + ' · ' + r.box + ', then tap ◆ Back to Shape.', 'info');
+        await gdcGo(opts.studyOverlay, { go: r.go, back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '← Back to Shape' });
+        showAppStatus('Write ' + r.lab + ' · ' + r.box + ', then tap ← Back to Shape.', 'info');
       };
     });
   };
@@ -9973,7 +9973,7 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     attachStudyFind(ov, opts.studyOverlay, async (h, select) => {
       setShapePlace(userKey, snapshot());
       closeOverlay(ov);
-      await gdcGo(opts.studyOverlay, Object.assign({}, h.b.it, { back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '◆ Back to Shape' }));
+      await gdcGo(opts.studyOverlay, Object.assign({}, h.b.it, { back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '← Back to Shape' }));
       select();
     }, { quiet: true });
   }
@@ -26078,7 +26078,7 @@ async function openStillToWrite(overlay, opts = {}) {
   const paintWritten = (c, written, left) => {
     paintTabs(left, written.length);
     let html = written.length
-      ? '<p class="stw-intro">Everything you have written, in the order of the chapter: each pair from the outside in, the center, the whole chapter’s words, then the teaching point. Read it over; <b>Edit</b> opens that one box, and <b>◆ Back to review</b> brings you back here.</p>'
+      ? '<p class="stw-intro">Everything you have written, in the order of the chapter: each pair from the outside in, the center, the whole chapter’s words, then the teaching point. Read it over; <b>Edit</b> opens that one box, and <b>← Back to Still to write</b> brings you back here.</p>'
       : '<p class="stw-empty">Nothing written yet. The <b>To write</b> tab lists where to start.</p>';
     let place = null;
     written.forEach((r) => {
@@ -26102,11 +26102,11 @@ async function openStillToWrite(overlay, opts = {}) {
       const id = b.closest('.stw-rrow').dataset.id;
       const r = written.find((x) => x.id === id);
       if (!r) return;
-      const back = { back: () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'written', scrollId: id })), backLabel: '◆ Back to review' };
+      const back = { back: () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'written', scrollId: id })), backLabel: '← Back to Still to write' };
       leave();
       if (r.kind === 'word') openWordStudyGuide(overlay, Object.assign({ id: r.it.e.id, label: (r.lines[0] && r.lines[0].l && r.lines[0].l !== 'Together' && r.lines[0].l !== 'Why it matters') ? r.lines[0].l : '' }, back));
       else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign(r.lines[0] && !r.lines[0].l ? { edit: true } : { focus: 'point' }, back));
-      else { await gdcGo(overlay, Object.assign({ go: r.go }, back)); showAppStatus('Edit ' + r.title + ', then tap ◆ Back to review.', 'info'); }
+      else { await gdcGo(overlay, Object.assign({ go: r.go }, back)); showAppStatus('Edit ' + r.title + ', then tap ← Back to Still to write.', 'info'); }
     }; });
   };
   const paint = async () => {
@@ -26123,7 +26123,7 @@ async function openStillToWrite(overlay, opts = {}) {
     let html = '';
     if (!total) html = '<p class="stw-empty">Nothing to write yet. Add an outline in Chapter study, then keep the words the text points to in <b>Word study</b>.</p>';
     else if (!rows.length) html = '<p class="stw-empty stw-all">✓ Everything is written: every word note, Main point, In one sentence and the teaching point.</p>';
-    else html = '<p class="stw-intro">Most important first: the center, the whole chapter’s words, the outer frame, then each pair inward. In each: its key words, their notes, each section’s Main point, then the pair’s In one sentence. The teaching point comes last, written from the rest. Tap <b>Go</b> to write it; <b>◆ Back to list</b> brings you here.</p>';
+    else html = '<p class="stw-intro">Most important first: the center, the whole chapter’s words, the outer frame, then each pair inward. In each: its key words, their notes, each section’s Main point, then the pair’s In one sentence. The teaching point comes last, written from the rest. Tap <b>Go</b> to write it; <b>← Back to Still to write</b> brings you here.</p>';
     let tier = '', n = 0;
     rows.forEach((r) => {
       if (r.tier !== tier) {
@@ -26146,7 +26146,7 @@ async function openStillToWrite(overlay, opts = {}) {
     body.innerHTML = html;
     body.scrollTop = top;
     const rowOf = (b) => rows.find((r) => r.id === b.closest('.stw-row').dataset.id);
-    const back = { back: again, backLabel: '◆ Back to list' };
+    const back = { back: again, backLabel: '← Back to Still to write' };
     $$('.stw-go', body).forEach((b) => { b.onclick = async () => {
       const r = rowOf(b);
       if (!r) return;
@@ -26158,7 +26158,7 @@ async function openStillToWrite(overlay, opts = {}) {
       else if (r.kind === 'tp') openTeachingPoint(overlay, back);
       else {
         await gdcGo(overlay, Object.assign({ go: r.go }, back));
-        showAppStatus('Write ' + r.title + ', then tap ◆ Back to list.', 'info');
+        showAppStatus('Write ' + r.title + ', then tap ← Back to Still to write.', 'info');
       }
     }; });
     const setRank = async (b, rank) => {
@@ -26213,7 +26213,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     const g = h.b.it && h.b.it.go;
     if (g && g.kind === 'wsg') { ov._go({ id: g.id, label: g.label || '' }); select(); return; }
     ov.remove(); if (wsgOv === ov) wsgOv = null;
-    await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openWordStudyGuide(overlay) }));
+    await gdcGo(overlay, Object.assign({}, h.b.it, { back: () => openWordStudyGuide(overlay), backLabel: '← Back to Word study' }));
     select();
   }, { quiet: true });
   const body = $('.wsg-body', ov);
@@ -27917,9 +27917,8 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   const writeAt = (go, what) => {
     hide();
     ov._editing = true;
-    tpShowReturn(overlay);
-    showAppStatus('Write ' + (what || 'it') + ', then tap Done to come back.', 'info');
-    gdcGo(overlay, { go, back: () => openTeachingPoint(overlay) });
+    showAppStatus('Write ' + (what || 'it') + ', then tap ← Back to Teaching point.', 'info');
+    gdcGo(overlay, { go, back: () => openTeachingPoint(overlay), backLabel: '← Back to Teaching point' });
   };
   const paint = async () => {
     const top = body.scrollTop;
@@ -28163,7 +28162,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       b.onclick = () => {
         const what = b.dataset.what;
         const pis = b.dataset.pis ? b.dataset.pis.split(',').map(Number) : null;
-        if (b.dataset.words) { hide(); tpShowReturn(overlay); openWordStudyGuide(overlay, {}); }
+        if (b.dataset.words) { hide(); ov._editing = true; openWordStudyGuide(overlay, { back: () => openTeachingPoint(overlay), backLabel: '← Back to Teaching point' }); }
         else if (b.dataset.vs) { hide(); openVsChapter(overlay, { back: () => openTeachingPoint(overlay) }); }
         else if (b.dataset.summary) writeAt('summary', what || 'the key verse');
         else if (b.dataset.gi !== undefined) writeAt({ kind: 'group', gi: Number(b.dataset.gi), pis: pis || [0, 1, 3, 2] }, what);
@@ -29684,7 +29683,7 @@ async function gdcGo(overlay, it) {
   if (it && it.id) overlay._gdcLast = it.id;
   // v8.2.5: "Which parts match" is chosen right in Guided: open it there, at that line, chooser open.
   if (it && it.go === 'match' && it.unit) return openPartsMatch(overlay, it.unit);
-  if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs.find((x) => /^side:/.test(String(x.id))) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back })).finally(() => { overlay._gdcLast = it.id; }); }
+  if (it && it.subs) { const t = it.subs.find((x) => !x.done) || it.subs.find((x) => /^side:/.test(String(x.id))) || it.subs[0]; return gdcGo(overlay, Object.assign({}, t, { back: it.back, backLabel: it.backLabel })).finally(() => { overlay._gdcLast = it.id; }); }
   const book = chapterStudyBook();
   if (!book || !chapterStudy) return;
   const chapter = chapterStudy.chapter;
@@ -29751,7 +29750,7 @@ async function gdcGo(overlay, it) {
   if (g === 'repeats') { openRepeatsFromChapterStudy(); return; }
   if (g === 'point') { openTeachingPoint(overlay, { focus: 'point', back: it.back, backLabel: it.backLabel }); return; }
   if (g === 'wrap') { openWrapUp(overlay); return; }
-  if (g === 'refcheck') { rcOpenCheck(overlay); return; }
+  if (g === 'refcheck') { rcOpenCheck(overlay, it.back ? { back: it.back, backLabel: it.backLabel } : {}); return; }
   if (g === 'edit-outline') { openChapterStructure(book, chapter); return; }
   if (g === 'shape') { openStructureShape(book, chapter, { studyOverlay: overlay }); return; }
   if (g === 'structure-view') { await switchChapterStudyView(overlay, 'structure'); const sv = overlay.querySelector('#cs-save-struct'); if (sv) { sv.scrollIntoView({ block: 'center' }); sv.classList.add('gdc-flash'); setTimeout(() => sv.classList.remove('gdc-flash'), 2200); } return; }
@@ -30931,7 +30930,7 @@ function studyFixesWire(ov, overlay, key, fx, repaint) {
     const r = rowOf(b);
     if (!r.box) return;
     ov.remove();
-    await gdcGo(overlay, Object.assign({}, r.box.it, { back: () => openStudyFixes(overlay), backLabel: '📝 Back to Fixes' }));
+    await gdcGo(overlay, Object.assign({}, r.box.it, { back: () => openStudyFixes(overlay), backLabel: '← Back to Fixes' }));
   }; });
   ov.querySelectorAll('.fx-skip').forEach((b) => { b.onclick = async () => { const r = rowOf(b); setState(r.k, { skip: !r.skip }); await repaint(); }; });
   const rm = ov.querySelector('.fx-remove');

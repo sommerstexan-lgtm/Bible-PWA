@@ -1,3 +1,12 @@
+## New in 8.40.0 — one way back, everywhere
+
+Every screen that sends you to a box now does it the same way: the box opens alone, the bar above it says what it is and where you came from ("· from Shape"), and one button takes you back: **← Back to Shape**, **← Back to Still to write**, **← Back to Check your writing**, **← Back to Wrap up**, **← Back to Teaching point**, **← Back to Word study**, **← Back to Fixes**.
+
+- The old mix (◆ Back to list, ◆ Back to review, 📝 Back to Fixes, a plain "← Back") is gone.
+- From the Teaching point, writing a box no longer shows a second, gold "Back to Teaching point" button over the page; the bar has the way back. Its word-note link now opens Word study with **← Back to Teaching point** too.
+- Word study opened from its own Find says where you came from.
+- The way back is kept when one trip leads to another box (a pair's sides, Check your writing opened from a box).
+
 ## New in 8.39.0 — Backups: your study kept safe
 
 - **💾 Backups** (sidebar › Backups, or Menu) shows whether your study is safe: storage protected, when the last backup was, and automatic backups.
