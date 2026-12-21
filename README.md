@@ -1,3 +1,7 @@
+## New in 8.37.1 — the sidebar icon beside the clock
+
+- The **☰ Sidebar** pill covered Chapter study's letter buttons. It is now a small **sidebar icon right after the time** in the clock row, shown when windows cover the sidebar. Tap it to set the windows aside; it turns green, **↩ Back**: tap it to bring them all back as you left them. No pills float over your work any more. Alt+S still does both.
+
 ## New in 8.37.0 — set your windows aside, use the sidebar, come back
 
 - Deep in a study, windows stack up over the sidebar (Chapter study, Shape, Word study …), and reaching the sidebar meant closing each one, with no way back to where you were.

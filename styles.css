@@ -6623,7 +6623,9 @@ body { inset: var(--tb-h) 0 0 0; height: auto; max-height: none; transform: tran
 .time-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2; height: var(--tb-h); padding: env(safe-area-inset-top, 0px) calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 10px; background: #0f1830; border-bottom: 1px solid var(--border); white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
 .time-bar::-webkit-scrollbar { display: none; }
 .time-bar [hidden], .tb-pop [hidden], .tb-pop[hidden] { display: none !important; }
-.tb-now { font-size: 18px; font-weight: 700; margin-right: auto; }
+.tb-now { font-size: 18px; font-weight: 700; }
+/* v8.37.1: the clock and, beside it, the sidebar icon (set windows aside / bring them back) */
+.tb-left { display: flex; align-items: center; gap: 0.5rem; margin-right: auto; }
 .tb-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-left: 8px; border-left: 1px solid var(--border); }
 .time-bar button, .tb-pop button { font: inherit; color: inherit; width: auto; margin: 0; min-height: 34px; min-width: 0; padding: 0 9px; border-radius: 8px; border: 1px solid transparent; background: none; cursor: pointer; touch-action: manipulation; }
 .tb-main { display: flex; align-items: center; gap: 6px; }
@@ -7225,11 +7227,9 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .stw-edit { min-height: 34px; padding: 0 0.8rem; border-radius: 6px; font-weight: 600; flex: 0 0 auto; }
 .cs-focus-rev { background: transparent; border: 1px solid #8fd694; color: #8fd694; }
 
-/* v8.37.0: ☰ Sidebar sets the stacked windows aside; ↩ Back to … brings them back as they were */
-.sa-aside-btn { position: fixed; left: 10px; top: 56px; z-index: 10075; min-height: 40px; padding: 0 0.9rem; border-radius: 999px;
-  border: 2px solid #f4c430; background: #1d2438; color: #f4c430; font-weight: 700; font-size: 0.95rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); cursor: pointer; }
-.sa-aside-btn:hover { background: #f4c430; color: #111; }
-.sa-return { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 10072; padding: 0.75rem 1.3rem; font-size: 1.05rem; font-weight: 700;
-  border-radius: 999px; border: none; background: #8fd694; color: #10220f; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); cursor: pointer; max-width: 92vw; }
-.sa-return .sa-more { font-weight: 500; opacity: 0.8; }
-.sa-aside-btn[hidden], .sa-return[hidden] { display: none; }
+/* v8.37.1: the sidebar icon in the clock row */
+.time-bar .tb-sb { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 34px; min-width: 38px; padding: 0 0.45rem; border-radius: 8px;
+  border: 1px solid var(--border, #445); background: transparent; color: var(--text, #eee); cursor: pointer; font-weight: 700; font-size: 0.9rem; }
+.tb-sb:hover { border-color: #f4c430; color: #f4c430; }
+.time-bar .tb-sb.is-away, .time-bar .tb-sb.is-away:hover { background: #8fd694 !important; border-color: #8fd694 !important; color: #10220f !important; opacity: 1 !important; }
+.tb-sb[hidden] { display: none; }

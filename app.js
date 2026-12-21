@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.0';
+const APP_VERSION = '8.37.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2463,7 +2463,9 @@ function installTimeBar() {
     '<button type="button" class="tb-main" data-tb-open="' + k + '" aria-expanded="false" aria-controls="tb-pop">' + SB_ICON[k] +
     '<span class="tb-name">' + name + '</span>' + (k === 'alarm' ? '<span class="tb-note"></span>' : '') + '<span class="tb-val"></span><span class="tb-state"></span></button>' + acts + '</div>';
   const act = (k, cls) => '<button type="button" class="tb-act ' + (cls || '') + '" data-tb="' + k + '"><span class="tb-sym" aria-hidden="true"></span><span class="tb-txt"></span></button>';
-  bar.innerHTML = '<span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
+  // v8.37.1: the sidebar icon beside the clock: set stacked windows aside / bring them back.
+  bar.innerHTML = '<span class="tb-left"><span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
+    '<button type="button" class="tb-sb" id="tb-sb" hidden aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="5" width="6" height="14" rx="1" fill="currentColor" opacity="0.85"/></svg><span class="tb-sb-txt"></span></button></span>' +
     group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
     group('timer', 'Timer', act('timer-go', 'tb-go') + act('timer-stop', 'tb-stop')) +
     group('alarm', 'Alarm', '') +
@@ -38884,17 +38886,21 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
     const t = h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
     return t.split(/\s[·—–]\s/)[0].replace(/^[^A-Za-z]+/, '').trim().slice(0, 40) || 'your window';
   };
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'sa-aside-btn';
-  btn.innerHTML = '☰ Sidebar';
-  btn.title = 'Set these windows aside to use the sidebar; ↩ Back brings them back as they are';
-  btn.hidden = true;
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'sa-return';
-  back.hidden = true;
-  const ready = () => { if (!btn.isConnected) document.body.appendChild(btn); if (!back.isConnected) document.body.appendChild(back); };
+  // v8.37.1: one icon in the clock row (no floating pills over the windows).
+  const icon = () => document.getElementById('tb-sb');
+  const paintIcon = (names) => {
+    const b = icon();
+    if (!b) return;
+    const away = !!stash;
+    b.classList.toggle('is-away', away);
+    b.setAttribute('aria-pressed', away ? 'true' : 'false');
+    const txt = b.querySelector('.tb-sb-txt');
+    if (txt) txt.textContent = away ? '↩ Back' : '';
+    const label = away ? 'Bring back ' + (names || []).join(', ') + ' as you left them (Alt+S)' : 'Sidebar: set these windows aside to use it; tap again to bring them back (Alt+S)';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+  };
+  let stashNames = [];
   const aside = () => {
     const ws = windows();
     if (!ws.length) return;
@@ -38903,19 +38909,17 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
     stash = { ws, pills, focus: document.activeElement };
     ws.forEach((o) => { o.dataset.saAside = '1'; o.style.display = 'none'; });
     pills.forEach((p) => { p.dataset.saAside = '1'; p.style.display = 'none'; });
-    const names = ws.slice().reverse().map(nameOf);
-    back.innerHTML = '↩ Back to ' + escapeHtml(names[0]) + (names.length === 2 ? ' <span class="sa-more">and ' + escapeHtml(names[1]) + '</span>' : names.length > 2 ? ' <span class="sa-more">+ ' + (names.length - 1) + ' more</span>' : '');
-    back.title = 'Bring back, as you left them: ' + names.join(', ');
-    back.hidden = false;
-    btn.hidden = true;
-    showAppStatus('Your ' + (ws.length === 1 ? 'window is' : ws.length + ' windows are') + ' set aside. Use the sidebar, then tap ↩ Back.', 'info');
+    stashNames = ws.slice().reverse().map(nameOf);
+    paintIcon(stashNames);
+    place();
+    showAppStatus(stashNames.join(' and ') + ' set aside. Use the sidebar, then tap ↩ Back beside the clock.', 'info');
     try { sbRefreshSoon(); } catch (_) {}
   };
   const restore = () => {
     if (!stash) return;
     const { ws, pills, focus } = stash;
     stash = null;
-    back.hidden = true;
+    paintIcon();
     const live = ws.filter((o) => o.isConnected);
     const others = windows().length > 0;
     live.forEach((o) => { delete o.dataset.saAside; o.style.display = ''; if (others) document.body.appendChild(o); });
@@ -38925,8 +38929,12 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
     try { sbRefreshSoon(); } catch (_) {}
     place();
   };
-  btn.onclick = aside;
-  back.onclick = restore;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('#tb-sb');
+    if (!b) return;
+    e.preventDefault();
+    if (stash) restore(); else aside();
+  }, true);
   // A sidebar tool whose window is among those set aside (Chapter study, Shape, Word study) brings
   // them back, rather than opening a second copy of a window you already have.
   const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body'), 'structure-shape': (o) => !!o.querySelector('.shape-panel'), 'word-study': (o) => o.classList.contains('wsg-overlay') };
@@ -38944,10 +38952,12 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
   }, true);
   // Shown over the sidebar's corner whenever a window covers it, and nothing is set aside.
   const place = () => {
-    ready();
-    const want = !stash && sidebarVisible() && windows().length > 0;
-    if (btn.hidden === !want) return;
-    btn.hidden = !want;
+    const b = icon();
+    if (!b) return;
+    const want = !!stash || (sidebarVisible() && windows().length > 0);
+    if (b.hidden === !want) return;
+    b.hidden = !want;
+    paintIcon(stashNames);
   };
   let t = 0;
   new MutationObserver(() => { if (!t) t = requestAnimationFrame(() => { t = 0; place(); }); }).observe(document.body, { childList: true });
