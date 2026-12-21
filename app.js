@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.35.0';
+const APP_VERSION = '8.35.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -9657,7 +9657,13 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     if (!rows.length) return;
     const has = (r) => !!String(r.text).trim();
     const done = rows.filter(has).length;
-    host.innerHTML = '<div class="shape-write-h">✍ Your writing here <span class="shape-write-n">' + done + ' of ' + rows.length + ' written</span></div>' +
+    // v8.35.1: says which it counts (this pair's boxes) and the whole chapter's pairs, as the Shape tile does.
+    let chap = '';
+    try {
+      const ws = studyStepUnits(m.s).filter((u) => u.groupIdx >= 0).map((u) => studyUnitWriting(m.s, u));
+      if (ws.length) chap = ' · chapter: ' + ws.filter((w) => w.total && w.done === w.total).length + ' of ' + ws.length + ' pairs written';
+    } catch (_) {}
+    host.innerHTML = '<div class="shape-write-h">✍ Your writing for ' + escapeHtml(labels.join(' / ')) + ' <span class="shape-write-n">' + done + ' of ' + rows.length + ' boxes written' + escapeHtml(chap) + '</span></div>' +
       rows.map((r, i) => '<div class="shape-wr' + (has(r) ? ' is-done' : '') + '"><b>' + escapeHtml(r.lab) + '</b> · ' + escapeHtml(r.box) + ' — ' +
         (has(r)
           ? '<span class="shape-wr-ok">✓</span> <span class="shape-wr-t">' + escapeHtml(first(r.text)) + '</span> <button type="button" class="shape-wr-go" data-i="' + i + '">Edit</button>'
@@ -30718,12 +30724,15 @@ function renderStudySteps(overlay) {
       '<span class="sd-txt"><span class="sd-lab">' + escapeHtml(lab) + '</span><span class="sd-sub">' + escapeHtml(subTxt) + '</span></span></button>';
     const wsT = tally(isWords);
     const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
-    // v8.35.0: a pair whose boxes are all written was read, whether or not it was opened from here.
-    if (sx) sides.forEach((it) => { if (!it.done && it.unit) { const w = studyUnitWriting(sx, it.unit); if (w.total && w.done === w.total) it.done = true; } });
-    const pairName = (it) => (it.unit && it.unit.els ? it.unit.els.map((e) => e.label).join(' / ') : '');
-    const shSub = !sides.length ? 'Pairs side by side'
-      : sides.every((it) => it.done) ? '✓ every pair read' : sides.filter((it) => it.done).length + ' of ' + sides.length + ' pairs read';
-    const shTitle = sides.map((it) => (it.done ? '✓ ' : '○ ') + pairName(it)).join('\n');
+    // v8.35.1: the tile counts what Shape's "Your writing here" counts: each pair's boxes (both Main
+    // points and In one sentence), pair by pair, and names the next pair to write.
+    const wUnits = sx ? studyStepUnits(sx).filter((u) => u.groupIdx >= 0).map((u) => studyUnitWriting(sx, u)) : [];
+    const wDone = wUnits.filter((w) => w.total && w.done === w.total);
+    const wNext = wUnits.find((w) => w.done < w.total);
+    const shSub = !wUnits.length ? 'Pairs side by side'
+      : !wNext ? '✓ all ' + wUnits.length + ' pairs written'
+      : wDone.length + ' of ' + wUnits.length + ' pairs written · next ' + wNext.name;
+    const shTitle = 'Each pair: both Main points and In one sentence\n' + wUnits.map((w) => (w.done === w.total ? '✓ ' : '○ ') + w.name + ' — ' + w.done + ' of ' + w.total + ' written').join('\n');
     const nFix = studyHasFixes();
     let html = '<div class="sd">' +
       (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +

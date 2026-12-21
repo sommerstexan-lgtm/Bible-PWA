@@ -1,3 +1,9 @@
+## New in 8.35.1 — the Shape tile and Shape count the same thing
+
+- The Shape tile said "1 of 3 pairs read" while Shape said "3 of 3 written": one counted pairs in the chapter, the other the boxes of the pair on screen, and neither said so.
+- The tile now counts **pairs written** (both Main points and In one sentence), and names the next: **"1 of 3 pairs written · next B / B′"**. Hold the pointer on it for each pair's count.
+- Shape's heading says what it counts: **"✍ Your writing for A / A′ · 3 of 3 boxes written · chapter: 1 of 3 pairs written"**.
+
 ## New in 8.35.0 — Shape's count and Suggested now follow your work
 
 - Chapter study's **Shape** tile said "0 of 3 pairs read" even after you opened A / A′ in Shape and wrote all three of its boxes: only the old Guided checklist ever marked a pair read. Now a pair counts as read when you open it side by side in Shape (from anywhere, the sidebar too), and when its boxes (both Main points and In one sentence) are all written.
