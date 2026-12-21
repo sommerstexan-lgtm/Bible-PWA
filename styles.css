@@ -7245,3 +7245,10 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .tp-done-p { line-height: 1.5; margin: 0.2rem 0 0.6rem; padding: 0.5rem 0.8rem; border-left: 3px solid #f4c430; border-radius: 6px; }
 .tp-done-row { margin: 0.4rem 0 0.9rem; }
 .tp-edit { padding: 0.45rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+
+/* v8.37.9: verses that go into your writing */
+.vput-hint { font-size: 0.88rem; opacity: 0.8; margin: 0 0 0.5rem; }
+.gfx-v .vput { font-size: 0.78rem; padding: 0.05rem 0.45rem; margin-left: 0.25rem; border-radius: 999px; border: 1px solid rgba(110, 200, 255, 0.5); background: transparent; color: #7cc8ff; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.gfx-v .vput:hover { background: rgba(110, 200, 255, 0.15); }
+.vput-pill { position: fixed; z-index: 10050; padding: 0.5rem 0.9rem; border-radius: 999px; border: 0; background: #f4c430; color: #111; font-weight: 800; font-size: 0.95rem; box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer; max-width: 92vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vput-pill[hidden] { display: none; }

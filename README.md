@@ -1,3 +1,10 @@
+## New in 8.37.9 — put verses into the chapter's point
+
+- In Wrap up and on the Teaching point screen, every verse in "📜 The verses" has a **＋ 4:12** button: tap it to put "Ezra 4:12" in your writing where the cursor is.
+- Select words in a verse (or across verses) and a gold **✍️ Put in** button appears: it adds them in quotes with the reference, e.g. “cause these men to cease” (Ezra 4:21).
+- On the Teaching point screen they go into the box you were last in (the teaching point or the 📌 chapter's point).
+- The floating Check writing button no longer sits over a window's title (it covered Wrap up's ×) when the box is scrolled out of sight.
+
 ## New in 8.37.8 — Check your writing brings you back where you started
 
 - Wrap up › **Check them first** opens Check your writing with **← Back to Wrap up** at the top (and again once everything is fixed).

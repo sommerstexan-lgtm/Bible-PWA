@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.8';
+const APP_VERSION = '8.37.9';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21473,6 +21473,17 @@ function writingCheck(text) {
       const hitOv = hit && hit !== btn && !panel.contains(hit) && hit.closest('.overlay');
       if (hitOv && myOv && hitOv !== myOv && !myOv.contains(hitOv)) { btn.hidden = true; panel.hidden = true; return; }
     } catch (_) {}
+    // v8.37.9: the box scrolled out of sight in its window: no button left floating over that
+    // window's title (it covered Wrap up's ×). It comes back with the box.
+    try {
+      let sp = ta.parentElement;
+      while (sp && sp !== document.body) { const o = getComputedStyle(sp).overflowY; if ((o === 'auto' || o === 'scroll') && sp.scrollHeight > sp.clientHeight) break; sp = sp.parentElement; }
+      if (sp && sp !== document.body) {
+        const pr = sp.getBoundingClientRect();
+        if (r.bottom < pr.top + 4 || r.top > pr.bottom - 4) { btn.hidden = true; panel.hidden = true; btn._offView = true; return; }
+      }
+      if (btn._offView) { btn._offView = false; if (document.activeElement === ta || ta.value.trim()) btn.hidden = false; }
+    } catch (_) {}
     if (btn.hidden && document.activeElement === ta) btn.hidden = false; // the window over it closed
     const bodyTop = document.body.getBoundingClientRect().top;
     const wasMini = btn.classList.contains('wc-mini');
@@ -27305,6 +27316,8 @@ async function openWrapUp(overlay) {
   $('.wrap-cancel', ov).onclick = keepClose;
   $('.gdc-close', ov).onclick = keepClose;
   ov.addEventListener('click', (ev) => { if (ev.target === ov) keepClose(); });
+  tpTrackCursor(pt);
+  versesPutAttach(ov, () => pt, book, chapter);
   const pn = $('.wrap-n', ov);
   const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : 'No point yet — you can wrap up without one and add it later in Chapter points.'; pn.classList.toggle('tp-point-over', n > 2); };
   pt.addEventListener('input', count);
@@ -27662,6 +27675,61 @@ function tpInsertAt(ta, text, chip) {
     if (chip) { chip.classList.add('tp-sh-used'); if (!chip.querySelector('.tp-sh-tick')) chip.insertAdjacentHTML('afterbegin', '<span class="tp-sh-tick">✓ </span>'); }
   } catch (_) {}
 }
+// v8.37.9: the verses beside a box about the whole chapter (Wrap up, Teaching point) can go into
+// what you write: ＋ beside each verse puts its reference ("Ezra 4:12") in at the cursor; select
+// words in a verse (or across verses) and "Put in" adds them in quotes with the reference.
+// getTa() gives the box they go into (the one you were last in).
+function versesPutAttach(root, getTa, book, chapter) {
+  if (!root || !book) return;
+  const ref = (a, b) => book.name + ' ' + chapter + ':' + a + (b && b !== a ? '–' + b : '');
+  const box = root.querySelector('.tp-verses .gfx-nb');
+  if (box && !box.querySelector('.vput-hint')) box.insertAdjacentHTML('afterbegin', '<p class="vput-hint">Tap <b>＋</b> beside a verse to put its reference in your writing, or select words in a verse and tap <b>Put in</b> to quote them.</p>');
+  root.querySelectorAll('.tp-verses .gfx-v').forEach((p) => {
+    if (p.querySelector('.vput')) return;
+    const sup = p.querySelector('sup');
+    const n = sup ? Number(sup.textContent) : 0;
+    if (!n) return;
+    p.dataset.v = String(n);
+    p.insertAdjacentHTML('beforeend', ' <button type="button" class="vput" title="Put “' + escapeHtml(ref(n)) + '” in your writing">＋ ' + chapter + ':' + n + '</button>');
+    const b = p.querySelector('.vput');
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = (e) => { e.stopPropagation(); tpInsertAt(getTa(), ref(n), null); };
+  });
+  if (root._vputSel) return;
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'vput-pill';
+  pill.hidden = true;
+  document.body.appendChild(pill);
+  let pick = null;
+  const hide = () => { pill.hidden = true; pick = null; };
+  const check = () => {
+    if (!root.isConnected) { pill.remove(); document.removeEventListener('selectionchange', onSel); return; }
+    const sel = window.getSelection();
+    const t = sel ? String(sel).replace(/\s+/g, ' ').trim() : '';
+    if (!sel || !sel.rangeCount || sel.isCollapsed || !t) { hide(); return; }
+    const vOf = (node) => { const el = node && (node.nodeType === 1 ? node : node.parentElement); const v = el && el.closest('.tp-verses .gfx-v'); return v && root.contains(v) ? v : null; };
+    const a = vOf(sel.anchorNode), z = vOf(sel.focusNode);
+    if (!a || !z) { hide(); return; }
+    const na = Number(a.dataset.v), nz = Number(z.dataset.v);
+    const lo = Math.min(na, nz), hi = Math.max(na, nz);
+    const words = t.replace(/＋\s*\d+:\d+/g, '').replace(/(^|\s)\d+\s/g, '$1').replace(/\s+/g, ' ').trim();
+    if (!words) { hide(); return; }
+    pick = '“' + words + '” (' + ref(lo, hi) + ')';
+    pill.textContent = '✍️ Put in: ' + (words.length > 40 ? words.slice(0, 38) + '…' : words) + ' (' + chapter + ':' + lo + (hi !== lo ? '–' + hi : '') + ')';
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    pill.hidden = false;
+    const w = pill.offsetWidth;
+    pill.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    pill.style.top = (r.top > 60 ? r.top - 46 : r.bottom + 8) + 'px';
+  };
+  let t = null;
+  const onSel = () => { clearTimeout(t); t = setTimeout(check, 200); };
+  document.addEventListener('selectionchange', onSel);
+  pill.onmousedown = (e) => e.preventDefault();
+  pill.onclick = () => { if (!pick) return; const q = pick; try { window.getSelection().removeAllRanges(); } catch (_) {} hide(); tpInsertAt(getTa(), q, null); };
+  root._vputSel = true;
+}
 // Keep where the cursor was in a box, so a chip tapped later goes there.
 function tpTrackCursor(ta) {
   if (!ta || ta._tpTrack) return;
@@ -27913,6 +27981,10 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     ta.addEventListener('input', () => save({ text: ta.value }));
     ta.addEventListener('blur', () => save({ text: ta.value }, true));
     const pt = $('.tp-point', body);
+    if (pt) tpTrackCursor(pt);
+    ov._vputTa = ov._vputTa && ov._vputTa.isConnected ? ov._vputTa : (ta || pt);
+    [ta, pt].forEach((x) => x && x.addEventListener('focus', () => { ov._vputTa = x; }));
+    versesPutAttach(body, () => (ov._vputTa && ov._vputTa.isConnected ? ov._vputTa : (ta || pt)), book, chapter);
     const pn = $('.tp-point-n', body);
     const count = () => { const n = cpSentences(pt.value); pn.textContent = n ? n + ' sentence' + (n === 1 ? '' : 's') + (n > 2 ? ' — keep it to 2' : '') : ''; pn.classList.toggle('tp-point-over', n > 2); };
     let syncT = null;
