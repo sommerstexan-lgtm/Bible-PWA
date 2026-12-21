@@ -1,3 +1,7 @@
+## New in 8.37.4 — the writing bar speaks up only when saving fails
+
+- The bar over the box you are writing no longer shows "Saving… / ✓ Saved": your writing saves by itself a moment after you stop typing, and the bar stays quiet. Only if a save fails does it say **⚠ Not saved**, in red, with **Try again**.
+
 ## New in 8.37.3 — the writing bar says it is saved
 
 - The bar over the box you are writing (✍️ X (11b-16) · Main point · from Still to write) now shows **Saving…** while you type and **✓ Saved** a moment after you stop. There is nothing to tap: it saves by itself.
