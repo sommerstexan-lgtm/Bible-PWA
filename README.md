@@ -1,3 +1,7 @@
+## New in 8.37.6 — a written teaching point opens to read, with Edit
+
+- Once the teaching point is written, the Teaching point tile opens to it read only: ✓ Written, your teaching point, your 2-sentence chapter's point (or a note that it's optional), the chain of pair sentences it was built from, and an **✏️ Edit** button. Edit opens the writing screen with the cursor in the box. Edit from Still to write › Written goes straight to writing.
+
 ## New in 8.37.5 — the teaching point counts as written
 
 - Still to write was checking only the second box on the teaching point screen (📌 the chapter’s point, in 2 sentences), not the teaching point itself (“In one sentence: what does the writer teach…”). Now either one counts. The teaching point moves to the Written tab, and the sidebar’s Suggested now sees it too.

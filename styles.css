@@ -7237,3 +7237,11 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .cs-focus-saved { font-size: 0.9rem; font-weight: 700; color: #ff6b6b; margin-left: 0.4rem; white-space: nowrap; }
 .cs-focus-saved[hidden] { display: none; }
 .cs-focus-retry { min-height: 30px; padding: 0 0.6rem; margin-left: 0.3rem; border-radius: 6px; border: 1px solid #ff6b6b; background: transparent; color: #ff6b6b; font-weight: 700; }
+
+/* v8.37.6: the teaching point, read only once written */
+.tp-done { padding: 0.3rem 0.2rem; }
+.tp-done-ok { color: #6fd08c; font-weight: 800; margin: 0.2rem 0 0.5rem; }
+.tp-done-t { font-size: 1.15rem; line-height: 1.5; margin: 0.2rem 0 0.8rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--accent); background: rgba(255,255,255,0.04); border-radius: 6px; }
+.tp-done-p { line-height: 1.5; margin: 0.2rem 0 0.6rem; padding: 0.5rem 0.8rem; border-left: 3px solid #f4c430; border-radius: 6px; }
+.tp-done-row { margin: 0.4rem 0 0.9rem; }
+.tp-edit { padding: 0.45rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }

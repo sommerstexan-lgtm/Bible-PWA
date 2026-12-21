@@ -29,7 +29,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.37.5';
+const APP_VERSION = '8.37.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26079,7 +26079,7 @@ async function openStillToWrite(overlay, opts = {}) {
       const back = { back: () => openStillToWrite(overlay, Object.assign({}, opts, { beforeGo: null, tab: 'written', scrollId: id })), backLabel: '◆ Back to review' };
       leave();
       if (r.kind === 'word') openWordStudyGuide(overlay, Object.assign({ id: r.it.e.id, label: (r.lines[0] && r.lines[0].l && r.lines[0].l !== 'Together' && r.lines[0].l !== 'Why it matters') ? r.lines[0].l : '' }, back));
-      else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign(r.lines[0] && !r.lines[0].l ? {} : { focus: 'point' }, back));
+      else if (r.kind === 'tp') openTeachingPoint(overlay, Object.assign(r.lines[0] && !r.lines[0].l ? { edit: true } : { focus: 'point' }, back));
       else { await gdcGo(overlay, Object.assign({ go: r.go }, back)); showAppStatus('Edit ' + r.title + ', then tap ◆ Back to review.', 'info'); }
     }; });
   };
@@ -27682,6 +27682,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   if (tpOv && tpOv.isConnected && tpOv._key === key) {
     tpOv.classList.remove('is-minimized');
     tpOv._setBack(tpOpts.back, tpOpts.backLabel);
+    if (tpOpts.edit || tpOpts.focus) tpOv._editing = true;
     document.body.appendChild(tpOv);
     await tpOv._paint();
     if (tpOpts.focus === 'point') tpOv._focusPoint();
@@ -27709,6 +27710,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     b.onclick = fn ? () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(() => { close(); fn(); }, 120); } : null;
   };
   ov._setBack(tpOpts.back, tpOpts.backLabel);
+  ov._editing = !!(tpOpts.edit || tpOpts.focus);
   const body = $('.tp-body', ov);
   const hide = () => ov.classList.add('is-minimized');
   const close = () => { ov.remove(); if (tpOv === ov) tpOv = null; tpHideReturn(); };
@@ -27731,6 +27733,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
   // you back to the same place in this screen, refreshed with what you just wrote.
   const writeAt = (go, what) => {
     hide();
+    ov._editing = true;
     tpShowReturn(overlay);
     showAppStatus('Write ' + (what || 'it') + ', then tap Done to come back.', 'info');
     gdcGo(overlay, { go, back: () => openTeachingPoint(overlay) });
@@ -27748,6 +27751,20 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     }
     const s = m.s;
     const tp = tpData(s);
+    // v8.37.6: once the teaching point is written, the screen opens on it, read only, with Edit.
+    // Edit (or coming back from a box you went to write) shows the full writing screen.
+    if (!ov._editing && (tp.text.trim() || tp.point.trim())) {
+      const chain = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return a && a.text ? '<li><b>' + escapeHtml(p.label) + '</b> — ' + escapeHtml(a.text) + '</li>' : ''; }).join('') +
+        m.centers.map((x) => { const t = ((x.answers.find((y) => y.i === 0) || {}).text || ''); return t ? '<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + escapeHtml(t) + '</li>' : ''; }).join('');
+      const para = (t) => escapeHtml(t.trim()).replace(/\n/g, '<br>');
+      body.innerHTML = '<div class="tp-done"><p class="tp-done-ok">✓ Written</p>' +
+        (tp.text.trim() ? '<p class="tp-sub">What the writer teaches through this chapter</p><p class="tp-done-t">' + para(tp.text) + '</p>' : '') +
+        (tp.point.trim() ? '<p class="tp-sub">📌 The chapter’s point, in 2 sentences</p><p class="tp-done-p">' + para(tp.point) + '</p>' : '<p class="tp-note">📌 The chapter’s point in 2 sentences is not written (optional).</p>') +
+        '<div class="tp-done-row"><button type="button" class="tp-edit">✏️ Edit</button></div>' +
+        (chain ? '<div class="tp-chain"><p class="tp-sub">Built from your chain, outside in</p><ol>' + chain + '</ol></div>' : '') + '</div>';
+      $('.tp-edit', body).onclick = async () => { ov._editing = true; await paint(); const t = $('.tp-text', body); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'center' }); } };
+      return;
+    }
     const kept = await wsLoad(book.id, chapter);
     const subs = m.sections.flatMap((x) => x.parts.map((p) => ({ label: p.label, range: p.range })));
     const hasOutline = true;
