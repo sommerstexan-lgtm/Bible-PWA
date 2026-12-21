@@ -1,3 +1,13 @@
+## New in 8.38.0 — Wrap up: ready, read it over, title it, save and finish
+
+Wrap up now follows the order a finished study goes:
+1. **Ready?** A checklist: everything written (from Still to write), Check your writing clean, and the 📌 chapter's point (optional). Anything not done has its button (Still to write ›, Check them ›, Write it ›), and each brings you back with **← Back to Wrap up**.
+2. **Read it over.** The General Note just as it will be saved, to proofread cold. **✏️ Edit** beside each part opens that box and brings you back. (When something is still to do, "read it over now anyway" shows it.)
+3. **Its title.** "Ezra 4 — your words", so the note stands out in the General Notes list, where the words after the chapter now show in gold. A verse number in the title is refused, since the note would no longer count for the whole chapter. What you type is kept while you go to Edit.
+4. **✅ Save and finish.** Saves the note, marks the chapter finished, and offers to start the next chapter.
+
+The chapter's point is now written on the Teaching point screen (with the verse tools), not in Wrap up. Empty part headings ("The story" with nothing under it) are left out of the note.
+
 ## New in 8.37.9 — put verses into the chapter's point
 
 - In Wrap up and on the Teaching point screen, every verse in "📜 The verses" has a **＋ 4:12** button: tap it to put "Ezra 4:12" in your writing where the cursor is.
