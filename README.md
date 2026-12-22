@@ -1,3 +1,8 @@
+## New in 8.43.5 — The app stays on your chapter
+
+- Closing a Chapter study left on an earlier chapter (Ezra 5) while you were reading the next (Ezra 6) took the reader back to Ezra 5 and kept that as your place, so the app also **reopened on Ezra 5**. Now it leaves you where you are reading. **Clear markers** did the same, and is fixed too.
+- **Key verse check → Write it again ›** puts you back on the chapter you were reading when you return.
+
 ## New in 8.43.4 — Key verse check: your answers put back
 
 The fault fixed in 8.43.3 could have saved section writing over a chapter's Key verse answers. The app now checks them for you. The first time you open this version it compares the four answers of every chapter you have outlined with your sections, and shows only the ones that are overwritten or missing.

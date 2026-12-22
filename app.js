@@ -32,7 +32,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.4';
+const APP_VERSION = '8.43.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -31549,7 +31549,9 @@ async function leaveChapterStudy(overlay) {
     openGeneralNoteEditor(draft);
     return;
   }
-  if (place && place.bookId) {
+  // v8.43.5: to the verse you were on, only when the reader is still on this chapter. A Chapter study
+  // left on Ezra 5 and closed while you read Ezra 6 took you back to Ezra 5, and the app reopened there.
+  if (place && place.bookId === currentBookId && Number(place.chapter) === Number(currentChapter)) {
     const key = bible.verseKey(place.bookId, place.chapter, place.verse);
     try { await renderChapter(place.bookId, place.chapter, { scrollToKey: key }); } catch (_) {}
   }
@@ -36089,10 +36091,16 @@ function kvCheckDeps() {
     load: kvLoad, readBackups: kvReadBackups, save: kvSave, escapeHtml, status: showAppStatus,
     write: async (item, back) => {
       const [bookId, ch] = item.key.split('.');
+      // v8.43.5: where you were, to put you back there afterwards.
+      const from = { bookId: currentBookId, chapter: Number(currentChapter), top: (document.getElementById('main') || {}).scrollTop || 0, study: !!(chapterStudy && chapterStudyOverlayEl()) };
       const cs = await ensureChapterStudyFor(bookId, Number(ch));
       if (!cs) { back(); return; }
       await gdcGo(cs, { go: 'summary', summaryPis: [item.i], back: async () => {
         try { await saveChapterStudySummary(cs); } catch (_) {}
+        const moved = currentBookId !== from.bookId || Number(currentChapter) !== from.chapter;
+        if (!from.study) await leaveChapterStudy(cs);
+        else if (moved) await applyChapterStudySwitch(cs, from.bookId, from.chapter);
+        if (moved) { skipAnchorLeaveCheck = true; try { await renderChapter(from.bookId, from.chapter, { preserveScroll: from.top }); } finally { skipAnchorLeaveCheck = false; } }
         back();
       }, backLabel: '← Back to Key verse check' });
     },

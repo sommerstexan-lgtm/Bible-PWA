@@ -118,11 +118,14 @@ const server = http.createServer((req, res) => {
     if (await backBtn.count()) await backBtn.first().click();
     check(await until(() => /All put right/.test((document.querySelector('.kvc-body') || {}).innerText || ''), 10000), 'after writing it, the check is not clean');
     check(/^Written again/.test((await answers(5)).a[2]), 'what was written again was not saved: ' + (await answers(5)).a.join(' | '));
+    check(await until(() => /Ezra 6$/.test(document.getElementById('header-title').textContent.trim()), 8000), 'after Write it again in Ezra 5, the reader was not put back on Ezra 6');
+    check(!(await p.evaluate(() => document.querySelector('.cs-panel'))), 'Chapter study, closed before, was left open on Ezra 5');
     check((await answers(6)).a.join('|') === OWN[6].join('|'), 'Ezra 6, which was good, was changed');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/kvc-3.png' });
 
     // Done: it does not open by itself again.
     await p.goto(U); await p.waitForTimeout(12000);
+    check(await p.evaluate(() => /Ezra 6$/.test(document.getElementById('header-title').textContent.trim())), 'the app did not reopen on Ezra 6 after the check');
     check(!(await p.evaluate(() => document.querySelector('.kvc-overlay'))), 'the check opened again after everything was put right');
 
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));

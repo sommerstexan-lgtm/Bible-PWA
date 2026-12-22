@@ -149,6 +149,22 @@ const server = http.createServer((req, res) => {
     const closed = await p.evaluate(async () => { const st = await import('/storage.js'); const n = (await st.getAllSummaryNotes()).find((x) => x.title === 'Ezra 5'); return n ? JSON.stringify(n.answers) : 'no note'; });
     check(/KEYVERSE FIVE/.test(closed) && !/SECTION FIVE/.test(closed), 'closing Chapter study on Literary structure saved as Ezra 5\'s Key verse answers: ' + closed);
 
+    // Closing a Chapter study left on Ezra 3 while you read Ezra 4 leaves you on Ezra 4, and the app
+    // reopens there (v8.43.5). It used to take the reader back to Ezra 3 and keep that as your place.
+    const reopened = async (how) => {
+      check(await onReader(4), how + ': closing the old Chapter study took the reader off Ezra 4');
+      await p.waitForTimeout(500); await p.goto(U); await p.waitForTimeout(2500);
+      check(await onReader(4), how + ': the app did not reopen on Ezra 4 (it opened ' + await p.evaluate(() => (document.getElementById('header-title') || {}).textContent) + ')');
+    };
+    want = 3; await fresh();
+    await LEFT['set aside'](); await tap('next'); await onReader(4); await p.waitForTimeout(500);
+    await click('#tb-sb'); await p.waitForTimeout(500); await click('#cs-close'); await p.waitForTimeout(1500);
+    await reopened('set aside, brought back and closed');
+    want = 3; await fresh();
+    await LEFT['minimized'](); await tap('next'); await onReader(4); await p.waitForTimeout(500);
+    p.once('dialog', (d) => d.dismiss()); await tap('clear-markers'); await p.waitForTimeout(1500);
+    await reopened('minimized, then Clear markers');
+
     // Chapter study moved to another chapter by its own Switch Chapter: the reader goes with it, so the
     // sidebar still opens the chapter you moved to.
     want = 3; await fresh();

@@ -67,6 +67,8 @@ on another one. `applyChapterStudySwitch` saves everything, closes the old chapt
 (`closeStudyWindowsOf`: add any new study window there) and takes the reader along. Only one Chapter study
 exists at a time (`openChapterStudy` reuses it). Literary structure boxes also have the class `cs-answer`:
 for the Key verse boxes use `textarea.cs-answer:not(.cs-struct-answer)`.
+Closing Chapter study never moves the reader to another chapter (that is also the chapter the app reopens on),
+and a screen that takes you to another chapter to write puts you back where you were.
 Guarded by checks/sidebar-chapter-browser.js; a new tool in "Study this chapter" must be added to it.
 
 ## Key verse check
