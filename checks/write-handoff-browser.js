@@ -14,6 +14,10 @@
 //  5. Still to write's first "Go" from Chapter study.
 //  6. Word study: a word tapped in a section's verses offers ✍️ Add to that section's note, and it
 //     goes there, with no tapping the note first; the Interlinear opened from it does the same.
+//  7. Your words in A (v8.43.0): over the verses of the box Shape sends you to, the strip lists the
+//     words studied there with their Hebrew; tapping one shows your note on it and ✍️ adds the
+//     word to that box; tapping a green-outlined word in the verses opens the same card, not the
+//     dictionary.
 //  And the code: no screen may tell you to open something "from Chapter study" to write.
 //
 // Needs Playwright with Chromium. Run:  node checks/write-handoff-browser.js   (exit code 1 when wrong)
@@ -30,6 +34,9 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 if (/from Chapter study to write/i.test(app)) bad.push('app.js tells you to open something "from Chapter study to write": open Chapter study for the box instead (ensureChapterStudyFor).');
 const shapeWrite = (app.match(/\$\$\('\.shape-wr-go', host\)\.forEach[\s\S]{0,1200}/) || [''])[0];
 if (!/ensureChapterStudyFor\(/.test(shapeWrite)) bad.push('Shape\'s write it / Edit buttons no longer open Chapter study themselves (ensureChapterStudyFor).');
+const focusVerses = (app.match(/function gdcFocusVersesHtml[\s\S]{0,3500}/) || [''])[0];
+if (!/yw-host/.test(focusVerses)) bad.push('A box\'s verses no longer have a place for "Your words in …" (yw-host in gdcFocusVersesHtml).');
+if (!/wsxFillAll\(overlay\)/.test(app)) bad.push('"Your words in …" is never filled (wsxFillAll).');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (_) {
@@ -213,6 +220,38 @@ const server = http.createServer((req, res) => {
       }
     } else check(false, '6: Word study did not open');
 
+    // 7. Your words in A, over A's box.
+    await p.evaluate(async (F) => {
+      const st = await import('/storage.js');
+      await st.setKeyWords(F.key, F.wordStudy.concat([{ id: 'wscheckhouse', kind: 'ws', text: 'house', scope: { type: 'pair', labels: ['A', 'A′'] }, stem: 'hous', createdAt: '2026-12-20T00:00:00.000Z', whyBy: { A: 'House in A, checked.' } }]));
+    }, F);
+    want = 4;
+    await fresh();
+    await sidebar('structure-shape');
+    if (await shapeOpen() && await tapWrite() && await expectBox('7 (Your words in A)', false)) {
+      const strip = await until(() => [...document.querySelectorAll('.yw-chip')].some((c) => c.offsetParent && /house/.test(c.textContent)), 15000);
+      check(strip, '7: no "Your words in A" strip with "house" over A\'s verses');
+      if (strip) {
+        const chip = p.locator('.yw-chip:visible', { hasText: 'house' }).first();
+        const ct = await chip.innerText();
+        check(/bayith/.test(ct) && /✓/.test(ct), '7: the strip\'s "house" should show bayith and ✓ (got: ' + ct + ')');
+        await chip.scrollIntoViewIfNeeded(); await chip.click();
+        check(await until(() => !!document.querySelector('.yw-card'), 5000), '7: tapping "house" in the strip opened no card');
+        const card = await p.locator('.yw-card').innerText().catch(() => '');
+        check(/H1004/.test(card) && /House in A, checked\./.test(card), '7: the card should show H1004 and your note for A (got: ' + card.slice(0, 160) + ')');
+        await p.locator('.yw-card .yw-add').first().click(); await p.waitForTimeout(600);
+        const v = await p.evaluate(() => [...document.querySelectorAll('textarea.cs-struct-answer')].map((t) => t.value).join('\n'));
+        check(/house \(Ezra 4:3\)[^\n]*H1004/.test(v), '7: ✍️ did not add "house" to A\'s box');
+        await p.locator('.yw-card .yw-x').click();
+        const green = p.locator('.cs-card-verses .gfx-v .ws-studied:visible', { hasText: 'house' }).first();
+        if (await green.count()) {
+          await green.scrollIntoViewIfNeeded(); await green.click(); await p.waitForTimeout(800);
+          check(await p.locator('.yw-card').count() === 1, '7: a green-outlined word in the verses did not open your word card');
+          check(await p.locator('.gl-heb-pop').count() === 0, '7: a green-outlined word opened the dictionary card instead of your word card');
+        } else check(false, '7: "house" is not outlined green in A\'s verses');
+      }
+    } else check(false, '7: Shape did not reach A\'s box');
+
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {
     bad.push('the check itself failed: ' + e.message.split('\n')[0]);
@@ -225,5 +264,5 @@ const server = http.createServer((req, res) => {
     bad.forEach((b) => console.log('  ' + b));
     process.exit(1);
   }
-  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box; a word tapped in Word study goes into its section\'s note');
+  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box; a word tapped in Word study goes into its section\'s note; Your words in A shows, opens and adds');
 })();

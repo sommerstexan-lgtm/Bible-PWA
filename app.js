@@ -24,13 +24,14 @@ import * as hl from './search-highlight.js';
 import * as rc from './ref-check.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
+import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.6';
+const APP_VERSION = '8.43.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -25313,6 +25314,7 @@ async function paintChapterStudyBody(overlay) {
           at.insertAdjacentHTML('beforebegin', vh.replace('<details class="gfx-vbox" open>', '<details class="gfx-vbox cs-card-verses"' + (vOpen ? ' open' : '') + '>'));
         });
         body.querySelectorAll('.cs-card-verses').forEach((dv) => dv.addEventListener('toggle', () => { try { localStorage.setItem('kjv-cs-verses-open', dv.open ? '1' : '0'); } catch (_) {} }));
+        wsxFillAll(overlay).catch((err) => console.error('Your words:', err));
       } catch (err) { console.error('Card verses:', err); }
       // v7.60.1: filled now, before the screen goes back to your section, so the boxes do not
       // push that section down after it is shown (it used to land on the card above it).
@@ -29891,8 +29893,14 @@ function csFocusScroll(overlay, ta) {
     const h = Math.max(110, Math.min(need, (target === ta ? r : r - head) - 36));
     if (ta.value && (ta.scrollHeight > ta.clientHeight || h < ta.offsetHeight)) ta.style.height = h + 'px';
   }
-  const go = () => {
-    if (!target.isConnected) return;
+  // v8.43.0: the later tries stop once you tap, scroll or type: a word you tap just above the box
+  // ("Your words in A") is not scrolled away from you.
+  let touched = false;
+  const stop = () => { touched = true; ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((t) => overlay.removeEventListener(t, stop, true)); };
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((t) => overlay.addEventListener(t, stop, true));
+  setTimeout(stop, 1500);
+  const go = (late) => {
+    if (!target.isConnected || (late && touched)) return;
     target.scrollIntoView({ block: 'start' });
     if (ta.tagName === 'TEXTAREA') ta.scrollTop = 0;
     // Whatever moved it since (the cursor brought into view, words filling in above): set it right.
@@ -29901,10 +29909,10 @@ function csFocusScroll(overlay, ta) {
       if (under > 0) sc.scrollTop -= under;
     }
   };
-  go();
-  setTimeout(go, 120); // after the card's word study fills in above it
-  setTimeout(go, 500);
-  setTimeout(go, 1200);
+  go(false);
+  setTimeout(() => go(true), 120); // after the card's word study fills in above it
+  setTimeout(() => go(true), 500);
+  setTimeout(() => go(true), 1200);
 }
 // v8.37.4: the bar is silent while saving works (it saves by itself a moment after you stop typing);
 // only when a save fails does it say so, in red, with Try again.
@@ -30146,7 +30154,9 @@ function gdcFocusVersesHtml(overlay, r) {
         const body = v.keep ? '<span class="gfx-vother">' + escapeHtml(full.slice(0, v.keep[0])) + '</span>' + escapeHtml(full.slice(v.keep[0], v.keep[1])) + '<span class="gfx-vother">' + escapeHtml(full.slice(v.keep[1])) + '</span>' : escapeHtml(full);
         return '<p class="gfx-v"><sup>' + v.number + '</sup> ' + body + '</p>';
       }).join('') + '</div>';
-    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + ' <span class="gl-heb-hint">· tap a word for its Hebrew and the Bible dictionary</span></summary><div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
+    return '<details class="gfx-vbox" open><summary>📜 The verses' + (labs.length > 1 ? ', side by side ' + glBtnHtml(book.id, chapterStudy.chapter, labs.map(rangeOf), 'both') : '') + ' <span class="gl-heb-hint">· tap a word for its Hebrew and the Bible dictionary</span></summary>' +
+      '<div class="yw-host" data-labs="' + attrEsc(labs.join('|')) + '"></div>' + // v8.43.0: Your words in X (filled by wsxFillAll)
+      '<div class="gfx-vcols' + (labs.length > 1 ? ' gfx-two' : '') + '">' + labs.map(col).join('') + '</div></details>';
   } catch (_) { return ''; }
 }
 // v8.6.1: what the text around a box says. A question like "Connects — how it ties to what comes
@@ -33112,6 +33122,7 @@ document.addEventListener('click', (e) => {
   if (t.closest('button, a, textarea, input, select, summary, label, .gl-listen')) return;
   const block = glHebBlock(t);
   if (!block || block.closest('.shape-card-text')) return; // Shape: a tap marks repeats; its tray has 🔤 Hebrew
+  if (t.closest('.ws-studied') && wsxTapStudied(e, block)) return; // v8.43.0: your word study on it
   if (!block.closest('.overlay')) return; // the main page has its own word taps
   const sel = window.getSelection && window.getSelection();
   if (sel && !sel.isCollapsed && String(sel).trim()) return; // selecting text (to color it): leave it be
@@ -33137,6 +33148,173 @@ document.addEventListener('click', (e) => {
     });
 });
 let glTapBusy = false;
+
+// ----- v8.43.0: Your words in X -----
+// Over each box's verses in Chapter study (so in every box Shape, Still to write, Check your
+// writing, Teaching point and Wrap up send you to): the words of your word study that come in
+// these verses, with the Hebrew behind each here and a short meaning. Tap one, or a green-outlined
+// word in the verses, for your word study on it without leaving the box (word-strip.js draws it).
+// Guarded by checks/write-handoff-browser.js (case 7).
+const WSX_FOLD = 'kjv-wsx-folded';
+async function wsxItems(overlay, labs) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy) return [];
+  const ch = Number(chapterStudy.chapter);
+  const ck = book.id + '.' + ch;
+  const sx = overlay._csStruct || chapterStudy.structDraft;
+  if (!sx || !Array.isArray(sx.elements)) return [];
+  const subs = (overlay._csWsCtx && overlay._csWsCtx.subs) || [];
+  const rangeOf = (l) => { const el = sx.elements.find((x) => x.label === l) || subs.find((x) => x.label === l); return el ? el.range : ''; };
+  const kept = await wsLoad(book.id, ch);
+  if (!kept.length) return [];
+  const packs = await loadStrongsPacks();
+  const gl = (id) => il.cleanEntry(packs.gloss[id]) || {};
+  // A section on screen, or a part of it, or the section a part on screen is in.
+  const near = (sl) => labs.some((l) => sl === l || sl.indexOf(l + '.') === 0 || l.indexOf(sl + '.') === 0);
+  const verses = labs.map((l) => ({ l, vs: sectionVersesExact(book, ch, rangeOf(l), sx) }));
+  const all = chapterVerses(book, ch).map((v) => ({ key: ck + '.' + v.number, n: Number(v.number), text: v.text }));
+  const counts = packs.ok ? il.chapterCounts(all, (k) => packs.verses[k] || '') : new Map();
+  const items = [];
+  for (const e of kept) {
+    if (!wsScopeSections(sx, e.scope, subs).some((x) => near(x.label))) continue;
+    let m = e.strong && !e.ck ? Object.assign({}, e, { ck }) : e;
+    if (!m.strong && !m.stem && !m.phrase && m.text) m = Object.assign({}, m, wsMatchOf(String(m.text).split(/[\/(]/)[0]));
+    const hits = [];
+    verses.forEach(({ l, vs }) => vs.forEach((v) => wsHitsIn(m, v).forEach(([a, b]) => hits.push({ l, n: Number(v.number), key: ck + '.' + v.number, a, b, full: v.fullText || v.text || '' }))));
+    if (!hits.length) continue;
+    const surfaces = [];
+    const hebBy = new Map();
+    hits.forEach((h) => {
+      const w = h.full.slice(h.a, h.b);
+      if (!surfaces.some((x) => x.toLowerCase() === w.toLowerCase())) surfaces.push(w);
+      if (!packs.ok) return;
+      il.verseCells(h.full, packs.verses[h.key] || '').forEach((c, i) => {
+        if (c.start < h.a || c.end > h.b) return;
+        if (h.idx == null) h.idx = i;
+        c.ids.forEach((id) => {
+          if (id === 'H853') return;
+          if (!hebBy.has(id)) { const g = gl(id); hebBy.set(id, { id, lemma: g.lemma, xlit: g.xlit, pron: g.pron, lang: il.langOf(id, g), mean: il.shortGloss(g, c.word), verses: [], quiet: il.QUIET_IDS.has(id) }); }
+          const hb = hebBy.get(id);
+          if (!hb.verses.includes(h.n)) hb.verses.push(h.n);
+        });
+      });
+    });
+    const heb = [...hebBy.values()];
+    const here = new Set(hits.map((h) => h.key));
+    const elsewhere = wsx.mainHeb({ heb }).map((hb) => ({ id: hb.id, xlit: hb.xlit || hb.id,
+      refs: (counts.get(hb.id) || []).filter((x) => !here.has(x.key)).map((x) => ({ v: Number(x.key.split('.').pop()), word: x.word })) }));
+    const by = e.whyBy || {};
+    const mm = e.meaning && String(e.meaning.text || '').trim() ? { name: e.meaning.sid ? wsSidName(e.meaning.sid) : '', text: e.meaning.text, own: !!e.meaning.own } : null;
+    items.push({ id: e.id, entry: e, hits, labels: labs, surfaces, heb, meaning: mm, elsewhere, phrase: !!m.phrase || /\s/.test(surfaces[0] || ''),
+      written: Object.fromEntries(labs.map((l) => [l, !!String(by[l] || '').trim()])),
+      notes: labs.map((l) => ({ label: l, text: by[l] || '' })),
+      wider: String(e.why || '').trim() ? { label: e.scope && e.scope.type === 'chapter' ? 'For the whole chapter' : 'For ' + wsScopeName(e.scope), text: e.why } : null });
+  }
+  // In reading order: where each word first comes.
+  return items.sort((x, y) => (x.hits[0].n - y.hits[0].n) || (x.hits[0].a - y.hits[0].a));
+}
+// The box the ✍️ buttons fill: the one you were writing in on this card, else the card's first box.
+function wsxBox(host) {
+  const card = host.closest('.struct-sub') || host.closest('.struct-el, .struct-group') || host.parentElement;
+  const open = (t) => t && !t.readOnly && !t.disabled && t.offsetParent;
+  if (glLastBox && glLastBox.ta && card.contains(glLastBox.ta) && open(glLastBox.ta)) return glLastBox;
+  const ta = [...card.querySelectorAll('textarea.cs-struct-answer')].find(open);
+  return ta ? { ta, at: ta.value.length } : null;
+}
+async function wsxFillAll(overlay) {
+  const hosts = [...overlay.querySelectorAll('.yw-host')];
+  for (const host of hosts) {
+    const labs = String(host.dataset.labs || '').split('|').filter(Boolean);
+    let items = [];
+    try { items = await wsxItems(overlay, labs); } catch (err) { console.error('Your words:', err); }
+    if (!host.isConnected) continue;
+    host._items = items;
+    let folded = false;
+    try { folded = localStorage.getItem(WSX_FOLD) === '1'; } catch (_) {}
+    host.innerHTML = wsx.stripHtml(items, labs, escapeHtml, { folded, open: host._open });
+    if (host._open && items.some((x) => x.id === host._open)) wsxOpen(host, host._open); else host._open = '';
+    if (host._wired) continue;
+    host._wired = true;
+    host.addEventListener('toggle', (ev) => { if (ev.target.classList.contains('yw')) { try { localStorage.setItem(WSX_FOLD, ev.target.open ? '0' : '1'); } catch (_) {} } }, true);
+    host.addEventListener('click', (ev) => {
+      const c = ev.target.closest('.yw-chip');
+      if (!c) return;
+      ev.preventDefault();
+      if (host._open === c.dataset.id) wsxClose(host); else wsxOpen(host, c.dataset.id);
+    });
+  }
+}
+function wsxClose(host) {
+  host._open = '';
+  const slot = host.querySelector('.yw-card-slot');
+  if (slot) slot.innerHTML = '';
+  host.querySelectorAll('.yw-chip').forEach((b) => { b.classList.remove('yw-chip-on'); b.setAttribute('aria-expanded', 'false'); });
+}
+function wsxOpen(host, id) {
+  const it = (host._items || []).find((x) => x.id === id);
+  const slot = host.querySelector('.yw-card-slot');
+  if (!it || !slot) return;
+  const det = host.querySelector('details.yw');
+  if (det) det.open = true;
+  host._open = id;
+  host.querySelectorAll('.yw-chip').forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('yw-chip-on', on); b.setAttribute('aria-expanded', String(on)); });
+  const book = chapterStudyBook();
+  const ch = Number(chapterStudy.chapter);
+  const box = wsxBox(host);
+  slot.innerHTML = wsx.cardHtml(it, escapeHtml, { boxName: box ? glShortBoxName(box.ta) : '', chapterName: book ? book.name + ' ' + ch : '' });
+  const card = slot.querySelector('.yw-card');
+  card.querySelector('.yw-x').onclick = () => wsxClose(host);
+  const first = it.hits[0];
+  card.querySelectorAll('.yw-add').forEach((b) => {
+    b.addEventListener('pointerdown', (ev) => ev.preventDefault()); // keep the box's cursor
+    b.onclick = () => {
+      const bx = wsxBox(host);
+      if (!bx) { showAppStatus('There is no box on this card to write in.', 'fail'); return; }
+      const hb = it.heb.find((x) => x.id === b.dataset.sid) || {};
+      const h = it.hits.find((x) => hb.verses && hb.verses.includes(x.n)) || first;
+      const text = il.wordNote({ word: h.full.slice(h.a, h.b), ref: (book ? book.name : '') + ' ' + ch + ':' + h.n, id: hb.id, lang: hb.lang,
+        lemma: hb.lemma, xlit: hb.xlit, pron: hb.pron, meaning: hb.mean, chapter: (book ? book.name : '') + ' ' + ch, rends: [] });
+      const ta = bx.ta;
+      const at = Math.max(0, Math.min(ta.value.length, Number.isFinite(bx.at) ? bx.at : ta.value.length));
+      const before = ta.value.slice(0, at), after = ta.value.slice(at);
+      const ins = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+      ta.value = before + ins + after;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      glLastBox = { ta, at: at + ins.length };
+      try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {}
+      showAppStatus('Added to ' + glShortBoxName(ta) + ': ' + (text.length > 70 ? text.slice(0, 70) + '…' : text), 'ok');
+    };
+  });
+  card.querySelector('.yw-il').onclick = () => {
+    const bx = wsxBox(host);
+    if (book) openInterlinear(book, ch, { verse: first.n, index: first.idx, target: bx ? { el: bx.ta, start: bx.at, end: bx.at } : null });
+  };
+  card.querySelector('.yw-open').onclick = () => {
+    const bx = wsxBox(host);
+    const ov = chapterStudyOverlayEl();
+    if (!ov) return;
+    openWordStudyGuide(ov, { id: it.id, label: it.labels[0] || '',
+      back: () => { if (bx && bx.ta.isConnected) { bx.ta.scrollIntoView({ block: 'center' }); try { bx.ta.focus({ preventScroll: true }); } catch (_) {} } },
+      backLabel: '← Back to ' + (bx ? glBoxName(bx.ta).replace(/\s*\(in Chapter study, behind this window\)$/, '') : 'your box') });
+  };
+  card.scrollIntoView({ block: 'nearest' });
+}
+// A green-outlined word tapped in a box's verses: open its card in the strip. True when it did.
+function wsxTapStudied(ev, block) {
+  const vb = block.closest('.cs-card-verses');
+  const host = vb && vb.querySelector('.yw-host');
+  if (!host || !host._items || !host._items.length) return false;
+  let hit = null;
+  try { hit = glWordAt(ev, block); } catch (_) {}
+  if (!hit) return false;
+  const it = host._items.find((x) => x.hits.some((h) => h.key === hit.key && hit.start >= h.a && hit.start < h.b));
+  if (!it) return false;
+  ev.preventDefault();
+  wsxOpen(host, it.id);
+  return true;
+}
+// A word kept, removed or written about elsewhere: the strips show it at once.
+window.addEventListener('ws-changed', () => { const ov = chapterStudyOverlayEl(); if (ov && ov.querySelector('.yw-host')) wsxFillAll(ov).catch(() => {}); });
 // v8.9.0: the word's meaning, clean enough to stand in your commentary. Strong's definition without
 // its derivation notes and KJV rendering list; BDB's headline sense and how often the word is used
 // (BDB's own count); and where else this book uses the same Hebrew word.

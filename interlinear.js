@@ -33,9 +33,13 @@ export function shortGloss(entry, word) {
   const esc = raw.replace(/[^A-Za-z']/g, '');
   let exact = esc ? lines.filter((x) => new RegExp('\\b' + esc + '\\b', /^[A-Z]/.test(raw) ? '' : 'i').test(x)) : [];
   if (!exact.length && esc) exact = lines.filter((x) => new RegExp('\\b' + esc + '\\b', 'i').test(x));
-  const more = exact.filter((x) => x.toLowerCase() !== w);
+  // A name's own meaning ("Persia = "pure" or "splendid"") is kept last: what it is comes first
+  // ("the empire Persia; …").
+  const nameLine = (x) => /^[A-Z][\w'-]*\s*=/.test(x);
+  const more = exact.filter((x) => x.toLowerCase() !== w).sort((a, b) => nameLine(a) - nameLine(b));
+  if (lines.length > 1 && nameLine(lines[0].replace(/^n pr \w+\s+/, '')) && /^[A-Z]/.test(raw)) return cut(lines[1].split(';')[0].trim());
   // A name or title: "the (true) God" / "the only and true God" first, else its plainest line.
-  if (/^[A-Z]/.test(raw)) more.sort((a, b) => (/\btrue\b/.test(b) - /\btrue\b/.test(a)) || a.length - b.length);
+  if (/^[A-Z]/.test(raw)) more.sort((a, b) => (nameLine(a) - nameLine(b)) || (/\btrue\b/.test(b) - /\btrue\b/.test(a)) || a.length - b.length);
   const hit = more[0] || exact[0] || (st && lines.find((x) => new RegExp('\\b' + st.replace(/[^a-z]/g, ''), 'i').test(x)));
   if (hit || lines[0]) return cut(hit || lines[0]);
   const g = String(entry.gloss || '');

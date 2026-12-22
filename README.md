@@ -1,3 +1,18 @@
+## New in 8.43.0 — Your words, beside the box you write in
+
+- **📖 Your words in A** (or B, X, C / C′ …): over the verses of every box you write in, whether Shape, Still to write, Check your writing, the Teaching point or Wrap up sent you there. It lists the words of your word study that come in those verses, in reading order, each with the Hebrew (or Aramaic, Greek) behind it here and a short meaning, for example *house bayith "house, dwelling habitation" ✓*. ✓ means you already wrote about it for this section. A phrase shows all its words (*king of Persia: melek Parac*). Tap the title to fold it away; it stays folded until you open it again.
+- **Tap a word in the strip, or a green-outlined word in the verses**, and your word study on it opens right there, without leaving the box:
+  - the Hebrew behind it in these verses, verse by verse;
+  - the meaning you chose;
+  - your notes on it, for this section and for the pair or the whole chapter;
+  - where else the chapter uses the same Hebrew word, and in what English;
+  - **✍️ Add to A · Main point** (puts the word, written up, where your cursor was), **🔤 Interlinear** and **📖 Open in Word study** (with a way back to your box).
+
+  If different Hebrew words stand behind one English word here, the card says so. Words that are not green still open the dictionary card, as before.
+- A box you are sent to no longer jumps back into view a second after you have started tapping or scrolling above it.
+- Names read better: "Persia" is "the empire Persia" (not "Persia = 'pure' or…"), and "Zerubbabel" is "the grandson of king Jehoiachin…".
+- 80 Hebrew dictionary entries had no Hebrew letters, among them *bayith* (house, H1004), *towb* (good, H2895) and *nahar* (river, H5104). They now have them (בַּיִת), from Open Scriptures' Strong's Hebrew dictionary (CC-BY-SA).
+
 ## New in 8.42.6 — clearer word cards
 
 - A tapped word's card gives the meaning that fits the English word: "time" in Ezra 5:3 is now "a set time, time, season", not "the same as 02165". The same goes for the Interlinear: "God" is "the (true) God", not "gods".

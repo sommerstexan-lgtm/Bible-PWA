@@ -7374,3 +7374,28 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .il-info-tip { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--text-dim); }
 .note-autosave { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--text-dim); }
 .note-autosave.note-autosave-bad { color: #f4c430; }
+
+/* ----- Your words in X (v8.43.0) ----- */
+.yw { margin: 0.2rem 0 0.5rem; padding: 0.35rem 0.55rem; border: 1px solid rgba(0,224,138,0.45); border-radius: 8px; background: rgba(0,224,138,0.05); }
+.yw > summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; color: var(--text); }
+.yw-n { color: var(--text-dim); font-weight: 400; }
+.yw-hint { color: var(--text-dim); font-weight: 400; font-size: 0.8rem; }
+.yw-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.yw .yw-chip { min-height: 0; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.9rem; line-height: 1.35; background: var(--bg); border: 1.5px solid var(--studied, #00e08a); color: var(--text); text-align: left; }
+.yw .yw-chip i { color: #f4c430; font-style: italic; }
+.yw-mean { color: var(--text-dim); font-size: 0.82rem; }
+.yw-done { color: #00e08a; font-weight: 700; }
+.yw-two { color: #f4c430; font-weight: 700; font-size: 0.75rem; }
+.yw .yw-chip-on { background: rgba(0,224,138,0.18); }
+.yw-card { scroll-margin-top: 10rem; scroll-margin-bottom: 1rem; margin-top: 0.5rem; padding: 0.55rem 0.7rem; border: 1px solid #f4c430; border-radius: 8px; background: var(--bg-alt); font-size: 0.93rem; line-height: 1.45; }
+.yw-card-h { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
+.yw-card .yw-x { margin-left: auto; min-width: 36px; min-height: 36px; padding: 0; }
+.yw-sec { padding: 0.3rem 0; border-top: 1px solid rgba(255,255,255,0.08); }
+.yw-lab { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin-bottom: 0.1rem; }
+.yw-orig { font-size: 1.2rem; font-family: "SBL Hebrew", "Ezra SIL", "Noto Serif Hebrew", "Noto Serif", serif; }
+.yw-dim { color: var(--text-dim); }
+.yw-warn { color: #f4c430; margin-top: 0.2rem; }
+.yw-note { margin: 0.1rem 0; }
+.yw-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
+.yw-btns .yw-add { background: #2e7d32; color: #fff; font-weight: 700; }
+@media (max-width: 600px) { .yw-hint { display: none; } .yw .yw-chip { font-size: 0.85rem; } .yw-mean { display: none; } }

@@ -52,3 +52,7 @@ Chapter study, another chapter) and Still to write, and fails unless each ends i
 A word tapped in verses shown over your study (Word study's sections, Guided) opens the word card;
 its ✍️ fills the note under those verses (`phBoxFor`), never only "the box you were last in", and its
 🔤 Interlinear passes that box on as `target`. The same check (case 6) guards this.
+Over every box's verses, "📖 Your words in X" (word-strip.js, filled by `wsxFillAll` from
+`gdcFocusVersesHtml`'s `.yw-host`) lists the studied words there; a strip word or a green-outlined
+word opens your study of it in place (not the dictionary card), and its ✍️ fills that card's box.
+Case 7 of checks/write-handoff-browser.js guards it.
