@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.5';
+const APP_VERSION = '8.42.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7085,7 +7085,11 @@ function wsMeaningLine(e) {
 // "the B′ note" for Word study's boxes; else "my answer".
 function glShortBoxName(ta) {
   const f = ta && ta.classList.contains('ws-ed-why') ? ta.dataset.f : '';
-  return f ? 'the ' + f + ' note' : (ta && ta.classList.contains('ws-ed-why') ? 'the note' : 'my answer');
+  if (f) return 'the ' + f + ' note';
+  if (ta && ta.classList.contains('ws-ed-why')) return 'the note';
+  // A Chapter study box: its own name ("A · Main point"), when it has one.
+  const n = ta ? glBoxName(ta).replace(/\s*\(in Chapter study, behind this window\)$/, '') : '';
+  return n && !/^[“"]|the box you were/.test(n) && n.length < 40 ? n : 'my answer';
 }
 function glBoxName(ta) {
   try {
@@ -33197,8 +33201,9 @@ function glWordPopupGuided(overlay, info) {
   const pk = info.verseKey ? bible.parseKey(info.verseKey) : null;
   const where = pk ? narrBookName(pk.bookId) + ' ' + pk.chapter + ':' + pk.verse : '';
   // The first sense, past Strong's lead-in words ("properly, an expanse" -> "an expanse").
-  const short = e ? String(strongsShortGloss(info.ids[0]) || e.gloss || '').split(':--')[0].replace(/^\s*((properly|literally|figuratively|by implication|by extension|i\.\s?e\.|a primitive root|from H\d+|of (foreign|uncertain) derivation)[,;:]?\s*)+/i, '')
-    .split(/[;,(]/)[0].replace(/[…\s]+$/, '').trim() : '';
+  // v8.42.6: the meaning from the outline line that fits the English word ("a set time, time, season"),
+  // not Strong's derivation note ("the same as 02165").
+  const short = e ? il.shortGloss(il.cleanEntry(e), info.word).replace(/…$/, '') : '';
   const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', “' + short + '”' : '') + ')' : '');
   const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
   const bar = document.createElement('div');

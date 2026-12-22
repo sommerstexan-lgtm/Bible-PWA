@@ -27,7 +27,16 @@ export function shortGloss(entry, word) {
     .filter((x) => x.length > 2 && !/^\(.*\)$/.test(x) && /[a-z]{3}/i.test(x));
   const w = String(word || '').toLowerCase().replace(/'s$/, '');
   const st = w.length > 4 ? w.slice(0, w.length > 6 ? 5 : 4) : w;
-  const hit = st && lines.find((x) => new RegExp('\\b' + st.replace(/[^a-z]/g, ''), 'i').test(x));
+  // The word itself first (God: "the (true) God", keeping its capital; not "gods"), the shortest line
+  // that says more than the word alone; else a line with its stem (builded: "to build").
+  const raw = String(word || '').replace(/'s$/, '');
+  const esc = raw.replace(/[^A-Za-z']/g, '');
+  let exact = esc ? lines.filter((x) => new RegExp('\\b' + esc + '\\b', /^[A-Z]/.test(raw) ? '' : 'i').test(x)) : [];
+  if (!exact.length && esc) exact = lines.filter((x) => new RegExp('\\b' + esc + '\\b', 'i').test(x));
+  const more = exact.filter((x) => x.toLowerCase() !== w);
+  // A name or title: "the (true) God" / "the only and true God" first, else its plainest line.
+  if (/^[A-Z]/.test(raw)) more.sort((a, b) => (/\btrue\b/.test(b) - /\btrue\b/.test(a)) || a.length - b.length);
+  const hit = more[0] || exact[0] || (st && lines.find((x) => new RegExp('\\b' + st.replace(/[^a-z]/g, ''), 'i').test(x)));
   if (hit || lines[0]) return cut(hit || lines[0]);
   const g = String(entry.gloss || '');
   const kjv = g.split(':--')[1];

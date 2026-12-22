@@ -1,3 +1,8 @@
+## New in 8.42.6 — clearer word cards
+
+- A tapped word's card gives the meaning that fits the English word: "time" in Ezra 5:3 is now "a set time, time, season", not "the same as 02165". The same goes for the Interlinear: "God" is "the (true) God", not "gods".
+- The card's ✍️ button names the box it fills: **Add to the B note** in Word study, **Add to A · Main point** in the one-box writer.
+
 ## New in 8.42.5 — a tapped word goes into the note under its verse
 
 In Word study, tap a word in a section's verses (B′ v16 "time"): its card's ✍️ button now says **Add to the B′ note** and puts the word with its Hebrew (or Aramaic, or Greek) for *that* verse into the note right under those verses. No more tapping the note first to tell the app where.
