@@ -1,3 +1,4 @@
+import { findRendersSentences, differentWords } from './interlinear.js';
 // ---------- Check your writing: the verses you name (v8.12.0, reworked in v8.13.2) ----------
 // What you write in a study names verses: "Ezra 2:3", "1:5a", "Ezra 1:4, 6", "v3", "vv. 7–11".
 // Each is read against the KJV, and only what is surely wrong is reported:
@@ -221,6 +222,9 @@ export async function checkText(text, ctx) {
     if (!here.length) continue;
     // "Quoted words"
     for (const q of quotesIn(t, sn.start, sn.end)) {
+      // v8.43.2: a meaning written after a Strong's number (Strong's H1124), “to build”) is a meaning,
+      // not words quoted from the verse.
+      if (/Strong['’]s [HG]\d+[a-z]?\),?\s*$/.test(t.slice(Math.max(0, q.start - 40), q.start))) continue;
       const by = beside(q.start, q.end, here);
       if (!by && q.words < 2) continue; // "willingly": your emphasis, unless a verse is written right beside it
       const against = by ? [by] : here;
@@ -447,13 +451,17 @@ export async function checkAll(text, ctx) {
   const english = ctx.english || new Set();
   const kjvIx = kjvWordIndex(await ctx.allVerses());
   const known = (w) => english.has(w) || kjvIx.words.has(w) || (ctx.ok && ctx.ok.has(w));
+  // v8.43.2: the Hebrew written out by the app, "(בְּנָא, ben-aw', Strong's H1124)", is not English to spell-check.
+  const lex = [...t.matchAll(/\([^()\n]*Strong['’]s [HG]\d+[^()\n]*\)/g)].map((m) => [m.index, m.index + m[0].length]);
+  const inLex = (a) => lex.some(([s0, e0]) => a >= s0 && a < e0);
   unfinishedSentences(t, known).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
   const ok = ctx.ok || new Set();
   const names = nameSlips(t, kjvIx, ok, (ctx.books || []).map((b) => b.name), english);
-  names.forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, word: x.from.toLowerCase(),
+  names.filter((x) => !inLex(x.start)).forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, word: x.from.toLowerCase(),
     fixes: x.to.map((n) => ({ label: 'Use ' + n, start: x.start, end: x.end, raw: x.from, with: n })).concat([{ label: 'It is right', ok: x.from.toLowerCase() }]) }));
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
+    if (inLex(x.start)) return;
     const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
     // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
     const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
@@ -465,6 +473,30 @@ export async function checkAll(text, ctx) {
       msg,
       fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
   });
+  // v8.43.2: "In Ezra 5 the KJV renders it … (v2, v3 …)" in a box about one section (B′) names
+  // verses outside it: a reader takes it as what B′ says. Keep only the box's verses, written out.
+  if (ctx.scope && ctx.scope.nums && ctx.scope.nums.size) {
+    for (const s of findRendersSentences(t)) {
+      const outside = s.groups.some((g) => g.nums.some((n) => !ctx.scope.nums.has(n)));
+      if (!outside) continue;
+      const kept = s.groups.map((g) => ({ words: g.words, nums: g.nums.filter((n) => ctx.scope.nums.has(n)) })).filter((g) => g.nums.length);
+      const words = kept.flatMap((g) => g.words.map((w) => ({ word: w })));
+      const pre = (ctx.bookName ? ctx.bookName + ' ' : '') + (ctx.chapter || '') + ':';
+      const say = kept.map((g) => g.words.map((w) => '“' + w + '”').join(', ') + ' (' + pre + g.nums.join(', ') + ')').join('; ');
+      const keep = words.length > 1 && differentWords(words); // build / builded / building: one word
+      let end = s.end;
+      while (t[end] === ' ') end++;
+      let start = s.start;
+      if (!keep) while (start > 0 && t[start - 1] === ' ') start--;
+      const raw = t.slice(start, end);
+      const withText = keep ? 'In ' + ctx.scope.label + ' the KJV renders it ' + say + '.' + (end > s.end ? ' ' : '') : (end > s.end && start > 0 ? ' ' : '');
+      res.issues = res.issues.filter((x) => !(x.kind === 'short' && x.at >= s.start && x.at < s.end));
+      add.push({ kind: 'scope', severity: 'error', refIdx: -1, at: s.start,
+        msg: 'This lists where the KJV renders the word in all of ' + s.where + ', but this box is about ' + ctx.scope.label + '. ' +
+          (keep ? 'In ' + ctx.scope.label + ' only: ' + say + '.' : kept.length ? 'In ' + ctx.scope.label + ' it is ' + say + (words.length > 1 ? ': one English word' : '') + ', so the sentence can go.' : 'The word is not in ' + ctx.scope.label + ' at all, so the sentence can go.'),
+        fixes: [{ label: keep ? 'Keep only ' + (ctx.scope.short || ctx.scope.label) + '’s verses' : 'Remove this sentence', start, end, raw, with: withText }] });
+    }
+  }
   res.issues = res.issues.concat(add).sort((a, b) => a.at - b.at);
   return res;
 }

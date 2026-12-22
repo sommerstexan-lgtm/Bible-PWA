@@ -1,3 +1,14 @@
+## New in 8.43.2 — What the app writes for you keeps to your section
+
+A word written into your note from the Interlinear used to say *"In Ezra 5 the KJV renders it “build” (v2, v3, v9 …)"*: every verse of the chapter, even in B′'s note, and with bare "v2" numbers. In a commentary that reads as if B′ said it. Now:
+
+- **Only the verses of the box it goes into.** In C′'s note: *“In C′ (Ezra 4:17–22) the KJV renders it “commanded” (Ezra 4:19); “give”, “given” (Ezra 4:21).”* If the section uses only one English word for it (build, builded, building), there is no sentence at all.
+- **Every verse written out** (Ezra 4:19), never "v19".
+- **The meaning in single quotes** (‘to build’), so it is never taken for words quoted from the verse. Check your writing no longer says *“to build” is not in Ezra 5:16* for a meaning written after a Strong's number, and no longer calls the Hebrew pronunciation (*ben-aw'*) a spelling mistake.
+- **"Add with full meaning"** writes *Elsewhere in the book of Ezra: Ezra 1:2, 5; 4:3 …*, every verse in full and named as the whole book.
+- **Notes already written the old way:** Check your writing (and the line under each box) now says *"This lists where the KJV renders the word in all of Ezra 5, but this box is about B′ (Ezra 5:14–17)"*. It shows what B′ itself has, with **✓ Keep only B′'s verses** or **✓ Remove this sentence** to fix it in one tap.
+- Shortened meanings no longer end on a little word ("the chief city of Palestine and" → "the chief city of Palestine…").
+
 ## New in 8.43.1 — Look up a word without losing your place
 
 When you are writing in a box and tap a green-outlined word in its verses to see what you wrote about it:

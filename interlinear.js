@@ -22,7 +22,8 @@ export function parseSpec(spec) {
 // not "rulers, judges"), else its first real line, else the KJV renderings after ":--".
 export function shortGloss(entry, word) {
   if (!entry) return '';
-  const cut = (t) => (t.length > 40 ? t.slice(0, 38).replace(/[,;\s]+\S*$/, '') + '…' : t);
+  // v8.43.2: never ends on a little word ("the chief city of Palestine and").
+  const cut = (t) => (t.length > 40 ? t.slice(0, 38).replace(/[,;\s]+\S*$/, '').replace(/(\s+(and|or|of|the|a|an|in|to|with|from|for|by|at|on))+$/i, '') + '…' : t);
   const lines = String(entry.outline || '').split('\n').map((x) => x.replace(/^[-\s]+/, '').trim())
     .filter((x) => x.length > 2 && !/^\(.*\)$/.test(x) && /[a-z]{3}/i.test(x));
   const w = String(word || '').toLowerCase().replace(/'s$/, '');
@@ -152,23 +153,51 @@ export function cleanEntry(e) {
 }
 
 // A word written up for a note (v8.42.2):
-// commanded (Ezra 4:19): Aramaic suwm (שִׂים, soom, Strong's H7761), "to set, make, appoint". In Ezra 4 the KJV renders it "commanded" (v19), "give", "given" (v21).
+// commanded (Ezra 4:19): Aramaic suwm (שִׂים, soom, Strong's H7761), ‘to set, make, appoint’. In C′ (Ezra 4:17–22) the KJV renders it “commanded” (Ezra 4:19); “give”, “given” (Ezra 4:21).
+// v8.43.2: the meaning is in single quotes (a meaning, not words quoted from the verse), and the
+// renderings are only those in the verses of the box it goes into (o.scope: { label, keys }), with
+// every verse written out (o.refOf(keys) -> "Ezra 5:2, 3"). Never the whole chapter in a section's note.
 export function wordNote(o) {
   const say = [o.lemma, o.pron && o.pron !== o.xlit ? o.pron : '', o.id ? "Strong's " + o.id : ''].filter(Boolean).join(', ');
   let t = o.word + ' (' + o.ref + '): ' + (o.lang ? o.lang + ' ' : '') + (o.xlit || o.lemma || o.id) + (say ? ' (' + say + ')' : '') +
-    (o.meaning ? ', “' + String(o.meaning).replace(/"/g, "'") + '”' : '') + '.';
-  const rs = (o.rends || []).filter((r) => r.word);
-  if (rs.length > 1 && differentWords(rs)) {
-    // Words in the same verses go together: "give", "given" (v21).
-    const groups = [];
-    rs.forEach((r) => {
-      const vs = r.keys.map((k) => 'v' + k.split('.').pop()).join(', ');
-      const g = groups.find((x) => x.vs === vs);
-      if (g) g.words.push(r.word); else groups.push({ vs, words: [r.word] });
-    });
-    t += ' In ' + o.chapter + ' the KJV renders it ' + groups.map((g) => g.words.map((w) => '“' + w + '”').join(', ') + ' (' + g.vs + ')').join('; ') + '.';
-  }
+    (o.meaning ? ', ‘' + String(o.meaning).replace(/["“”]/g, "'").replace(/[‘’]/g, "'") + '’' : '') + '.';
+  const inScope = (k) => !o.scope || !o.scope.keys || o.scope.keys.has(k);
+  const rs = (o.rends || []).map((r) => Object.assign({}, r, { keys: (r.keys || []).filter(inScope) })).filter((r) => r.word && r.keys.length);
+  if (rs.length > 1 && differentWords(rs)) t += ' ' + rendersSentence(o.scope ? o.scope.label : o.chapter, rs, o.refOf);
   return t;
+}
+const keyRefs = (keys) => {
+  const p = keys.map((k) => k.split('.'));
+  return p.length ? p[0][1] + ':' + p.map((x) => x[2]).join(', ') : '';
+};
+// "In B′ (Ezra 5:14–17) the KJV renders it “builded” (Ezra 5:15); “building” (Ezra 5:16)."
+// Words in the same verses go together: “give”, “given” (Ezra 4:21).
+export function rendersSentence(where, rs, refOf) {
+  const groups = [];
+  rs.forEach((r) => {
+    const vs = refOf ? refOf(r.keys) : keyRefs(r.keys);
+    const g = groups.find((x) => x.vs === vs);
+    if (g) g.words.push(r.word); else groups.push({ vs, words: [r.word] });
+  });
+  return 'In ' + where + ' the KJV renders it ' + groups.map((g) => g.words.map((w) => '“' + w + '”').join(', ') + ' (' + g.vs + ')').join('; ') + '.';
+}
+// The sentence above, as written in a note (old ones too: "(v2, v3)"): [{ start, end, where, groups:
+// [{ words: ['build'], nums: [2, 3] }] }].
+export function findRendersSentences(text) {
+  const out = [];
+  const re = /In ([^\n.]{1,80}?) the KJV renders it ((?:“[^”\n]*”|[^.\n“]|\.(?=\d))*)\./g;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    const groups = [];
+    for (const part of m[2].split(/;\s*/)) {
+      const words = [...part.matchAll(/“([^”]+)”/g)].map((x) => x[1]);
+      const paren = (part.match(/\(([^)]*)\)\s*$/) || [])[1] || '';
+      const nums = /:/.test(paren) ? (paren.split(':').slice(1).join(':').match(/\d+/g) || []).map(Number) : (paren.match(/v\s*(\d+)/g) || []).map((x) => Number(x.replace(/\D/g, '')));
+      if (words.length && nums.length) groups.push({ words, nums });
+    }
+    if (groups.length) out.push({ start: m.index, end: m.index + m[0].length, where: m[1], groups });
+  }
+  return out;
 }
 
 // Hebrew, Aramaic ("(Aramaic)" or "(Chald)" in the entry) or Greek.

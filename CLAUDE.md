@@ -58,3 +58,13 @@ word opens your study of it in place (not the dictionary card): under the tapped
 first, with ✍️ Back to my writing restoring the box's cursor and scroll. While a box is shown alone
 (`cs-focus`), the message line keeps `overlay._csFocusMsg`; never let a refresh replace it.
 Case 7 of checks/write-handoff-browser.js guards all of this.
+
+## What the app writes into a box
+
+Anything the app writes for you into a box (a word's Hebrew and its renderings from the Interlinear,
+the word card or Your words) speaks only of the verses that box is about: `csBoxScope(dataset or go,
+textarea)` gives them (a section, part, pair, or a key word's section note). Renderings go through
+`il.wordNote({ scope, refOf: phCompact })`: never a whole-chapter list in a section's box, never a bare
+"v2" (always "Ezra 5:2"), and a meaning in ‘single quotes’ (double quotes are read as quoting the KJV).
+Check your writing gets the same scope (`rcCtxFor`, `rcCheckStudy`) and flags an old whole-chapter
+sentence with a fix. Guarded by checks/writing-check.mjs (part 3) and write-handoff-browser.js (6, 6b, 8, 9).

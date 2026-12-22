@@ -19,6 +19,10 @@
 //     word to that box; tapping a green-outlined word in the verses opens the same card, not the
 //     dictionary, right under that verse, with your notes first and ✍️ Back to my writing, which
 //     returns to the box with the cursor where it was (v8.43.1); typing keeps "Writing A …" shown.
+//  8. What the app writes about a word into a section's box names only that section's verses, written
+//     out (6, Interlinear into C′), and Check your writing flags an old whole-chapter sentence in A's
+//     box with a fix that keeps only A's verses (v8.43.2).
+//  9. The Check your writing screen flags the same in a key word's note for C′ (typed C').
 //  And the code: no screen may tell you to open something "from Chapter study" to write.
 //
 // Needs Playwright with Chromium. Run:  node checks/write-handoff-browser.js   (exit code 1 when wrong)
@@ -217,7 +221,46 @@ const server = http.createServer((req, res) => {
         if (await until(() => !!document.querySelector('.gl-heb-bar #strong-il-btn'), 20000)) {
           await p.locator('.gl-heb-bar #strong-il-btn').click();
           check(await until(() => !!document.querySelector('.il-insert'), 15000), '6: the Interlinear opened from the word has no ✍️ Insert into my note');
+          // v8.43.2: what goes into the C′ note speaks only of C′'s verses (Ezra 4:17–22), written out:
+          // "commanded" (suwm) is also "give", "given" in 4:21; nothing outside C′, no bare "v19".
+          {
+            const span = f === 'C′' ? [17, 22] : [6, 11];
+            const cell = p.locator('.il-cell[data-key="ezr.4.19"]', { hasText: /^commanded/ }).first();
+            if (await cell.count()) {
+              await cell.scrollIntoViewIfNeeded(); await cell.click(); await p.waitForTimeout(500);
+              await p.locator('.il-insert').click(); await p.waitForTimeout(800);
+              const nv = await p.evaluate((f) => document.querySelector('textarea.ws-ed-why[data-f="' + f + '"]').value, f);
+              check(/commanded \(Ezra 4:19\)[^\n]*‘[^’]+’/.test(nv), '6: the word note should give the meaning in single quotes (got: ' + nv.slice(-200) + ')');
+              const rs = (nv.match(/In [^.]*? the KJV renders it [^\n]*?\.(?=\s|$)/) || [''])[0];
+              // In C′, suwm is "commanded" (4:19) and "give", "given" (4:21): the sentence is there, for C′ only.
+              if (f === 'C′') check(/^In C′ \(Ezra 4:17–22\) the KJV renders it “commanded” \(Ezra 4:19\); “give”, “given” \(Ezra 4:21\)\.$/.test(rs), '6: the C′ note should say how C′ renders suwm (got: ' + rs + ')');
+              check(!rs || (!/\bv\d/.test(rs) && !(rs.match(/4:(\d+)/g) || []).some((x) => +x.slice(2) < span[0] || +x.slice(2) > span[1])),
+                '6: the word note inserted into ' + f + ' names verses outside ' + f + ', or bare verse numbers: ' + rs);
+            } else check(false, '6: the Interlinear does not show "commanded" in Ezra 4:19');
+          }
         }
+      }
+      // 6b. The same from C′'s own note: there the sentence must be there, and only for C′.
+      if (f !== 'C′') {
+        await p.evaluate(() => document.querySelectorAll('.il-panel').forEach((x) => { const o = x.closest('.overlay'); const c = o && o.querySelector('.search-close'); if (c) c.click(); }));
+        await p.evaluate(() => document.querySelectorAll('.gl-heb-pop').forEach((o) => { const b = o.querySelector('.gl-heb-back, .search-close, .modal-close'); if (b) b.click(); else o.remove(); }));
+        await p.waitForTimeout(500);
+        const opened = await p.evaluate(() => { const b = [...document.querySelectorAll('.ws-ed-cliptap')].find((x) => { const t = x.closest('.ws-ed-sect') && x.closest('.ws-ed-sect').querySelector('textarea.ws-ed-why'); return t && t.dataset.f === 'C′'; }); if (b) b.click(); return !!b; });
+        check(opened, '6b: Word study shows no verses for C′');
+        const mk2 = p.locator('.ws-ed-sect:has(textarea.ws-ed-why[data-f="C′"]) .ws-ed-full p[data-vk] mark').first();
+        if (opened && await until(() => !!document.querySelector('.ws-ed-sect:has(textarea.ws-ed-why[data-f="C′"]) .ws-ed-full p[data-vk] mark'), 6000)) {
+          await mk2.scrollIntoViewIfNeeded(); await mk2.click();
+          if (await until(() => !!document.querySelector('.gl-heb-bar #strong-il-btn'), 20000)) {
+            await p.locator('.gl-heb-bar #strong-il-btn').click();
+            await until(() => !!document.querySelector('.il-insert'), 15000);
+            const cell = p.locator('.il-cell[data-key="ezr.4.19"]', { hasText: /^commanded/ }).first();
+            await cell.scrollIntoViewIfNeeded(); await cell.click(); await p.waitForTimeout(500);
+            await p.locator('.il-insert').click(); await p.waitForTimeout(800);
+            const nv = await p.evaluate(() => document.querySelector('textarea.ws-ed-why[data-f="C′"]').value);
+            const rs = (nv.match(/In [^.]*? the KJV renders it [^\n]*?\.(?=\s|$)/) || [''])[0];
+            check(/^In C′ \(Ezra 4:17–22\) the KJV renders it “commanded” \(Ezra 4:19\); “give”, “given” \(Ezra 4:21\)\.$/.test(rs), '6b: the C′ note should say how C′ renders suwm, with only C′\'s verses written out (got: ' + (rs || nv.slice(-200)) + ')');
+          } else check(false, '6b: a word in C′\'s verses opened no word card with 🔤 Interlinear');
+        } else check(false, '6b: C′\'s verses did not open');
       }
     } else check(false, '6: Word study did not open');
 
@@ -268,6 +311,40 @@ const server = http.createServer((req, res) => {
       }
     } else check(false, '7: Shape did not reach A\'s box');
 
+    // 8. Check your writing: an old whole-chapter renderings sentence in A's box is flagged, and its fix
+    //    keeps only A's verses (v8.43.2).
+    {
+      const ta = p.locator('#cs-body textarea.cs-struct-answer:visible').first();
+      if (await ta.count()) {
+        await ta.click(); await p.keyboard.press('Control+End');
+        await p.keyboard.type(' In Ezra 4 the KJV renders it “build” (v2, v3, v12); “temple” (v1). ');
+        const flag = await until(() => [...document.querySelectorAll('.rc-issue')].some((x) => x.offsetParent && /but this box is about A\b/.test(x.textContent)), 8000);
+        check(flag, '8: a whole-chapter renderings sentence in A\'s box was not flagged as naming verses outside A');
+        if (flag) {
+          await p.evaluate(() => { const i = [...document.querySelectorAll('.rc-issue')].find((x) => x.offsetParent && /but this box is about A\b/.test(x.textContent)); i.querySelector('.rc-fix').click(); });
+          await p.waitForTimeout(600);
+          const v = await p.evaluate(() => { const a = [...document.querySelectorAll('#cs-body textarea.cs-struct-answer')].find((t) => /renders it/.test(t.value)); return a ? a.value : '(sentence gone)'; });
+          check(/In A \(Ezra 4:1–3\) the KJV renders it “build” \(Ezra 4:2, 3\); “temple” \(Ezra 4:1\)\./.test(v), '8: the fix should keep only A\'s verses, written out (got: ' + v.slice(-160) + ')');
+        }
+      } else check(false, '8: no box to write in');
+    }
+
+    // 9. The Check your writing screen: a key word's note for C′ (typed C', as people do) holding an old
+    //    whole-chapter sentence is flagged there too, with the fix for C′ (v8.43.2).
+    await p.evaluate(async (F) => {
+      const st = await import('/storage.js');
+      const w = JSON.parse(JSON.stringify(F.wordStudy));
+      w[0].whyBy = { C: 'Written for C.', "C'": 'Jerusalem is named. In Ezra 4 the KJV renders it “commanded” (v3, v19); “give”, “given” (v21).' };
+      await st.setKeyWords(F.key, w);
+    }, F);
+    await fresh();
+    await sidebar('chapter-study');
+    await until(() => !!document.querySelector('.cs-panel')); await p.waitForTimeout(1500);
+    await sidebar('check-writing');
+    const seen9 = await until(() => /but this box is about C′ \(Ezra 4:17–22\)\. In C′ \(Ezra 4:17–22\) only: “commanded” \(Ezra 4:19\); “give”, “given” \(Ezra 4:21\)\.\s*✓ Keep only C′’s verses/.test(document.body.innerText), 30000);
+    check(seen9, '9: Check your writing did not flag a key word\'s C′ note that lists verses outside C′');
+    if (!seen9 && process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/wh-9.png' });
+
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {
     bad.push('the check itself failed: ' + e.message.split('\n').slice(0, 4).join(' '));
@@ -280,5 +357,5 @@ const server = http.createServer((req, res) => {
     bad.forEach((b) => console.log('  ' + b));
     process.exit(1);
   }
-  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box; a word tapped in Word study goes into its section\'s note; Your words in A shows, opens and adds');
+  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box; a word tapped in Word study goes into its section\'s note; Your words in A shows, opens and adds; word notes keep to their box\'s verses');
 })();

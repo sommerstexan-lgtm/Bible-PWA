@@ -37,5 +37,31 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   const res = await rc.checkAll(t, ctx);
   if (!res.issues.some((x) => x.severity === 'error' && x.kind === kind.trim())) { bad++; console.log('MISSED ' + kind + ': ' + t + '\n    found: ' + (res.issues.map((x) => x.kind + ': ' + x.msg).join(' | ') || 'nothing')); }
 }
+// 3. v8.43.2: a word note in a section's box speaks only of that section's verses.
+{
+  const c5 = Object.assign({}, ctx, { chapter: 5 });
+  const sc = Object.assign({}, c5, { scope: { label: 'B′ (Ezra 5:14–17)', nums: new Set([14, 15, 16, 17]) } });
+  const old = 'building (Ezra 5:16): Aramaic bna\' (בְּנָא, ben-aw\', Strong\'s H1124), “to build”. In Ezra 5 the KJV renders it “build” (v2, v3, v9, v11, v13, v17); “builded” (v8, v11, v15); “building” (v16); “make” (v4). My own thought.';
+  let r = await rc.checkAll(old, sc);
+  const sco = r.issues.find((x) => x.kind === 'scope');
+  if (!sco) { bad++; console.log('MISSED scope: a whole-chapter renderings sentence in B′\'s box\n    found: ' + r.issues.map((x) => x.kind + ': ' + x.msg).join(' | ')); }
+  if (r.issues.some((x) => x.kind === 'quote')) { bad++; console.log('FALSE ALARM: the meaning after Strong\'s H1124 was read as a quotation'); }
+  if (r.issues.some((x) => x.kind === 'short')) { bad++; console.log('FALSE ALARM: "v2" tips inside the sentence the scope fix replaces'); }
+  if (sco) {
+    const fixed = rc.applyFix(old, sco.fixes[0]);
+    if (/renders it/.test(fixed) || !/My own thought\.$/.test(fixed) || /\.\s{2,}M|\.M/.test(fixed)) { bad++; console.log('BAD FIX: ' + fixed); }
+    r = await rc.checkAll(fixed, sc);
+    if (r.issues.some((x) => x.severity === 'error')) { bad++; console.log('AFTER FIX still: ' + r.issues.map((x) => x.msg).join(' | ')); }
+  }
+  // different words in B′: the sentence is kept, with only B′'s verses, written out
+  const two = 'In Ezra 5 the KJV renders it “build” (v2, v17); “made” (v8, v14). Then more.';
+  r = await rc.checkAll(two, sc);
+  const s2 = r.issues.find((x) => x.kind === 'scope');
+  const f2 = s2 ? rc.applyFix(two, s2.fixes[0]) : '';
+  if (f2 !== 'In B′ (Ezra 5:14–17) the KJV renders it “build” (Ezra 5:17); “made” (Ezra 5:14). Then more.') { bad++; console.log('BAD SCOPE FIX: ' + f2); }
+  // a box about the whole chapter, and a sentence already inside B′: nothing to say
+  if ((await rc.checkAll(old, c5)).issues.some((x) => x.kind === 'scope')) { bad++; console.log('FALSE ALARM: scope with no section'); }
+  if ((await rc.checkAll(f2, sc)).issues.some((x) => x.severity === 'error')) { bad++; console.log('FALSE ALARM on a sentence inside B′: ' + f2); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
-console.log('ok: no false alarms on a whole study, and every planted mistake found');
+console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section');

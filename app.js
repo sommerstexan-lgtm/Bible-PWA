@@ -31,7 +31,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.1';
+const APP_VERSION = '8.43.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -8497,9 +8497,12 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     $('.il-more', info).onclick = () => openWordStudy(word, cell.dataset.key, +cell.dataset.start);
     // v8.42.2: take the word with you: into the note you were writing, the clipboard, or Collected verses.
     const pk = bible.parseKey(cell.dataset.key);
+    // v8.43.2: written for the box it goes into: a section's box hears only of that section's verses.
+    const tgt = ilTarget();
+    const scope = tgt && tgt.el && pk.bookId === chapterStudy?.bookId && Number(pk.chapter) === Number(chapterStudy?.chapter) ? csBoxScope(null, tgt.el) : null;
     const text = il.wordNote({ word, ref: book.name + ' ' + pk.chapter + ':' + pk.verse, id,
       lang: il.langOf(id, e),
-      lemma: e.lemma, xlit: e.xlit, pron: e.pron, meaning: outline[0] || il.shortGloss(e, word), chapter: title,
+      lemma: e.lemma, xlit: e.xlit, pron: e.pron, meaning: outline[0] || il.shortGloss(e, word), chapter: title, scope, refOf: phCompact,
       rends: hits.length > 1 && !il.QUIET_IDS.has(id) ? rends : [] });
     $('.il-copy', info).onclick = async () => {
       showAppStatus((await copyText(text)) ? 'Copied: ' + text.slice(0, 90) + (text.length > 90 ? '…' : '') : 'Could not copy on this device.', 'ok');
@@ -27298,7 +27301,7 @@ function rcCtxFor(ta) {
   const ov = ta.closest('.overlay');
   const gt = ov && ov.querySelector('#gn-title');
   if (gt) { const p = gnPassage(gt.value || ''); return p ? at(p.bookId, p.chapter) : base; }
-  if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return at(chapterStudyBook().id, chapterStudy.chapter);
+  if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return Object.assign(at(chapterStudyBook().id, chapterStudy.chapter), { scope: csBoxScope(null, ta) });
   return currentBookId ? at(currentBookId, currentChapter) : base;
 }
 function rcAttach(ta) {
@@ -27387,7 +27390,7 @@ async function rcCheckStudy(overlay) {
   const boxes = await rcStudyBoxes(overlay, { words: true });
   const found = [];
   const res = [];
-  for (const b of boxes) res.push(await rcCheckAll(b.text));
+  for (const b of boxes) res.push(await rcCheckAll(b.text, Object.assign(rcCtx(), { scope: b.it && b.it.go && typeof b.it.go === 'object' ? csBoxScope(b.it.go) : null })));
   studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
     msg: dupMsg(d) }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
@@ -30134,20 +30137,56 @@ function gdcFocusCard(real) { return real.closest('.struct-sub') || real.closest
 // The word study that goes with a box: for a pair, the two sides side by side (the same view as
 // "Word study, side by side" on the pair's card); for a section or part, its own word notes.
 // v8.2.0: the text a box is about: one section or part, or two side by side (a pair, matched parts).
+// v8.43.2: the sections a box is about, and the range of each label: a section, a part, a pair.
+// d: a box's dataset ({ kind, ei, gi, pp, part }) or Still to write's go ({ kind, ei, gi, pk, label }).
+function csRangeOfLabel(overlay, sx, l) {
+  const ctx = (overlay && overlay._csWsCtx) || {};
+  const el = (sx.elements || []).find((x) => x.label === l); if (el) return el.range;
+  const p = (ctx.subs || []).find((x) => x.label === l); if (p) return p.range;
+  for (const e of sx.elements || []) { const sb = overlay && overlay._csOutlineNotes ? subsectionsFor(overlay._csOutlineNotes, e) : null; const it = sb && sb.items.find((x) => x.label === l); if (it) return it.range; }
+  return '';
+}
+function csBoxLabels(sx, d) {
+  if (!sx || !d) return [];
+  if (d.kind === 'group' && sx.groups && sx.groups[Number(d.gi)]) return sx.groups[Number(d.gi)].labels || [];
+  if (d.kind === 'ppair' && (d.pp || d.pk)) return String(d.pp || d.pk).split(/\s*\/\s*/);
+  if (d.kind === 'el' && sx.elements && sx.elements[Number(d.ei)]) return [sx.elements[Number(d.ei)].label];
+  if ((d.kind === 'sub' || d.kind === 'wsg') && (d.part || d.label)) return [d.part || d.label];
+  return [];
+}
+// The verses a box is about: { label: 'B′ (Ezra 5:14–17)', nums: Set, keys: Set } — or null for a box
+// about the whole chapter (teaching point, overview, a verse note). What the app writes into a box
+// (a word's renderings) and what Check your writing asks of it keep to these verses.
+function csBoxScope(d, ta) {
+  try {
+    const book = chapterStudyBook();
+    const overlay = chapterStudyOverlayEl();
+    const sx = (overlay && overlay._csStruct) || (chapterStudy && chapterStudy.structDraft) || liveStructDraft();
+    if (!book || !sx || !chapterStudy) return null;
+    if (!d && ta) {
+      if (ta.classList.contains('ws-ed-why') && ta.dataset.f) d = { kind: 'wsg', label: ta.dataset.f };
+      else if (ta.classList.contains('cs-struct-answer')) d = ta.dataset;
+    }
+    // A typed apostrophe (B') is the same place as B′.
+    const prime = (l) => String(l).replace(/''/g, '″').replace(/'/g, '′');
+    const labs = csBoxLabels(sx, d).map((l) => (csRangeOfLabel(overlay, sx, l) ? l : prime(l))).filter((l) => csRangeOfLabel(overlay, sx, l));
+    if (!labs.length) return null;
+    const ch = Number(chapterStudy.chapter);
+    const nums = new Set();
+    labs.forEach((l) => sectionVersesExact(book, ch, csRangeOfLabel(overlay, sx, l), sx).forEach((v) => nums.add(Number(v.number))));
+    if (!nums.size) return null;
+    const keys = new Set([...nums].map((n) => book.id + '.' + ch + '.' + n));
+    return { short: labs.join(' / '), label: labs.join(' / ') + ' (' + phCompact([...keys].sort((a, b) => +a.split('.')[2] - +b.split('.')[2])) + ')', nums, keys };
+  } catch (_) { return null; }
+}
 function gdcFocusVersesHtml(overlay, r) {
   try {
     const book = chapterStudyBook();
     const sx = overlay._csStruct || (chapterStudy && chapterStudy.structDraft);
     if (!book || !sx || !chapterStudy) return '';
     const d = r.dataset;
-    const ctx = overlay._csWsCtx || {};
-    const rangeOf = (l) => { const el = (sx.elements || []).find((x) => x.label === l); if (el) return el.range; const p = (ctx.subs || []).find((x) => x.label === l); if (p) return p.range;
-      for (const e of sx.elements || []) { const sb = overlay._csOutlineNotes ? subsectionsFor(overlay._csOutlineNotes, e) : null; const it = sb && sb.items.find((x) => x.label === l); if (it) return it.range; } return ''; };
-    let labs = [];
-    if (d.kind === 'group' && sx.groups && sx.groups[Number(d.gi)]) labs = sx.groups[Number(d.gi)].labels || [];
-    else if (d.kind === 'ppair' && d.pp) labs = d.pp.split(/\s*\/\s*/);
-    else if (d.kind === 'el' && sx.elements && sx.elements[Number(d.ei)]) labs = [sx.elements[Number(d.ei)].label];
-    else if (d.kind === 'sub' && d.part) labs = [d.part];
+    const rangeOf = (l) => csRangeOfLabel(overlay, sx, l);
+    let labs = csBoxLabels(sx, d).filter((l) => d.kind !== 'wsg');
     labs = labs.filter((l) => rangeOf(l));
     if (!labs.length) return '';
     if (labs.length === 2) labs = wsFirstSister({ label: labs[0], range: rangeOf(labs[0]) }, { label: labs[1], range: rangeOf(labs[1]) }).map((x) => x.label); // v8.33.0
@@ -33419,7 +33458,8 @@ async function glFullMeaning(info, line) {
     });
     refs.sort((x, y) => x.chapter - y.chapter || x.verse - y.verse);
     const name = narrBookName(pk.bookId);
-    out.push(refs.length ? '• Also in ' + name + ': ' + refs.slice(0, 12).map((p) => p.chapter + ':' + p.verse).join('; ') + (refs.length > 12 ? '; and ' + (refs.length - 12) + ' more' : '') + '.'
+    // v8.43.2: every verse written out (Ezra 1:2), as said of the whole book, not of this section.
+    out.push(refs.length ? '• Elsewhere in the book of ' + name + ': ' + phCompact(refs.slice(0, 12).map((p) => pk.bookId + '.' + p.chapter + '.' + p.verse)) + (refs.length > 12 ? '; and ' + (refs.length - 12) + ' more' : '') + '.'
       : '• Only here in ' + name + '.');
   } catch (_) {}
   return out.join('\n');
@@ -33436,7 +33476,8 @@ function glWordPopupGuided(overlay, info) {
   // v8.42.6: the meaning from the outline line that fits the English word ("a set time, time, season"),
   // not Strong's derivation note ("the same as 02165").
   const short = e ? il.shortGloss(il.cleanEntry(e), info.word).replace(/…$/, '') : '';
-  const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', “' + short + '”' : '') + ')' : '');
+  // v8.43.2: the meaning in single quotes: a meaning, not words quoted from the verse.
+  const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', ‘' + short + '’' : '') + ')' : '');
   const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
   const bar = document.createElement('div');
   bar.className = 'gl-heb-bar';
