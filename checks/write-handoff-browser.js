@@ -12,6 +12,8 @@
 //  3. Shape from Chapter study's Shape tile.
 //  4. Shape from the sidebar while Chapter study is minimized on another chapter.
 //  5. Still to write's first "Go" from Chapter study.
+//  6. Word study: a word tapped in a section's verses offers ✍️ Add to that section's note, and it
+//     goes there, with no tapping the note first; the Interlinear opened from it does the same.
 //  And the code: no screen may tell you to open something "from Chapter study" to write.
 //
 // Needs Playwright with Chromium. Run:  node checks/write-handoff-browser.js   (exit code 1 when wrong)
@@ -63,6 +65,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(async (F) => {
       const st = await import('/storage.js');
       await st.saveLiteraryStructure(F.key, F.outlineText, F.structure);
+      await st.setKeyWords(F.key, F.wordStudy);
       await st.saveLastPosition({ bookId: 'ezr', chapter: 4 });
     }, F);
 
@@ -181,6 +184,35 @@ const server = http.createServer((req, res) => {
       await expectBox('5 (Still to write → Go)', false);
     } else if (stw) check(false, '5: Still to write shows no Go button');
 
+    // 6. Word study: tap a word in C′'s verses; ✍️ puts it in the C′ note.
+    await fresh();
+    await sidebar('word-study');
+    if (await until(() => !!document.querySelector('.wsg-overlay'), 15000)) {
+      await p.waitForTimeout(1500);
+      await p.evaluate(() => document.querySelector('.wsg-overlay')._go({ id: 'wscheckjerusalem', label: '' }));
+      await until(() => document.querySelectorAll('.ws-ed-cliptap').length > 1, 8000);
+      await p.evaluate(() => document.querySelectorAll('.ws-ed-cliptap')[1].click());
+      await until(() => !!document.querySelector('.ws-ed-full p[data-vk] mark'), 5000);
+      const f = await p.evaluate(() => { const v = document.querySelector('.ws-ed-full p[data-vk]'); const t = v && v.closest('.ws-ed-sect').querySelector('textarea.ws-ed-why'); return t ? t.dataset.f : ''; });
+      const mk = p.locator('.ws-ed-full p[data-vk] mark').first();
+      await mk.scrollIntoViewIfNeeded(); await mk.click();
+      const pop = await until(() => !!document.querySelector('.gl-heb-pop .gl-heb-use'), 20000);
+      check(pop, '6: tapping a word in Word study\'s verses gave no ✍️ Add button (the note under the verses was not found)');
+      if (pop) {
+        const label = await p.locator('.gl-heb-use').first().innerText();
+        check(label.includes(f + ' note'), '6: the ✍️ button should name the ' + f + ' note (got: ' + label + ')');
+        check(await p.locator('.gl-heb-bar #strong-il-btn').count() === 1, '6: the word card has no 🔤 Interlinear button with its other buttons');
+        await p.locator('.gl-heb-use').first().click(); await p.waitForTimeout(800);
+        const v = await p.evaluate((f) => document.querySelector('textarea.ws-ed-why[data-f="' + f + '"]').value, f);
+        check(/^Written for C( prime)?\.[\s\S]*\bH\d+/.test(v), '6: ✍️ did not put the word in the ' + f + ' note (it holds: ' + v.slice(0, 120) + ')');
+        await mk.scrollIntoViewIfNeeded(); await mk.click();
+        if (await until(() => !!document.querySelector('.gl-heb-bar #strong-il-btn'), 20000)) {
+          await p.locator('.gl-heb-bar #strong-il-btn').click();
+          check(await until(() => !!document.querySelector('.il-insert'), 15000), '6: the Interlinear opened from the word has no ✍️ Insert into my note');
+        }
+      }
+    } else check(false, '6: Word study did not open');
+
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {
     bad.push('the check itself failed: ' + e.message.split('\n')[0]);
@@ -193,5 +225,5 @@ const server = http.createServer((req, res) => {
     bad.forEach((b) => console.log('  ' + b));
     process.exit(1);
   }
-  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box');
+  console.log('ok: Shape reaches the box from the sidebar, the Shape button, Chapter study and another chapter; Still to write → Go reaches its box; a word tapped in Word study goes into its section\'s note');
 })();

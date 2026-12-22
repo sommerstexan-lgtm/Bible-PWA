@@ -49,3 +49,6 @@ A screen that sends you to write in a Chapter study box must get Chapter study f
 moves it to the right chapter. Never tell the person to "open it from Chapter study" instead.
 checks/write-handoff-browser.js opens Shape every way it can be opened (sidebar, the Shape button,
 Chapter study, another chapter) and Still to write, and fails unless each ends in the box.
+A word tapped in verses shown over your study (Word study's sections, Guided) opens the word card;
+its ✍️ fills the note under those verses (`phBoxFor`), never only "the box you were last in", and its
+🔤 Interlinear passes that box on as `target`. The same check (case 6) guards this.

@@ -126,5 +126,26 @@
    }
   ],
   "v": 3
- }
+ },
+ "wordStudy": [
+  {
+   "id": "wscheckjerusalem",
+   "kind": "ws",
+   "text": "jerusalem",
+   "scope": {
+    "type": "pair",
+    "labels": [
+     "C",
+     "C′"
+    ]
+   },
+   "split": true,
+   "createdAt": "2026-12-20T00:00:00.000Z",
+   "stem": "jerusa",
+   "whyBy": {
+    "C": "Written for C.",
+    "C′": "Written for C prime."
+   }
+  }
+ ]
 }

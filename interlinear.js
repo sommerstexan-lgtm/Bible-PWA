@@ -143,9 +143,9 @@ export function cleanEntry(e) {
 export function wordNote(o) {
   const say = [o.lemma, o.pron && o.pron !== o.xlit ? o.pron : '', o.id ? "Strong's " + o.id : ''].filter(Boolean).join(', ');
   let t = o.word + ' (' + o.ref + '): ' + (o.lang ? o.lang + ' ' : '') + (o.xlit || o.lemma || o.id) + (say ? ' (' + say + ')' : '') +
-    (o.meaning ? ', “' + o.meaning + '”' : '') + '.';
+    (o.meaning ? ', “' + String(o.meaning).replace(/"/g, "'") + '”' : '') + '.';
   const rs = (o.rends || []).filter((r) => r.word);
-  if (rs.length > 1 || (rs[0] && rs[0].n > 1)) {
+  if (rs.length > 1 && differentWords(rs)) {
     // Words in the same verses go together: "give", "given" (v21).
     const groups = [];
     rs.forEach((r) => {
@@ -156,4 +156,10 @@ export function wordNote(o) {
     t += ' In ' + o.chapter + ' the KJV renders it ' + groups.map((g) => g.words.map((w) => '“' + w + '”').join(', ') + ' (' + g.vs + ')').join('; ') + '.';
   }
   return t;
+}
+
+// Hebrew, Aramaic ("(Aramaic)" or "(Chald)" in the entry) or Greek.
+export function langOf(id, entry) {
+  if (String(id).startsWith('G')) return 'Greek';
+  return /\((Aramaic|Chald)/.test(String((entry && entry.gloss) || '')) ? 'Aramaic' : 'Hebrew';
 }

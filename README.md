@@ -1,3 +1,11 @@
+## New in 8.42.5 — a tapped word goes into the note under its verse
+
+In Word study, tap a word in a section's verses (B′ v16 "time"): its card's ✍️ button now says **Add to the B′ note** and puts the word with its Hebrew (or Aramaic, or Greek) for *that* verse into the note right under those verses. No more tapping the note first to tell the app where.
+- The card's **🔤 Interlinear** button is now up with its other buttons, not below the look-up box. In the Interlinear opened from there, **✍️ Insert into my note** fills the same note.
+- Aramaic words (Ezra 4–7, Daniel 2–7) are now named Aramaic in what is put in your note; Jerusalem in Ezra 4:20 was called Hebrew.
+- The Interlinear's write-up lists the KJV's English renderings only when they are different words ("commanded", "give"), not five times "jerusalem".
+- The automatic check now also taps a word in Word study and fails unless it lands in that section's note.
+
 ## New in 8.42.4 — Shape's "write it" works however you opened Shape
 
 Shape's **not yet — write it ›** and **Edit** buttons only worked when Shape had been opened from Chapter study. Opened from the sidebar or the Shape button over the chapter, they said "Open Shape from Chapter study to write…" and nothing opened. Now they always take you to the box: Chapter study opens under Shape (or comes back if it was minimized, or moves to this chapter if it was on another), with **← Back to Shape** over the box.

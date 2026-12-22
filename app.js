@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.4';
+const APP_VERSION = '8.42.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7082,6 +7082,11 @@ function wsMeaningLine(e) {
 }
 // v8.24.0: which box something went into, in words: "B′ · Main point", so it is plain where it went
 // even when that box is behind the window you are in.
+// "the B′ note" for Word study's boxes; else "my answer".
+function glShortBoxName(ta) {
+  const f = ta && ta.classList.contains('ws-ed-why') ? ta.dataset.f : '';
+  return f ? 'the ' + f + ' note' : (ta && ta.classList.contains('ws-ed-why') ? 'the note' : 'my answer');
+}
 function glBoxName(ta) {
   try {
     const q = ta.previousElementSibling && ta.previousElementSibling.classList.contains('sn-q-label') ? ta.previousElementSibling.textContent.split(/\s+[—–-]\s+/)[0].trim() : '';
@@ -8421,6 +8426,9 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     const hex = (analyze.getColorMeta(r.color) || {}).hex || '';
     return /^#[0-9a-f]{6}$/i.test(hex) ? hex + '66' : hex;
   };
+  // v8.42.5: opened from a word tapped in Word study, Insert goes into the note under that verse
+  // (opts.target); else into the note box you were last writing in.
+  const ilTarget = () => (opts.target && opts.target.el && opts.target.el.isConnected ? opts.target : liveCollectTarget());
   let lit = '';
   const paint = () => {
     const num = localStorage.getItem(IL_NUM) === '1';
@@ -8458,7 +8466,7 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     const outline = String(e.outline || '').split('\n').map((x) => x.replace(/^[-\s]+/, '').trim()).filter((x) => x.length > 2 && !/^\(.*\)$/.test(x)).slice(0, 4);
     const vnum = (key) => key.split('.').pop();
     const vkeys = [...new Set((hits.length ? hits : [{ key: cell.dataset.key }]).map((h) => h.key))];
-    const noteBox = !!liveCollectTarget();
+    const noteBox = !!ilTarget();
     const rendHtml = hits.length > 1 && !il.QUIET_IDS.has(id)
       ? '<p class="il-info-line"><b>In ' + escapeHtml(title) + ' (' + hits.length + '×)' + (il.differentWords(rends) ? ', as different English words' : '') + ':</b> ' +
         rends.map((r) => '<span class="il-rend">' + escapeHtml(r.word) + (r.n > 1 ? ' <small>×' + r.n + '</small>' : '') + ' ' +
@@ -8485,7 +8493,7 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     // v8.42.2: take the word with you: into the note you were writing, the clipboard, or Collected verses.
     const pk = bible.parseKey(cell.dataset.key);
     const text = il.wordNote({ word, ref: book.name + ' ' + pk.chapter + ':' + pk.verse, id,
-      lang: heb ? (/\(Aramaic\)/.test(e.gloss || '') ? 'Aramaic' : 'Hebrew') : 'Greek',
+      lang: il.langOf(id, e),
       lemma: e.lemma, xlit: e.xlit, pron: e.pron, meaning: outline[0] || il.shortGloss(e, word), chapter: title,
       rends: hits.length > 1 && !il.QUIET_IDS.has(id) ? rends : [] });
     $('.il-copy', info).onclick = async () => {
@@ -8499,7 +8507,7 @@ async function openInterlinear(book, chapterNum, opts = {}) {
     if (ins) {
       ins.addEventListener('pointerdown', (ev) => ev.preventDefault());
       ins.onclick = () => {
-        const t = liveCollectTarget();
+        const t = ilTarget();
         if (!t) { showAppStatus('The note box is no longer open. Copy it instead.', 'fail'); return; }
         ilLast = { glKey: ov.dataset.glKey, scroll: body.scrollTop };
         closeOverlay(ov);
@@ -33111,6 +33119,9 @@ document.addEventListener('click', (e) => {
   // a second tap while it loads is ignored instead of opening a second card under the first.
   if (glTapBusy) return;
   glTapBusy = true;
+  // v8.42.5: the box ✍️ fills is the one under the verse you tapped in (Word study: that section's
+  // note), or the one you were writing in when it is with these verses: no tapping the box first.
+  try { phBoxFor(block); } catch (_) {}
   showAppStatus('Looking up “' + hit.word + '”…', 'info');
   document.querySelectorAll('.gl-heb-pop').forEach((o) => o.remove());
   Promise.resolve(openWordStudy(hit.word, hit.key, hit.start, { guided: true }))
@@ -33193,11 +33204,14 @@ function glWordPopupGuided(overlay, info) {
   const bar = document.createElement('div');
   bar.className = 'gl-heb-bar';
   bar.innerHTML = '<span class="gl-heb-where">' + escapeHtml(where) + '</span>' +
-    (box ? '<button type="button" class="gl-heb-use" title="Put the word and its Hebrew in the box you were writing in, where your cursor was">✍️ Add to my answer</button>' +
+    (box ? '<button type="button" class="gl-heb-use" title="Put the word and its Hebrew in ' + attrEsc(glBoxName(box.ta)) + ', where your cursor was">✍️ Add to ' + escapeHtml(glShortBoxName(box.ta)) + '</button>' +
       (e ? '<button type="button" class="gl-heb-use gl-heb-full" title="The word, its Hebrew, its meaning (Strong’s and Brown-Driver-Briggs), and where else this book uses it">📖 Add with full meaning</button>' : '') : '') +
     '<button type="button" class="gl-heb-back">↩ Back to my study</button>';
   const head = panel.firstElementChild;
   if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.appendChild(bar);
+  // v8.42.5: the Interlinear for this verse sits with the other buttons, not below the look-up box.
+  const ilb = overlay.querySelector('#strong-il-btn');
+  if (ilb) { ilb.classList.remove('strong-mark-btn'); ilb.classList.add('gl-heb-il'); ilb.textContent = '🔤 Interlinear'; ilb.title = 'This verse word by word; Insert puts a word in ' + (box ? glBoxName(box.ta) : 'your note'); bar.insertBefore(ilb, bar.querySelector('.gl-heb-back')); }
   if (e) bar.insertAdjacentHTML('afterend', '<p class="gl-heb-line">' + escapeHtml(line) + '</p>' + (box ? '<details class="gl-heb-prev"><summary>What “Add with full meaning” puts in your answer</summary><pre class="gl-heb-pre">…</pre></details>' : ''));
   $('.gl-heb-back', bar).onclick = () => closeOverlay(overlay);
   const full = e && box ? glFullMeaning(info, line) : null;
@@ -37372,8 +37386,10 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
   if (ilBtn) ilBtn.onclick = () => {
     const pk = bible.parseKey(verseKey);
     const bk = books.find((b) => b.id === pk.bookId);
+    // v8.42.5: from a word tapped in your study, the Interlinear's Insert fills the same box.
+    const bx = wsOpts.guided && glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
     closeOverlay(overlay);
-    if (bk) openInterlinear(bk, pk.chapter, { verse: pk.verse, index: wordIndex });
+    if (bk) openInterlinear(bk, pk.chapter, { verse: pk.verse, index: wordIndex, target: bx ? { el: bx.ta, start: bx.at, end: bx.at } : null });
   };
 
   const markBtn = $('#strong-mark-btn', overlay);
