@@ -74,8 +74,9 @@ Guarded by checks/sidebar-chapter-browser.js; a new tool in "Study this chapter"
 ## Key verse check
 
 keyverse-check.js finds Key verse answers that the old fault saved over and puts the originals back
-(`kvLoad`, `kvSave` in app.js). It opens by itself after the opening screen until it is dealt with (`kjv-backup-kvcheck`). Guarded by
-checks/keyverse-browser.js; the other browser checks set that key so it does not open over them.
+(`kvLoad`, `kvSave` in app.js). It never opens by itself (the owner found that an interruption): only from Backups.
+Until it is settled (`kjv-backup-kvcheck`, or `kvSettled()` finds no damage) no automatic backup is removed.
+Guarded by checks/keyverse-browser.js.
 
 ## The opening screen
 

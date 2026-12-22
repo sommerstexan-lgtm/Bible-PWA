@@ -3,7 +3,7 @@
 // Five Ezra chapters as the old fault left them, each with its original kept in a different place:
 //  1: the published study (studies/notes/ezra-1.txt)   3: a backup file   4: the app's copy of what was typed
 //  5: a General note, one answer kept nowhere, and one lost (empty)        6: good answers: no false alarm
-// The check must open by itself, show the right ones, put them back, undo, and lead to the box and back.
+// The check must never open by itself (v8.43.8), keep older backups until settled, and from Backups show the right ones, put them back, undo, and lead to the box and back.
 //
 // Needs Playwright with Chromium. Run:  node checks/keyverse-browser.js   (exit code 1 when wrong)
 const http = require('http');
@@ -76,8 +76,26 @@ const server = http.createServer((req, res) => {
     }, { SEC, OWN });
     const answers = (c) => p.evaluate(async (c) => { const st = await import('/storage.js'); const n = (await st.getAllSummaryNotes()).filter((x) => x.title === 'Ezra ' + c); return n.length === 1 ? { a: n[0].answers, t: n[0].text } : { a: ['notes: ' + n.length], t: '' }; }, c);
     await p.goto(U);
-    check(await until(() => /Key verse answers of 5 chapters checked: 12 to look at, shown next/.test((document.getElementById('boot-steps') || {}).textContent || ''), 30000), 'the opening screen does not say what the Key verse check found');
-    check(await until(() => !!document.querySelector('.kvc-card'), 30000), 'the check did not open by itself');
+    check(await until(() => /5 chapters outlined/.test((document.getElementById('boot-steps') || {}).textContent || ''), 30000), 'the opening screen did not check the writing');
+    check(await until(() => !document.getElementById('boot'), 30000), 'the opening screen did not close');
+    await p.waitForTimeout(4000);
+    check(!(await p.evaluate(() => document.querySelector('.kvc-overlay'))), 'the check opened by itself over the chapter');
+
+    // A backup folder (the browser's private one) with 10 older automatic backups: "Back up now" removes none yet.
+    await p.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('bk', { create: true });
+      for (let i = 1; i <= 10; i++) { const w = await (await dir.getFileHandle('kjv-study-autobackup-2020-01-' + String(i).padStart(2, '0') + '.json', { create: true })).createWritable(); await w.write('{"summaryNotes":[],"literaryStructures":[]}'); await w.close(); }
+      const db = await new Promise((res, rej) => { const r = indexedDB.open('kjv-backup', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      await new Promise((res, rej) => { const r = db.transaction('h', 'readwrite').objectStore('h').put(dir, 'dir'); r.onsuccess = res; r.onerror = () => rej(r.error); });
+      db.close();
+    });
+    const backups = () => p.evaluate(async () => { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('bk'); let n = 0; for await (const e of dir.keys()) if (e) n++; return n; });
+    const openBackups = async () => { await p.evaluate(() => document.querySelector('[data-sb="export"]').click()); await p.locator('.bk-now').waitFor(); };
+    const backUp = async () => { await p.locator('.bk-now').click(); await until(() => /Backed up to/.test((document.querySelector('.bk-msg') || {}).textContent || '')); await p.waitForTimeout(500); };
+    await openBackups(); await backUp();
+    check(await backups() === 11, 'with answers still to put back, 11 backups should be kept, and there are ' + await backups());
+    await p.locator('.bk-kvc').click();
+    check(await until(() => !!document.querySelector('.kvc-card'), 30000), 'the check did not open from Backups');
     const cards = () => p.evaluate(() => [...document.querySelectorAll('.kvc-card')].map((c) => c.querySelector('h3').textContent + (c.querySelector('.kvc-put') ? ' ✓' : ' ?')).sort().join('; '));
     const N = ['Key verse', 'Before the key', 'After the key', 'Still unresolved'];
     const want1 = [];
@@ -128,6 +146,14 @@ const server = http.createServer((req, res) => {
     await p.goto(U); await p.waitForTimeout(12000);
     check(await p.evaluate(() => /Ezra 6$/.test(document.getElementById('header-title').textContent.trim())), 'the app did not reopen on Ezra 6 after the check');
     check(!(await p.evaluate(() => document.querySelector('.kvc-overlay'))), 'the check opened again after everything was put right');
+
+    await openBackups(); await backUp();
+    check(await backups() === 7, 'once everything is put right, the 7 newest backups should be kept, and there are ' + await backups());
+
+    // Settled without ever opening the check: a quiet look finds no damage, so backups do not pile up.
+    await p.evaluate(async () => { localStorage.removeItem('kjv-backup-kvcheck'); const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('bk'); await (await dir.getFileHandle('kjv-study-autobackup-2019-01-01.json', { create: true })).createWritable().then((w) => w.close()); });
+    await backUp();
+    check(await backups() === 7, 'with no damage left, old backups are not removed: ' + await backups());
 
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {

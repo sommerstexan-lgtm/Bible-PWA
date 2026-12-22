@@ -33,7 +33,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.7';
+const APP_VERSION = '8.43.8';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1466,16 +1466,9 @@ async function init() {
   // The app can be used from here: what is left is about your writing, and may be skipped if it is slow.
   bootMayOpen();
   bootStep('Checking your writing…');
-  let kvFound = null;
   const kv = await within(bootWriting(), 20000, null);
   if (kv) {
     bootDone(kv.outlines ? n(kv.outlines, 'chapter') + ' outlined, ' + n(kv.notes, 'General note') : 'No chapters outlined yet');
-    if (kv.check) {
-      kvFound = kv.check;
-      const bad = kv.check.list.length;
-      bootStep('Key verse answers…');
-      bootDone('Key verse answers of ' + n(kv.check.data.chapters.length, 'chapter') + ' checked: ' + (bad ? bad + ' to look at, shown next' : 'no damage found'), bad ? 'warn' : '');
-    }
   } else bootDone('Your writing: the check did not finish', 'warn');
 
   bootStep('Checking your last backup…');
@@ -1484,8 +1477,7 @@ async function init() {
   else bootDone('No backup yet: Save & share → Backups', 'warn');
 
   await bootFinish();
-  if (kvFound) await openKeyVerseCheck(kvCheckDeps(), kvFound);
-  stMisfiled().catch((err) => console.error('Study time:', err)); // its question shows above the check
+  stMisfiled().catch((err) => console.error('Study time:', err));
 }
 async function appPublishedVersion() {
   try {
@@ -1493,19 +1485,10 @@ async function appPublishedVersion() {
     return r.ok ? String((await r.json()).version || '') : '';
   } catch (_) { return ''; }
 }
-// What you have written, counted; and the Key verse check, until it has been dealt with.
+// What you have written, counted. (v8.43.8: the Key verse check no longer runs or opens here: it waits in Backups.)
 async function bootWriting() {
   const [structures, gens] = await Promise.all([storage.getAllLiteraryStructures(), storage.getAllGeneralNotes()]);
-  const outlines = structures.filter((x) => /^[a-z0-9]+\.\d+$/i.test(x && x.key || '')).length;
-  let check = null;
-  if (outlines && !kvCheckDone()) {
-    try {
-      const folder = await kvReadBackups(false);
-      const data = await kvLoad(folder.list);
-      if (data.chapters.length) check = { folder, data, list: kvFindDamage(data) };
-    } catch (err) { console.error('Key verse check:', err); }
-  }
-  return { outlines, notes: gens.length, check };
+  return { outlines: structures.filter((x) => /^[a-z0-9]+\.\d+$/i.test(x && x.key || '')).length, notes: gens.length };
 }
 
 // ---------- Shared shell actions (v7.0.41) ----------
@@ -35978,7 +35961,7 @@ function openSettings() {
 // 1. The browser is asked to keep the app's storage (not clear it when the device runs short).
 // 2. A backup file has everything (the browser's small store too, see storage.js).
 // 3. Automatic backups: choose a folder once; a backup is written there each day you open the
-//    app and after each Wrap up, the 7 newest kept, 40 until the Key verse check is done (only the app's own automatic files are removed).
+//    app and after each Wrap up, the 7 newest kept; all of them until the Key verse check is settled (only the app's own automatic files are removed).
 // 4. When the last backup was, and a reminder in Suggested now when it is old.
 const BK_LAST = 'kjv-backup-last';      // { at, how: 'download' | 'folder', folder }
 const BK_AUTO_RE = /^kjv-study-autobackup-\d{4}-\d{2}-\d{2}\.json$/;
@@ -36039,11 +36022,12 @@ async function bkToFolder(ask) {
     const w = await fh.createWritable();
     await w.write(await bkJson());
     await w.close();
-    // Only the app's own automatic files are ever removed: the 7 newest are kept.
+    // Only the app's own automatic files are ever removed: the 7 newest are kept. v8.43.8: none is removed
+    // while Key verse answers are still to be put back, since an older one may hold them.
     const mine = [];
     for await (const [n, h] of dir.entries()) if (h.kind === 'file' && BK_AUTO_RE.test(n)) mine.push(n);
-    mine.sort().reverse().slice(kvCheckDone() ? BK_KEEP : 40) // older ones may hold Key verse answers still to be put back
-      .forEach((n) => { dir.removeEntry(n).catch(() => {}); });
+    const old = mine.sort().reverse().slice(BK_KEEP);
+    if (old.length && await kvSettled()) old.forEach((n) => { dir.removeEntry(n).catch(() => {}); });
     bkSetLast('folder', bkName(dir));
     return { ok: true, folder: bkName(dir), name };
   } catch (err) {
@@ -36097,7 +36081,7 @@ async function openBackups() {
       row(prot === true, prot === true ? 'Storage protected' : 'Storage not protected', prot === true ? 'the browser will not clear the app’s data on its own' : 'the browser may clear it when the device runs short of space: back up often') +
       row(bkDaysSince() < 7, 'Last backup: ' + escapeHtml(l ? bkAgo(l.at) : 'never'), l ? (l.how === 'folder' ? 'automatic, to the folder “' + escapeHtml(l.folder || '') + '”' : 'downloaded') : 'nothing has been backed up on this device yet') +
       (bkCanFolder() ? row(!!dir && perm === 'granted', dir ? 'Automatic backups to “' + escapeHtml(bkName(dir)) + '”' : 'Automatic backups are off',
-        dir ? (perm === 'granted' ? 'each day you open the app, and after each Wrap up; the 7 newest are kept' : 'the browser needs your OK again: tap Back up now') : 'choose a folder once, and a backup is written there each day you study')
+        dir ? (perm === 'granted' ? 'each day you open the app, and after each Wrap up; ' + (kvCheckDone() ? 'the 7 newest are kept' : 'older ones are kept until the Key verse check is settled') : 'the browser needs your OK again: tap Back up now') : 'choose a folder once, and a backup is written there each day you study')
         : row(false, 'Automatic backups are not available in this browser', 'use Back up now; Chrome or Edge can back up to a folder by themselves')) +
       '</ul>' +
       '<div class="bk-btns"><button type="button" class="bk-now">💾 Back up now</button>' +
@@ -36146,6 +36130,18 @@ async function openBackups() {
 // ---------- v8.43.4: Key verse check: answers the app saved over, put back (keyverse-check.js) ----------
 const KVC_DONE = 'kjv-backup-kvcheck'; // set on this device only (kjv-backup… never goes into a backup)
 function kvCheckDone() { try { return !!localStorage.getItem(KVC_DONE); } catch (_) { return true; } }
+// Nothing left to put back: settled by hand, or a quiet look (nothing shown) finds no damage. Not sure: no.
+async function kvSettled() {
+  if (kvCheckDone()) return true;
+  try {
+    const folder = await kvReadBackups(false);
+    if (folder.state !== 'read') return false;
+    const data = await kvLoad(folder.list);
+    if (!data.chapters.length || kvFindDamage(data).length) return false;
+    localStorage.setItem(KVC_DONE, new Date().toISOString());
+    return true;
+  } catch (err) { console.error('Key verse check:', err); return false; }
+}
 // The backups in the chosen folder. ask: may ask for permission (only from a tap).
 async function kvReadBackups(ask) {
   const dir = await bkFolder();

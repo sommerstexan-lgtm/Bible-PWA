@@ -137,7 +137,7 @@ export async function openKeyVerseCheck(deps, first) {
     const can = list.filter((x) => x.options.length), cannot = list.filter((x) => !x.options.length);
     const n = data.chapters.length;
     let h = '<p class="kvc-say">' + (list.length
-      ? 'I compared the four Key verse answers of ' + n + ' chapter' + (n === 1 ? '' : 's') + ' with your sections. <b>' + list.length + '</b> ' + (list.length === 1 ? 'is' : 'are') + ' overwritten or missing. ' + (can.length ? '<b>' + can.length + '</b> can be put back now.' : '')
+      ? 'I compared the four Key verse answers of ' + n + ' chapter' + (n === 1 ? '' : 's') + ' with your sections. <b>' + list.length + '</b> ' + (list.length === 1 ? 'is' : 'are') + ' overwritten or missing. A fault in the app did this (fixed in 8.43.3), not you. ' + (can.length ? '<b>' + can.length + '</b> can be put back now.' : '')
       : (done.length ? '✓ All put right. ' : '✓ No damage found. ') + 'The Key verse answers of ' + n + ' chapter' + (n === 1 ? '' : 's') + ' were compared with your sections, and none holds section writing.') + '</p>';
     if (can.length > 1) h += '<button type="button" class="kvc-all">✓ Put all ' + can.length + ' back</button>';
     const card = (x, k) => '<div class="kvc-card" data-k="' + k + '"><h3>' + esc(x.title) + ' · ' + KV_NAMES[x.i] + '</h3>' +
@@ -150,6 +150,7 @@ export async function openKeyVerseCheck(deps, first) {
     if (cannot.length || folder.state !== 'read') h += '<h3>Look in your backups</h3><p class="kvc-lab">' + (folder.state === 'read' ? folder.list.length + ' backup' + (folder.list.length === 1 ? '' : 's') + ' in your backup folder looked at. ' : '') + 'A backup made before the fault has the answers as you wrote them. Only the Key verse answers are looked at; nothing else is restored.</p>' +
       '<div class="bk-btns">' + (folder.state && folder.state !== 'read' ? '<button type="button" class="kvc-folder">📁 Look in my backup folder</button>' : '') +
       '<label class="kvc-file">Choose backup files…<input type="file" accept=".json,application/json" multiple></label></div>';
+    if (list.length) h += '<p class="kvc-lab">There is no hurry, and this does not open by itself. Until you choose “Leave the rest”, the app keeps your older automatic backups, in case they hold these answers.</p>';
     h += '<div class="bk-btns">' + (list.length ? '<button type="button" class="kvc-leave">Leave the rest as they are</button>' : '<button type="button" class="kvc-ok">Close</button>') + '</div><p class="kvc-msg" aria-live="polite"></p>';
     body.innerHTML = h;
     const say = (t) => { body.querySelector('.kvc-msg').textContent = t; };

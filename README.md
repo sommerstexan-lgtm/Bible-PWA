@@ -1,3 +1,9 @@
+## New in 8.43.8 — The Key verse check no longer interrupts
+
+- **It never opens by itself.** It came up at every start, over the chapter you were studying, until it was dealt with. Now it waits in **Backups → 🔑 Key verse check** until you want it, and the opening screen no longer mentions it.
+- **Your older backups are kept.** While any Key verse answer is still overwritten or missing, no automatic backup is removed (it was 40), since an older one may hold the original. Once everything is put right, or you choose **Leave the rest as they are**, the 7 newest are kept as before.
+- The check now says plainly that a fault in the app did this, not you.
+
 ## New in 8.43.7 — Your place is always the chapter on the screen
 
 - When two chapters were opened quickly one after the other, the slower one could save its place last, and the app reopened there. Now only the chapter on the screen is saved as your place.
