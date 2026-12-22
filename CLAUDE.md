@@ -43,3 +43,9 @@ Every screen that sends you to a box uses gdcGo with `back` and a `backLabel` wo
 "← Back to <screen>" (Shape, Still to write, Check your writing, Wrap up, Teaching point, Word study,
 Fixes). The bar over the box shows "from <screen>" from that label. Never send someone to a box
 without a way back, and never add a second back button (no floating pills where the bar has one).
+
+A screen that sends you to write in a Chapter study box must get Chapter study from
+`ensureChapterStudyFor(bookId, chapter)`: it opens it, brings it back when minimized or set aside, or
+moves it to the right chapter. Never tell the person to "open it from Chapter study" instead.
+checks/write-handoff-browser.js opens Shape every way it can be opened (sidebar, the Shape button,
+Chapter study, another chapter) and Still to write, and fails unless each ends in the box.

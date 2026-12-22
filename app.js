@@ -30,7 +30,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.42.3';
+const APP_VERSION = '8.42.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1649,6 +1649,25 @@ function waitForChapterStudyOverlay(tries) {
     };
     tick();
   });
+}
+// v8.42.4: the Chapter study a box lives in, for this book and chapter: the open one (moved to
+// this chapter if it is on another), the minimized one, or a new one. Every screen that sends you
+// to write in a box gets it from here, so no screen can say "open it from Chapter study" again.
+// Guarded by checks/write-handoff-browser.js.
+async function ensureChapterStudyFor(bookId, chapter) {
+  const ch = Number(chapter);
+  // Minimized (still on the page, hidden) or set aside in the sidebar: bring it back first.
+  if (minimizedChapterStudyOverlay) restoreChapterStudy();
+  try { if (window.saBringBack) window.saBringBack('chapter-study'); } catch (_) {}
+  let ov = chapterStudyOverlayEl();
+  if (ov && ov.style.display === 'none') ov.style.display = '';
+  if (ov && chapterStudy) {
+    if (chapterStudy.bookId !== bookId || Number(chapterStudy.chapter) !== ch) await applyChapterStudySwitch(ov, bookId, ch);
+    return ov;
+  }
+  if (currentBookId !== bookId || Number(currentChapter) !== ch) await renderChapter(bookId, ch);
+  await openChapterStudy();
+  return waitForChapterStudyOverlay();
 }
 async function openChapterStudyForShell() {
   if (minimizedChapterStudyOverlay) restoreChapterStudy();
@@ -9673,6 +9692,12 @@ function dropMinimizedShape() {
 // opts.focusLabel: open with this section beside its partner.
 // opts.studyOverlay: opened from Chapter study; closing Shape returns there, and Go to … moves Chapter study.
 async function openStructureShape(book, chapterNum, opts = {}) {
+  // v8.42.4: opened from the sidebar, the header or a list while Chapter study is open on this
+  // chapter: use it, so Shape has all its writing tools (Still to write, ← Back to Chapter study…).
+  if (book && (!opts.studyOverlay || !opts.studyOverlay.isConnected)) {
+    const live = chapterStudyOverlayEl();
+    opts = Object.assign({}, opts, { studyOverlay: live && chapterStudy && chapterStudy.bookId === book.id && Number(chapterStudy.chapter) === Number(chapterNum) ? live : null });
+  }
   if (!book) return;
   const userKey = book.id + '.' + chapterNum;
   if (minimizedShape) {
@@ -9858,10 +9883,12 @@ async function openStructureShape(book, chapterNum, opts = {}) {
     $$('.shape-wr-go', host).forEach((b) => {
       b.onclick = async () => {
         const r = rows[Number(b.dataset.i)];
-        if (!opts.studyOverlay || !opts.studyOverlay.isConnected) { showAppStatus('Open Shape from Chapter study to write ' + r.lab + ' · ' + r.box + ' here.', 'info'); return; }
         try { setShapePlace(userKey, snapshot()); } catch (_) {}
         closeOverlay(ov);
-        await gdcGo(opts.studyOverlay, { go: r.go, back: () => openStructureShape(book, chapterNum, { studyOverlay: opts.studyOverlay }), backLabel: '← Back to Shape' });
+        // Opened from anywhere: Chapter study is opened (or moved to this chapter) under it.
+        const sov = await ensureChapterStudyFor(book.id, chapterNum);
+        if (!sov) { showAppStatus('Could not open Chapter study for ' + book.name + ' ' + chapterNum + '.', 'fail'); return; }
+        await gdcGo(sov, { go: r.go, back: () => openStructureShape(book, chapterNum, { studyOverlay: sov }), backLabel: '← Back to Shape' });
         showAppStatus('Write ' + r.lab + ' · ' + r.box + ', then tap ← Back to Shape.', 'info');
       };
     });

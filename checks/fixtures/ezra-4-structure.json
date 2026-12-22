@@ -1,0 +1,130 @@
+{
+ "key": "ezr.4",
+ "outlineText": "A 1-3 \"we ourselves together will build unto the Lord God of Israel\" — the adversaries' offer refused, as king Cyrus commanded\nB 4-5 \"the people of the land weakened the hands of the people of Judah, and troubled them in building\"\nC 6-11a \"wrote they unto him an accusation\" — Rehum, Shimshai and their companions write to Artaxerxes\nX 11b-16 center: the letter: \"if this city be builded… thou shalt have no portion on this side the river\"\nC′ 17-22 \"Then sent the king an answer\" — search made, the city found rebellious, \"cause these men to cease\"\nB′ 23 \"made them to cease by force and power\"\nA′ 24 \"Then ceased the work of the house of God which is at Jerusalem\"\n\nPair A/A′: the house of God and the king of Persia: \"to build an house unto our God… as king Cyrus the king of Persia hath commanded us\" (3) / \"the work of the house of God… unto the second year of the reign of Darius king of Persia\" (24); the building begun is the building ceased.\nPair B/B′: the people of the land stop the people of Judah: \"weakened the hands of the people of Judah, and troubled them in building… to frustrate their purpose\" (4-5) / \"went up in haste to Jerusalem unto the Jews, and made them to cease by force and power\" (23).\nPair C/C′: the same names and the same greeting: \"Rehum the chancellor and Shimshai the scribe… and the rest of their companions\" (8-9) / \"unto Rehum the chancellor, and to Shimshai the scribe, and to the rest of their companions\" (17); \"the rest that are on this side the river, and at such a time\" (10) / \"the rest beyond the river, Peace, and at such a time\" (17); \"the copy of the letter that they sent\" (11a) / \"The letter which ye sent unto us\" (18).\nCenter: The accusation is the hinge of the chapter. Its charge, \"if this city be builded\", turns the building of verses 1-3 into the ceasing of verse 24, and the king's answer repeats its words almost line for line (\"search\", \"rebellious\", \"sedition… of old time\", \"toll, tribute, and custom\", \"hurt… kings\").\nConfidence: likely. The outer pairs (build / ceased, troubled / made to cease) and the letter-and-answer pair are tied by exact shared words. The center is the letter rather than one turning verse, and verses 6-7 stand in a different time from the rest.\nBalance: Every section has its partner, with the letter of accusation (X) alone at the center. B′ (one verse) is shorter than B, but it answers it directly.\nSubsections:\nSub X.1 11b-12 \"Be it known unto the king… building the rebellious and the bad city\"\nSub X.2 13 \"if this city be builded, and the walls set up again… toll, tribute, and custom\"\nSub X.3 14-15 \"we have sent and certified the king… this city is a rebellious city\"\nSub X.4 16 \"We certify the king that, if this city be builded again, and the walls thereof set up\"\nSub C′.1 17-18 \"The letter which ye sent unto us hath been plainly read before me\"\nSub C′.2 19-20 \"search hath been made, and it is found… toll, tribute, and custom, was paid\"\nSub C′.3 21-22 \"Give ye now commandment to cause these men to cease\"\nInner X: parallel | 1/3, 2/4 parallel: \"rebellious… city\" (12, 15) and \"if this city be builded… the walls… set up\" (13, 16), with \"Be it known unto the king\" (12, 13) and \"certified… certify the king\" (14, 16) | The charge is made twice over, rebellion then lost revenue, pressing the king from both sides.\nInner C′: triad | read (18), \"search hath been made, and it is found\" (19), \"commanded… Give ye now commandment\" (19, 21) | The king follows the accusers' own steps, read, search, stop, so their letter becomes his decree.",
+ "structure": {
+  "type": "concentric",
+  "center": "X",
+  "elements": [
+   {
+    "label": "A",
+    "range": "1-3",
+    "note": "\"we ourselves together will build unto the Lord God of Israel\" — the adversaries' offer refused, as king Cyrus commanded",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "B",
+    "range": "4-5",
+    "note": "\"the people of the land weakened the hands of the people of Judah, and troubled them in building\"",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "C",
+    "range": "6-11a",
+    "note": "\"wrote they unto him an accusation\" — Rehum, Shimshai and their companions write to Artaxerxes",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "X",
+    "range": "11b-16",
+    "note": "center: the letter: \"if this city be builded… thou shalt have no portion on this side the river\"",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "C′",
+    "range": "17-22",
+    "note": "\"Then sent the king an answer\" — search made, the city found rebellious, \"cause these men to cease\"",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "B′",
+    "range": "23",
+    "note": "\"made them to cease by force and power\"",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "label": "A′",
+    "range": "24",
+    "note": "\"Then ceased the work of the house of God which is at Jerusalem\"",
+    "answers": [
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "labels": [
+     "A",
+     "A′"
+    ],
+    "answers": [
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "labels": [
+     "B",
+     "B′"
+    ],
+    "answers": [
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "labels": [
+     "C",
+     "C′"
+    ],
+    "answers": [
+     "",
+     "",
+     ""
+    ]
+   }
+  ],
+  "v": 3
+ }
+}

@@ -12,5 +12,6 @@ run node checks/study-rules.js
 run node checks/highlight-engine.mjs
 run node checks/highlight-browser.js
 run node checks/study-time-browser.js
+run node checks/write-handoff-browser.js
 if [ "$fail" = 1 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
 echo "all checks passed"

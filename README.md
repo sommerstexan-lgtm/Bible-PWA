@@ -1,3 +1,9 @@
+## New in 8.42.4 — Shape's "write it" works however you opened Shape
+
+Shape's **not yet — write it ›** and **Edit** buttons only worked when Shape had been opened from Chapter study. Opened from the sidebar or the Shape button over the chapter, they said "Open Shape from Chapter study to write…" and nothing opened. Now they always take you to the box: Chapter study opens under Shape (or comes back if it was minimized, or moves to this chapter if it was on another), with **← Back to Shape** over the box.
+
+So it stays fixed: a new automatic check (checks/write-handoff-browser.js) runs before every change and on GitHub. It opens Shape every way it can be opened, plus Still to write, taps to write, and fails unless each one ends in the writing box, on screen, ready to type, with one way back.
+
 ## New in 8.42.3 — verse notes save themselves
 
 A verse's note (the Note button on a verse) saved only when you tapped **Save Note**: closing it any other way lost what you wrote. Now it saves by itself, like Chapter study's boxes:

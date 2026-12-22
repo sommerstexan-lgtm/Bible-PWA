@@ -33,7 +33,8 @@ if (!/const shapeWriteStrip = async \(host, labels\)/.test(app)) bad.push('Rule 
 if (!/shapeWriteStrip\(cmp\.querySelector\('\.shape-write'\)/.test(app)) bad.push('Rule 2: Shape no longer shows "Your writing here" for the pair or section on screen.');
 const strip = (app.match(/const shapeWriteStrip = async[\s\S]*?\n {2}\};/) || [''])[0];
 if (!/'Main point'/.test(strip) || !/'In one sentence'/.test(strip)) bad.push('Rule 2: "Your writing here" must list Main point and In one sentence.');
-if (!/gdcGo\(opts\.studyOverlay, \{ go: r\.go, back:/.test(strip)) bad.push('Rule 2: "Your writing here" must open the box in place with a way back to Shape.');
+// v8.42.4: the Chapter study it writes in comes from ensureChapterStudyFor, so it works however Shape was opened.
+if (!/const sov = await ensureChapterStudyFor\(book\.id, chapterNum\)/.test(strip) || !/gdcGo\(sov, \{ go: r\.go, back:[\s\S]{0,200}backLabel: '← Back to Shape'/.test(strip)) bad.push('Rule 2: "Your writing here" must open the box (Chapter study from ensureChapterStudyFor) with ← Back to Shape.');
 
 // 3.
 const stw = (app.match(/async function stwList\(ctx\)[\s\S]*?\n\}/) || [''])[0];
