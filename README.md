@@ -1,3 +1,7 @@
+## New in 8.43.7 — Your place is always the chapter on the screen
+
+- When two chapters were opened quickly one after the other, the slower one could save its place last, and the app reopened there. Now only the chapter on the screen is saved as your place.
+
 ## New in 8.43.6 — The opening screen says what it is checking
 
 - **A list instead of a still screen.** Each check shows as it runs, then its result: your study is open, the version, the Bible text (66 books, 31,102 verses), the chapter you left off on, your writing, the Key verse answers (until that check is dealt with) and your last backup. A ✓ means that check has really finished; an amber ! is worth knowing.

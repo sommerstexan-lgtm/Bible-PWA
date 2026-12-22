@@ -33,7 +33,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.6';
+const APP_VERSION = '8.43.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -12810,7 +12810,9 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     document.querySelectorAll('.chapter-search').forEach((inp) => { inp.value = term; });
     applyChapterSearch(term, { skipJump: true, quiet: true });
   }
-  await storage.saveLastPosition({ bookId, chapter: chapterNum });
+  // v8.43.7: your place is the chapter on the screen. Of two chapters opened quickly one after the other,
+  // the slower one could finish last and save its own, and the app reopened there.
+  if (currentBookId === bookId && Number(currentChapter) === Number(chapterNum)) await storage.saveLastPosition({ bookId, chapter: chapterNum });
   updateChapterButtons();
   updateNavBackButton();
   updateSearchScopeUI();

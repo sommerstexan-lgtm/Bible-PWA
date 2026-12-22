@@ -3,6 +3,7 @@
 //  2. Every line is finished before it opens, and says what is really there (books, verses, place, backup).
 //  3. No internet, or no answer: it says so and opens all the same.
 //  4. A check that hangs can be skipped by hand ("Open the app now").
+//  6. Your place is the chapter on the screen, also after two opened quickly (v8.43.7).
 //  5. An update does not reload a page that is already up to date.
 //
 // Needs Playwright with Chromium. Run:  node checks/boot-browser.js   (exit code 1 when wrong)
@@ -52,6 +53,23 @@ const server = http.createServer((req, res) => {
     const lines = () => p.evaluate(() => [...document.querySelectorAll('#boot-steps li')].map((l) => (l.className || 'busy') + ': ' + l.querySelector('.boot-t').textContent));
     // Keep the last list seen, to read after the screen has gone.
     await ctx.addInitScript(() => { const t = setInterval(() => { const b = document.getElementById('boot'); if (b) window.__lines = [...document.querySelectorAll('#boot-steps li')].map((l) => (l.className || 'busy') + ': ' + l.querySelector('.boot-t').textContent); else if (window.__lines) clearInterval(t); }, 20); });
+
+    // The first load of the books ends by drawing (and saving) the chapter on the screen: set the place again
+    // until the app really opens on Ezra 6, so that is what the checks below start from.
+    const at6 = async () => { for (let i = 0; i < 5; i++) {
+      await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 6 }); });
+      await p.goto(U); await until(() => !document.getElementById('boot'), 20000); await p.waitForTimeout(800);
+      if (await p.evaluate(() => /Ezra 6$/.test(document.getElementById('header-title').textContent.trim()))) return true; } return false; };
+    check(await at6(), 'the app does not open on the chapter saved as your place');
+
+    // 6. Two chapters opened one right after the other: the place saved is the one on the screen.
+    for (let i = 0; i < 6; i++) {
+      await p.evaluate((i) => { const b = (a) => document.querySelector('.sb-tool[data-sb="' + a + '"]'); b(i % 2 ? 'prev' : 'next').click(); setTimeout(() => b(i % 2 ? 'prev' : 'next').click(), 15 * i); }, i);
+      await p.waitForTimeout(1500);
+      const w = await p.evaluate(async () => { const st = await import('/storage.js'); const l = await st.getLastPosition(); return [document.getElementById('header-title').textContent.trim(), 'Ezra ' + l.chapter]; });
+      check(w[0] === w[1], '6: the screen shows ' + w[0] + ' and the place saved is ' + w[1]);
+    }
+    await at6();
 
     // 1. The last check is held back: covered, tapped and typed on, nothing happens.
     await ctx.addInitScript(() => { if (sessionStorage.getItem('hold') !== '1') return; const g = IDBObjectStore.prototype.getAll; IDBObjectStore.prototype.getAll = function () { const r = g.apply(this, arguments); if (this.name !== 'generalNotes' || window.__go) return r;
