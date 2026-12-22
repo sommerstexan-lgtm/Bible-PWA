@@ -1,3 +1,13 @@
+## New in 8.43.1 — Look up a word without losing your place
+
+When you are writing in a box and tap a green-outlined word in its verses to see what you wrote about it:
+
+- **The card opens right under that verse**, not up at the top, so the verse you were reading stays where it was.
+- **Your notes on the word come first** (for this section, then for the pair or the whole chapter), then the meaning you chose, then the Hebrew.
+- **✍️ Back to my writing** (and ×) closes the card and puts you back in your box, scrolled where you were, with the cursor exactly where you left it. Tap the same word again to close it.
+- **✍️ Add** puts the word in at that cursor and takes you straight back to your writing.
+- The line under the tiles keeps saying **"Writing X (11-12) · Main point. When you are done, tap ← Back to Still to write."** Before, typing or tapping a word switched it back to the general Chapter study message, as if you had finished with the box.
+
 ## New in 8.43.0 — Your words, beside the box you write in
 
 - **📖 Your words in A** (or B, X, C / C′ …): over the verses of every box you write in, whether Shape, Still to write, Check your writing, the Teaching point or Wrap up sent you there. It lists the words of your word study that come in those verses, in reading order, each with the Hebrew (or Aramaic, Greek) behind it here and a short meaning, for example *house bayith "house, dwelling habitation" ✓*. ✓ means you already wrote about it for this section. A phrase shows all its words (*king of Persia: melek Parac*). Tap the title to fold it away; it stays folded until you open it again.

@@ -7389,6 +7389,9 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .yw .yw-chip-on { background: rgba(0,224,138,0.18); }
 .yw-card { scroll-margin-top: 10rem; scroll-margin-bottom: 1rem; margin-top: 0.5rem; padding: 0.55rem 0.7rem; border: 1px solid #f4c430; border-radius: 8px; background: var(--bg-alt); font-size: 0.93rem; line-height: 1.45; }
 .yw-card-h { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
+.yw-card .yw-back { margin-left: auto; background: #2e7d32; color: #fff; font-weight: 700; }
+.yw-inline { margin: 0.3rem 0 0.6rem; }
+.yw-card .yw-back + .yw-x { margin-left: 0; }
 .yw-card .yw-x { margin-left: auto; min-width: 36px; min-height: 36px; padding: 0; }
 .yw-sec { padding: 0.3rem 0; border-top: 1px solid rgba(255,255,255,0.08); }
 .yw-lab { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin-bottom: 0.1rem; }

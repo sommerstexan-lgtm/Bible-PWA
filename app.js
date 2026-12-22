@@ -31,7 +31,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.0';
+const APP_VERSION = '8.43.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -29808,6 +29808,7 @@ function csFocusClear(overlay, keepBar) {
   const body = overlay && overlay.querySelector('#cs-body');
   if (!body) return;
   body.classList.remove('cs-focus');
+  overlay._csFocusMsg = '';
   body.querySelectorAll('.cs-focus-hide').forEach((x) => x.classList.remove('cs-focus-hide'));
   body.querySelectorAll('.cs-focus-on').forEach((x) => x.classList.remove('cs-focus-on'));
   if (!keepBar) body.querySelectorAll('.cs-focus-bar').forEach((x) => x.remove());
@@ -29838,6 +29839,9 @@ function csFocusBox(overlay, ta, back, label, opts) {
   }
   body.classList.add('cs-focus');
   const from = csFocusOrigin(label);
+  // v8.43.1: the line under the tiles keeps saying what you are writing while you are in it (typing
+  // or tapping a word used to put back the general Chapter study message, as if you were done).
+  overlay._csFocusMsg = 'Writing ' + where + (back ? '. When you are done, tap ' + (label || '← Back') + '.' : '.');
   const bar = document.createElement('div');
   bar.className = 'cs-focus-bar';
   bar.innerHTML = '<div class="cs-focus-txt">' +
@@ -31971,6 +31975,7 @@ function chapterStudyUnsaved(overlay) {
 
 function chapterStudyDefaultMessage(overlay) {
   if (!chapterStudy) return null;
+  if (overlay && overlay._csFocusMsg && overlay.querySelector('#cs-body.cs-focus')) return { kind: 'info', html: escapeHtml(overlay._csFocusMsg) };
   const view = chapterStudy.view || 'verses';
   const verses = chapterStudyVerses();
   const lastNum = verses.length ? Number(verses[verses.length - 1].number) : 0;
@@ -33233,6 +33238,15 @@ async function wsxFillAll(overlay) {
     try { folded = localStorage.getItem(WSX_FOLD) === '1'; } catch (_) {}
     host.innerHTML = wsx.stripHtml(items, labs, escapeHtml, { folded, open: host._open });
     if (host._open && items.some((x) => x.id === host._open)) wsxOpen(host, host._open); else host._open = '';
+    if (!overlay._ywRetWired) {
+      overlay._ywRetWired = true;
+      overlay.addEventListener('pointerdown', (ev) => {
+        const t = ev.target && ev.target.closest && ev.target.closest('.yw-chip, .cs-card-verses .gfx-v');
+        if (!t) return;
+        const h = t.closest('.cs-card-verses') && t.closest('.cs-card-verses').querySelector('.yw-host');
+        if (h) h._ret = wsxWhereWriting(h);
+      }, true);
+    }
     if (host._wired) continue;
     host._wired = true;
     host.addEventListener('toggle', (ev) => { if (ev.target.classList.contains('yw')) { try { localStorage.setItem(WSX_FOLD, ev.target.open ? '0' : '1'); } catch (_) {} } }, true);
@@ -33244,16 +33258,50 @@ async function wsxFillAll(overlay) {
     });
   }
 }
+// Where you are writing: the box on this card, its cursor, and how far the page was scrolled.
+function wsxWhereWriting(host) {
+  const a = document.activeElement;
+  const card = host.closest('.struct-sub') || host.closest('.struct-el, .struct-group') || host.parentElement;
+  const ta = a && a.tagName === 'TEXTAREA' && card.contains(a) ? a : (glLastBox && glLastBox.ta && card.contains(glLastBox.ta) ? glLastBox.ta : null);
+  if (!ta) return host._ret || null;
+  const focused = ta === a;
+  let sc = ta.parentElement;
+  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
+  if (sc === document.body) sc = null;
+  const at = focused ? ta.selectionStart : (glLastBox && glLastBox.ta === ta ? glLastBox.at : ta.value.length);
+  return { ta, start: at, end: focused ? ta.selectionEnd : at, sc, top: sc ? sc.scrollTop : 0 };
+}
+// Back to my writing: the card closes and the box is where it was, with the cursor where it was.
+function wsxBackToWriting(host, ret) {
+  wsxClose(host);
+  const r = ret || host._ret;
+  if (!r || !r.ta || !r.ta.isConnected) return;
+  if (r.sc && r.sc.isConnected) r.sc.scrollTop = r.top;
+  const n = r.ta.value.length;
+  try { r.ta.focus({ preventScroll: true }); r.ta.setSelectionRange(Math.min(r.start, n), Math.min(r.end, n)); } catch (_) {}
+  // Still not on screen (the card above it was long): bring the box itself into view.
+  const b = r.ta.getBoundingClientRect();
+  if (b.bottom < 60 || b.top > innerHeight - 60) r.ta.scrollIntoView({ block: 'center' });
+  glLastBox = { ta: r.ta, at: Math.min(r.end, n) };
+}
 function wsxClose(host) {
   host._open = '';
+  const vb = host.closest('.cs-card-verses') || host.parentElement;
+  vb.querySelectorAll('.yw-inline').forEach((x) => x.remove());
   const slot = host.querySelector('.yw-card-slot');
   if (slot) slot.innerHTML = '';
   host.querySelectorAll('.yw-chip').forEach((b) => { b.classList.remove('yw-chip-on'); b.setAttribute('aria-expanded', 'false'); });
 }
-function wsxOpen(host, id) {
+function wsxOpen(host, id, anchor) {
   const it = (host._items || []).find((x) => x.id === id);
-  const slot = host.querySelector('.yw-card-slot');
+  let slot = host.querySelector('.yw-card-slot');
   if (!it || !slot) return;
+  // v8.43.1: a word tapped in the verses: the card opens just under that verse, so nothing you were
+  // reading moves away; from the strip, under the strip.
+  const vb = host.closest('.cs-card-verses') || host.parentElement;
+  vb.querySelectorAll('.yw-inline').forEach((x) => x.remove());
+  slot.innerHTML = '';
+  if (anchor) { const d = document.createElement('div'); d.className = 'yw-inline'; anchor.after(d); slot = d; }
   const det = host.querySelector('details.yw');
   if (det) det.open = true;
   host._open = id;
@@ -33261,14 +33309,16 @@ function wsxOpen(host, id) {
   const book = chapterStudyBook();
   const ch = Number(chapterStudy.chapter);
   const box = wsxBox(host);
-  slot.innerHTML = wsx.cardHtml(it, escapeHtml, { boxName: box ? glShortBoxName(box.ta) : '', chapterName: book ? book.name + ' ' + ch : '' });
+  const ret = host._ret && host._ret.ta && host._ret.ta.isConnected ? host._ret : null;
+  slot.innerHTML = wsx.cardHtml(it, escapeHtml, { boxName: box ? glShortBoxName(box.ta) : '', chapterName: book ? book.name + ' ' + ch : '', back: !!ret });
   const card = slot.querySelector('.yw-card');
-  card.querySelector('.yw-x').onclick = () => wsxClose(host);
+  card.querySelector('.yw-x').onclick = () => (ret ? wsxBackToWriting(host, ret) : wsxClose(host));
+  card.querySelectorAll('.yw-back').forEach((b) => { b.onclick = () => wsxBackToWriting(host, ret); });
   const first = it.hits[0];
   card.querySelectorAll('.yw-add').forEach((b) => {
     b.addEventListener('pointerdown', (ev) => ev.preventDefault()); // keep the box's cursor
     b.onclick = () => {
-      const bx = wsxBox(host);
+      const bx = ret ? { ta: ret.ta, at: ret.end } : wsxBox(host);
       if (!bx) { showAppStatus('There is no box on this card to write in.', 'fail'); return; }
       const hb = it.heb.find((x) => x.id === b.dataset.sid) || {};
       const h = it.hits.find((x) => hb.verses && hb.verses.includes(x.n)) || first;
@@ -33281,7 +33331,8 @@ function wsxOpen(host, id) {
       ta.value = before + ins + after;
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       glLastBox = { ta, at: at + ins.length };
-      try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {}
+      if (ret) wsxBackToWriting(host, Object.assign({}, ret, { start: at + ins.length, end: at + ins.length }));
+      else { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(glLastBox.at, glLastBox.at); } catch (_) {} }
       showAppStatus('Added to ' + glShortBoxName(ta) + ': ' + (text.length > 70 ? text.slice(0, 70) + '…' : text), 'ok');
     };
   });
@@ -33297,9 +33348,11 @@ function wsxOpen(host, id) {
       back: () => { if (bx && bx.ta.isConnected) { bx.ta.scrollIntoView({ block: 'center' }); try { bx.ta.focus({ preventScroll: true }); } catch (_) {} } },
       backLabel: '← Back to ' + (bx ? glBoxName(bx.ta).replace(/\s*\(in Chapter study, behind this window\)$/, '') : 'your box') });
   };
-  card.scrollIntoView({ block: 'nearest' });
+  if (!anchor) card.scrollIntoView({ block: 'nearest' });
+  else { const r = card.getBoundingClientRect(); if (r.bottom > innerHeight - 70) card.scrollIntoView({ block: 'nearest' }); }
 }
 // A green-outlined word tapped in a box's verses: open its card in the strip. True when it did.
+const t0 = (ev) => (ev.target.nodeType === 1 ? ev.target : ev.target.parentElement);
 function wsxTapStudied(ev, block) {
   const vb = block.closest('.cs-card-verses');
   const host = vb && vb.querySelector('.yw-host');
@@ -33310,7 +33363,8 @@ function wsxTapStudied(ev, block) {
   const it = host._items.find((x) => x.hits.some((h) => h.key === hit.key && hit.start >= h.a && hit.start < h.b));
   if (!it) return false;
   ev.preventDefault();
-  wsxOpen(host, it.id);
+  if (host._open === it.id && vb.querySelector('.yw-inline .yw-card')) { wsxBackToWriting(host); return true; } // a second tap closes it
+  wsxOpen(host, it.id, t0(ev).closest('.gfx-v'));
   return true;
 }
 // A word kept, removed or written about elsewhere: the strips show it at once.

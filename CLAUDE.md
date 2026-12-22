@@ -54,5 +54,7 @@ its ✍️ fills the note under those verses (`phBoxFor`), never only "the box y
 🔤 Interlinear passes that box on as `target`. The same check (case 6) guards this.
 Over every box's verses, "📖 Your words in X" (word-strip.js, filled by `wsxFillAll` from
 `gdcFocusVersesHtml`'s `.yw-host`) lists the studied words there; a strip word or a green-outlined
-word opens your study of it in place (not the dictionary card), and its ✍️ fills that card's box.
-Case 7 of checks/write-handoff-browser.js guards it.
+word opens your study of it in place (not the dictionary card): under the tapped verse, your notes
+first, with ✍️ Back to my writing restoring the box's cursor and scroll. While a box is shown alone
+(`cs-focus`), the message line keeps `overlay._csFocusMsg`; never let a refresh replace it.
+Case 7 of checks/write-handoff-browser.js guards all of this.

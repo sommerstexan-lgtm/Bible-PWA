@@ -17,7 +17,8 @@
 //  7. Your words in A (v8.43.0): over the verses of the box Shape sends you to, the strip lists the
 //     words studied there with their Hebrew; tapping one shows your note on it and ✍️ adds the
 //     word to that box; tapping a green-outlined word in the verses opens the same card, not the
-//     dictionary.
+//     dictionary, right under that verse, with your notes first and ✍️ Back to my writing, which
+//     returns to the box with the cursor where it was (v8.43.1); typing keeps "Writing A …" shown.
 //  And the code: no screen may tell you to open something "from Chapter study" to write.
 //
 // Needs Playwright with Chromium. Run:  node checks/write-handoff-browser.js   (exit code 1 when wrong)
@@ -242,19 +243,34 @@ const server = http.createServer((req, res) => {
         await p.locator('.yw-card .yw-add').first().click(); await p.waitForTimeout(600);
         const v = await p.evaluate(() => [...document.querySelectorAll('textarea.cs-struct-answer')].map((t) => t.value).join('\n'));
         check(/house \(Ezra 4:3\)[^\n]*H1004/.test(v), '7: ✍️ did not add "house" to A\'s box');
-        await p.locator('.yw-card .yw-x').click();
+        if (await p.locator('.yw-card .yw-x').count()) await p.locator('.yw-card .yw-x').click();
         const green = p.locator('.cs-card-verses .gfx-v .ws-studied:visible', { hasText: 'house' }).first();
         if (await green.count()) {
+          // Writing in the box, cursor after the first 2 letters; then up to the verses and tap the word.
+          const ta = p.locator('#cs-body.cs-focus textarea.cs-struct-answer:visible').first();
+          await ta.click(); await p.keyboard.press('End'); await p.keyboard.type(' my draft');
+          await p.evaluate(() => { const a = document.activeElement; a.setSelectionRange(2, 2); });
+          await p.waitForTimeout(900);
+          const say = () => p.evaluate(() => [...document.querySelectorAll('.cs-panel [class*=msg]')].map((x) => x.innerText).join(' '));
+          check(/Writing A\b/.test(await say()), '7: after typing, the line under the tiles no longer says what you are writing (got: ' + (await say()).slice(0, 90) + ')');
           await green.scrollIntoViewIfNeeded(); await green.click(); await p.waitForTimeout(800);
           check(await p.locator('.yw-card').count() === 1, '7: a green-outlined word in the verses did not open your word card');
           check(await p.locator('.gl-heb-pop').count() === 0, '7: a green-outlined word opened the dictionary card instead of your word card');
+          check(await p.evaluate(() => { const c = document.querySelector('.yw-inline'); return !!(c && c.previousElementSibling && c.previousElementSibling.matches('.gfx-v') && /house/.test(c.previousElementSibling.textContent)); }), '7: the word card did not open under the verse that was tapped');
+          const first = (await p.locator('.yw-card .yw-sec').first().innerText()).trim();
+          check(/^Your notes on it/i.test(first) && /House in A, checked\./.test(first), '7: the card should start with your notes on the word (got: ' + first.slice(0, 80) + ')');
+          if (await p.locator('.yw-card .yw-back').count()) {
+            await p.locator('.yw-card .yw-back').click(); await p.waitForTimeout(700);
+            const back = await p.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { box: a.matches('textarea.cs-struct-answer'), at: a.selectionStart, seen: r.bottom > 0 && r.top < innerHeight, card: !!document.querySelector('.yw-card') }; });
+            check(back.box && back.at === 2 && back.seen && !back.card, '7: Back to my writing did not return to the box with the cursor where it was (' + JSON.stringify(back) + ')');
+          } else check(false, '7: the word card has no ✍️ Back to my writing');
         } else check(false, '7: "house" is not outlined green in A\'s verses');
       }
     } else check(false, '7: Shape did not reach A\'s box');
 
     check(!errs.length, 'page errors: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {
-    bad.push('the check itself failed: ' + e.message.split('\n')[0]);
+    bad.push('the check itself failed: ' + e.message.split('\n').slice(0, 4).join(' '));
   } finally {
     await browser.close();
     server.close();
