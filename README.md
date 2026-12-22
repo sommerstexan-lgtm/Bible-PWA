@@ -1,3 +1,12 @@
+## New in 8.43.3 — The sidebar opens the chapter you are on
+
+Going from Ezra 5 to Ezra 6 with Chapter study minimized or set aside, **Word study** in the sidebar still opened Ezra 5. Now:
+
+- **Every sidebar tool for this chapter opens the chapter in the reader**: Word study, Shape, Chapter study, Key verse summary, Check your writing and Pick the order all had this fault. Chapter study is saved, moved to your chapter, and the old chapter's windows over it are closed.
+- **Switch Chapter inside Chapter study takes the reader along**, so the sidebar and your study are always on the same chapter.
+- **Key verse answers are safe.** Typing a Key verse answer, changing to Literary structure and then closing Chapter study saved the first section boxes over the Key verse answers; switching chapter dropped them. Both are fixed.
+- A new check (checks/sidebar-chapter-browser.js) opens each tool after leaving another chapter in every way, on every update, so this cannot come back unnoticed.
+
 ## New in 8.43.2 — What the app writes for you keeps to your section
 
 A word written into your note from the Interlinear used to say *"In Ezra 5 the KJV renders it “build” (v2, v3, v9 …)"*: every verse of the chapter, even in B′'s note, and with bare "v2" numbers. In a commentary that reads as if B′ said it. Now:

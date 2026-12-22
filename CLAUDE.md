@@ -59,6 +59,16 @@ first, with ✍️ Back to my writing restoring the box's cursor and scroll. Whi
 (`cs-focus`), the message line keeps `overlay._csFocusMsg`; never let a refresh replace it.
 Case 7 of checks/write-handoff-browser.js guards all of this.
 
+## The sidebar is about the chapter in the reader
+
+A sidebar tool that works through Chapter study gets it from `openChapterStudyForShell()`, which moves it to
+`currentBookId`/`currentChapter`. Never use the open Chapter study's chapter as it is: it may have been left
+on another one. `applyChapterStudySwitch` saves everything, closes the old chapter's windows
+(`closeStudyWindowsOf`: add any new study window there) and takes the reader along. Only one Chapter study
+exists at a time (`openChapterStudy` reuses it). Literary structure boxes also have the class `cs-answer`:
+for the Key verse boxes use `textarea.cs-answer:not(.cs-struct-answer)`.
+Guarded by checks/sidebar-chapter-browser.js; a new tool in "Study this chapter" must be added to it.
+
 ## What the app writes into a box
 
 Anything the app writes for you into a box (a word's Hebrew and its renderings from the Interlinear,

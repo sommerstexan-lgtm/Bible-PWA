@@ -107,6 +107,12 @@ const server = http.createServer((req, res) => {
     // At the box: a writing box of Chapter study, on screen, focused, with one "← Back to Shape".
     const atBox = async (from) => {
       await until(() => { const a = document.activeElement; return !!(a && a.tagName === 'TEXTAREA' && a.closest('.cs-panel')); }, 12000);
+      // The verses and Your words above the box fill in just after it opens, and the page then settles on
+      // the box: give it up to 3 seconds, then it must be on screen and stay there.
+      const inView = () => { const r = document.activeElement.getBoundingClientRect(); return r.height > 20 && r.top >= 0 && r.top < innerHeight - 30; };
+      const t0 = Date.now();
+      await until(inView, 3000); await p.waitForTimeout(600);
+      if (process.env.SHOTS) console.log(from, 'settled', Date.now() - t0, await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.height, innerHeight]; }));
       return p.evaluate((from) => {
         const a = document.activeElement;
         const ok = !!(a && a.tagName === 'TEXTAREA' && a.closest('.cs-panel'));

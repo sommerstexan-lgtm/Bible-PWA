@@ -31,7 +31,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.2';
+const APP_VERSION = '8.43.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1450,13 +1450,17 @@ async function init() {
 // Each button names an action; a fix here reaches every place that offers it.
 
 const SHELL_ACTIONS = {
-  'chapter-study': () => { if (minimizedChapterStudyOverlay) restoreChapterStudy(); else openChapterStudy(); },
+  'chapter-study': async () => {
+    if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
+    const cs = await openChapterStudyForShell();
+    if (cs && !chapterStudyIsFront()) document.body.appendChild(cs);
+  },
   'listen': () => narrListenHere(),
   'listen-to': () => openListenTo(),
   'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
   'cs-narrator': () => openChapterStudyNarrator(),
   'narr-settings': () => openNarratorSettings(),
-  'notes': () => { if (minimizedSummary) reopenMinimizedSummary(); else openChapterStudy(undefined, 'summary'); },
+  'notes': () => { if (minimizedSummaryIsHere()) reopenMinimizedSummary(); else return openChapterStudy(undefined, 'summary'); },
   'verse-notes': () => openNotesList(),
   'summary-notes': () => openSummaryNotesList(),
   'study-index': () => openStudyIndex(),
@@ -1663,17 +1667,36 @@ async function ensureChapterStudyFor(bookId, chapter) {
   let ov = chapterStudyOverlayEl();
   if (ov && ov.style.display === 'none') ov.style.display = '';
   if (ov && chapterStudy) {
-    if (chapterStudy.bookId !== bookId || Number(chapterStudy.chapter) !== ch) await applyChapterStudySwitch(ov, bookId, ch);
-    return ov;
+    if (!chapterStudyIsOn(bookId, ch)) await applyChapterStudySwitch(ov, bookId, ch);
+    return chapterStudyIsOn(bookId, ch) ? ov : null; // not moved (it said why): never open another chapter's study
   }
   if (currentBookId !== bookId || Number(currentChapter) !== ch) await renderChapter(bookId, ch);
   await openChapterStudy();
   return waitForChapterStudyOverlay();
 }
+function chapterStudyIsOn(bookId, chapter) {
+  return !!(chapterStudy && chapterStudy.bookId === bookId && Number(chapterStudy.chapter) === Number(chapter));
+}
+// v8.43.3: the sidebar is about the chapter you are reading. Chapter study left on another chapter
+// (minimized or set aside) is moved here first; it used to be opened as it was, so Word study,
+// Check your writing and the rest opened on the chapter before. Guarded by checks/sidebar-chapter-browser.js.
 async function openChapterStudyForShell() {
-  if (minimizedChapterStudyOverlay) restoreChapterStudy();
-  else if (!chapterStudyOverlayEl()) await openChapterStudy();
-  return waitForChapterStudyOverlay();
+  return ensureChapterStudyFor(currentBookId, currentChapter);
+}
+// Chapter study is moving to another chapter: the windows opened over it for the old one (Word study,
+// Shape, Still to write …) are closed. They read and save through Chapter study, so left open they
+// would show one chapter and write to another.
+function closeStudyWindowsOf(oldKey) {
+  const a = document.activeElement;
+  if (a && a.closest && a.closest('.overlay') && a.blur) a.blur(); // the box you were in keeps its text
+  document.querySelectorAll('body > .overlay').forEach((o) => {
+    if (o.matches('.wsg-overlay, .tp-overlay')) { if (o._key === oldKey) { const x = o.querySelector('.gdc-close'); if (x) x.click(); else o.remove(); } return; }
+    if (o.matches('.stw-overlay, .rc-overlay, .wrap-overlay, .wsr-overlay, .vsc-overlay, .gdc-overlay')) { o.remove(); return; }
+    if (o.dataset.glKey === oldKey && !o.querySelector('.cs-panel')) {
+      if (minimizedShape && minimizedShape.ov === o) minimizedShape = null;
+      closeOverlay(o);
+    }
+  });
 }
 async function openChapterStudyNarrator() {
   const ov = await openChapterStudyForShell();
@@ -3589,8 +3612,8 @@ function updateSidebarActive() {
   setActive('general-notes', !!(gnResultsSession && gnResultsSession.overlay), 'results kept');
   setActive('study-index', studyIndexWaiting(), 'results kept');
   setActive('dict', !!lastDictTerm, '“' + lastDictTerm + '”');
-  setActive('chapter-study', !!minimizedChapterStudyOverlay, 'minimized: tap to return');
-  setActive('notes', !!minimizedSummary, 'minimized: tap to return');
+  setActive('chapter-study', !!minimizedChapterStudyOverlay && chapterStudyIsOn(currentBookId, currentChapter), 'minimized: tap to return');
+  setActive('notes', minimizedSummaryIsHere(), 'minimized: tap to return');
   setActive('show-controls', chromeHidden, 'controls are hidden');
   // What is open in front of you now.
   const now = sbOpenNow();
@@ -17924,6 +17947,13 @@ function restoreSummaryPlace(overlay, place) {
   if (panel) panel.scrollTop = Number(place.panelScroll) || 0;
 }
 
+// v8.43.3: the minimized summary is this chapter's (or this book's). Another chapter's was saved when
+// it was minimized; it is not opened in place of this chapter's.
+function minimizedSummaryIsHere() {
+  if (!minimizedSummary) return false;
+  if (minimizedSummary.kind === 'book') { const m = summaryBookMatch(minimizedSummary.title); return !!(m && m.meta && m.meta.id === currentBookId); }
+  return String(minimizedSummary.title || '').trim().toLowerCase() === chapterSummaryTitle().toLowerCase();
+}
 function reopenMinimizedSummary() {
   if (!minimizedSummary) return;
   const note = minimizedSummary;
@@ -24604,7 +24634,9 @@ function rememberChapterStudySummaryCursor(el) {
 
 function captureChapterStudySummary(overlay) {
   if (!chapterStudy || !overlay) return;
-  const boxes = overlay.querySelectorAll('textarea.cs-answer');
+  // v8.43.3: the Key verse boxes only. The Literary structure boxes have the class cs-answer too, and
+  // were saved over the Key verse answers when Chapter study closed on that view.
+  const boxes = overlay.querySelectorAll('textarea.cs-answer:not(.cs-struct-answer)');
   if (!boxes.length) return;
   const active = document.activeElement;
   if (active && active.classList && active.classList.contains('cs-answer')) rememberChapterStudySummaryCursor(active);
@@ -31548,11 +31580,14 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
     return;
   }
   try {
+    closeStudyWindowsOf(chapterStudy.bookId + '.' + chapterStudy.chapter);
     if (chapterStudy.view === 'notes') await flushChapterStudyNotes(studyOverlay);
     if (chapterStudy.view === 'summary') captureChapterStudySummary(studyOverlay);
     if (chapterStudy.view === 'images') {
       try { await saveChapterStudyImages(); } catch (_) {}
     }
+    // v8.43.3: Key verse answers are saved here, as on closing; the draft is dropped below.
+    if (chapterStudy.summaryDirty) await saveChapterStudySummary(studyOverlay);
     if (chapterStudy.structDirty) {
       await flushStructureAnalysis(studyOverlay);
       if (chapterStudy.structDirty) throw new Error('structure not saved');
@@ -31561,6 +31596,7 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
     showAppStatus('Could not keep the last edit before switching.', 'fail');
     return;
   }
+  csFocusClear(studyOverlay);
   pushChapterStudyRecent(chapterStudy.bookId, chapterStudy.chapter);
   chapterStudy.bookId = bookId;
   chapterStudy.chapter = Number(chapter);
@@ -31588,6 +31624,12 @@ async function applyChapterStudySwitch(studyOverlay, bookId, chapter) {
   paintChapterStudyStrip(studyOverlay);
   await paintChapterStudyBody(studyOverlay);
   updateSectionBar(studyOverlay);
+  // v8.43.3: the reader goes along (as it does when Chapter study closes), so the sidebar, which is
+  // about the chapter in the reader, stays on the chapter you are studying.
+  if (currentBookId !== bookId || Number(currentChapter) !== Number(chapter)) {
+    skipAnchorLeaveCheck = true;
+    try { await renderChapter(bookId, Number(chapter)); } catch (_) {} finally { skipAnchorLeaveCheck = false; }
+  }
   showAppStatus('Switched to ' + chapterStudyLabelShort(bookId, chapter) + '. Your place in ' + chapterStudyLabelShort(chapterStudy.startingBookId, chapterStudy.startingChapter) + ' is kept under Switch Chapter.', 'done');
 }
 
@@ -35121,6 +35163,18 @@ async function openChapterStudy(startKey, initialView) {
       chapterStudy.bookId === currentBookId &&
       Number(chapterStudy.chapter) === Number(currentChapter)) {
     restoreChapterStudy();
+    return;
+  }
+  // v8.43.3: one Chapter study, never a second over the first: one that is open on any chapter is
+  // moved to this one and shown, on the view and verse asked for.
+  const live = chapterStudyOverlayEl();
+  if (live && chapterStudy && !chapterStudy._leaving && currentBookId) {
+    const cs = await ensureChapterStudyFor(currentBookId, currentChapter);
+    if (!cs) return;
+    if (!chapterStudyIsFront()) document.body.appendChild(cs);
+    if (initialView && chapterStudy.view !== initialView) await switchChapterStudyView(cs, initialView);
+    const at = startKey ? bible.parseKey(startKey) : null;
+    if (at && at.verse && chapterStudyIsOn(at.bookId, at.chapter) && Number(chapterStudy.verse) !== Number(at.verse)) setChapterStudyVerse(cs, Number(at.verse));
     return;
   }
   recordPlace('Chapter study', 'chapter-study', {});
@@ -39930,7 +39984,13 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
   }, true);
   // A sidebar tool whose window is among those set aside (Chapter study, Shape, Word study) brings
   // them back, rather than opening a second copy of a window you already have.
-  const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body'), 'structure-shape': (o) => !!o.querySelector('.shape-panel'), 'word-study': (o) => o.classList.contains('wsg-overlay') };
+  const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body'), 'structure-shape': (o) => !!(o.dataset.glKey && o.querySelector('.shape-panel')), 'word-study': (o) => o.classList.contains('wsg-overlay') };
+  // v8.43.3: only when that window is on the chapter you are reading. Set aside on another chapter, the
+  // tool opens this chapter instead (runShellAction), as for a window that was never open.
+  const isHere = (o) => {
+    if (o.querySelector('.cs-panel')) return chapterStudyIsOn(currentBookId, currentChapter);
+    return String(o._key || o.dataset.glKey || '') === currentBookId + '.' + currentChapter;
+  };
   // Any route that opens one of those windows (the reader's Chapter study button …) brings the set-aside
   // windows back first, so it finds its own window there and is not opened twice.
   window.saBringBack = (kind) => { if (stash && SAME[kind] && stash.ws.some((o) => o.isConnected && SAME[kind](o))) { restore(); return true; } return false; };
@@ -39938,7 +39998,7 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
     if (!stash) return;
     const b = e.target.closest && e.target.closest('#study-sidebar [data-sb]');
     const test = b && SAME[b.dataset.sb];
-    if (!test || !stash.ws.some((o) => o.isConnected && test(o))) return;
+    if (!test || !stash.ws.some((o) => o.isConnected && test(o) && isHere(o))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     restore();
