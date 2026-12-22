@@ -69,6 +69,12 @@ exists at a time (`openChapterStudy` reuses it). Literary structure boxes also h
 for the Key verse boxes use `textarea.cs-answer:not(.cs-struct-answer)`.
 Guarded by checks/sidebar-chapter-browser.js; a new tool in "Study this chapter" must be added to it.
 
+## Key verse check
+
+keyverse-check.js finds Key verse answers that the old fault saved over and puts the originals back
+(`kvLoad`, `kvSave` in app.js). It opens by itself once (`kjv-backup-kvcheck`). Guarded by
+checks/keyverse-browser.js; the other browser checks set that key so it does not open over them.
+
 ## What the app writes into a box
 
 Anything the app writes for you into a box (a word's Hebrew and its renderings from the Interlinear,

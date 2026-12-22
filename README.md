@@ -1,3 +1,13 @@
+## New in 8.43.4 — Key verse check: your answers put back
+
+The fault fixed in 8.43.3 could have saved section writing over a chapter's Key verse answers. The app now checks them for you. The first time you open this version it compares the four answers of every chapter you have outlined with your sections, and shows only the ones that are overwritten or missing.
+
+- **The original is looked for** in what you typed (the app keeps copies for 14 days), your backup folder, your General notes and the published Ezra 1 and 2.
+- **✓ Put all back**, or one at a time, with **Undo**. Nothing changes until you tap.
+- **Not found?** Look in your backup folder or choose backup files right there (only the Key verse answers are read; nothing else is restored), or **Write it again ›** goes to that box and back.
+- Until the check is done, older automatic backups are kept (40 instead of 7), since they may hold the originals.
+- It is in **Backups → 🔑 Key verse check** any time.
+
 ## New in 8.43.3 — The sidebar opens the chapter you are on
 
 Going from Ezra 5 to Ezra 6 with Chapter study minimized or set aside, **Word study** in the sidebar still opened Ezra 5. Now:

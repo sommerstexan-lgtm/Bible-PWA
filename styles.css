@@ -7402,3 +7402,17 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .yw-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
 .yw-btns .yw-add { background: #2e7d32; color: #fff; font-weight: 700; }
 @media (max-width: 600px) { .yw-hint { display: none; } .yw .yw-chip { font-size: 0.85rem; } .yw-mean { display: none; } }
+
+/* v8.43.4: Key verse check */
+.kvc-body h3 { margin: 0.9rem 0 0.3rem; font-size: 1.05rem; }
+.kvc-card { border: 1px solid #e0a030; border-radius: 8px; padding: 0.2rem 0.8rem 0.8rem; margin: 0 0 0.8rem; }
+.kvc-lab { margin: 0.6rem 0 0.2rem; font-size: 0.92rem; opacity: 0.85; }
+.kvc-now, .kvc-was { margin: 0; padding: 0.5rem 0.7rem; border-radius: 6px; background: var(--bg-alt); white-space: pre-wrap; }
+.kvc-was { border-left: 4px solid #2e7d4f; margin-bottom: 0.5rem; }
+.kvc-now { border-left: 4px solid #e0a030; }
+.kvc-body button, .kvc-file { min-height: 44px; }
+.kvc-put, .kvc-all { background: #2e7d4f; color: #fff; font-weight: 700; }
+.kvc-all { width: 100%; margin: 0.4rem 0 0.9rem; }
+.kvc-file { display: inline-flex; align-items: center; padding: 0 0.9rem; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.kvc-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.kvc-file:focus-within { outline: 2px solid var(--accent); }

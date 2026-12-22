@@ -27,11 +27,12 @@ import * as il from './interlinear.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
+import { findDamage as kvFindDamage, openKeyVerseCheck } from './keyverse-check.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.3';
+const APP_VERSION = '8.43.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -35856,7 +35857,7 @@ function openSettings() {
 // 1. The browser is asked to keep the app's storage (not clear it when the device runs short).
 // 2. A backup file has everything (the browser's small store too, see storage.js).
 // 3. Automatic backups: choose a folder once; a backup is written there each day you open the
-//    app and after each Wrap up, the 7 newest kept (only the app's own automatic files are removed).
+//    app and after each Wrap up, the 7 newest kept, 40 until the Key verse check is done (only the app's own automatic files are removed).
 // 4. When the last backup was, and a reminder in Suggested now when it is old.
 const BK_LAST = 'kjv-backup-last';      // { at, how: 'download' | 'folder', folder }
 const BK_AUTO_RE = /^kjv-study-autobackup-\d{4}-\d{2}-\d{2}\.json$/;
@@ -35920,7 +35921,8 @@ async function bkToFolder(ask) {
     // Only the app's own automatic files are ever removed: the 7 newest are kept.
     const mine = [];
     for await (const [n, h] of dir.entries()) if (h.kind === 'file' && BK_AUTO_RE.test(n)) mine.push(n);
-    mine.sort().reverse().slice(BK_KEEP).forEach((n) => { dir.removeEntry(n).catch(() => {}); });
+    mine.sort().reverse().slice(kvCheckDone() ? BK_KEEP : 40) // older ones may hold Key verse answers still to be put back
+      .forEach((n) => { dir.removeEntry(n).catch(() => {}); });
     bkSetLast('folder', bkName(dir));
     return { ok: true, folder: bkName(dir), name };
   } catch (err) {
@@ -35982,6 +35984,7 @@ async function openBackups() {
       (dir ? '<button type="button" class="bk-dl">⬇ Download a copy</button><button type="button" class="bk-off">Turn off automatic backups</button>' : '') +
       '</div>' +
       '<p class="tp-note">To put a backup back (on this device, or a new one): <button type="button" class="bk-restore">Restore from a backup…</button></p>' +
+      '<p class="tp-note">Key verse answers overwritten or missing: <button type="button" class="bk-kvc">🔑 Key verse check</button></p>' +
       '<p class="bk-msg tp-note" aria-live="polite"></p>';
     const msg = (t, bad) => { const m = $('.bk-msg', body); m.textContent = t; m.classList.toggle('bk-bad', !!bad); };
     const busy = (b, t) => { b.disabled = true; b.dataset.t = b.textContent; b.textContent = t; };
@@ -36012,13 +36015,108 @@ async function openBackups() {
     if (dl) dl.onclick = async () => { busy(dl, 'Downloading…'); try { await bkDownload(); } catch (_) {} await paint(); msg('✓ A copy is downloaded.'); };
     const off = $('.bk-off', body);
     if (off) off.onclick = async () => { await bkFolder(null); await paint(); msg('Automatic backups are off. The files already in the folder are kept.'); };
+    $('.bk-kvc', body).onclick = () => { close(); openKeyVerseCheck(kvCheckDeps()); };
     $('.bk-restore', body).onclick = () => { close(); openImportData(); };
   };
   await paint();
 }
 // Started with the app: protect storage, then the day's automatic backup (after the app settles),
 // and again every few hours while it stays open.
+// ---------- v8.43.4: Key verse check: answers the app saved over, put back (keyverse-check.js) ----------
+const KVC_DONE = 'kjv-backup-kvcheck'; // set on this device only (kjv-backup… never goes into a backup)
+function kvCheckDone() { try { return !!localStorage.getItem(KVC_DONE); } catch (_) { return true; } }
+// The backups in the chosen folder. ask: may ask for permission (only from a tap).
+async function kvReadBackups(ask) {
+  const dir = await bkFolder();
+  if (!dir) return { state: '', list: [] };
+  try {
+    let perm = await dir.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && ask) perm = await dir.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') return { state: 'ask', list: [] };
+    const list = [];
+    for await (const [n, h] of dir.entries()) {
+      if (h.kind !== 'file' || !/^kjv-study.*\.json$/i.test(n)) continue;
+      try {
+        const d = JSON.parse(await (await h.getFile()).text());
+        if (Array.isArray(d.summaryNotes)) list.push({ name: n.replace(/\.json$/i, ''), at: Date.parse(d.exportedAt || '') || 0, data: { summaryNotes: d.summaryNotes, literaryStructures: d.literaryStructures, localStore: { 'kjv-drafts': (d.localStore || {})['kjv-drafts'] } } });
+      } catch (_) {}
+    }
+    return { state: 'read', list };
+  } catch (_) { return { state: 'ask', list: [] }; }
+}
+async function kvLoad(backups) {
+  const [sums, structures, gens] = await Promise.all([storage.getAllSummaryNotes(), storage.getAllLiteraryStructures(), storage.getAllGeneralNotes().catch(() => [])]);
+  const chapters = [], generals = [], published = [];
+  const titles = new Map();
+  structures.forEach((x) => { const m = /^([a-z0-9]+)\.(\d+)$/i.exec(x && x.key || ''); const b = m && books.find((y) => y.id === m[1]); if (b) titles.set(x.key, b.name + ' ' + Number(m[2])); });
+  titles.forEach((title, key) => {
+    const lines = summaryQuestionLines('chapter', summaryRefFromTitle(title, 'chapter'));
+    const n = fullestSummaryNote(sums, title);
+    const rec = n ? answersFromSummaryText(String(n.text || '').trim(), lines) : [];
+    chapters.push({ key, title, answers: summaryAnswersFromNote(n, 'chapter').map((a, i) => (a.trim() ? a : rec[i] || '')) });
+  });
+  gens.forEach((n) => { const g = gnPassage(n.title); if (g && !g.verse && titles.has(g.bookId + '.' + g.chapter)) generals.push({ key: g.bookId + '.' + g.chapter, text: n.text || '', at: Date.parse(n.updatedAt || n.createdAt || '') || 0 }); });
+  // The published studies: Ezra 1 and 2 (studies/notes).
+  await Promise.all(['ezra-1', 'ezra-2'].map(async (f) => {
+    const key = 'ezr.' + f.slice(5);
+    if (!titles.has(key)) return;
+    try { const r = await fetch('./studies/notes/' + f + '.txt'); if (r.ok) published.push({ key, text: await r.text() }); } catch (_) {}
+  }));
+  return { chapters, structures, drafts: draftsLoad(), generals, published, backups };
+}
+async function kvSave(item, text) {
+  // Chapter study open on this chapter: what is typed there is saved first, and it reads the answer again after.
+  const cs = chapterStudyOverlayEl();
+  const [bookId, ch] = item.key.split('.');
+  const live = cs && chapterStudyIsOn(bookId, ch);
+  if (live && chapterStudy.summaryDirty) await saveChapterStudySummary(cs);
+  const n = fullestSummaryNote(await storage.getAllSummaryNotes(), item.title);
+  const ref = summaryRefFromTitle(item.title, 'chapter');
+  const lines = summaryQuestionLines('chapter', ref);
+  const rec = n ? answersFromSummaryText(String(n.text || '').trim(), lines) : [];
+  const answers = summaryAnswersFromNote(n, 'chapter').map((a, i) => (a.trim() ? a : rec[i] || ''));
+  answers[item.i] = text;
+  const legacy = String((n && n.legacyText) || '');
+  await storage.saveSummaryNote(Object.assign({}, n || {}, { kind: 'chapter', title: item.title, ref, answers, legacyText: legacy,
+    text: (legacy.trim() ? legacy.replace(/\s+$/g, '') + '\n\n' : '') + joinSummaryText(lines, answers) }));
+  if (live) {
+    chapterStudy.summaryLoaded = null; chapterStudy.summaryDraft = null; chapterStudy.summaryDirty = false;
+    if (chapterStudy.view === 'summary') await paintChapterStudyBody(cs);
+  }
+}
+function kvCheckDeps() {
+  return {
+    load: kvLoad, readBackups: kvReadBackups, save: kvSave, escapeHtml, status: showAppStatus,
+    write: async (item, back) => {
+      const [bookId, ch] = item.key.split('.');
+      const cs = await ensureChapterStudyFor(bookId, Number(ch));
+      if (!cs) { back(); return; }
+      await gdcGo(cs, { go: 'summary', summaryPis: [item.i], back: async () => {
+        try { await saveChapterStudySummary(cs); } catch (_) {}
+        back();
+      }, backLabel: '← Back to Key verse check' });
+    },
+    finished: () => { try { localStorage.setItem(KVC_DONE, new Date().toISOString()); } catch (_) {} }
+  };
+}
+// Once, by itself, when the app is open and nothing is over the page: it looks, and shows what it found.
+async function kvCheckAtStart() {
+  if (kvCheckDone()) return;
+  const busy = () => !books.length || document.hidden || [...document.querySelectorAll('.overlay')].some((o) => o.getClientRects().length) || /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '');
+  if (busy()) { setTimeout(kvCheckAtStart, 5000); return; }
+  try {
+    const structures = await storage.getAllLiteraryStructures();
+    if (!structures.length) return; // nothing studied on this device yet
+    const folder = await kvReadBackups(false);
+    const data = await kvLoad(folder.list);
+    if (!data.chapters.length) return;
+    const list = kvFindDamage(data);
+    if (busy()) { setTimeout(kvCheckAtStart, 5000); return; }
+    await openKeyVerseCheck(kvCheckDeps(), { folder, data, list });
+  } catch (err) { console.error('Key verse check:', err); }
+}
 function bkStart() {
+  setTimeout(kvCheckAtStart, 6000);
   bkProtect();
   setTimeout(() => bkAutoMaybe('start'), 60 * 1000);
   setInterval(() => bkAutoMaybe('timer'), 3 * 60 * 60 * 1000);
