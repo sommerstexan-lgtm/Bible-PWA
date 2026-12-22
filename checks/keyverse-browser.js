@@ -76,6 +76,7 @@ const server = http.createServer((req, res) => {
     }, { SEC, OWN });
     const answers = (c) => p.evaluate(async (c) => { const st = await import('/storage.js'); const n = (await st.getAllSummaryNotes()).filter((x) => x.title === 'Ezra ' + c); return n.length === 1 ? { a: n[0].answers, t: n[0].text } : { a: ['notes: ' + n.length], t: '' }; }, c);
     await p.goto(U);
+    check(await until(() => /Key verse answers of 5 chapters checked: 12 to look at, shown next/.test((document.getElementById('boot-steps') || {}).textContent || ''), 30000), 'the opening screen does not say what the Key verse check found');
     check(await until(() => !!document.querySelector('.kvc-card'), 30000), 'the check did not open by itself');
     const cards = () => p.evaluate(() => [...document.querySelectorAll('.kvc-card')].map((c) => c.querySelector('h3').textContent + (c.querySelector('.kvc-put') ? ' ✓' : ' ?')).sort().join('; '));
     const N = ['Key verse', 'Before the key', 'After the key', 'Still unresolved'];

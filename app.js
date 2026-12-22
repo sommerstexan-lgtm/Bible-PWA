@@ -28,11 +28,12 @@ import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { findDamage as kvFindDamage, openKeyVerseCheck } from './keyverse-check.js';
+import { bootUp, bootCover, bootStep, bootDone, bootMayOpen, bootFinish, bootClose, within } from './boot-steps.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.5';
+const APP_VERSION = '8.43.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1370,27 +1371,28 @@ function applySettings() {
 
 // ---------- Boot ----------
 async function init() {
-  // v8.32.0: the opening screen says what is happening in plain words.
-  const BOOT_SAY = { 'init start': 'Opening your study…', 'after password': 'Getting names ready…', 'before SW': 'Checking for updates…', 'after SW': 'Opening the books…', 'render shell': 'Almost ready…' };
-  const mark = (m) => { const el = document.getElementById('boot-msg'); const t = BOOT_SAY[m] || (/^after books/.test(m) ? 'Opening the books…' : ''); if (el && t) el.textContent = t; };
-  mark('init start');
+  // v8.43.6: the opening screen lists each check and what it found, and stays over the app until they
+  // are finished (boot-steps.js). A line is ticked only when that check has really finished.
+  window.__appRunning = true; // index.html: app.js has loaded
+  const n = (x, one, many) => x.toLocaleString() + ' ' + (x === 1 ? one : many || one + 's');
+  bootStep('Opening your study on this device…');
   // Password gate first
   await checkPassword();
-  mark('after password');
   await initNameVariants();
-  mark('after names');
-
-  mark('before SW');
   // Register service worker without blocking boot. The install pre-caches
   // large lexicon files and can hang the register promise on a slow link.
   if ('serviceWorker' in navigator) {
     try {
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // v8.43.6: only when this page is older than the published app, and never while you are using it.
+        // It used to reload after every update, a few seconds after opening, even when already up to date.
         if (refreshing) return;
-        if (document.querySelector('.overlay')) return;
-        refreshing = true;
-        location.reload();
+        appPublishedVersion().then((v) => {
+          if (refreshing || !v || v === APP_VERSION || !bootUp()) return;
+          refreshing = true;
+          location.reload();
+        });
       });
       const swReg = navigator.serviceWorker.register('./sw.js?v=' + APP_VERSION, {
         updateViaCache: 'none'
@@ -1416,16 +1418,28 @@ async function init() {
       console.warn('SW registration failed (normal on file://)', e);
     }
   }
-  mark('after SW');
 
   settings = await storage.getSettings();
   applySettings();
   try { await storage.collapseDuplicateSummaryNotes(); } catch (_) {}
   try { await addReferenceNotesOnce(); } catch (_) {}
+  bootDone('Your study is open, on this device only');
 
+  bootStep('Checking the version…');
+  const pub = await within(appPublishedVersion(), 4000, '');
+  if (!pub) bootDone('Version ' + APP_VERSION + ' (no answer from the internet, so not compared)', 'warn');
+  else if (pub === APP_VERSION) bootDone('Version ' + APP_VERSION + ', the newest');
+  else bootDone('Version ' + APP_VERSION + '; ' + pub + ' is out: close and reopen the app to get it', 'warn');
+
+  bootStep('Checking the Bible text…');
   books = await bible.loadSampleIfEmpty();
   try { await applyKjvTextFixes(); } catch (e) { console.warn('KJV text fixes', e); }
-  mark('after books ' + (books && books.length));
+  {
+    const kjv = bible.kjvOnly(books).filter((b) => (b.chapters || []).length);
+    const verses = kjv.reduce((a, b) => a + b.chapters.reduce((x, c) => x + (c.verses || []).length, 0), 0);
+    if (kjv.length === 66 && verses === 31102) bootDone('Bible text complete: 66 books, 31,102 verses');
+    else bootDone('Bible text: ' + n(kjv.length, 'book') + ' of 66, ' + n(verses, 'verse') + ' on this device', 'warn');
+  }
   const last = await storage.getLastPosition();
   if (last && books.find(b => b.id === last.bookId)) {
     currentBookId = last.bookId;
@@ -1435,7 +1449,9 @@ async function init() {
     currentChapter = 1;
   }
 
-  mark('render shell');
+  const placeName = currentBookId ? gnBookName(currentBookId) + ' ' + currentChapter : '';
+  bootStep(placeName ? 'Opening ' + placeName + ', where you left off…' : 'Opening the reader…');
+  bootCover();
   try { bkStart(); } catch (_) {}
   renderShell();
   setupVerseNavDelegation();
@@ -1444,6 +1460,52 @@ async function init() {
   } else {
     showEmptyState();
   }
+  try { stAtOpen(); sbStudyPaint(); } catch (_) {}
+  bootDone(placeName ? placeName + ' is open, where you left off' : 'The reader is open');
+
+  // The app can be used from here: what is left is about your writing, and may be skipped if it is slow.
+  bootMayOpen();
+  bootStep('Checking your writing…');
+  let kvFound = null;
+  const kv = await within(bootWriting(), 20000, null);
+  if (kv) {
+    bootDone(kv.outlines ? n(kv.outlines, 'chapter') + ' outlined, ' + n(kv.notes, 'General note') : 'No chapters outlined yet');
+    if (kv.check) {
+      kvFound = kv.check;
+      const bad = kv.check.list.length;
+      bootStep('Key verse answers…');
+      bootDone('Key verse answers of ' + n(kv.check.data.chapters.length, 'chapter') + ' checked: ' + (bad ? bad + ' to look at, shown next' : 'no damage found'), bad ? 'warn' : '');
+    }
+  } else bootDone('Your writing: the check did not finish', 'warn');
+
+  bootStep('Checking your last backup…');
+  const bk = bkLast();
+  if (bk && bk.at) bootDone('Last backup: ' + bkAgo(bk.at), bkDaysSince() < 7 ? '' : 'warn');
+  else bootDone('No backup yet: Save & share → Backups', 'warn');
+
+  await bootFinish();
+  if (kvFound) await openKeyVerseCheck(kvCheckDeps(), kvFound);
+  stMisfiled().catch((err) => console.error('Study time:', err)); // its question shows above the check
+}
+async function appPublishedVersion() {
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    return r.ok ? String((await r.json()).version || '') : '';
+  } catch (_) { return ''; }
+}
+// What you have written, counted; and the Key verse check, until it has been dealt with.
+async function bootWriting() {
+  const [structures, gens] = await Promise.all([storage.getAllLiteraryStructures(), storage.getAllGeneralNotes()]);
+  const outlines = structures.filter((x) => /^[a-z0-9]+\.\d+$/i.test(x && x.key || '')).length;
+  let check = null;
+  if (outlines && !kvCheckDone()) {
+    try {
+      const folder = await kvReadBackups(false);
+      const data = await kvLoad(folder.list);
+      if (data.chapters.length) check = { folder, data, list: kvFindDamage(data) };
+    } catch (err) { console.error('Key verse check:', err); }
+  }
+  return { outlines, notes: gens.length, check };
 }
 
 // ---------- Shared shell actions (v7.0.41) ----------
@@ -2729,14 +2791,18 @@ async function sbStudyEnd() {
 
 // ----- v7.94.0: Study time per chapter -----
 // A stopwatch you start and pause yourself. Time is added to the chapter that was open when you
-// pressed Start (Chapter study's chapter if it is open, else the chapter in the reader), so you can
+// pressed Start (Chapter study's chapter if it is on the screen, else the chapter in the reader), so you can
 // learn how long a chapter study takes. Kept in localStorage: kjv-study-time = { "bookId:ch": ms },
 // kjv-study-run = { key, start } while it runs.
 const ST_LINE = /^⏱ Study time: [^\n]*\n*/m;
 function sbStudyHere() {
-  const id = (typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId) ? chapterStudy.bookId : currentBookId;
-  const ch = (typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId) ? chapterStudy.chapter : currentChapter;
-  return id ? id + ':' + ch : '';
+  // v8.43.6: Chapter study's chapter only while it is on the screen. Left on Ezra 5 (minimized or set
+  // aside) while you read Ezra 6, it made the clock count your Ezra 6 time for Ezra 5.
+  const cs = typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId ? chapterStudyOverlayEl() : null;
+  const on = !!(cs && cs.getClientRects().length);
+  const id = on ? chapterStudy.bookId : currentBookId;
+  const ch = on ? chapterStudy.chapter : currentChapter;
+  return id ? id + ':' + Number(ch) : '';
 }
 function sbStudyName(key) {
   const [id, ch] = String(key).split(':');
@@ -2755,13 +2821,12 @@ function sbStudyFmt(ms) {
   const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
   return h ? h + ' h ' + (m % 60) + ' min' : m + ' min';
 }
-// The chapter the panel shows and Save to note / Reset act on: the one running, else the one
-// you last timed (until it is wrapped up), else the chapter you are on.
+// The chapter the panel shows and Save to note / Reset act on: the one running, else the chapter you
+// are on (v8.43.6: no longer the one you last timed, which kept Ezra 5 on the clock in Ezra 6).
 function sbStudyKey() {
   const run = sbStudyRun();
   if (run) return run.key;
-  const last = sbGet('kjv-study-last', '');
-  return last && sbStudyMs(last) > 0 ? last : sbStudyHere();
+  return sbStudyHere();
 }
 // run, paused, stopped (time kept, but not waiting to be resumed) or none.
 function sbStudyState(key, ms) {
@@ -2883,15 +2948,7 @@ async function sbStudyToggle() {
     if (!sbStudyRun()) showAppStatus('Study time paused: ' + sbStudyFmt(sbStudyMs(run.key)) + ' on ' + sbStudyName(run.key) + '.', 'done');
   } else {
     if (!here) { showAppStatus('Open a chapter first.', 'error'); return; }
-    const last = sbGet('kjv-study-last', '');
-    if (last && last !== here && sbStudyMs(last) > 0) {
-      const v = await sbStudyAsk('Which chapter are you timing?',
-        'You last timed ' + b(last) + ' (' + sbStudyFmt(sbStudyMs(last)) + ' so far). You are now on ' + b(here) + (sbStudyMs(here) ? ' (' + sbStudyFmt(sbStudyMs(here)) + ' so far)' : '') + '.',
-        [{ label: 'Resume ' + sbStudyName(last), value: last, primary: true },
-         { label: 'Start ' + sbStudyName(here), value: here }]);
-      if (!v) return;
-      sbStudyStart(v);
-    } else sbStudyStart(here);
+    sbStudyStart(here); // the chapter you are on, which is the one the clock shows
   }
   sbStudyPaint();
 }
@@ -2927,7 +2984,7 @@ function ctlKindPaint() {
 //    when you began, a minute ago. Not now waits until your next sitting.
 //  - 5 minutes with no studying pauses the timer by itself, at your last action, so the idle time is
 //    not counted. That holds even if the app was closed or the laptop slept with the timer running.
-//  - Studying another chapter for a minute while the timer runs asks whether to move it there.
+//  - Studying another chapter for a minute while the timer runs moves it there, from when you began.
 // Turn the asking off or on in the sidebar's Study time panel. kjv-study-active = last study action.
 const ST_IDLE_MS = 5 * 60 * 1000;
 const ST_ASK_AFTER_MS = 60 * 1000;
@@ -3028,18 +3085,78 @@ function stTick() {
       });
     return;
   }
-  // 3. Studying another chapter while the timer runs for the first: ask to move it.
+  // 3. Studying another chapter for a minute while the timer runs for the first: the time goes with you,
+  // from when you began there. (v8.43.6: it used to ask, and counted for the old chapter until answered.)
   if (run.key !== key) {
-    stCard('Now studying ' + b(key) + '. Move study time here? ' + b(run.key) + ' keeps ' + escapeHtml(sbStudyFmt(sbStudyMs(run.key))) + '.' + stFromLine(),
-      [{ label: 'Move to ' + sbStudyName(key), value: 'move', primary: true }, { label: 'Keep ' + sbStudyName(run.key), value: 'keep' }],
+    const began = stAuto.first || now, was = run.key;
+    stPauseAt(began);
+    sbSet('kjv-study-run', { key, start: Math.min(now, Math.max(began, run.start)) });
+    sbSet('kjv-study-last', key);
+    sbStudyPaint();
+    stCard('Study time is now on ' + b(key) + ', from ' + escapeHtml(sbClockFmt(new Date(began))) + ', when you started there. ' + b(was) + ' keeps ' + escapeHtml(sbStudyFmt(sbStudyMs(was))) + '.',
+      [{ label: 'OK', value: 'ok', primary: true }, { label: 'Keep it on ' + sbStudyName(was), value: 'keep' }],
       (v) => {
-        if (v !== 'move') { snooze(); return; }
-        stPauseAt(stAuto.first || Date.now());
-        sbStudyStart(key);
-        sbSet('kjv-study-run', { key, start: Math.min(Date.now(), stAuto.first || Date.now()) });
+        if (v !== 'keep') return;
+        const r = sbStudyRun();
+        if (r && r.key === key) sbSet('kjv-study-run', { key: was, start: r.start });
+        sbSet('kjv-study-last', was);
+        snooze();
         sbStudyPaint();
       });
   }
+}
+// When the app opens: a timer left running on another chapter ends at your last action there.
+function stAtOpen() {
+  const run = sbStudyRun();
+  if (run && run.key !== sbStudyHere()) stPauseAt(Math.max(run.start, Number(sbGet('kjv-study-active', 0)) || 0));
+}
+// v8.43.6, once: time the old fault counted on the chapter before (Ezra 5) while you were on this one.
+// A wrap-up writes the chapter's time into its General note, so what was added after it can be told.
+const ST_FIXED = 'kjv-study-moved-8436';
+async function stMisfiled() {
+  if (sbGet(ST_FIXED, '')) return;
+  const here = sbStudyHere();
+  if (!here) return;
+  const noted = async (key) => {
+    const [id, ch] = key.split(':');
+    const notes = (await storage.getAllGeneralNotes().catch(() => [])).filter((n) => { const g = gnPassage(n.title); return g && g.bookId === id && Number(g.chapter) === Number(ch) && !g.verse; }).sort(sbChapterNoteOrder);
+    return /^⏱ Study time: (?:(\d+) h )?(\d+) min/m.exec((notes[0] || {}).text || '');
+  };
+  // The chapter last timed; if that is this one, the chapter before it, when its note tells its time.
+  let last = sbGet('kjv-study-last', '');
+  const own = last === here;
+  if (!last || own) last = here.split(':')[0] + ':' + (Number(here.split(':')[1]) - 1);
+  const total = sbStudyMs(last), run = sbStudyRun();
+  if (total < 60000 || (run && run.key === last)) return;
+  const m = await noted(last);
+  if (!m && last !== sbGet('kjv-study-last', '')) return;
+  const saved = m ? (Number(m[1] || 0) * 60 + Number(m[2])) * 60000 : 0;
+  const over = m ? Math.floor((total - saved) / 60000) * 60000 : 0;
+  const b = (k) => '<b>' + escapeHtml(sbStudyName(k)) + '</b>';
+  if (m && over < 60000) { sbSet(ST_FIXED, 'none'); return; }
+  const v = await sbStudyAsk('Study time on the wrong chapter',
+    'The clock has ' + sbStudyFmt(total) + ' for ' + b(last) + '. A fault, now fixed, counted some of your ' + b(here) + ' time there.<br>' +
+    (m ? b(last) + ' had ' + sbStudyFmt(saved) + ' when its note was saved, so ' + sbStudyFmt(over) + ' was added after that.' : 'Its note has no study time saved, so only you can say how much.'),
+    (m ? [{ label: 'Move ' + sbStudyFmt(over) + ' to ' + sbStudyName(here), value: 'over', primary: true }] : [])
+      .concat([{ label: 'Move another amount…', value: 'some', primary: !m }, { label: 'Leave it as it is', value: 'leave' }]));
+  if (!v) return; // asked again next time
+  let ms = v === 'over' ? over : 0;
+  if (v === 'some') {
+    const t = prompt('How many minutes of ' + sbStudyName(last) + '’s ' + sbStudyFmt(total) + ' belong to ' + sbStudyName(here) + '?', m ? String(over / 60000) : '');
+    if (t === null) return;
+    ms = Math.round(Number(String(t).trim()) * 60000);
+    if (!(ms > 0) || ms > total) { showAppStatus('Nothing moved: type minutes between 1 and ' + Math.floor(total / 60000) + '. You will be asked again next time.', 'fail'); return; }
+  }
+  if (ms) {
+    const all = sbGet('kjv-study-time', {});
+    all[last] = Math.max(0, Number(all[last] || 0) - ms);
+    all[here] = Number(all[here] || 0) + ms;
+    sbSet('kjv-study-time', all);
+    sbSet('kjv-study-last', here);
+    showAppStatus('Moved ' + sbStudyFmt(ms) + ' to ' + sbStudyName(here) + ' (' + sbStudyFmt(sbStudyMs(here)) + ' in all). ' + sbStudyName(last) + ' has ' + sbStudyFmt(sbStudyMs(last)) + '.', 'done');
+  }
+  sbSet(ST_FIXED, ms ? String(ms) : 'left');
+  sbStudyPaint();
 }
 function stAutoInit() {
   // First run of this version: no last action saved yet, so a timer already running is not wiped.
@@ -36107,24 +36224,7 @@ function kvCheckDeps() {
     finished: () => { try { localStorage.setItem(KVC_DONE, new Date().toISOString()); } catch (_) {} }
   };
 }
-// Once, by itself, when the app is open and nothing is over the page: it looks, and shows what it found.
-async function kvCheckAtStart() {
-  if (kvCheckDone()) return;
-  const busy = () => !books.length || document.hidden || [...document.querySelectorAll('.overlay')].some((o) => o.getClientRects().length) || /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '');
-  if (busy()) { setTimeout(kvCheckAtStart, 5000); return; }
-  try {
-    const structures = await storage.getAllLiteraryStructures();
-    if (!structures.length) return; // nothing studied on this device yet
-    const folder = await kvReadBackups(false);
-    const data = await kvLoad(folder.list);
-    if (!data.chapters.length) return;
-    const list = kvFindDamage(data);
-    if (busy()) { setTimeout(kvCheckAtStart, 5000); return; }
-    await openKeyVerseCheck(kvCheckDeps(), { folder, data, list });
-  } catch (err) { console.error('Key verse check:', err); }
-}
 function bkStart() {
-  setTimeout(kvCheckAtStart, 6000);
   bkProtect();
   setTimeout(() => bkAutoMaybe('start'), 60 * 1000);
   setInterval(() => bkAutoMaybe('timer'), 3 * 60 * 60 * 1000);
@@ -39298,6 +39398,7 @@ function openAbout() {
 // ---------- Start ----------
 function boot() {
   init().catch(err => {
+    bootClose();
     const app = document.getElementById('app');
     if (app) app.innerHTML = '<pre style="color:#e57373;padding:1rem;white-space:pre-wrap">' + (err && err.stack ? err.stack : String(err)) + '</pre>';
   });

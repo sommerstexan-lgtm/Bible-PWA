@@ -1,3 +1,12 @@
+## New in 8.43.6 — The opening screen says what it is checking
+
+- **A list instead of a still screen.** Each check shows as it runs, then its result: your study is open, the version, the Bible text (66 books, 31,102 verses), the chapter you left off on, your writing, the Key verse answers (until that check is dealt with) and your last backup. A ✓ means that check has really finished; an amber ! is worth knowing.
+- **Nothing can be tapped too early.** The screen stays over the app until the checks are done. If one takes more than 10 seconds, **Open the app now** appears.
+- **No more surprise reload.** After an update the app could reload itself a few seconds after opening, while you were already using it. A page that is up to date no longer reloads.
+- **The study clock is about the chapter you are reading.** With Chapter study left on Ezra 5 it kept showing, and counting for, Ezra 5 while you read Ezra 6. Now it shows Ezra 6, and Start starts Ezra 6. If the timer is running and you study another chapter for a minute, the time goes with you from when you began there (**Keep it on Ezra 5** puts it back).
+- **Misplaced time put right, once:** the app compares the clock with the time saved in the chapter's General note and offers to move what was added since.
+- The Key verse check comes straight after this screen, not several seconds later over what you had begun, and is not counted as study time.
+
 ## New in 8.43.5 — The app stays on your chapter
 
 - Closing a Chapter study left on an earlier chapter (Ezra 5) while you were reading the next (Ezra 6) took the reader back to Ezra 5 and kept that as your place, so the app also **reopened on Ezra 5**. Now it leaves you where you are reading. **Clear markers** did the same, and is fixed too.

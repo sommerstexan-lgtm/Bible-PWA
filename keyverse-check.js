@@ -121,6 +121,7 @@ export async function openKeyVerseCheck(deps, first) {
   const esc = deps.escapeHtml;
   const ov = document.createElement('div');
   ov.className = 'overlay center kvc-overlay';
+  ov.dataset.study = 'no'; // not counted as study time
   ov.innerHTML = '<div class="panel gdc-panel"><div class="gdc-head"><h2 class="gdc-title">🔑 Key verse check</h2>' +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body kvc-body"></div></div>';
   document.body.appendChild(ov);

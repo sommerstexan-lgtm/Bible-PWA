@@ -74,8 +74,15 @@ Guarded by checks/sidebar-chapter-browser.js; a new tool in "Study this chapter"
 ## Key verse check
 
 keyverse-check.js finds Key verse answers that the old fault saved over and puts the originals back
-(`kvLoad`, `kvSave` in app.js). It opens by itself once (`kjv-backup-kvcheck`). Guarded by
+(`kvLoad`, `kvSave` in app.js). It opens by itself after the opening screen until it is dealt with (`kjv-backup-kvcheck`). Guarded by
 checks/keyverse-browser.js; the other browser checks set that key so it does not open over them.
+
+## The opening screen
+
+boot-steps.js lists what `init()` checks, over the app, until all of it is finished. Anything new that runs at
+start and could open a window or reload must be a step there (`bootStep` … `bootDone` with what was found), never
+a timer that goes off while the person is already working. Say only what was really checked, and give anything
+that can hang a limit (`within`). Guarded by checks/boot-browser.js.
 
 ## What the app writes into a box
 

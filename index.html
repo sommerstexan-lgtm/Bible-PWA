@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8.43.5">
+  <link rel="stylesheet" href="styles.css?v=8.43.6">
   <style>
     /* v8.32.0: the opening screen. Inline so it shows at once, before styles.css and app.js load. */
     .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -30,7 +30,28 @@
     .boot-bar { width: min(240px, 60vw); height: 3px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
     .boot-bar i { display: block; width: 40%; height: 100%; border-radius: 3px;
       background: linear-gradient(90deg, rgba(244,196,48,0), #f4c430, rgba(244,196,48,0)); animation: boot-slide 1.6s ease-in-out infinite; }
-    #boot-msg { margin: -0.4rem 0 0; min-height: 1.2em; font-size: 0.85rem; color: #9aa0b4; }
+    #boot-msg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .boot-over { z-index: 2147483647; overflow-y: auto; }
+    body.booting > :not(#boot), html.booting > :not(head):not(body) { visibility: hidden !important; }
+    html.booting { background: #1a1a2e; }
+    .boot-over .boot-ver { display: none; } /* it is in the list */
+    /* Moved over the app: the drawing is finished already and does not start again. */
+    .boot-over .boot-mark .bk { stroke-dashoffset: 0; animation: none; }
+    .boot-over .boot-mark .flame { opacity: 1; animation: none; }
+    .boot-over .boot-mark .rays { opacity: 0.55; animation: none; }
+    .boot-over .boot-verse { opacity: 1; animation: none; }
+    .boot-bar.is-full i { width: 100%; animation: none; background: #2ecc71; }
+    #boot-steps { list-style: none; margin: 0; padding: 0; width: min(30rem, 88vw); text-align: left; font-size: 1rem; line-height: 1.35; min-height: 12.5rem; }
+    #boot-steps li { display: flex; gap: 0.65rem; padding: 0.2rem 0; color: #f4c430; }
+    #boot-steps li.is-done { color: #d5d9e6; }
+    #boot-steps li.is-warn { color: #ffb74d; }
+    .boot-i { flex: 0 0 1.2rem; text-align: center; font-weight: 800; }
+    .is-done .boot-i { color: #2ecc71; }
+    #boot-steps li:not([class]) .boot-i { width: 0.8rem; height: 0.8rem; flex: 0 0 0.8rem; margin: 0.25rem 0.2rem 0; box-sizing: border-box; border: 2px solid rgba(244,196,48,0.3); border-top-color: #f4c430; border-radius: 50%; animation: boot-spin 0.9s linear infinite; }
+    @keyframes boot-spin { to { transform: rotate(360deg); } }
+    #boot-anyway { min-height: 48px; padding: 0 1.4rem; border: 1px solid #f4c430; border-radius: 8px; background: none; color: #f4c430; font-size: 1rem; cursor: pointer; }
+    @media (max-height: 820px) { .boot { gap: 0.7rem; padding: 1rem 1.5rem; } .boot-mark { width: 64px; height: 64px; } .boot-title { font-size: 1.5rem; } .boot-verse { margin-top: 0.3rem; font-size: 1rem; } }
+    @media (max-height: 560px) { .boot-verse, .boot-mark { display: none; } }
     .boot-verse { max-width: 34rem; margin: 1.2rem 0 0; font-family: Georgia, "Times New Roman", serif; font-style: italic;
       font-size: 1.12rem; line-height: 1.6; color: #d8d4c4; opacity: 0; animation: boot-in 1.2s 0.6s ease-out forwards; }
     .boot-verse cite { display: block; margin-top: 0.4rem; font-style: normal; font-family: system-ui, sans-serif; font-size: 0.82rem; color: #f4c430; letter-spacing: 0.06em; }
@@ -62,6 +83,7 @@
       <p class="boot-sub">Private · your study stays on this device</p>
       <div class="boot-bar" aria-hidden="true"><i></i></div>
       <p id="boot-msg" role="status">Opening your study…</p>
+      <ul id="boot-steps"></ul>
       <blockquote class="boot-verse" id="boot-verse"></blockquote>
       <div class="boot-ver" id="boot-ver"></div>
     </div>
@@ -86,12 +108,12 @@
       })();
     </script>
   </div>
-  <script type="module" src="app.js?v=8.43.5"></script>
+  <script type="module" src="app.js?v=8.43.6"></script>
   <script>
     // Only show this if the module itself failed to load (not runtime errors later)
     window.addEventListener('error', function (e) {
       var boot = document.getElementById('boot-msg');
-      if (!boot) return; // app already booted — ignore later runtime errors
+      if (!boot || window.__appRunning) return; // app.js has loaded: ignore later runtime errors
       if (e.filename && e.filename.indexOf('app.js') !== -1) {
         var app = document.getElementById('app');
         if (app) {
