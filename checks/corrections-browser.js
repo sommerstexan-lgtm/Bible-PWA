@@ -72,6 +72,12 @@ const server = http.createServer((req, res) => {
     // A General Note already wrapped up, made from the boxes
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveGeneralNote({ title: 'Ezra 6 — God Controls All', category: 'Chapter overviews', text: 'My own line stays.\n\n———— Study notes from Chapter study, wrapped up Dec 23, 2026 ————\n\nold text' }); });
     if (process.env.SHOTS) for (const [n, w] of [['phone', 390], ['pc', 1366]]) { await p.setViewportSize({ width: w, height: 768 }); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/corr-' + n + '.png' }); }
+    // the same words in any of the ways they stand in a box, and never twice
+    {
+      const c = await import('file://' + path.join(root, 'corrections.js'));
+      const ways = { 'as sent': (t) => t, 'no references': (t) => t.replace(/ ?\(Ezra 6:\d+\)(?=[.,]|$)/g, ''), 'v. 3': (t) => t.replace(/Ezra 6:(\d+)/g, 'v. $1'), 'vv. 1-5': (t) => t.replace(/Ezra 6:([\d, –]+)/g, (m, x) => (/[,–]/.test(x) ? 'vv. ' : 'v. ') + x.replace('–', '-')) };
+      for (const [n, f] of Object.entries(ways)) inBox.forEach((x) => { const r = c.correct('Before. ' + f(x.find) + ' After.', [x], 'Ezra 6'); check(r.used.length === 1 && r.now.startsWith('Before. ') && r.now.endsWith(' After.'), '1: not found, ' + n + ': ' + x.find.slice(0, 60)); check(!c.correct(r.now, [x], 'Ezra 6').used.length, '1: put in twice, ' + n + ': ' + x.find.slice(0, 60)); });
+    }
     // 2: one tap
     await p.evaluate(() => document.querySelector('.corr-go').click());
     check(await until(() => !!document.querySelector('.corr-done'), 60000), '2: it did not finish: ' + await bar());

@@ -6604,6 +6604,7 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .corr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.55rem; padding: 0.55rem 0.8rem; border: 2px solid #ffb300; border-radius: 10px; background: color-mix(in srgb, #ffb300 12%, var(--bg)); font-size: 1.15rem; }
 .corr-done { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 18%, var(--bg)); }
 .corr-t { flex: 1 1 14rem; }
+.corr button { order: -1; } /* on the left: the 📋 tab lies over the right edge */
 .study-steps .corr button { min-height: 50px; padding: 0.4rem 1.3rem; font-size: 1.15rem; font-weight: 700; border-radius: 10px; }
 .study-steps .corr .corr-go { background: #ffb300; color: #111; }
 /* v8.45.2: the verses behind a warning, large enough to read over */

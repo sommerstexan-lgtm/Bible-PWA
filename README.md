@@ -1,3 +1,8 @@
+## New in 8.46.1 — Every correction finds its place
+
+- **Corrections find words written with a short verse** (“v. 3”, where the General Note says Ezra 6:3). Two of the 29 for Ezra 6 were missed.
+- **✓ Put them all in is on the left**, clear of the gold 📋 tab.
+
 ## New in 8.46.0 — Corrections put themselves in, with one tap
 
 - **When corrections have been sent for a chapter**, its Chapter study says so under the buttons: “📝 29 corrections for Ezra 6 are ready.” **✓ Put them all in** changes every box they belong to and brings the General Note up to date. **Undo** puts everything back. Nothing changes before you tap, and it is only shown while your own writing still has the words they correct.
