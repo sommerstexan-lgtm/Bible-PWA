@@ -7428,3 +7428,46 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 /* v8.43.13: Check your writing: fix all the small things at once */
 .rc-all { font-weight: 700; }
 .rc-all-t { color: var(--text-dim); font-size: 0.9rem; }
+
+/* v8.44.0: the whole document on one page (whole-note.js), and its strip at the top of Wrap up. */
+.wd-overlay { padding: 0; }
+.panel.gdc-panel.wd-panel { --gdc-side: 0.9rem; }
+.wd-panel > * { margin-left: var(--gdc-side); margin-right: var(--gdc-side); }
+.wd-panel > .gdc-head { margin: 0; padding-top: 0.35rem; padding-bottom: 0.35rem; flex-wrap: nowrap; }
+.wd-panel .gdc-title { flex: 0 0 auto; }
+.wd-panel .wd-back { flex: 0 0 auto; padding: 0.3rem 0.8rem; }
+.wd-tools[hidden], .wd-find[hidden], .wd-msg[hidden] { display: none !important; }
+.wd-tools, .wd-find { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.wd-tools { margin-top: 0.35rem; }
+.wd-tools button, .wd-next { min-height: 36px; padding: 0.25rem 0.7rem; font-size: 1.05rem; border-radius: 8px; width: auto; }
+.wd-tools .wd-paste { background: #f4c430; color: #111; font-weight: 700; }
+.wd-tools .wd-clear { border-color: #c0564f; color: #ff9b94; }
+.wd-tools button:disabled { opacity: 0.45; }
+input.wd-q, input.wd-sub { min-width: 0; margin: 0; font: inherit; font-size: 1.15rem; height: 40px; min-height: 40px; padding: 0.2rem 0.5rem; border-radius: 8px; }
+input.wd-sub { flex: 1 1 10rem; }
+.wd-find { flex: 0 0 auto; flex-wrap: nowrap; margin-top: 0.35rem; }
+input.wd-q { flex: 1 1 auto; width: 4rem; }
+.wd-n { font-size: 1.05rem; white-space: nowrap; }
+.wd-msg p { margin: 0.35rem 0 0; font-size: 1.05rem; line-height: 1.4; }
+.wd-msg { position: relative; max-height: 7.5rem; overflow-y: auto; flex: 0 0 auto; padding-right: 5.5rem; }
+.wd-msg-x { position: absolute; top: 0.35rem; right: 0; width: auto; min-height: 36px; padding: 0.1rem 0.7rem; border-radius: 8px; }
+.wd-warn { color: #f0b34a; }
+.wd-list { flex: 0 1 auto; max-height: 35%; overflow-y: auto; margin-top: 0.4rem; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; }
+.wd-list { font-size: 1.1rem; line-height: 1.45; }
+.wd-list p { margin: 0 0 0.4rem; }
+.wd-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.wd-row span { flex: 1 1 auto; }
+.wd-row button, .wd-list-x { flex: 0 0 auto; width: auto; min-height: 32px; padding: 0.1rem 0.7rem; }
+textarea.note-input.wd-text { flex: 1 1 auto; min-height: 8rem; height: auto; max-height: none; width: auto; margin-top: 0.4rem; resize: none; overflow-y: auto; line-height: 1.55; font-family: inherit; padding: 0.6rem max(0.8rem, calc((100vw - 1150px) / 2)); }
+.wd-foot { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; padding-right: 9.5rem; }
+.wd-state { flex: 1 1 auto; font-size: 1.05rem; }
+.wd-save { width: auto; background: #2f8f4e; color: #fff; font-weight: 700; border: 0; border-radius: 8px; padding: 0.5rem 1rem; }
+.wd-save:disabled { opacity: 0.45; }
+.wd-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.7rem; margin: 0.4rem 0; border: 1px solid #f4c430; border-radius: 8px; }
+.wd-strip span { flex: 1 1 16rem; line-height: 1.4; }
+.wd-strip-draft { color: #f0b34a; }
+.wd-strip button { width: auto; min-height: 36px; padding: 0.3rem 0.8rem; border-radius: 8px; }
+.wd-strip button.wd-open { background: #f4c430; color: #111; font-weight: 700; }
+.gn-check-to.wc-verse { white-space: normal; overflow: visible; }
+.wc-float.wc-some { background: #f0b34a; color: #111; }
+@media (max-width: 600px) { .wd-tools { flex-wrap: nowrap; overflow-x: auto; flex: 0 0 auto; } .wd-tools button { flex: 0 0 auto; } .wd-foot { padding-right: 0; } }

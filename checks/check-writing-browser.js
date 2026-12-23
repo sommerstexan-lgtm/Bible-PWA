@@ -63,7 +63,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(async (N) => { const st = await import('/storage.js');
       const r = await st.getLiteraryStructureUser('ezr.4'); const s = r.structure;
       const W = ['bread', 'water', 'stone', 'timber', 'silver', 'gold', 'wheat', 'salt', 'wine', 'oil', 'peace', 'joy']; // no two boxes alike
-      let n = 0; s.elements.forEach((e, i) => { e.answers = (e.answers || []).slice(); while (e.answers.length < 5) e.answers.push(''); for (let k = 0; k < 2 && n < N; k++) { n++; e.answers[k] = 'The writer of part ' + (i + 1) + ' in place ' + (k + 1) + ' says it here (v' + (i + 1) + '). Then ' + W[n - 1] + ' is said once more there (v' + (i + 2) + ').'; } });
+      let n = 0; s.elements.forEach((e, i) => { e.answers = (e.answers || []).slice(); while (e.answers.length < 5) e.answers.push(''); for (let k = 0; k < 2 && n < N; k++) { n++; e.answers[k] = 'The writer of part ' + (i + 1) + ' in place ' + (k + 1) + ' says it here (v' + (i + 1) + '). Then ' + W[n - 1] + ' is said once more there (v' + (i + 2) + '), “in the days of Artaxerxes” (Ezra 4:7).'; } });
       await st.saveLiteraryStructure('ezr.4', r.outlineText, s); }, N);
     await start();
     await tap('check-writing');
@@ -100,7 +100,7 @@ const server = http.createServer((req, res) => {
     check((await see()).n === 0, '4: small things left after Fix all: ' + (await see()).n);
     await p.waitForTimeout(1500);
     let all = await notes();
-    check(!/\(v\d/.test(all) && (all.match(/\(Ezra 4:\d+\)/g) || []).length === 2 * N && /\(Ezra 4:3\)\. Then \w+ is said once more there \(Ezra 4:4\)\./.test(all), '4: the notes are not right: ' + all.slice(0, 600));
+    check(!/\(v\d/.test(all) && (all.match(/\(Ezra 4:\d+\)/g) || []).length === 3 * N && /\(Ezra 4:3\)\. Then \w+ is said once more there \(Ezra 4:4\),/.test(all), '4: the notes are not right: ' + all.slice(0, 600));
     await p.evaluate(() => document.querySelector('.rc-undo-all').click());
     check(await settled(left), '4: Undo did not put them back: ' + JSON.stringify(await see())); await p.waitForTimeout(1500);
     all = await notes(); check((all.match(/\(v\d+\)/g) || []).length === 2 * N - 2, '4: after Undo the notes are not as they were');

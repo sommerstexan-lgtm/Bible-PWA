@@ -1,3 +1,14 @@
+## New in 8.44.0 — Paste a whole document, and a review of each note before you move on
+
+- **📄 Open the whole document** is at the top of Wrap up (✅ Update note). It is the whole General Note on one full page: paste a finished document over it, or write in it. A copied title line goes to the title by itself, and the chapter map stays in its place.
+- **Big letters, and A− / A+** to set their size; it is remembered. The page fills the screen, and a message goes away with ✕ OK.
+- **Its tools:** Paste, Copy all, Undo, Redo, Find, Check verses; under More: Versions (the ones before), Save a file, Make from my boxes, Clear. Clear, Paste and the others that replace the page ask first, and Undo brings it back.
+- **Warnings before saving:** another chapter’s document, parts of your study that are missing from it, or one less than half as long as the note.
+- **Nothing is lost.** What you type is kept if the app closes. The last 10 notes you saved over are in Versions.
+- **Your document stays the note.** Wrapping up again keeps it, until you tap **Use my boxes instead**. Your Chapter study boxes are not changed by it; if its 📌 Point differs from your study’s, it asks whether to use it there too.
+- **✓ Check writing now looks at scripture.** A note of 10 words or more that quotes no scripture is pointed out, with a verse from that section to add in one tap. So are a quotation mark left open, the KJV’s words without quotation marks, and a quotation with no verse named.
+- **The button counts.** When you pause, it says “⚠ 2 to look at”, so a note can be put right before you go on. Nothing opens by itself. Check your writing lists the same for the whole study.
+
 ## New in 8.43.13 — Check your writing keeps its list while you fix
 
 - **A fix takes its line off the list and leaves you where you are.** The list used to start over after every fix: folded shut, at the top. “Fix it in its box” also comes back to the same place.

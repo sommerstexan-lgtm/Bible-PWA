@@ -94,5 +94,37 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   }
   if (!(await errs('See Gen. 1:99.')).some((m) => /no Genesis 1:99/.test(m))) { bad++; console.log('MISSED: Gen. 1:99 is not there'); }
 }
+// 4. v8.44.0: quotation marks, and a point with no scripture quoted (quote-check.js), in Ezra 6.
+{
+  const { quoteSlips, unsupported } = await import(path.join(dir, 'quote-check.js'));
+  const verses = all.filter(([k]) => k.startsWith('ezr.6.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
+  const o = { verses, chapter: 6, ref: (n) => 'Ezra 6:' + n };
+  const find = (t, more) => { const p = Object.assign({}, o, more); return quoteSlips(t, p).concat(unsupported(t, p)); };
+  const want = [
+    ['Darius said "Let the work of this house of God alone and left it.', /never closed/, 'house of God alone"'],
+    ['He said "stop the work and go.', /never closed/, null],
+    ['brought again" unto the temple.', /no opening/, null],
+    ['Then they builded, and finished it, according to the commandment of God.', /without quotation/, 'according to the commandment"'],
+    ['"let it be given them day by day without fail" shows care.', /no verse is named/, '(Ezra 6:9)'],
+    ['The king of Assyria felt in his heart that they needed his help to go on working on the house.', /No scripture/, 'turned the heart of the king of Assyria unto them'],
+    ['I think this is a very good lesson for all of us to remember today.', /No scripture/, null]
+  ];
+  for (const [t, why, to] of want) {
+    const got = find(t);
+    if (got.length !== 1 || !why.test(got[0].why) || (to == null ? got[0].to !== null : !String(got[0].to).includes(to))) { bad++; console.log('QUOTES: ' + t + '\n    found: ' + JSON.stringify(got)); }
+    else if (got[0].to != null) {
+      const f = t.slice(0, got[0].start) + got[0].to + t.slice(got[0].end);
+      if (t.slice(got[0].start, got[0].end) !== got[0].from || find(f).some((x) => why.test(x.why))) { bad++; console.log('QUOTES: the fix does not settle it: ' + f); }
+    }
+  }
+  if (quoteSlips('Haggai the prophet and Zechariah the son of Iddo spoke.', o).length) { bad++; console.log('QUOTES, FALSE ALARM: names taken for a quotation'); }
+  for (const t of ['Darius made a decree "Let the work of this house of God alone" (Ezra 6:7).', 'Joy came from God.', '## The chapter at a glance',
+    'Believe his prophets: “believe his prophets, so shall ye prosper” (2 Chronicles 20:20) was said long before this day.']) {
+    if (find(t).length) { bad++; console.log('QUOTES, FALSE ALARM: ' + t + '\n    ' + JSON.stringify(find(t))); }
+  }
+  // only the box's own verses are offered
+  const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];
+  if (!s || /6:22/.test(s.to || '')) { bad++; console.log('QUOTES: a verse outside the box was offered: ' + JSON.stringify(s)); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

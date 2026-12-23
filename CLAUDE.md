@@ -100,3 +100,16 @@ sentence with a fix. Guarded by checks/writing-check.mjs (part 3) and write-hand
 The Back steps (`navStack`) are kept on the device by back-place.js, with the study screen that is open
 (`backStudyNow`), so a restart never loses the way back. A new study screen must be added to `backStudyNow`
 and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/back-browser.js.
+
+## The whole document
+
+whole-note.js is the one-page editor for a chapter's General Note, opened from Wrap up (`openWholeDocument`).
+A note saved there has `wholeDoc`: `wrapSaveGeneralNote` keeps its text at every wrap-up, and only `opts.rebuild`
+makes it from the boxes again. Never replace a General Note's text at wrap-up without `wd.addVersion` (`docVersions`).
+Anything there that replaces the page asks first and can be undone. Guarded by checks/whole-note-browser.js.
+
+## Quotation marks and scripture in a note
+
+quote-check.js feeds ✓ Check writing and Check your writing: open quotation marks, KJV words with none, a quote with
+no verse, and a point with no scripture quoted (with a verse from the box's own section to add). Its fixes are
+guesses (`guess: true`): never put in by a "Fix all". Guarded by checks/writing-check.mjs (part 4).

@@ -25,6 +25,8 @@ import * as rc from './ref-check.js';
 import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
+import * as wd from './whole-note.js';
+import { quoteSlips, unsupported } from './quote-check.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -34,7 +36,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.13';
+const APP_VERSION = '8.44.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1739,6 +1741,7 @@ function closeStudyWindowsOf(oldKey) {
   if (a && a.closest && a.closest('.overlay') && a.blur) a.blur(); // the box you were in keeps its text
   document.querySelectorAll('body > .overlay').forEach((o) => {
     if (o.matches('.wsg-overlay, .tp-overlay')) { if (o._key === oldKey) { const x = o.querySelector('.gdc-close'); if (x) x.click(); else o.remove(); } return; }
+    if (o.matches('.wd-overlay')) { o._wdClose(); return; } // what is typed there is kept
     if (o.matches('.stw-overlay, .rc-overlay, .wrap-overlay, .wsr-overlay, .vsc-overlay, .gdc-overlay')) { o.remove(); return; }
     if (o.dataset.glKey === oldKey && !o.querySelector('.cs-panel')) {
       if (minimizedShape && minimizedShape.ov === o) minimizedShape = null;
@@ -21291,7 +21294,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
     if (!gnCheckEl || !ta) return;
     if (fresh) gnCheckSkip.clear();
     const val = String(ta.value || '');
-    const list = writingCheck(val).filter((x) => !gnCheckSkip.has(x.from + '|' + x.start));
+    const list = writingCheck(val, gnPassage($('#gn-title', overlay).value || '')).filter((x) => !gnCheckSkip.has(x.from + '|' + x.start));
     gnCheckEl.hidden = false;
     const ctx = (x) => {
       const ls = val.lastIndexOf('\n', x.start - 1) + 1;
@@ -21300,14 +21303,13 @@ function openGeneralNoteEditor(existing, opts = {}) {
       return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
     };
     gnCheckEl.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at' : '✓ No slips found') + '</b>' +
-      (list.filter((y) => !y.word).length > 1 ? '<button type="button" data-gc="all" title="Fixes all but spelling: a spelling is a guess, so tap Fix on each one you agree with">Fix all but spelling</button>' : '') +
+      (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span> ' +
-        '<button type="button" data-gc="fix" data-n="' + n + '">Fix</button><button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
+        wcToHtml(x) + (x.to == null ? '' : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>') + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
-        : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an), not every grammar rule. Reading the note aloud with ▶ Listen catches the rest.</p>');
+        : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading the note aloud with ▶ Listen catches the rest.</p>');
     gnCheckEl._list = list;
     // v8.11.7: the list is under the note: bring it into view, and say what was found.
     if (fresh) {
@@ -21327,7 +21329,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const ta = $('#gn-text', overlay);
       const act = b.dataset.gc;
       if (act === 'close') { gnCheckEl.hidden = true; gnCheckEl.innerHTML = ''; return; }
-      if (act === 'all') gnCheckApply(list.filter((y) => !y.word)); // spelling is a guess: each one is yours to tap
+      if (act === 'all') gnCheckApply(list.filter(wcSure)); // spelling is a guess: each one is yours to tap
       else if (act === 'fix' && x) gnCheckApply([x]);
       else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
       else if (act === 'skip' && x) gnCheckSkip.add(x.from + '|' + x.start);
@@ -21908,10 +21910,22 @@ function loadEnglishWords() {
     .catch(() => { englishWordLoad = null; return new Set(); });
   return englishWordLoad;
 }
-function writingCheck(text) {
+// v8.44.0: at: { bookId, chapter } the box is about: its quotation marks and references are looked at too (quote-check.js).
+function writingCheck(text, at) {
   loadEnglishWords();
-  return wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
+  const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
+  return at ? list.concat(quoteFind(text, at)).sort((a, b) => a.start - b.start) : list;
 }
+function quoteFind(text, { bookId, chapter, scope }) {
+  try {
+    const book = books.find((b) => b.id === bookId);
+    const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null };
+    return quoteSlips(text, o).concat(unsupported(text, o));
+  } catch (err) { console.error('Quotation marks:', err); return []; }
+}
+// "→ the fix" and its Fix button; a finding only you can settle has neither.
+const wcToHtml = (x) => (x.to == null ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
+const wcSure = (y) => !y.word && !y.guess;
 // v8.20.0: ✓ Check writing for every box you write in, the same check as the General Note editor's:
 // a button at the bottom right of the box you are in; it lists what it finds under the box, each with
 // Fix, Show, Skip (and Always OK for a word), and Fix all but spelling.
@@ -21927,6 +21941,20 @@ function writingCheck(text) {
   panel.hidden = true;
   let ta = null;
   const skip = new Set();
+  // v8.44.0: how many things there are to look at, on the button, once you pause: so a box can be put
+  // right before you go on to the next. Nothing opens by itself.
+  let count = 0, countT = 0;
+  const recount = (wait) => {
+    clearTimeout(countT);
+    countT = setTimeout(async () => {
+      const box = ta;
+      if (!box) return;
+      await loadEnglishWords();
+      if (box !== ta || !box.isConnected) return;
+      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !skip.has(x.from + '|' + x.start)).length;
+      if (n !== count) { count = n; place(); }
+    }, wait);
+  };
   const isBox = (el) => el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && el.id !== 'gn-text' && !el.closest('[data-nospell]');
   const keep = (e) => { if (e.target.closest('button')) e.preventDefault(); }; // the box keeps its cursor
   btn.addEventListener('pointerdown', keep);
@@ -21982,7 +22010,8 @@ function writingCheck(text) {
     // corner, not above it over the heading; v8.24.2: there it is only a small ✓, so it covers little.
     const mini = !under && !over;
     btn.classList.toggle('wc-mini', mini);
-    const label = mini ? '✓' : '✓ Check writing';
+    const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : '✓ Check writing';
+    btn.classList.toggle('wc-some', count > 0);
     if (btn.textContent !== label) btn.textContent = label;
     const bw2 = mini ? (btn.offsetWidth || 32) : bw, bh2 = mini ? (btn.offsetHeight || 30) : bh;
     const pillTop = under ? r.bottom + 3 : over ? r.top - bh - 3 : Math.min(r.bottom, visB) - bh2 - 6;
@@ -22000,7 +22029,7 @@ function writingCheck(text) {
     if (!ta) return;
     if (fresh) skip.clear();
     const val = String(ta.value || '');
-    const list = writingCheck(val).filter((x) => !skip.has(x.from + '|' + x.start));
+    const list = writingCheck(val, rcCtxFor(ta)).filter((x) => !skip.has(x.from + '|' + x.start));
     const ctx = (x) => {
       const ls = val.lastIndexOf('\n', x.start - 1) + 1;
       let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
@@ -22008,15 +22037,15 @@ function writingCheck(text) {
       return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
     };
     panel.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at in this box' : '✓ No slips found in this box') + '</b>' +
-      (list.filter((y) => !y.word).length > 1 ? '<button type="button" data-gc="all" title="Fixes all but spelling: a spelling is a guess, so tap Fix on each one you agree with">Fix all but spelling</button>' : '') +
+      (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span> ' +
-        '<button type="button" data-gc="fix" data-n="' + n + '">Fix</button><button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
+        wcToHtml(x) + (x.to == null ? '' : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>') + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
-        : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an), not every grammar rule. Reading it aloud catches the rest.</p>');
+        : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading it aloud catches the rest.</p>');
     panel._list = list;
+    count = list.length;
     panel.hidden = false;
     place();
     if (fresh) showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the box.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
@@ -22030,7 +22059,7 @@ function writingCheck(text) {
     const x = list[Number(b.dataset.n)];
     const act = b.dataset.gc;
     if (act === 'close') { panel.hidden = true; panel.innerHTML = ''; return; }
-    if (act === 'all') apply(list.filter((y) => !y.word));
+    if (act === 'all') apply(list.filter(wcSure));
     else if (act === 'fix' && x) apply([x]);
     else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
     else if (act === 'skip' && x) skip.add(x.from + '|' + x.start);
@@ -22042,8 +22071,9 @@ function writingCheck(text) {
     if (panel.contains(t) || t === btn) return;
     if (isBox(t)) {
       ready();
-      if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; }
+      if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; count = 0; skip.clear(); }
       ta = t;
+      recount(400);
       btn.hidden = false;
       requestAnimationFrame(() => place(true));
     } else if (t && t.closest && !t.closest('.wc-pop')) { btn.hidden = true; panel.hidden = true; ta = null; }
@@ -22055,7 +22085,7 @@ function writingCheck(text) {
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
-  document.addEventListener('input', (e) => { if (e.target === ta) place(true); }, true);
+  document.addEventListener('input', (e) => { if (e.target === ta) { place(true); recount(1500); } }, true);
   // The box gone (its screen closed): the button and the list go with it.
   // v8.34.2: and a window opened over the box (Shape over Chapter study) hides it; closed, it is back.
   let mo = 0;
@@ -27437,10 +27467,19 @@ async function wrapMakeMap(book, chapter, point) {
     return rec.id;
   } catch (err) { console.warn('Chapter map:', err); return ''; }
 }
+// v8.44.0: opts.doc: your own whole document (whole-note.js) is the note. Once saved (note.wholeDoc) it stays the
+// note at every wrap-up, until opts.rebuild makes it from the boxes again. What is replaced is kept (note.docVersions).
 async function wrapSaveGeneralNote(book, chapter, point, opts = {}) {
   // v8.11.5: the chapter map picture, made fresh each time; the one made last time is replaced.
   const mapId = await wrapMakeMap(book, chapter, point);
-  const study = await wrapNoteText(book, chapter, { mapId });
+  const n0 = await wrapExistingNote(book, chapter);
+  const doc = opts.doc != null ? opts.doc : n0 && n0.wholeDoc && !opts.rebuild ? n0.text : null;
+  const timeLine = sbStudyLine(book.id + ':' + chapter);
+  const docText = (ids, oldMap) => {
+    const t = wd.putMap(doc, mapId, oldMap).replace(/\[picture:\s*([\w-]+)\]/g, (m, id) => (!mapId || ids.includes(id) ? m : '[picture: ' + mapId + ']'));
+    return timeLine ? sbStudyIntoText(t, timeLine) : t;
+  };
+  const study = doc != null ? '' : await wrapNoteText(book, chapter, { mapId });
   const when = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const block = WRAP_HEAD + ', wrapped up ' + when + ' ————\n\n' + (study || 'Nothing written in Chapter study yet.');
   const all = await storage.getAllGeneralNotes() || [];
@@ -27450,8 +27489,8 @@ async function wrapSaveGeneralNote(book, chapter, point, opts = {}) {
   if (mine.length) {
     // Your own writing in the note is kept; only the point line and the last wrap-up are replaced.
     const n = mine[0];
-    const own = String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').replace(ST_LINE, '').trim();
-    const oldMap = n.wrapMapId && n.wrapMapId !== mapId ? n.wrapMapId : '';
+    const own = n.wholeDoc ? '' : String(n.text || '').replace(CP_LINE, '').replace(WRAP_RE, '').replace(ST_LINE, '').trim();
+    const oldMap = n.wrapMapId && n.wrapMapId !== mapId && (mapId || doc == null) ? n.wrapMapId : '';
     const ids = [];
     for (const id of (Array.isArray(n.imageIds) ? n.imageIds : [])) {
       const im = id !== oldMap ? await storage.getNoteImage(id).catch(() => null) : null;
@@ -27462,9 +27501,15 @@ async function wrapSaveGeneralNote(book, chapter, point, opts = {}) {
     }
     if (mapId) ids.unshift(mapId);
     if (oldMap) { try { await storage.deleteNoteImages([oldMap]); } catch (_) {} }
-    return storage.saveGeneralNote(Object.assign({}, n, opts.title ? { title: opts.title } : {}, { imageIds: ids, wrapMapId: mapId || n.wrapMapId || '', text: sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, sbStudyLine(book.id + ':' + chapter)) }));
+    const text = doc != null ? docText(ids, oldMap) : sbStudyIntoText(line + (own ? own + '\n\n' : '') + block, timeLine);
+    const bare = (t, id) => wd.showMap(t, id).replace(ST_LINE, '').replace(/, wrapped up [^\n]*?————/, '').trim();
+    const docVersions = bare(text, mapId || n.wrapMapId) === bare(n.text, n.wrapMapId) ? (n.docVersions || [])
+      : wd.addVersion(Object.assign({}, n, { text: wd.showMap(n.text, n.wrapMapId) }), n.wholeDoc ? 'your document' : 'made from your boxes');
+    return storage.saveGeneralNote(Object.assign({}, n, opts.title ? { title: opts.title } : {}, { imageIds: ids, wrapMapId: mapId || n.wrapMapId || '', text, docVersions,
+      wholeDoc: opts.doc != null ? new Date().toISOString() : doc != null ? n.wholeDoc : '' }));
   }
-  return storage.saveGeneralNote({ title: opts.title || book.name + ' ' + chapter, category: 'Chapter overviews', imageIds: mapId ? [mapId] : [], wrapMapId: mapId, text: sbStudyIntoText(line + block, sbStudyLine(book.id + ':' + chapter)) });
+  return storage.saveGeneralNote({ title: opts.title || book.name + ' ' + chapter, category: 'Chapter overviews', imageIds: mapId ? [mapId] : [], wrapMapId: mapId, wholeDoc: doc != null ? new Date().toISOString() : '',
+    text: doc != null ? docText(mapId ? [mapId] : [], '') : sbStudyIntoText(line + block, timeLine) });
 }
 // ---------- v8.12.0: Check the verses you named ----------
 // Each box you write in checks its verses as you write (the one-box writer), and Guided's
@@ -27492,6 +27537,10 @@ async function rcCheckAll(text, ctx) {
     const english = await loadEnglishWords();
     const res = await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
     const right = rcRight(); // v8.43.11: what you said is right is not brought up again
+    const c = ctx || rcCtx();
+    quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: 'tip', refIdx: -1, at: x.start,
+      msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
+      fixes: x.to == null ? [] : [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }] }));
     res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)));
     return res;
   }
@@ -27744,7 +27793,7 @@ async function rcOpenCheck(overlay, opts = {}) {
   const nRefs = rcLast ? rcLast.boxes : 0;
   $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
-    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' +
+    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: quotation marks, points with no scripture quoted, short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' +
       (nSure > 1 ? '<p class="rc-here"><button type="button" class="rc-all">✓ Fix all ' + nSure + ' in one tap</button> <span class="rc-all-t">Writes out every short verse (v4 → ' + escapeHtml((chapterStudyBook() || {}).name + ' ' + chapterStudy.chapter) + ':4) and takes out extra spaces.</span></p>' : '') +
       tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   const bodyEl = $('.gdc-body', ov);
@@ -27861,6 +27910,52 @@ function wrapTitleOk(title, book, chapter) {
   const g = gnPassage(title);
   return !!(g && g.bookId === book.id && Number(g.chapter) === Number(chapter) && !g.verse);
 }
+// v8.44.0: the whole General Note on one page, to paste, write or change (whole-note.js); back to Wrap up.
+async function openWholeDocument(overlay) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy) return;
+  const chapter = Number(chapterStudy.chapter), name = book.name + ' ' + chapter;
+  try { await flushStructureAnalysis(overlay); } catch (_) {}
+  const note = await wrapExistingNote(book, chapter);
+  const mapId = (note && note.wrapMapId) || '';
+  const here = () => chapterStudy && chapterStudy.bookId === book.id && Number(chapterStudy.chapter) === chapter;
+  const pointNow = () => { const s = here() ? studyEnsureDraft(overlay) : null; return s ? tpData(s).point.trim() : ''; };
+  const fromBoxes = async () => {
+    const study = await wrapNoteText(book, chapter, { mapId });
+    const p = pointNow();
+    return wd.showMap(sbStudyIntoText((p ? '📌 Point: ' + p.replace(/\s*\n+\s*/g, ' ') + '\n\n' : '') + study, sbStudyLine(book.id + ':' + chapter)), mapId);
+  };
+  wd.openWholeNote({
+    key: book.id + '.' + chapter, name, esc: attrEsc, say: showAppStatus,
+    text: note ? wd.showMap(note.text, mapId) : '', savedAt: note ? note.updatedAt : '',
+    sub: note ? wrapSubtitleOf(note.title, book, chapter) : '', subNow: wrapTitleDraft.has(name) ? wrapTitleDraft.get(name) : null,
+    versions: () => (note && note.docVersions) || [],
+    titleOk: (x) => wrapTitleOk(wrapTitleFor(book, chapter, x), book, chapter),
+    chapterOf: (l) => { const g = gnPassage(l); return g && !g.verse && l.trim().toLowerCase().startsWith(g.label.toLowerCase()) ? g.label : ''; },
+    makeFromBoxes: fromBoxes,
+    check: async (text) => {
+      const res = await rcCheckAll(text, Object.assign(rcCtxFor(document.body), { bookId: book.id, bookName: book.name, chapter, scope: null }));
+      return res.issues.sort((a, b) => (a.at || 0) - (b.at || 0)).map((iss) => { const sp = rcIssueSpan({ text, res }, iss); return { msg: iss.msg, start: sp ? sp[0] : null, end: sp ? sp[1] : null }; });
+    },
+    save: async ({ text, sub }) => {
+      await wrapSaveGeneralNote(book, chapter, '', { doc: text, title: wrapTitleFor(book, chapter, sub) });
+      wrapTitleDraft.delete(name);
+      const p = (text.match(CP_LINE) || [''])[0].replace(/^📌 Point: /, '').trim();
+      const was = pointNow();
+      const flat = (t) => t.replace(/\s+/g, ' ').trim();
+      if (p && here() && flat(p) !== flat(was) && (!was || confirm('The document is saved.\n\nIts 📌 Point is not the same as the point in your study. Use the document’s point there and in Chapter points too?\n\nIn your study now:\n' + was + '\n\nIn the document:\n' + p))) {
+        const s = studyEnsureDraft(overlay);
+        s.teaching = Object.assign(tpData(s), { point: p });
+        chapterStudy.structDirty = true;
+        await flushStructureAnalysis(overlay);
+        renderStudySteps(overlay);
+      }
+      showAppStatus('Saved to your General Note for ' + name + '.', 'ok');
+      return true;
+    },
+    back: () => { if (here()) openWrapUp(overlay); }
+  });
+}
 async function openWrapUp(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -27904,7 +27999,19 @@ async function openWrapUp(overlay) {
     row(!!point, true, point ? '📌 The chapter’s point' : '📌 The chapter’s point is not written (optional)', point ? escapeHtml(point.length > 160 ? point.slice(0, 158) + '…' : point) : 'two sentences, for General Notes and Chapter points', '<button type="button" class="wrap-ck-go' + (point ? ' wrap-ck-soft' : '') + '" data-go="point">' + (point ? 'Edit' : 'Write it ›') + '</button>') +
     '</ul>';
   if (!ready) html += '<p class="wrap-notready">' + (left && errs ? 'Finish the writing and look at what the check found' : left ? 'Finish the writing' : 'Look at what the check found') + ', then come back: the note is shown here to read over before it is saved. Or <button type="button" class="wrap-anyway">read it over now anyway</button>.</p>';
+  const existing = await wrapExistingNote(book, chapter);
+  if (!ov.isConnected) return;
+  const own = !!(existing && existing.wholeDoc), draft = wd.readDraft(book.id + '.' + chapter);
+  html = '<div class="wd-strip"><span>' + (own ? '📄 <b>Your whole document is the note.</b> Save and finish keeps it as you saved it.' : '📄 <b>Paste or edit the whole document</b> on one page.') +
+    (draft ? ' <b class="wd-strip-draft">You have changes there that are not saved yet.</b>' : '') + '</span><button type="button" class="wd-open">Open the whole document ›</button>' +
+    (own ? '<button type="button" class="wd-unown">Use my boxes instead</button>' : '') + '</div>' + html;
   body.innerHTML = html + '<div class="wrap-rest"></div>';
+  $('.wd-open', body).onclick = () => leaveTo(() => openWholeDocument(overlay));
+  if (own) $('.wd-unown', body).onclick = async () => {
+    if (!confirm('Make the note from your Chapter study boxes again?\n\nYour document is kept under 🕘 Versions, on the whole document page.')) return;
+    try { await wrapSaveGeneralNote(book, chapter, point, { rebuild: true }); } catch (err) { console.warn(err); showAppStatus('Could not change the note. Nothing was lost; try again.', 'fail'); return; }
+    openWrapUp(overlay);
+  };
   $$('.wrap-ck-go', body).forEach((b) => {
     b.onclick = () => {
       const g = b.dataset.go;
@@ -27914,17 +28021,16 @@ async function openWrapUp(overlay) {
     };
   });
   // 2-3. Read it over; its title.
-  const existing = await wrapExistingNote(book, chapter);
   const showRest = async () => {
     const rest = $('.wrap-rest', body);
     if (!rest || rest._shown) return;
     rest._shown = true;
     rest.innerHTML = '<p class="rc-busy">Making the note…</p>';
-    const study = await wrapNoteText(book, chapter, {}).catch(() => '');
-    const boxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []);
+    const study = own ? '' : await wrapNoteText(book, chapter, {}).catch(() => '');
+    const boxes = own ? [] : await rcStudyBoxes(overlay, { words: true }).catch(() => []);
     if (!ov.isConnected) return;
     const lineP = point ? '📌 Point: ' + point.replace(/\s*\n+\s*/g, ' ') : '';
-    const text = [lineP, study || 'Nothing written in Chapter study yet.'].filter(Boolean).join('\n\n');
+    const text = own ? wd.showMap(existing.text, existing.wrapMapId) : [lineP, study || 'Nothing written in Chapter study yet.'].filter(Boolean).join('\n\n');
     // Each part you wrote is found in the note, so Edit beside it opens its own box.
     const keyOf = (t) => studyNorm(String(t || '').split(/\s+/).slice(0, 8).join(' '));
     const keys = boxes.map((b, i) => ({ i, k: keyOf(b.text) })).filter((x) => x.k && x.k.split(' ').length >= 3);
@@ -27941,12 +28047,12 @@ async function openWrapUp(overlay) {
       if (!t) return '';
       if (/^## /.test(t)) return '<h4 class="wrap-nh">' + escapeHtml(t.slice(3)) + '</h4>';
       if (/^\[picture:/.test(t)) return '';
-      if (/^📌 Point: /.test(t)) return '<p class="wrap-np wrap-np-point">' + escapeHtml(t) + ' <button type="button" class="wrap-edit" data-go="point">✏️ Edit</button></p>';
+      if (/^📌 Point: /.test(t)) return '<p class="wrap-np wrap-np-point">' + escapeHtml(t) + (own ? '' : ' <button type="button" class="wrap-edit" data-go="point">✏️ Edit</button>') + '</p>';
       return '<p class="wrap-np">' + escapeHtml(t) + editFor(t) + '</p>';
     }).join('');
     const sub0 = wrapTitleDraft.has(name) ? wrapTitleDraft.get(name) : existing ? wrapSubtitleOf(existing.title, book, chapter) : '';
     rest.innerHTML = '<h3 class="wrap-h"><span class="tp-n">2</span> Read it over</h3>' +
-      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing ? ' (your own writing already in that note stays above it)' : '') + '. Read it as a reader would. <b>✏️ Edit</b> opens that box; <b>← Back to Wrap up</b> brings you here.</p>' +
+      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing && !own ? ' (your own writing already in that note stays above it)' : '') + '. Read it as a reader would. ' + (own ? 'To change it, <b>Open the whole document</b> above.' : '<b>✏️ Edit</b> opens that box; <b>← Back to Wrap up</b> brings you here.') + '</p>' +
       '<div class="wrap-note-prev">' + paras + '</div>' +
       '<h3 class="wrap-h"><span class="tp-n">3</span> Its title</h3>' +
       '<p class="tp-note">A few words after the chapter, so it stands out in your General Notes list.</p>' +
@@ -27972,7 +28078,7 @@ async function openWrapUp(overlay) {
     $('.wrap-go', ov).disabled = false;
     upd();
   };
-  if (ready) showRest();
+  if (ready || own) { const nr = $('.wrap-notready', body); if (nr) nr.remove(); showRest(); }
   else {
     const any = $('.wrap-anyway', body);
     if (any) any.onclick = () => { any.closest('p').remove(); showRest(); };

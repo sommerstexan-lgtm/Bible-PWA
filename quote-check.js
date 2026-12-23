@@ -1,0 +1,151 @@
+// ---------- Quotation marks and references (v8.44.0) ----------
+// Part of ✓ Check writing and Check your writing: what a reader needs to tell the KJV's words from yours.
+//  1. A quotation mark opened and never closed, or closed and never opened.
+//  2. The KJV's own words (6 or more in a row, from this chapter) with no quotation marks.
+//  3. Quoted words of this chapter with no verse named on the line.
+// Returns findings as writing-check.js does: { start, end, from, to, why, word: '', guess: true }; to is null
+// when only you can say where the mark goes. Tested in checks/writing-check.mjs (part 4).
+const tokens = (t) => [...String(t).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), raw: m[0], a: m.index, b: m.index + m[0].length }));
+const HAS_REF = /\d+\s*:\s*\d+|\bvv?\.?\s?\d/i;
+
+/** The marks of one line in order: { pairs: [[start, end]], open: [index], close: [index] } (left without a partner). */
+export function quoteMarks(line) {
+  const pairs = [], open = [], close = [];
+  let at = -1;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c !== '"' && c !== '“' && c !== '”') continue;
+    const before = i ? line[i - 1] : ' ', after = line[i + 1] || ' ';
+    // A straight mark opens after a space or bracket and before a word; it closes after anything else.
+    const opens = c === '“' || (c === '"' && /[\s(\[—–‘']/.test(before) && !/\s/.test(after));
+    if (opens) { if (at >= 0) open.push(at); at = i; }
+    else if (at >= 0) { pairs.push([at, i + 1]); at = -1; }
+    else if (!(c === '"' && /\d/.test(before))) close.push(i); // 6" is inches
+  }
+  if (at >= 0) open.push(at);
+  return { pairs, open, close };
+}
+
+/** verses: [{ number, text }] of the chapter the box is about; ref(n) → "Ezra 6:14". */
+export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
+  const t = String(text || '');
+  const vt = verses.map((v) => ({ n: Number(v.number), ws: tokens(v.text).map((x) => x.w) }));
+  // The longest run of words from toks[i] on that stands in one verse: { len, ns }
+  const runAt = (toks, i) => {
+    let len = 0, ns = [];
+    vt.forEach((v) => {
+      for (let k = 0; k < v.ws.length; k++) {
+        let L = 0;
+        while (i + L < toks.length && k + L < v.ws.length && toks[i + L].w === v.ws[k + L]) L++;
+        if (L > len) { len = L; ns = [v.n]; } else if (L && L === len && !ns.includes(v.n)) ns.push(v.n);
+      }
+    });
+    return { len, ns };
+  };
+  const out = [];
+  let base = 0;
+  t.split('\n').forEach((line) => {
+    const at0 = base;
+    base += line.length + 1;
+    if (/^\s*(#|\||[-–—=]{3,}|⏱)/.test(line) || !/[A-Za-z]/.test(line)) return;
+    const add = (a, b, to, why) => out.push({ start: at0 + a, end: at0 + b, from: line.slice(a, b), to, why, word: '', guess: true });
+    const q = quoteMarks(line);
+    const toks = tokens(line);
+    const used = q.pairs.slice();
+    q.open.forEach((i) => {
+      const k = toks.findIndex((x) => x.a > i);
+      const r = k >= 0 && toks[k].a - i <= 2 ? runAt(toks, k) : { len: 0 };
+      const mark = line[i] === '“' ? '”' : '"';
+      if (r.len >= 3) { const e = toks[k + r.len - 1].b; add(i, e, line.slice(i, e) + mark, 'Quotation mark never closed'); used.push([i, e]); }
+      else { const e = Math.min(line.length, i + 40); add(i, e, null, 'Quotation mark never closed: add one where the quoted words end'); used.push([i, e]); }
+    });
+    q.close.forEach((i) => { const a = Math.max(0, i - 40); add(a, i + 1, null, 'Closing quotation mark with no opening one: add one where the quoted words begin'); used.push([a, i + 1]); });
+    if (!vt.length) return;
+    for (let i = 0; i < toks.length;) {
+      if (used.some(([a, b]) => toks[i].a >= a && toks[i].a < b)) { i++; continue; }
+      let { len } = runAt(toks, i);
+      while (len && used.some(([a, b]) => toks[i + len - 1].b > a && toks[i].a < b)) len--;
+      while (len && /^(and|of|the|to|a|an|in|with|for|unto|that|which|by|from|on|at|his|their)$/.test(toks[i + len - 1].w)) len--;
+      const run = toks.slice(i, i + len);
+      // Names and small words ("Haggai the prophet and Zechariah the son of Iddo") are not a quotation.
+      if (len >= 6 && run.filter((x) => /^[a-z]{4,}$/.test(x.raw)).length >= 3) {
+        const a = run[0].a, b = run[len - 1].b, curly = /[“”]/.test(t);
+        add(a, b, (curly ? '“' : '"') + line.slice(a, b) + (curly ? '”' : '"'), 'The KJV’s words without quotation marks');
+        i += len;
+      } else i++;
+    }
+    if (!HAS_REF.test(line)) q.pairs.forEach(([a, b]) => {
+      const qt = tokens(line.slice(a, b));
+      if (qt.length < 4) return;
+      const r = runAt(qt, 0);
+      if (r.len === qt.length && r.ns.length === 1) add(a, b, line.slice(a, b) + ' (' + ref(r.ns[0]) + ')', 'Quoted, but no verse is named');
+    });
+  });
+  return out.sort((x, y) => x.start - y.start);
+}
+
+// ---------- A point with no scripture beside it (v8.44.0) ----------
+// A note of 10 words or more that quotes nothing from the KJV: the reader has only your word for it. The verse
+// named in the note, else the verse of the box that shares the most of its words, is offered to quote.
+const SMALL = new Set('that this these those they them their there then than with from have been were what when which where will would should could shall unto upon into also because very about after before being does doing done each every here more most only other over same some such through under until while your ours used uses using shows show showing verse verses chapter writer section god lord'.split(' '));
+const root = (w) => w.replace(/'s$/, '').replace(/(ing|ed|es|s|eth|est|e)$/, '');
+const content = (ws) => new Set(ws.filter((w) => w.length >= 4 && !SMALL.has(w)).map(root));
+
+/** The words of a verse to quote: the clauses with the most of the note's words, 5 to about 24 words, exactly as written. */
+export function bestClause(verse, wanted) {
+  const v = String(verse || '').trim();
+  const cuts = [0];
+  for (const m of v.matchAll(/[,;:.?!]\s+/g)) cuts.push(m.index + m[0].length);
+  cuts.push(v.length);
+  let best = null;
+  for (let i = 0; i < cuts.length - 1; i++) for (let j = i + 1; j < cuts.length; j++) {
+    const s = v.slice(cuts[i], cuts[j]).trim().replace(/[,;:.?!]+$/, '');
+    const n = tokens(s).length;
+    if (n < 5 || (n > 24 && j > i + 1)) continue;
+    const hits = [...content(tokens(s).map((x) => x.w))].filter((w) => wanted.has(w)).length;
+    const score = hits * 10 - n * 0.3;
+    if (!best || score > best.score) best = { s, score };
+  }
+  return best ? best.s : v.replace(/[,;:.?!]+$/, '');
+}
+
+/** verses: the chapter's; nums: Set of the verses the box is about (null: the whole chapter); chapter: its number. */
+export function unsupported(text, { verses = [], nums = null, chapter = 0, ref = (n) => 'v. ' + n } = {}) {
+  const t = String(text || '');
+  const pool = verses.map((v) => ({ n: Number(v.number), text: v.text, c: content(tokens(v.text).map((x) => x.w)) }));
+  if (!pool.length) return [];
+  const often = new Map();
+  pool.forEach((v) => v.c.forEach((w) => often.set(w, (often.get(w) || 0) + 1)));
+  const out = [];
+  let base = 0;
+  t.split('\n').forEach((line) => {
+    const at0 = base;
+    base += line.length + 1;
+    if (/^\s*(#|\||[-–—=]{3,}|⏱|\d+\.\s|\[|\()/.test(line)) return;
+    const toks = tokens(line);
+    if (toks.length < 10) return;
+    const q = quoteMarks(line);
+    if (q.open.length || q.close.length || q.pairs.some(([a, b]) => tokens(line.slice(a, b)).length >= 3)) return;
+    if (quoteSlips(line, { verses }).length) return; // its scripture is there, only the marks are missing
+    const refs = [...line.matchAll(/(?:([A-Za-z]+)\.?\s+)?(\d+):(\d+)/g)];
+    // Another book or chapter is named: which of its words to quote is yours to choose.
+    if (refs.length && !refs.some((m) => Number(m[2]) === Number(chapter))) return;
+    const named = new Set(refs.filter((m) => Number(m[2]) === Number(chapter)).map((m) => Number(m[3])));
+    const wanted = content(toks.map((x) => x.w));
+    let best = null;
+    pool.filter((v) => (named.size ? named.has(v.n) : !nums || nums.has(v.n))).forEach((v) => {
+      const hits = [...v.c].filter((w) => wanted.has(w));
+      const score = hits.reduce((s, w) => s + 1 / Math.sqrt(often.get(w)), 0);
+      if ((named.size || hits.length >= 2) && (!best || score > best.score)) best = { v, score };
+    });
+    const last = line.replace(/\s+$/, '');
+    const a = last.length - (last.match(/\S+$/) || [''])[0].length;
+    const from = last.slice(a);
+    const mark = /[“”]/.test(t) ? ['“', '”'] : ['"', '"'];
+    const end = /[.!?:;,]["”’)]*$/.test(from) ? '' : '.';
+    out.push({ start: at0 + a, end: at0 + last.length, from, word: '', guess: true, support: true,
+      to: best ? from + end + ' ' + mark[0] + bestClause(best.v.text, wanted) + mark[1] + ' (' + ref(best.v.n) + ').' : null,
+      why: best ? 'No scripture quoted here to back this up. This verse may:' : 'No scripture quoted here to back this up: add the verse that shows it' });
+  });
+  return out;
+}
