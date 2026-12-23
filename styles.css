@@ -6600,6 +6600,13 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
 .study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+/* v8.46.1: a still screen with a progress bar, nothing seen moving behind it */
+.busy-cover { box-sizing: border-box; color: var(--text); font-family: inherit; position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 1rem; background: var(--bg, #10162b); outline: none; }
+.busy-box { width: min(34rem, 100%); padding: 1.6rem; border: 2px solid #ffb300; border-radius: 14px; background: var(--bg-alt, #1c2333); text-align: center; }
+.busy-t { font-size: 1.5rem; font-weight: 700; }
+.busy-bar { height: 22px; margin: 1.2rem 0 0.8rem; border-radius: 11px; overflow: hidden; background: rgba(128,128,128,0.35); }
+.busy-bar i { display: block; height: 100%; width: 0; background: #ffb300; transition: width 0.15s linear; }
+.busy-s { min-height: 1.6em; font-size: 1.2rem; }
 /* v8.46.0: corrections waiting for this chapter: one line, one large button */
 .corr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.55rem; padding: 0.55rem 0.8rem; border: 2px solid #ffb300; border-radius: 10px; background: color-mix(in srgb, #ffb300 12%, var(--bg)); font-size: 1.15rem; }
 .corr-done { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 18%, var(--bg)); }
@@ -6700,7 +6707,7 @@ body { inset: var(--tb-h) 0 0 0; height: auto; max-height: none; transform: tran
   [data-g="alarm"] .tb-val { font-size: 12px; text-align: left; }
   [data-g="alarm"].is-none .tb-main { display: flex; }
 }
-html:has(body.high-contrast) :is(.time-bar, .tb-pop) { --bg: #000; --bg-alt: #111; --text: #fff; --text-dim: #ddd; --border: #444; --btn: #222; --btn-hover: #333; background: #000; }
+html:has(body.high-contrast) :is(.time-bar, .tb-pop, .busy-cover) { --bg: #000; --bg-alt: #111; --text: #fff; --text-dim: #ddd; --border: #444; --btn: #222; --btn-hover: #333; background: #000; }
 :is(.time-bar, .tb-pop) .sb-ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* With the narrator bar open, these tall windows lost their top edge. */
 body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focused-panel { height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem); max-height: calc(var(--app-h) - var(--narr-h, 0px) - 0.5rem); }

@@ -78,10 +78,21 @@ const server = http.createServer((req, res) => {
       const ways = { 'as sent': (t) => t, 'no references': (t) => t.replace(/ ?\(Ezra 6:\d+\)(?=[.,]|$)/g, ''), 'v. 3': (t) => t.replace(/Ezra 6:(\d+)/g, 'v. $1'), 'vv. 1-5': (t) => t.replace(/Ezra 6:([\d, –]+)/g, (m, x) => (/[,–]/.test(x) ? 'vv. ' : 'v. ') + x.replace('–', '-')) };
       for (const [n, f] of Object.entries(ways)) inBox.forEach((x) => { const r = c.correct('Before. ' + f(x.find) + ' After.', [x], 'Ezra 6'); check(r.used.length === 1 && r.now.startsWith('Before. ') && r.now.endsWith(' After.'), '1: not found, ' + n + ': ' + x.find.slice(0, 60)); check(!c.correct(r.now, [x], 'Ezra 6').used.length, '1: put in twice, ' + n + ': ' + x.find.slice(0, 60)); });
     }
-    // 2: one tap
+    // 2: one tap. Watched all the while: the still screen covers everything, its bar only goes forward, and you end where you were.
+    const spot = await p.evaluate(() => { const o = document.getElementById('chapter-study-overlay') || document.getElementById('cs-body').parentElement; const e = [...o.querySelectorAll('*'), o].filter((x) => x.scrollHeight > x.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(x).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0]; if (!e) return 0; e.scrollTop = 150; window._spot = e; return e.scrollTop; });
+    await p.evaluate(() => { const w = (window._w = { pc: [], bare: 0, said: [] });
+      const look = () => { const c = document.querySelector('.busy-cover'); if (c) { w.on = true; w.pc.push(+c.querySelector('.busy-bar').getAttribute('aria-valuenow')); w.said.push(c.querySelector('.busy-s').textContent);
+        for (const [x, y] of [[20, 20], [innerWidth / 2, 60], [innerWidth - 20, innerHeight / 2], [innerWidth / 2, innerHeight - 15]]) if (!c.contains(document.elementFromPoint(x, y))) { w.bare++; const h = document.elementFromPoint(x, y); w.who = h ? h.tagName + '#' + h.id + '.' + h.className + ' < ' + (h.parentElement || {}).id + '.' + (h.parentElement || {}).className : 'none'; w.whoAt = x + ',' + y; } }
+        else if (w.on) w.gone = true; if (w.on && w.gone && c) w.twice = true; w.t = requestAnimationFrame(look); }; look(); });
     await p.evaluate(() => document.querySelector('.corr-go').click());
+    if (process.env.SHOTS) { await until(() => +(document.querySelector('.busy-bar') || { getAttribute: () => 0 }).getAttribute('aria-valuenow') > 30, 20000); await p.screenshot({ path: process.env.SHOTS + '/corr-bar.png' }); }
     check(await until(() => !!document.querySelector('.corr-done'), 60000), '2: it did not finish: ' + await bar());
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/corr-done.png' });
+    await until(() => !document.querySelector('.busy-cover'), 10000);
+    const w = await p.evaluate(() => { cancelAnimationFrame(window._w.t); return Object.assign({ at: window._spot && window._spot.isConnected ? window._spot.scrollTop : -1 }, window._w); });
+    check(new Set(w.pc).size >= 4 && w.pc.every((x, i) => !i || x >= w.pc[i - 1]) && !w.twice, '2: the progress bar does not go steadily forward: ' + [...new Set(w.pc)]);
+    check(!w.bare, '2: the page shows through the still screen (' + w.bare + ' times, ' + w.who + ' at ' + w.whoAt + ')');
+    check(spot > 0 && Math.abs(w.at - spot) < 3, '2: not back where you were on the page: ' + spot + ' then ' + w.at);
     const now = await saved();
     check(/All \d+ corrections are in/.test(await bar()) && /General Note is up to date/.test(await bar()), '2: it says: ' + await bar());
     inBox.forEach((f) => check(now.boxes.includes(f.text), '2: not in a box: ' + f.text.slice(0, 80)));

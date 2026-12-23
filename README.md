@@ -1,6 +1,7 @@
 ## New in 8.46.1 — Every correction finds its place
 
 - **Corrections find words written with a short verse** (“v. 3”, where the General Note says Ezra 6:3). Two of the 29 for Ezra 6 were missed.
+- **A steady progress bar while they go in.** The page no longer jumps from box to box: one still screen shows how far it is, then you are back where you were.
 - **✓ Put them all in is on the left**, clear of the gold 📋 tab.
 
 ## New in 8.46.0 — Corrections put themselves in, with one tap

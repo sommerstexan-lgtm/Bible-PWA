@@ -26,6 +26,7 @@ const SHELL = [
   './check-mark.js',
   './verse-proof.js',
   './corrections.js',
+  './busy-cover.js',
   './keyverse-check.js',
   './boot-steps.js',
   './english-words.txt',

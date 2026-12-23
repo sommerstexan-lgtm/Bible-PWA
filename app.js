@@ -30,6 +30,7 @@ import { quoteSlips, unsupported } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
+import { cover } from './busy-cover.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -31570,7 +31571,7 @@ function studyFixState(fix, boxes) {
   return { st: 'nobox', box: null, cands };
 }
 // Put new text in one box (only that box), the whole box. b is a box from rcStudyBoxes.
-async function studySetBox(overlay, b, text) {
+async function studySetBox(overlay, b, text, quiet) { // quiet: one of many, the caller draws the page once at the end
   const book = chapterStudyBook();
   if (!book || !chapterStudy || !b) return false;
   const go = b.it && b.it.go;
@@ -31603,7 +31604,7 @@ async function studySetBox(overlay, b, text) {
     chapterStudy.structDirty = true;
     await flushStructureAnalysis(overlay);
   }
-  try { await paintChapterStudyBody(overlay); } catch (_) {}
+  if (!quiet) { try { await paintChapterStudyBody(overlay); } catch (_) {} }
   return true;
 }
 async function studyFixesHtml(overlay, key, openSet) {
@@ -31812,31 +31813,51 @@ async function corrNote(key, change) {
   await wrapSaveGeneralNote(book, chapter, point, n.wholeDoc ? { doc: change(n.text) } : {});
   return true;
 }
-async function corrPutIn(overlay, key, data) {
+// v8.46.1: behind a still screen with a progress bar, the page drawn once at the end, where you were in it.
+async function corrCovered(overlay, title, work) {
+  const c = cover(title);
+  const at = [...overlay.querySelectorAll('*')].concat(overlay).filter((e) => e.scrollTop > 0).map((e) => [e, e.scrollTop]);
+  try { return await work(c); } finally {
+    try { if (chapterStudy) await paintChapterStudyBody(overlay); } catch (_) {}
+    at.forEach(([e, y]) => { if (e.isConnected) e.scrollTop = y; });
+    c.end();
+  }
+}
+const corrPutIn = (overlay, key, data) => corrCovered(overlay, 'Putting in your corrections', (c) => corrPutInWork(overlay, key, data, c));
+const corrUndo = (overlay, key) => corrCovered(overlay, 'Putting it back as it was', (c) => corrUndoWork(overlay, key, c));
+async function corrPutInWork(overlay, key, data, c) {
+  await c.step(0, 1, 'Finding their places…');
   try { if (chapterStudy.view === 'summary') { captureChapterStudySummary(overlay); await saveChapterStudySummary(overlay); } } catch (_) {}
   await flushStructureAnalysis(overlay);
   const p = corr.plan(await rcStudyBoxes(overlay, { words: true }), data.fixes, data.label);
   const did = [];
   let left = 0;
-  for (const c of p.changes) {
+  const steps = p.changes.length + 2; // the General Note and Check too
+  for (const [i, x] of p.changes.entries()) {
     if (!chapterStudy || chapterStudyUserKey() !== key) return; // gone to another chapter: stop there
-    if (await studySetBox(overlay, c.b, c.now)) did.push({ where: c.b.where, was: c.was, now: c.now }); else left++;
+    await c.step(i, steps, 'Box ' + (i + 1) + ' of ' + p.changes.length);
+    if (await studySetBox(overlay, x.b, x.now, true)) did.push({ where: x.b.where, was: x.was, now: x.now }); else left++;
   }
+  await c.step(steps - 2, steps, 'Updating your General Note…');
   let noteWas = '';
   const noted = await corrNote(key, (t) => { noteWas = t; return corr.correct(t, data.fixes, data.label).now; }).catch((err) => { console.error(err); return null; });
   overlay._corrDone = { key, did, noteWas, say: (left ? '⚠ ' + did.length + ' boxes corrected; ' + left + ' could not be changed.' : '✓ All ' + p.used.size + ' corrections are in.') + (noted ? ' Your General Note is up to date.' : noted === null ? ' Your General Note could not be saved: tap Update note.' : '') };
+  await c.step(steps - 1, steps, 'Checking your writing…');
   await rcCheckStudy(overlay).catch(() => {}); // Check shows how it stands now
+  await c.step(steps, steps, 'Done');
   renderStudySteps(overlay);
 }
-async function corrUndo(overlay, key) {
+async function corrUndoWork(overlay, key, c) {
   const d = overlay._corrDone;
   if (!d) return;
   await flushStructureAnalysis(overlay);
   let kept = 0;
-  for (const x of d.did) {
+  for (const [i, x] of d.did.entries()) {
+    await c.step(i, d.did.length + 1, 'Box ' + (i + 1) + ' of ' + d.did.length);
     const b = (await rcStudyBoxes(overlay, { words: true })).find((y) => y.where === x.where && y.text === x.now);
-    if (!b || !(await studySetBox(overlay, b, x.was))) kept++;
+    if (!b || !(await studySetBox(overlay, b, x.was, true))) kept++;
   }
+  await c.step(d.did.length, d.did.length + 1, 'Putting your General Note back…');
   await corrNote(key, (t) => d.noteWas || t);
   overlay._corrDone = null;
   showAppStatus(kept ? kept + ' box' + (kept === 1 ? ' was' : 'es were') + ' changed since, and left as ' + (kept === 1 ? 'it is.' : 'they are.') : 'Put back as it was.', kept ? 'todo' : 'ok');
