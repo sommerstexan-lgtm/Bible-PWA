@@ -1,3 +1,9 @@
+## New in 8.43.10 — Back survives an update
+
+- **Back is kept** when the app updates, is refreshed or is closed. It used to be emptied every time.
+- **Back knows your study screens.** If Word study, Shape or Chapter study was open when the app closed, Back reads “← Back · Word study · year”. One tap reopens it at that word, in the note you were writing. Nothing opens by itself.
+- **Back is at the top of the sidebar** whenever there is somewhere to go back to. It was inside the closed Go group.
+
 ## New in 8.43.9 — “Gen. 1:14” is Genesis, not Ezra
 
 - **Shortened book names are read.** An Easton’s entry in an Ezra 6 study said “(Gen. 1:14; 5:3)”, and the app warned “There is no Ezra 1:14”. Only full names (Genesis 1:14) were known, so 1:14 was taken as Ezra’s. Now Gen., 1 Chr., Matt., Ps. and the rest are read as their books, and “1 Macc. 2:4” or “Enoch 1:9” is no longer taken as a verse of the book you are studying.

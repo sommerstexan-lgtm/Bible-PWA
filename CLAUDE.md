@@ -94,3 +94,9 @@ textarea)` gives them (a section, part, pair, or a key word's section note). Ren
 "v2" (always "Ezra 5:2"), and a meaning in ‘single quotes’ (double quotes are read as quoting the KJV).
 Check your writing gets the same scope (`rcCtxFor`, `rcCheckStudy`) and flags an old whole-chapter
 sentence with a fix. Guarded by checks/writing-check.mjs (part 3) and write-handoff-browser.js (6, 6b, 8, 9).
+
+## Back
+
+The Back steps (`navStack`) are kept on the device by back-place.js, with the study screen that is open
+(`backStudyNow`), so a restart never loses the way back. A new study screen must be added to `backStudyNow`
+and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/back-browser.js.

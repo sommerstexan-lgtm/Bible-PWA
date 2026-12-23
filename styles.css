@@ -7416,3 +7416,7 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 .kvc-file { display: inline-flex; align-items: center; padding: 0 0.9rem; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .kvc-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .kvc-file:focus-within { outline: 2px solid var(--accent); }
+
+/* v8.43.10: Back, at the top of the sidebar, while there is somewhere to go back to */
+.study-sidebar .sb-back-top { display: block; width: 100%; text-align: left; margin: 0 0 0.6rem; padding: 0.55rem 0.65rem; min-height: 44px; border-radius: 8px; border: 1px solid var(--accent); background: rgba(79,195,247,0.14); color: var(--text); font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.study-sidebar .sb-back-top[hidden] { display: none !important; }

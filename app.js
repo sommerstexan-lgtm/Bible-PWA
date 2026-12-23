@@ -22,6 +22,7 @@ import { shapeOf, splitOutlineNotes, parseStudyNotes, echoWords, sharedPhrases, 
 import { createFocusedSearch } from './focused-search.js';
 import * as hl from './search-highlight.js';
 import * as rc from './ref-check.js';
+import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wsx from './word-strip.js';
@@ -33,7 +34,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.9';
+const APP_VERSION = '8.43.10';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1453,6 +1454,7 @@ async function init() {
   bootStep(placeName ? 'Opening ' + placeName + ', where you left off…' : 'Opening the reader…');
   bootCover();
   try { bkStart(); } catch (_) {}
+  backStart(); // v8.43.10: before the shell is drawn, so Back is there from the start
   renderShell();
   setupVerseNavDelegation();
   if (currentBookId) {
@@ -1930,6 +1932,7 @@ function sidebarHtml() {
     sbClockHtml() +
     '<div class="sb-find"><input type="search" id="sb-find" class="sb-find-input" placeholder="Find a tool  ( / )" autocomplete="off" spellcheck="false" aria-label="Find a tool"></div>' +
     '<div id="sb-results" class="sb-results" hidden></div>' +
+    '<button type="button" class="sb-tool sb-back-top" data-sb="back" id="sb-back-top" hidden>← Back</button>' +
     '<div id="sb-top"></div>' +
     '<div id="sb-groups">' + groups + '</div>';
 }
@@ -3565,6 +3568,7 @@ function hideChrome() {
 async function goNavBack() {
   if (!navStack.length) return;
   const prev = navStack.pop();
+  if (prev.study) { await backToStudy(prev); return; }
   const reopenTheme = !!prev.reopenTheme;
   const reopenXrefKey = prev.reopenXref && prev.verseKey ? prev.verseKey : null;
   updateNavBackButton();
@@ -3592,11 +3596,76 @@ function updateNavBackButton() {
   } else {
     btn.hidden = true;
   }
-  const sbBack = document.getElementById('sb-back');
-  if (sbBack) {
+  ['sb-back', 'sb-back-top'].forEach((id) => {
+    const sbBack = document.getElementById(id);
+    if (!sbBack) return;
     sbBack.hidden = !navStack.length;
     sbBack.textContent = btn.hidden ? '← Back' : btn.textContent;
+  });
+  backKeep();
+}
+
+// ---------- v8.43.10: Back survives a restart, and knows the study screens (back-place.js) ----------
+let backReady = false; // nothing is written before what was kept has been read
+/** The study screen open now, as a Back step: the one in front, else one that is minimized or set aside. */
+function backStudyNow() {
+  const seen = [];
+  document.querySelectorAll('body > .overlay').forEach((o) => {
+    const kind = o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
+    if (kind) seen.push({ o, kind, shown: o.getClientRects().length > 0 && !o.classList.contains('is-minimized') });
+  });
+  const it = seen.filter((x) => x.shown).pop() || seen.pop();
+  if (!it) return null;
+  const [bookId, chapter] = it.kind === 'study' ? [chapterStudy.bookId, chapterStudy.chapter] : String(it.o._key || it.o.dataset.glKey).split('.');
+  const study = { kind: it.kind };
+  if (it.kind === 'study') study.view = chapterStudy.view || 'verses';
+  if (it.kind === 'words') {
+    const ed = it.o.querySelector('.wsg-ed-body');
+    const row = ed && ed.closest('.wsg-word');
+    if (row) {
+      study.id = row.dataset.id;
+      study.word = (row.querySelector('.wsg-text') || row).textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
+      const ta = glLastBox && glLastBox.ta;
+      if (ta && row.contains(ta) && ta.matches('.ws-ed-why')) study.field = ta.dataset.f || '';
+    }
   }
+  return bp.studyStep(bookId, chapter, study);
+}
+function backKeep() {
+  if (!backReady) return;
+  try {
+    const open = backStudyNow();
+    // You are back on that screen by another way: the step to it is used up.
+    if (bp.atTop(navStack, open)) { navStack.pop(); updateNavBackButton(); return; }
+    bp.saveBack(navStack, open);
+  } catch (err) { console.error('Back:', err); }
+}
+function backStart() {
+  if (backReady) return;
+  try { navStack = bp.loadBack().filter((x) => books.some((b) => b.id === x.bookId)); } catch (err) { console.error('Back:', err); }
+  backReady = true;
+  // Written as the page is left or hidden, and every few seconds in case the browser is closed at once.
+  window.addEventListener('pagehide', backKeep);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') backKeep(); });
+  setInterval(backKeep, 3000);
+}
+async function backToStudy(step) {
+  const s = step.study;
+  const ch = Number(step.chapter);
+  if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
+  // Not moved (you chose to stay): the step is kept.
+  if (currentBookId !== step.bookId || Number(currentChapter) !== ch) { navStack.push(step); updateNavBackButton(); return; }
+  const cs = await ensureChapterStudyFor(step.bookId, ch);
+  if (!cs) { navStack.push(step); updateNavBackButton(); showAppStatus('Chapter study did not open. Tap Back to try again.', 'fail'); return; }
+  if (s.kind === 'words') {
+    await openWordStudyGuide(cs, s.id ? { id: s.id, label: s.field || '', why: s.field === '' } : {});
+  } else if (s.kind === 'shape') {
+    await openStructureShape(books.find((b) => b.id === step.bookId), ch, { studyOverlay: cs });
+  } else {
+    if (!chapterStudyIsFront()) document.body.appendChild(cs);
+    if (s.view && chapterStudy.view !== s.view) await switchChapterStudyView(cs, s.view);
+  }
+  updateNavBackButton();
 }
 
 function persistAnchor() {
@@ -15342,8 +15411,9 @@ async function openCrossRefs(key) {
   const backBtn = $('#xref-back', overlay);
   if (backBtn) {
     backBtn.onclick = async () => {
-      const prev = navStack.pop();
       closeOverlay(overlay);
+      if (navStack.length && navStack[navStack.length - 1].study) { await goNavBack(); return; }
+      const prev = navStack.pop();
       if (prev) await renderChapter(prev.bookId, prev.chapter);
     };
   }
