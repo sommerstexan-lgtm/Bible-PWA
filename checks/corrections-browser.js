@@ -1,0 +1,100 @@
+// Check: corrections sent for a chapter (v8.46.0, corrections.js).
+//  1. Offered in Chapter study, every one found in the writing. 2. One tap: all in their boxes, nothing else
+//     changed, the General Note up to date. 3. Not offered again. 4. A whole document is corrected in place; Undo.
+//
+// Needs Playwright with Chromium. Run:  node checks/corrections-browser.js   (exit code 1 when wrong)
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const bad = [];
+const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
+let chromium;
+try { ({ chromium } = require('playwright')); } catch (_) {
+  console.log('skipped: Playwright is not installed (npm i playwright && npx playwright install chromium)');
+  process.exit(process.env.CI ? 1 : 0);
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((req, res) => {
+  const p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+  const f = path.join(root, p === '/' ? 'index.html' : p);
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const U = 'http://127.0.0.1:' + server.address().port + '/index.html';
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('kjv-backup-kvcheck', 'off'); } catch (_) {} }); // its own check: keyverse-browser.js
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    const until = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await p.evaluate(fn).catch(() => false)) return true; await p.waitForTimeout(200); } return false; };
+    await p.goto(U); await p.waitForTimeout(2000);
+    const load = p.locator('text=Load missing books');
+    if (await load.count()) await load.first().click();
+    await until(async () => { const st = await import('/storage.js'); const b = await st.getBook('ezr'); return !!(b && b.chapters && b.chapters.length > 3); }, 90000);
+    const F = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ezra-4-structure.json'), 'utf8'));
+    await p.evaluate(async (F) => {
+      const st = await import('/storage.js');
+      for (const k of ['ezr.6']) { await st.saveLiteraryStructure(k, F.outlineText, F.structure); await st.setKeyWords(k, F.wordStudy.map((w) => Object.assign({}, w, { ck: k }))); }
+      await st.saveLastPosition({ bookId: 'ezr', chapter: 6 });
+    }, F);
+
+    const start = async () => { await p.goto(U); await until(() => !document.getElementById('boot') && !!document.getElementById('sb-back-top'), 30000); await p.waitForTimeout(500); };
+    const tap = (a) => p.evaluate((a) => document.querySelector('.sb-tool[data-sb="' + a + '"]:not([hidden])').click(), a);
+    for (let i = 0; i < 4; i++) { // the first load of the books saves its own place: set it until it holds
+      await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 6 }); });
+      await start();
+      if (await p.evaluate(() => /Ezra 6$/.test(document.getElementById('header-title').textContent.trim()))) break;
+    }
+    // The words each correction looks for, spread over the boxes and a word's note, as its owner wrote them.
+    const L = JSON.parse(fs.readFileSync(path.join(root, 'studies', 'fixes', 'ezra-6.json'), 'utf8'));
+    const inBox = L.fixes.filter((f) => !f.note);
+    await p.evaluate(async (finds) => { const st = await import('/storage.js');
+      const r = await st.getLiteraryStructureUser('ezr.6'); const s = r.structure; const W = 'Here are some words of my own. ';
+      s.elements.forEach((e, i) => { e.answers = [finds.filter((f, k) => k % s.elements.length === i && k < 12).map((f) => W + f).join('\n'), '', '', '', '']; });
+      await st.saveLiteraryStructure('ezr.6', r.outlineText, s);
+      const kw = (await st.getKeyWords('ezr.6')).slice(0, 1); kw[0].why = W + finds.slice(12).join('\n'); kw[0].whyBy = {}; await st.setKeyWords('ezr.6', kw); }, inBox.map((f) => f.find));
+    const saved = () => p.evaluate(async () => { const st = await import('/storage.js'); const s = (await st.getLiteraryStructureUser('ezr.6')).structure;
+      return { boxes: s.elements.map((e) => e.answers[0]).concat((await st.getKeyWords('ezr.6')).map((k) => k.why || Object.values(k.whyBy || {}).join('\n'))).join('\n¦\n'), notes: (await st.getAllGeneralNotes()).filter((n) => /Ezra 6/.test(n.title)).map((n) => n.text) }; });
+    const bar = () => p.evaluate(() => { const b = document.querySelector('#cs-steps .corr'); return b ? b.innerText : ''; });
+    await start(); await tap('chapter-study');
+    check(await until(() => !!document.querySelector('.corr-go'), 20000), '1: the corrections are not offered');
+    const before = await saved();
+    check(new RegExp('^📝 ' + inBox.length + ' corrections').test(await bar()), '1: not every correction was found in the writing: ' + await bar() + ', of ' + inBox.length);
+    // A General Note already wrapped up, made from the boxes
+    await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveGeneralNote({ title: 'Ezra 6 — God Controls All', category: 'Chapter overviews', text: 'My own line stays.\n\n———— Study notes from Chapter study, wrapped up Dec 23, 2026 ————\n\nold text' }); });
+    if (process.env.SHOTS) for (const [n, w] of [['phone', 390], ['pc', 1366]]) { await p.setViewportSize({ width: w, height: 768 }); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/corr-' + n + '.png' }); }
+    // 2: one tap
+    await p.evaluate(() => document.querySelector('.corr-go').click());
+    check(await until(() => !!document.querySelector('.corr-done'), 60000), '2: it did not finish: ' + await bar());
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/corr-done.png' });
+    const now = await saved();
+    check(/All \d+ corrections are in/.test(await bar()) && /General Note is up to date/.test(await bar()), '2: it says: ' + await bar());
+    inBox.forEach((f) => check(now.boxes.includes(f.text), '2: not in a box: ' + f.text.slice(0, 80)));
+    check((now.boxes.match(/Here are some words of my own\./g) || []).length === (before.boxes.match(/Here are some words of my own\./g) || []).length, '2: other words in the boxes were changed');
+    check(now.notes.length === 1 && /My own line stays\./.test(now.notes[0]) && !/old text/.test(now.notes[0]) && /he called on "the God that hath caused his name to dwell there"/.test(now.notes[0]), '2: the General Note is not up to date');
+    // 3: offered no more, also after a restart
+    await start(); await tap('chapter-study'); await until(() => !!document.getElementById('cs-check-btn'), 10000); await p.waitForTimeout(2500);
+    check(!(await bar()), '3: offered again when all are in: ' + await bar());
+    // 4: Undo, and your own whole document as the note
+    await p.evaluate(async ([b, find]) => { const st = await import('/storage.js'); const r = await st.getLiteraryStructureUser('ezr.6'); const s = r.structure; b.split('\n¦\n').slice(0, s.elements.length).forEach((t, i) => { s.elements[i].answers[0] = t; }); await st.saveLiteraryStructure('ezr.6', r.outlineText, s);
+      const n = (await st.getAllGeneralNotes()).find((x) => /Ezra 6/.test(x.title)); await st.saveGeneralNote(Object.assign({}, n, { wholeDoc: '2026-12-23T00:00:00.000Z', text: 'My whole document.\n' + find + '\nThe end of it.' })); }, [before.boxes, inBox[0].find]);
+    await start(); await tap('chapter-study'); check(await until(() => !!document.querySelector('.corr-go'), 20000), '4: not offered');
+    const was = await saved();
+    await p.evaluate(() => document.querySelector('.corr-go').click()); check(await until(() => !!document.querySelector('.corr-undo'), 60000), '4: it did not finish');
+    let x = await saved(); check(x.notes[0].includes(inBox[0].text) && /My whole document\.[\s\S]*The end of it\./.test(x.notes[0]), '4: the whole document is not corrected in place: ' + x.notes[0].slice(0, 300));
+    await p.evaluate(() => document.querySelector('.corr-undo').click()); check(await until(() => !!document.querySelector('.corr-go'), 60000), '4: Undo did not finish');
+    x = await saved(); check(x.boxes === was.boxes && x.notes[0].includes(inBox[0].find), '4: Undo did not put it all back');
+    check(!errs.length, 'page errors: ' + errs.join(' | '));
+  } finally { await browser.close(); server.close(); }
+  if (bad.length) { console.log('Corrections:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
+  console.log('ok: corrections are offered in their chapter, one tap puts them all in and updates the General Note, and Undo puts it all back');
+})().catch((e) => { console.error(e); process.exit(1); });

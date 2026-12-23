@@ -1,3 +1,9 @@
+## New in 8.46.0 — Corrections put themselves in, with one tap
+
+- **When corrections have been sent for a chapter**, its Chapter study says so under the buttons: “📝 29 corrections for Ezra 6 are ready.” **✓ Put them all in** changes every box they belong to and brings the General Note up to date. **Undo** puts everything back. Nothing changes before you tap, and it is only shown while your own writing still has the words they correct.
+- **Ezra 6 corrections** added.
+- **The center keeps its verse in the General Note.** It could say only “Ezra 6:14 (quoted above)”.
+
 ## New in 8.45.2 — Read both verses before you choose
 
 - **Check your writing shows the verses** with every warning about a verse: the one you named, and each one the words are really in, in full, with those words marked. Each **✓ Use …** button is beside its verse.

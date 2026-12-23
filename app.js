@@ -29,6 +29,7 @@ import * as wd from './whole-note.js';
 import { quoteSlips, unsupported } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import * as proof from './verse-proof.js';
+import * as corr from './corrections.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -38,7 +39,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.45.2';
+const APP_VERSION = '8.46.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27217,6 +27218,7 @@ function wrapDedupe(blocks) {
   const seen = new Set();
   const norm = (x) => String(x).toLowerCase().replace(/^\s*[a-z][a-z’' ]{0,30} — /, '').replace(/\b(?:[1-3]\s)?[a-z]+\s\d+\s*:\s*\d+[a-d]?\b/g, ' ').replace(/[^a-z]+/g, ' ').trim();
   return blocks.map((bl) => {
+    if (/^Back to the center/.test(String(bl.heading || ''))) return bl; // v8.46.0: the center keeps its verse, not "(quoted above)"
     const lines = String(bl.body || '').split('\n').map((line) => {
       if (!line.trim()) return line;
       const sents = line.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [line];
@@ -31781,6 +31783,65 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t && t.matches && t.matches('textarea.cs-struct-answer, textarea.cs-answer')) gdcRefreshSoon();
 }, true);
+// v8.46.0: corrections sent for this chapter (corrections.js): a bar under the tiles, only while your own
+// writing still has words they correct. One tap puts them in every box and brings the General Note up to
+// date; Undo puts everything back. Nothing is changed before the tap.
+async function corrPaint(overlay, box, boxes, key, tok) {
+  const done = overlay._corrDone && overlay._corrDone.key === key ? overlay._corrDone : null;
+  const data = done ? null : await corr.listFor(key);
+  if (overlay._gdcTok !== tok || !box.isConnected || !chapterStudy || chapterStudyUserKey() !== key) return;
+  const p = data ? corr.plan(boxes, data.fixes, data.label) : null;
+  if (!done && !(p && p.changes.length)) return;
+  const bar = document.createElement('div');
+  bar.className = 'corr' + (done ? ' corr-done' : '');
+  const n = p ? p.used.size : 0, s = (x) => x + ' correction' + (x === 1 ? '' : 's');
+  bar.innerHTML = done ? '<span class="corr-t">' + escapeHtml(done.say) + '</span><button type="button" class="corr-undo">↶ Undo</button>'
+    : '<span class="corr-t">📝 <b>' + s(n) + '</b> for ' + escapeHtml(data.label) + ' ' + (n === 1 ? 'is' : 'are') + ' ready.</span><button type="button" class="corr-go">✓ Put ' + (n === 1 ? 'it' : 'them all') + ' in</button>';
+  box.appendChild(bar);
+  const go = bar.querySelector('.corr-go'), un = bar.querySelector('.corr-undo');
+  if (go) go.onclick = () => { go.disabled = true; go.textContent = 'Putting them in…'; corrPutIn(overlay, key, data).catch((err) => { console.error(err); showAppStatus('Not everything could be put in. Nothing else was changed.', 'fail'); renderStudySteps(overlay); }); };
+  if (un) un.onclick = () => { un.disabled = true; corrUndo(overlay, key).catch((err) => { console.error(err); showAppStatus('Could not put it all back.', 'fail'); renderStudySteps(overlay); }); };
+}
+// The General Note after the boxes changed: made from them again, or your own whole document corrected (what was there is in Versions).
+async function corrNote(key, change) {
+  const book = chapterStudyBook(), chapter = Number(chapterStudy.chapter);
+  if (!book || chapterStudyUserKey() !== key) return false;
+  const n = await wrapExistingNote(book, chapter);
+  if (!n || !(n.wholeDoc || String(n.text || '').includes(WRAP_HEAD))) return false; // never wrapped up: that is yours to do
+  const point = tpData(studyEnsureDraft(chapterStudyOverlayEl()) || {}).point || '';
+  await wrapSaveGeneralNote(book, chapter, point, n.wholeDoc ? { doc: change(n.text) } : {});
+  return true;
+}
+async function corrPutIn(overlay, key, data) {
+  try { if (chapterStudy.view === 'summary') { captureChapterStudySummary(overlay); await saveChapterStudySummary(overlay); } } catch (_) {}
+  await flushStructureAnalysis(overlay);
+  const p = corr.plan(await rcStudyBoxes(overlay, { words: true }), data.fixes, data.label);
+  const did = [];
+  let left = 0;
+  for (const c of p.changes) {
+    if (!chapterStudy || chapterStudyUserKey() !== key) return; // gone to another chapter: stop there
+    if (await studySetBox(overlay, c.b, c.now)) did.push({ where: c.b.where, was: c.was, now: c.now }); else left++;
+  }
+  let noteWas = '';
+  const noted = await corrNote(key, (t) => { noteWas = t; return corr.correct(t, data.fixes, data.label).now; }).catch((err) => { console.error(err); return null; });
+  overlay._corrDone = { key, did, noteWas, say: (left ? '⚠ ' + did.length + ' boxes corrected; ' + left + ' could not be changed.' : '✓ All ' + p.used.size + ' corrections are in.') + (noted ? ' Your General Note is up to date.' : noted === null ? ' Your General Note could not be saved: tap Update note.' : '') };
+  await rcCheckStudy(overlay).catch(() => {}); // Check shows how it stands now
+  renderStudySteps(overlay);
+}
+async function corrUndo(overlay, key) {
+  const d = overlay._corrDone;
+  if (!d) return;
+  await flushStructureAnalysis(overlay);
+  let kept = 0;
+  for (const x of d.did) {
+    const b = (await rcStudyBoxes(overlay, { words: true })).find((y) => y.where === x.where && y.text === x.now);
+    if (!b || !(await studySetBox(overlay, b, x.was))) kept++;
+  }
+  await corrNote(key, (t) => d.noteWas || t);
+  overlay._corrDone = null;
+  showAppStatus(kept ? kept + ' box' + (kept === 1 ? ' was' : 'es were') + ' changed since, and left as ' + (kept === 1 ? 'it is.' : 'they are.') : 'Put back as it was.', kept ? 'todo' : 'ok');
+  renderStudySteps(overlay);
+}
 // v8.45.1: ✏️ Start writing, on a chapter with nothing written: Still to write lists its boxes, the most
 // important first. With no outline yet there are none, so it starts at the outline.
 async function studyStartWriting(overlay) {
@@ -31880,6 +31941,7 @@ function renderStudySteps(overlay) {
         if (overlay._gdcTok !== tok || !chapterStudy || chapterStudyUserKey() !== key) return;
         overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes));
         show(overlay._chkLook);
+        corrPaint(overlay, box, boxes, key, tok).catch((err) => console.error('Corrections:', err));
       }).catch(() => {});
     }
     const csTp = box.querySelector('#cs-tp-btn');

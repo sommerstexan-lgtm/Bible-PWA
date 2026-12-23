@@ -6600,6 +6600,12 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
 .study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+/* v8.46.0: corrections waiting for this chapter: one line, one large button */
+.corr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.55rem; padding: 0.55rem 0.8rem; border: 2px solid #ffb300; border-radius: 10px; background: color-mix(in srgb, #ffb300 12%, var(--bg)); font-size: 1.15rem; }
+.corr-done { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 18%, var(--bg)); }
+.corr-t { flex: 1 1 14rem; }
+.study-steps .corr button { min-height: 50px; padding: 0.4rem 1.3rem; font-size: 1.15rem; font-weight: 700; border-radius: 10px; }
+.study-steps .corr .corr-go { background: #ffb300; color: #111; }
 /* v8.45.2: the verses behind a warning, large enough to read over */
 .vp { margin: 0.4rem 0 0.5rem; }
 .vp-h { margin: 0.5rem 0 0.25rem; font-weight: 700; }

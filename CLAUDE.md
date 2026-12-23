@@ -121,6 +121,13 @@ the fix's button beside its verse. A new warning that says a verse is wrong must
 quotation belongs to that one: a fix for another quotation adds its own (ref-check.js `taken`). Guarded by
 checks/writing-check.mjs (part 5) and checks/check-mark-browser.js (2).
 
+## Corrections sent for a chapter
+
+Never send the owner a list of things to copy, paste or change by hand. Put corrections in studies/fixes/<name>.json
+({ key, label, fixes: [{ find, text, note? }] }) and name it in studies/fixes/index.json: Chapter study offers them in one
+tap (corrections.js; `corrPutIn`), boxes and General Note together, with Undo. Check first that every `find` is in the
+owner's text, and that running the list twice changes nothing. Guarded by checks/corrections-browser.js.
+
 ## The ✓ on Check
 
 check-mark.js remembers each chapter's last check with a print of the words it read; the Check button in Chapter study's
