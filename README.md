@@ -1,3 +1,8 @@
+## New in 8.43.12 — + Collect is on every verse, and works for every note
+
+- **+ Collect** (gold) is beside **Tools** on every verse, always in sight. It was inside Tools.
+- **The gold 📋 tab puts verses into any note you write**, where your cursor was: Word study notes, the Teaching point, the one-box writer, the pair boxes and image notes were left out, and there it could only copy.
+
 ## New in 8.43.11 — A right quotation is not called wrong, and you have the last word
 
 - The app said “the temple of the Lord” is not in 1 Samuel 1:9, then listed 1 Samuel 1:9 among the places it is. The verse you name is now also read from the same text that finds where the words are, so a warning can no longer contradict itself.

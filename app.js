@@ -34,7 +34,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.11';
+const APP_VERSION = '8.43.12';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -12504,6 +12504,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       <div class="color-chips">${chips}</div>
       <div class="verse-status-row">
         <span class="verse-dots">${dots}</span>
+        ${bible.isOtherText(currentBookId) ? '' : collectBtnHtml(key, { cls: 'collect-verse' })}
         <button type="button" class="verse-tools-toggle" data-act="tools" data-key="${key}">${toolsOpen ? 'Hide tools' : 'Tools'}</button>
       </div>
       ${(verseNotesReturn && verseNotesReturn.focusKey === key) ? `<button type="button" class="notes-back-verse" data-act="notes-back" data-key="${key}">Back to notes · ${escapeHtml(verseNotesReturn.label || 'verse notes')}</button>` : ''}
@@ -12530,7 +12531,6 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
         <button type="button" data-act="note" data-key="${key}" class="${noteCls.trim()}">Note</button>
         <button type="button" data-act="xref" data-key="${key}" class="${xrefCls.trim()}">Cross-refs</button>
         <button type="button" data-act="chains" data-key="${key}" class="${chainCls.trim()}">Chains${chainCountMap[key] ? ' ' + chainCountMap[key] : ''}</button>
-        ${bible.isOtherText(currentBookId) ? '' : `<button type="button" class="collect-btn" data-key="${key}" title="Keep this verse to insert into a note">+ Collect</button>`}
         <button type="button" data-act="tkn" data-key="${key}">Then-Now</button>
         <button type="button" data-act="places" data-key="${key}">Places</button>
         <button type="button" data-act="show-map" data-key="${key}">Open map</button>
@@ -39911,17 +39911,33 @@ async function formatVersesForNote(keys, fmt) {
 
 // The note box you were writing in, and where its cursor was: Insert puts verses there.
 let collectTarget = null;   // { el, start, end }
+// v8.43.12: Word study's notes, the Teaching point, the one-box writer, the pair boxes and image notes were
+// left out, so there the gold tab could only copy. A new kind of writing box must be added here.
+const NOTE_BOXES = '.note-input, .cs-answer, .cs-note, .sn-answer, .cs-struct-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .img-card-text';
 function isNoteWritingBox(el) {
-  return !!(el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled &&
-    (el.classList.contains('note-input') || el.classList.contains('cs-answer') || el.classList.contains('cs-note') || el.classList.contains('sn-answer') || el.classList.contains('cs-struct-answer')));
+  return !!(el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && el.matches(NOTE_BOXES));
 }
 function rememberCollectTarget(el) {
   if (!isNoteWritingBox(el)) return;
-  collectTarget = { el, start: el.selectionStart || 0, end: el.selectionEnd || 0 };
+  collectTarget = { el, start: el.selectionStart || 0, end: el.selectionEnd || 0, sig: noteBoxSig(el) };
   refreshCollectChip();
 }
+// v8.43.12: which box it is, to know it again when its screen was drawn anew (Word study is, each time you
+// come back to it): the chapter, the word or section, and the question.
+function noteBoxSig(el) {
+  const ov = el.closest('.overlay');
+  const word = el.closest('.wsg-word');
+  const kind = NOTE_BOXES.split(', ').filter((c) => el.matches(c)).join('');
+  const at = ['f', 'kind', 'ei', 'k', 'part', 'pp', 'gi', 'pi', 'i', 'idx', 'key'].map((k) => el.dataset[k] || '').join('|');
+  const ch = (ov && (ov._key || ov.dataset.glKey)) || (chapterStudy ? chapterStudy.bookId + '.' + chapterStudy.chapter : '');
+  return [ch, word ? word.dataset.id : '', el.id, kind, at].join('#');
+}
 function liveCollectTarget() {
-  const t = collectTarget;
+  let t = collectTarget;
+  if (t && t.el && !t.el.isConnected && t.sig) {
+    const same = [...document.querySelectorAll('textarea')].filter((x) => x.offsetParent !== null && isNoteWritingBox(x) && noteBoxSig(x) === t.sig);
+    if (same.length === 1) t = collectTarget = { el: same[0], start: t.start, end: t.end, sig: t.sig };
+  }
   return t && t.el && t.el.isConnected && t.el.offsetParent !== null ? t : null;
 }
 function insertIntoNote(target, text) {
@@ -39937,7 +39953,7 @@ function insertIntoNote(target, text) {
   try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
   el.setRangeText(before + text + after, start, end, 'end');
   el.dispatchEvent(new Event('input', { bubbles: true }));   // drafts and autosave see it
-  collectTarget = { el, start: el.selectionStart, end: el.selectionEnd };
+  collectTarget = { el, start: el.selectionStart, end: el.selectionEnd, sig: noteBoxSig(el) };
 }
 
 function installCollectedVerses() {
@@ -40105,7 +40121,7 @@ function openCollectedVerses(opts = {}) {
     const listEl = $('#collect-list', overlay);
     $('#collect-count', overlay).textContent = list.length ? 'Collected (' + list.length + ') — untick any you do not want' : 'Collected';
     if (!list.length) {
-      listEl.innerHTML = '<p class="collect-empty">Nothing collected yet. Tap <b>+ Collect</b> on a verse (in a verse\'s Tools, or in Search results), or type a reference above.</p>';
+      listEl.innerHTML = '<p class="collect-empty">Nothing collected yet. Tap <b>+ Collect</b> on a verse (beside its Tools, or in Search results), or type a reference above.</p>';
       $('#collect-actions', overlay).innerHTML = '';
       return;
     }
