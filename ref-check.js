@@ -290,9 +290,14 @@ export async function checkText(text, ctx) {
       if (!keys.length && !by) continue; // found nowhere: your own wording in quotes
       const r = by || here[0];
       const short = q.text.length > 40 ? q.text.slice(0, 38).replace(/\s+\S*$/, '') + '…' : q.text;
-      issues.push({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r), at: q.start, keys,
+      // v8.45.2: two quotes, one verse: “A” (Ezra 6:9), “B”. The verse written after “A” is A's: to use it for B
+      // too undid A's own fix. B gets its own verse, added after it.
+      const own = besideAfter(t.slice(q.end, r.start)) && r.start >= q.end;
+      const taken = !own && quotesIn(t, sn.start, sn.end).some((x) => x.start !== q.start && r.start >= x.end && besideAfter(t.slice(x.end, r.start)));
+      const add = taken || against.length > 1;
+      issues.push({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r), at: q.start, keys, find: q.parts, named: [...new Set(against.flatMap((x) => x.keys))], span: add ? [q.start, q.end] : null,
         msg: '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote.'),
-        fixes: against.length === 1 ? fixesFor(r, keys) : [] });
+        fixes: !add ? fixesFor(r, keys) : keys.slice(0, 4).map((k) => ({ label: 'Add ' + vref(k) + ' after it', start: q.end, end: q.end, raw: '', with: ' (' + vref(k) + ')', key: k })) });
     }
     // A number written right beside a verse (5,400 (Ezra 1:11)), as the KJV writes it in words
     if (typeof ctx.numberHits === 'function') {
@@ -308,7 +313,7 @@ export async function checkText(text, ctx) {
         if (vs.some((x) => inRef(by, x.k) && hit(x.tx).length)) continue;
         const keys = sortHere(vs.filter((x) => hit(x.tx).length).map((x) => x.k));
         if (!keys.length || keys.length > 8) continue;
-        issues.push({ kind: 'number', severity: 'error', refIdx: refs.indexOf(by), at, keys,
+        issues.push({ kind: 'number', severity: 'error', refIdx: refs.indexOf(by), at, keys, number: m[1], named: by.keys,
           msg: m[1] + ' is not in ' + by.label + '. It is in ' + listRefs(keys) + '.', fixes: fixesFor(by, keys) });
       }
     }
@@ -344,7 +349,7 @@ export async function checkText(text, ctx) {
       keys = sortHere(vs.filter((x) => x.k.startsWith(pre) && qs.some((q) => q.parts.every((p) => x.n.includes(' ' + p + ' ')))).map((x) => x.k));
     }
     const raw = t.slice(start, end);
-    issues.push({ kind: 'chapter', severity: 'error', refIdx: -1, at: start, keys,
+    issues.push({ kind: 'chapter', severity: 'error', refIdx: -1, at: start, keys, find: qs.flatMap((q) => q.parts),
       msg: '“' + raw.trim() + '” has no verse number.' + (keys.length ? ' The words in quotes are in ' + listRefs(keys) + '.' : ' Which verse of ' + b.name + ' ' + ch + ' do you mean?'),
       fixes: keys.slice(0, 4).map((k) => ({ label: 'Use ' + vref(k), start, end, raw, with: vref(k), key: k })) });
   }

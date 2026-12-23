@@ -6600,6 +6600,16 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
 .study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+/* v8.45.2: the verses behind a warning, large enough to read over */
+.vp { margin: 0.4rem 0 0.5rem; }
+.vp-h { margin: 0.5rem 0 0.25rem; font-weight: 700; }
+.vp-no { color: #ffb74d; }
+.vp-yes { color: #7bd88f; }
+.vp-row { margin: 0 0 0.5rem; padding: 0.5rem 0.75rem; border-left: 4px solid #ffb74d; border-radius: 6px; background: var(--bg); }
+.vp-row.is-there { border-left-color: #7bd88f; }
+.vp-t { margin: 0; font-size: 1.15rem; line-height: 1.5; color: var(--text); }
+.vp-row button { width: auto; min-width: 0; min-height: 44px; margin: 0.5rem 0 0; padding: 0.3rem 1rem; font-size: 1rem; font-weight: 700; }
+.vp-more { margin: 0 0 0.4rem; color: var(--text-dim); }
 .rc-start p { margin: 0 0 1.2rem; }
 .rc-start { padding: 1.5rem 0.5rem; text-align: center; font-size: 1.25rem; line-height: 1.5; }
 .rc-start-go { min-height: 56px; width: auto; padding: 0.5rem 1.6rem; font-size: 1.25rem; font-weight: 700; }

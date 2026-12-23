@@ -126,5 +126,19 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];
   if (!s || /6:22/.test(s.to || '')) { bad++; console.log('QUOTES: a verse outside the box was offered: ' + JSON.stringify(s)); }
 }
+// 5. v8.45.2: several quotations after one verse: each fix keeps the ones before it, and all end right; the
+//    verse named and the verse with the words are given, the words marked in it.
+{
+  const { spansIn } = await import(path.join(dir, 'verse-proof.js'));
+  const c6 = Object.assign({}, ctx, { chapter: 6 });
+  let t = 'Darius made a decree; "Let the work of this house of God alone" (Ezra 6:9), "expenses be given", provide "burnt offerings... let it be given them day by day without fail".';
+  for (let n = 0; n < 5; n++) {
+    const q = (await rc.checkText(t, c6)).issues.filter((x) => x.kind === 'quote');
+    if (!q.length) break;
+    q.forEach((x) => { if (!x.named.length || !x.keys.every((k) => spansIn(map.get(k), x, bible.kjvNumberHits).length)) { bad++; console.log('VERSES: not both given, or the words not marked: ' + x.msg); } });
+    t = rc.applyFix(t, q[0].fixes[q[0].fixes.length - 1]);
+  }
+  if (!/alone" \(Ezra 6:7\), "expenses be given" \(Ezra 6:8\), .*fail" \(Ezra 6:9\)\.$/.test(t)) { bad++; console.log('VERSES: one fix undid another: ' + t); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

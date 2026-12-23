@@ -1,6 +1,7 @@
 // Check: the ✓ on Chapter study's Check button (v8.45.0, check-mark.js).
 //  1. Nothing written: ✏️ Start writing, to Still to write (or the outline when there is none), never a ✓. 2. Just before Wrap up; after a check it says how many are left, and every
 //     one can be settled. 3. All settled: ✓ Checked; ← Back ends in Chapter study.
+//  7. A wrong verse: it and the right one are shown to read, the fix beside its verse.
 //  4. Remembered over a restart; gone when a word is changed. 5. Each chapter has its own.
 //
 // Needs Playwright with Chromium. Run:  node checks/check-mark-browser.js   (exit code 1 when wrong)
@@ -126,6 +127,17 @@ const server = http.createServer((req, res) => {
     await p.evaluate(() => document.getElementById('cs-check-btn').click());
     check(await until(() => document.getElementById('cs-view-select').value === 'structure' && !document.querySelector('.stw-overlay'), 10000), '6: Start writing does not go to the outline');
     if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/mark-start-outline.png' }); }
+    // 7: the verse named and the verse with the words are both there to read, its button beside it
+    await write('They wrote to the king “in the days of Artaxerxes” (Ezra 4:9), as the enemies did before.', '');
+    await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 }); });
+    await start(); await tap('chapter-study'); await says(/^Check \|/, '7: before the check');
+    await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
+    const vp = await p.evaluate(() => { const o = document.querySelector('.rc-overlay'); const t = (q) => [...o.querySelectorAll(q)].map((x) => x.textContent); return { named: t('.vp-row.is-named .vp-t'), there: t('.vp-row.is-there .vp-t'), mark: t('.vp-row.is-there .rc-mark'), btn: t('.vp-row.is-there .rc-fix-here') }; });
+    check(vp.named.length === 1 && /^Ezra 4:9 Then wrote Rehum/.test(vp.named[0]), '7: the verse named is not shown: ' + JSON.stringify(vp));
+    check(/^Ezra 4:7 And in the days of Artaxerxes/.test(vp.there[0] || '') && vp.mark[0] === 'in the days of Artaxerxes' && /Use Ezra 4:7/.test(vp.btn[0] || ''), '7: the right verse is not shown, marked, with its button: ' + JSON.stringify(vp));
+    if (process.env.SHOTS) for (const [n, w] of [['phone', 390], ['pc', 1366]]) { await p.setViewportSize({ width: w, height: 768 }); await p.evaluate(() => document.querySelector('.rc-box').scrollIntoView()); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/proof-' + n + '.png' }); }
+    await p.evaluate(() => document.querySelector('.vp-row.is-there .rc-fix-here').click());
+    check(await until(() => !document.querySelector('.rc-overlay .vp'), 15000), '7: Use Ezra 4:7 did not settle it');
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The ✓ on Check:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

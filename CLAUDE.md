@@ -114,6 +114,13 @@ quote-check.js feeds ✓ Check writing and Check your writing: open quotation ma
 no verse, and a point with no scripture quoted (with a verse from the box's own section to add). Its fixes are
 guesses (`guess: true`): never put in by a "Fix all". Guarded by checks/writing-check.mjs (part 4).
 
+## The verses behind a warning
+
+verse-proof.js shows, in Check your writing, the verse named (`iss.named`) and the ones the words are in (`iss.keys`), with
+the fix's button beside its verse. A new warning that says a verse is wrong must give both. A verse written after one
+quotation belongs to that one: a fix for another quotation adds its own (ref-check.js `taken`). Guarded by
+checks/writing-check.mjs (part 5) and checks/check-mark-browser.js (2).
+
 ## The ✓ on Check
 
 check-mark.js remembers each chapter's last check with a print of the words it read; the Check button in Chapter study's

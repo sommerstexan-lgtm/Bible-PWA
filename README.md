@@ -1,3 +1,8 @@
+## New in 8.45.2 — Read both verses before you choose
+
+- **Check your writing shows the verses** with every warning about a verse: the one you named, and each one the words are really in, in full, with those words marked. Each **✓ Use …** button is beside its verse.
+- **Two quotations beside one verse no longer undo each other.** In “A” (Ezra 6:9), “B”, that verse belongs to A. The fix for B now adds its own verse after it, where it used to write over A’s.
+
 ## New in 8.45.1 — ✏️ Start writing
 
 - **A chapter with nothing written says ✏️ Start writing** where Check is, and takes you to a place to begin: Still to write, or the outline when the chapter has none yet. Once something is written it is Check again.

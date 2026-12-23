@@ -28,6 +28,7 @@ import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
 import { quoteSlips, unsupported } from './quote-check.js';
 import * as checkMark from './check-mark.js';
+import * as proof from './verse-proof.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -37,7 +38,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.45.1';
+const APP_VERSION = '8.45.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27681,6 +27682,7 @@ function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey()
 // v8.15.5: where an issue is in its box: [start, end], or null.
 function rcIssueSpan(b, iss) {
   if (!iss) return null;
+  if (iss.span) return iss.span; // the quotation that needs a verse of its own
   const f = (iss.fixes || []).find((x) => x.with != null && x.start != null && x.end != null);
   if (f && b.text.slice(f.start, f.end) === f.raw) return [f.start, f.end];
   const r = b.res && b.res.refs && b.res.refs[iss.refIdx];
@@ -27794,10 +27796,18 @@ async function rcOpenCheck(overlay, opts = {}) {
     if (kHere >= 0 && kOther < 0) return '<p class="rc-dup">' + say + ' Tap <b>Fix it in its box</b>, or ✍️ Put it in from 📝 Fixes.' + keep + '</p>' + both;
     return '<p class="rc-dup">' + say + ' <button type="button" class="rc-open-other" data-w="' + attrEsc(iss.other) + '">Go to ' + escapeHtml(iss.other) + '</button>' + keep + '</p>' + both;
   };
+  // v8.45.2: the verses behind each warning are shown with it: the one you named, and where the words are.
+  const vText = new Map();
+  for (const b of found) for (const iss of b.res.issues) { const v = proof.versesOf(iss); for (const k of v.named.concat(v.there)) if (!vText.has(k)) vText.set(k, await verseTextAny(k).catch(() => '')); }
+  if (!ov.isConnected) return;
+  const fixBtn = (bi, ii, fi, f) => '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>';
+  const proofOf = (iss, bi, ii) => proof.proofHtml(iss, { text: (k) => vText.get(k), ref: phRef, esc: escapeHtml, attr: attrEsc, numberHits: bible.kjvNumberHits, button: (fi) => fixBtn(bi, ii, fi, iss.fixes[fi]) });
+  const inProof = (iss, f) => !!f.key && proof.versesOf(iss).there.includes(f.key) && !!vText.get(f.key); // its button is beside its verse
   const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
     b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
       // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
-      ((iss.fixes || []).filter((f) => f.with != null).length ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null ? '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>' : '').join(' ') + '</p>' : '') +
+      proofOf(iss, bi, ii) +
+      ((iss.fixes || []).some((f) => f.with != null && !inProof(iss, f)) ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null && !inProof(iss, f) ? fixBtn(bi, ii, fi, f) : '').join(' ') + '</p>' : '') +
       ((iss.severity === 'error' || iss.kind === 'marks') && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ ' + (iss.kind === 'marks' ? 'Leave it as it is' : 'It is right') + '</button></p>' : '') +
       dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
