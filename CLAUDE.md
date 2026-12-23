@@ -113,3 +113,10 @@ Anything there that replaces the page asks first and can be undone. Guarded by c
 quote-check.js feeds ✓ Check writing and Check your writing: open quotation marks, KJV words with none, a quote with
 no verse, and a point with no scripture quoted (with a verse from the box's own section to add). Its fixes are
 guesses (`guess: true`): never put in by a "Fix all". Guarded by checks/writing-check.mjs (part 4).
+
+## The ✓ on Check
+
+check-mark.js remembers each chapter's last check with a print of the words it read; the Check button in Chapter study's
+row shows ✓ only while the writing is still those words and nothing at all is listed (errors and small things). Never show
+it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
+"It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.

@@ -6592,6 +6592,19 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
   .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix { order: 3; height: 46px; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
   .sd-wrap .sd-sub, .sd-fix .sd-sub { display: none; }
 }
+/* v8.45.0: Check, just before Wrap up: green with its ✓ when nothing is left, amber with how many when something is. */
+.sd-chk { --sd-c: #4fc3f7; }
+.study-steps .sd .sd-chk { flex: 1 1 0; width: auto; min-width: max-content; }
+.study-steps .sd .sd-chk.chk-ok { --sd-c: #2e8b57; border-color: var(--sd-c); background: color-mix(in srgb, var(--sd-c) 22%, var(--bg)); }
+.study-steps .sd .sd-chk.chk-todo { --sd-c: #ffb300; border-color: var(--sd-c); }
+.sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
+@media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
+@media (max-width: 1400px) { .sd-chk .sd-ico { display: none; } }
+@media (max-width: 760px) {
+  .study-steps .sd .sd-chk { order: 3; min-width: 0; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }
+  .sd-chk .sd-sub { display: none; }
+  .sd-chk .sd-lab { white-space: normal; font-size: 0.85rem; line-height: 1.1; }
+}
 /* v8.1.2: Key or just counted? — the question, then the two answers. */
 .wsr-intro { margin: 0 0 0.6rem; opacity: 1; }
 .wsr-intro p { margin: 0 0 0.35rem; }

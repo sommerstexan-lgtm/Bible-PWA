@@ -27,6 +27,7 @@ import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
 import { quoteSlips, unsupported } from './quote-check.js';
+import * as checkMark from './check-mark.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -36,7 +37,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.44.0';
+const APP_VERSION = '8.45.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27539,17 +27540,19 @@ async function rcCheckAll(text, ctx) {
     const right = rcRight(); // v8.43.11: what you said is right is not brought up again
     const c = ctx || rcCtx();
     quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: 'tip', refIdx: -1, at: x.start,
+      of: checkMark.print(text.slice(text.lastIndexOf('\n', x.start - 1) + 1).split('\n')[0].trim()), // the line it is about
       msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
       fixes: x.to == null ? [] : [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }] }));
     res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)));
     return res;
   }
-  catch (err) { console.error('Check writing:', err); return { refs: [], issues: [] }; }
+  catch (err) { console.error('Check writing:', err); return { refs: [], issues: [], failed: true }; }
 }
 // v8.43.11: every warning can be answered "It is right". You have the last word: that warning (the same
 // words, about the same verse) is not shown again, here or in Check your writing, which can bring them back.
 const RC_RIGHT_KEY = 'kjv-rc-right';
-const rcRightKey = (iss) => iss.kind + '|' + iss.msg;
+// v8.45.0: about quotation marks and scripture, the answer is for that line only: change it and it is looked at again.
+const rcRightKey = (iss) => iss.kind + '|' + (iss.of || iss.msg);
 function rcRight() { return new Set(sbGet(RC_RIGHT_KEY, [])); }
 function rcSayRight(iss) { const s = rcRight(); s.add(rcRightKey(iss)); sbSet(RC_RIGHT_KEY, [...s].slice(-500)); showAppStatus('Kept as you wrote it. This will not be asked again.', 'ok'); }
 const rcCanSayRight = (iss) => iss.kind !== 'dup' && !(iss.fixes || []).some((f) => f.ok);
@@ -27656,6 +27659,7 @@ async function rcStudyBoxes(overlay, opts) {
 let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
 async function rcCheckStudy(overlay) {
   // v8.14.0: key-word notes are read too, and the same words pasted into two boxes are found.
+  const key = chapterStudyUserKey(); // taken first: you may go to another chapter while it reads
   const boxes = await rcStudyBoxes(overlay, { words: true });
   const found = [];
   const res = [];
@@ -27663,14 +27667,17 @@ async function rcCheckStudy(overlay) {
   studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
     msg: dupMsg(d) }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
-  rcLast = { key: chapterStudyUserKey(), errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length };
+  rcLast = { key, errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length, failed: res.some((x) => x.failed) };
+  // v8.45.0: the ✓ on Chapter study's Check button. A check that could not finish is no check.
+  if (!rcLast.failed) checkMark.remember(key, boxes, rcLast.errors + rcLast.tips);
+  gdcRefreshSoon(200);
   return found;
 }
 function rcStatusText() {
   if (!rcLast || rcLast.key !== chapterStudyUserKey()) return 'lists what a reader would trip on, before it goes to your General Note';
   return (rcLast.errors ? rcLast.errors + ' to look at' : '✓ nothing found') + (rcLast.tips ? ' · ' + rcLast.tips + ' small thing' + (rcLast.tips === 1 ? '' : 's') + ' to tidy' : '');
 }
-function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey() && !rcLast.errors); }
+function rcStatusOk() { return !!(rcLast && rcLast.key === chapterStudyUserKey() && !rcLast.errors && !rcLast.failed); }
 // v8.15.5: where an issue is in its box: [start, end], or null.
 function rcIssueSpan(b, iss) {
   if (!iss) return null;
@@ -27784,7 +27791,7 @@ async function rcOpenCheck(overlay, opts = {}) {
     b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
       // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
       ((iss.fixes || []).filter((f) => f.with != null).length ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null ? '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>' : '').join(' ') + '</p>' : '') +
-      (iss.severity === 'error' && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ It is right</button></p>' : '') +
+      ((iss.severity === 'error' || iss.kind === 'marks') && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ ' + (iss.kind === 'marks' ? 'Leave it as it is' : 'It is right') + '</button></p>' : '') +
       dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
   // The small things with one sure fix: a short verse written out, spaces.
@@ -27792,7 +27799,8 @@ async function rcOpenCheck(overlay, opts = {}) {
   const nSure = all.reduce((n, b) => n + sureOf(b).length, 0);
   const nRefs = rcLast ? rcLast.boxes : 0;
   $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
-    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
+    (rcLast && rcLast.failed ? '<p class="rc-err-t">⚠ Some of your writing could not be read by the check. Close this and tap Check again.</p>' : '') +
+    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : rcLast && rcLast.failed ? '' : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: quotation marks, points with no scripture quoted, short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' +
       (nSure > 1 ? '<p class="rc-here"><button type="button" class="rc-all">✓ Fix all ' + nSure + ' in one tap</button> <span class="rc-all-t">Writes out every short verse (v4 → ' + escapeHtml((chapterStudyBook() || {}).name + ' ' + chapterStudy.chapter) + ':4) and takes out extra spaces.</span></p>' : '') +
       tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
@@ -31738,6 +31746,7 @@ const SD_ICON = {
   shape: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M7 9.5h10M10 14h4M7 18.5h10"/></svg>',
   ws: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5-14 5 14M5 14h6"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M21 12v7"/></svg>',
   stw: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9zM8.5 11h7M8.5 15h4.5"/></svg>',
+  chk: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>',
   tp: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
 };
 // Keep the Steps line and an open checklist current: typing in a box, word notes, Repeats.
@@ -31768,7 +31777,7 @@ function renderStudySteps(overlay) {
     (m.groups || []).forEach((g) => (g.items || []).forEach((it) => { all.push(it); (it.subs || []).forEach((x) => all.push(x)); }));
     const tally = (test) => { const xs = all.filter((it) => !it.optional && !/^step:/.test(String(it.id || '')) && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
     const isWords = (id) => /^words:|^step:words:/.test(id) || id === 'wsg' || id === 'sort' || id === 'lean-words';
-    // v8.23.0: Guided is gone. The row: Shape · Word study · Teaching point · Wrap up (· 📝 Fixes
+    // v8.23.0: Guided is gone. The row: Shape · Word study · Teaching point · Check · Wrap up (· 📝 Fixes
     // when a fixes list has come in), then Study time apart. No step counter, no "next" glow.
     const sub = (t, word) => (t.total ? (t.done === t.total ? '✓ ' + t.total + ' of ' + t.total + ' done' : t.done + ' of ' + t.total + ' ' + word) : '');
     const sx = liveStructDraft() || overlay._csStruct;
@@ -31793,6 +31802,8 @@ function renderStudySteps(overlay) {
       tile('ws', 'cs-ws-btn', 'Word study', sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: shared words, finding key words, your notes') +
       tile('stw', 'cs-stw-btn', 'Still to write', 'What is not written yet', 'Everything not written yet (word notes, Main points, In one sentence, the teaching point), most important first; Go takes you to its box') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
+      // v8.45.0: Check, the last thing before the General Note.
+      tile('chk', 'cs-check-btn', 'Check', '', 'Reads everything you wrote for this chapter: verses, quotations, names, sentences and spelling') +
       '<button type="button" class="sd-tile sd-wrap gdc-bar-wrap" title="' + (wrapped ? 'Save again to General Notes' : 'Save what you have written to General Notes and move on') + '">' +
         '<span class="sd-txt"><span class="sd-lab">' + (wrapped ? '✅ Update note' : '✅ Wrap up') + '</span><span class="sd-sub">' + (wrapped ? 'wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · save again' : 'save to General Notes') + '</span></span></button>' +
       (nFix ? '<button type="button" class="sd-tile sd-fix" id="cs-fixes-btn" title="The fixes list sent for this chapter"><span class="sd-txt"><span class="sd-lab">📝 Fixes</span><span class="sd-sub">' + nFix + ' in the list</span></span></button>' : '') +
@@ -31824,6 +31835,22 @@ function renderStudySteps(overlay) {
         if (!sb || n == null || overlay._gdcTok !== tok) return;
         sb.textContent = n ? n + ' left to write' : '✓ everything written';
         csStw.classList.toggle('stw-has', n > 0);
+      }).catch(() => {});
+    }
+    const csChk = box.querySelector('#cs-check-btn');
+    if (csChk) {
+      csChk.onclick = () => rcOpenCheck(overlay, { back: () => {}, backLabel: '← Back to Chapter study' });
+      const key = chapterStudyUserKey();
+      const show = (v) => {
+        csChk.querySelector('.sd-lab').textContent = v.label;
+        csChk.querySelector('.sd-sub').textContent = v.sub;
+        ['ok', 'todo'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
+      };
+      if (overlay._chkLook && overlay._chkLook.key === key) show(overlay._chkLook); // no flicker while you type
+      rcStudyBoxes(overlay, { words: true }).then((boxes) => {
+        if (overlay._gdcTok !== tok || !chapterStudy || chapterStudyUserKey() !== key) return;
+        overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes));
+        show(overlay._chkLook);
       }).catch(() => {});
     }
     const csTp = box.querySelector('#cs-tp-btn');

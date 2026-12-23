@@ -1,3 +1,10 @@
+## New in 8.45.0 — Check, with its ✓, just before Wrap up
+
+- **Check is in Chapter study’s row, right before ✅ Wrap up / Update note**: the last thing to do before the General Note. It opens Check your writing (still in the sidebar too).
+- **The button says where the chapter stands:** “Check” (not checked yet), “Check · 5 to fix”, or a green **✓ Checked** when everything you wrote was read and nothing is left.
+- **The ✓ goes away as soon as you change your writing**, and is remembered for each chapter, also in backups. A chapter with nothing written never gets one.
+- **✓ Leave it as it is** is now on the notes about quotation marks and scripture, so one you have decided on does not keep the chapter from its ✓. Change that line and it is looked at again.
+
 ## New in 8.44.0 — Paste a whole document, and a review of each note before you move on
 
 - **📄 Open the whole document** is at the top of Wrap up (✅ Update note). It is the whole General Note on one full page: paste a finished document over it, or write in it. A copied title line goes to the title by itself, and the chapter map stays in its place.
