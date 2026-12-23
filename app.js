@@ -27490,10 +27490,20 @@ async function rcCheck(text, ctx) {
 async function rcCheckAll(text, ctx) {
   try {
     const english = await loadEnglishWords();
-    return await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
+    const res = await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
+    const right = rcRight(); // v8.43.11: what you said is right is not brought up again
+    res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)));
+    return res;
   }
   catch (err) { console.error('Check writing:', err); return { refs: [], issues: [] }; }
 }
+// v8.43.11: every warning can be answered "It is right". You have the last word: that warning (the same
+// words, about the same verse) is not shown again, here or in Check your writing, which can bring them back.
+const RC_RIGHT_KEY = 'kjv-rc-right';
+const rcRightKey = (iss) => iss.kind + '|' + iss.msg;
+function rcRight() { return new Set(sbGet(RC_RIGHT_KEY, [])); }
+function rcSayRight(iss) { const s = rcRight(); s.add(rcRightKey(iss)); sbSet(RC_RIGHT_KEY, [...s].slice(-500)); showAppStatus('Kept as you wrote it. This will not be asked again.', 'ok'); }
+const rcCanSayRight = (iss) => iss.kind !== 'dup' && !(iss.fixes || []).some((f) => f.ok);
 // v8.12.1: every box you write in checks its verses the same way, not only the one-box writer.
 // Which book "1:5" or "v3" means: a General Note's own title (Ezra 1 …), else the chapter study
 // that is open, else the chapter you are reading.
@@ -27545,9 +27555,11 @@ async function rcPaintStrip(box, res, onFix) {
   // v8.20.1: tapping a fix does not take the cursor out of the box (see taPutFixes).
   box.onpointerdown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
   box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue rc-err"><p>⚠ ' + escapeHtml(iss.msg) + '</p>' +
-      (iss.fixes.length ? '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') + '</div>' : '') +
+      '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') +
+      (rcCanSayRight(iss) ? '<button type="button" class="rc-right" data-i="' + ii + '" title="Keep it as you wrote it, and do not ask again">✓ It is right</button>' : '') + '</div>' +
       (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
       '</div>').join('');
+  $$('.rc-right', box).forEach((b) => { b.onclick = () => { rcSayRight(errs[Number(b.dataset.i)]); onFix(null); }; });
   $$('.rc-fix', box).forEach((b) => {
     b.onclick = () => {
       const f = errs[Number(b.dataset.i)].fixes[Number(b.dataset.f)];
@@ -27708,6 +27720,7 @@ async function rcOpenCheck(overlay, opts = {}) {
     b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
       // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
       ((iss.fixes || []).filter((f) => f.with != null).length ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null ? '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>' : '').join(' ') + '</p>' : '') +
+      (iss.severity === 'error' && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ It is right</button></p>' : '') +
       dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
   const nRefs = rcLast ? rcLast.boxes : 0;
@@ -27715,6 +27728,12 @@ async function rcOpenCheck(overlay, opts = {}) {
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
     (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
   if (opts.back && $('.rc-back2', ov)) $('.rc-back2', ov).onclick = goBack;
+  $$('.rc-right', ov).forEach((btn) => { btn.onclick = () => { rcSayRight(all[Number(btn.dataset.b)].res.issues[Number(btn.dataset.i)]); again(); }; });
+  const nRight = rcRight().size;
+  if (nRight) {
+    $('.gdc-body', ov).insertAdjacentHTML('beforeend', '<p class="rc-here"><button type="button" class="rc-right-undo">Bring back the ' + nRight + ' you marked “It is right”</button></p>');
+    $('.rc-right-undo', ov).onclick = () => { sbSet(RC_RIGHT_KEY, []); again(); };
+  }
   $$('.rc-open', ov).forEach((btn) => {
     btn.onclick = async () => {
       const b = all[Number(btn.dataset.b)];

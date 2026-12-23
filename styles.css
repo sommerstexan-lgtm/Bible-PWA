@@ -6843,7 +6843,7 @@ body.narr-on .panel.shape-panel.shape-big, body.narr-on .panel.search-panel.focu
 .rc-err { border: 1px solid rgba(255,183,77,0.6); background: rgba(255,183,77,0.08); }
 .rc-tip { border: 1px dashed var(--border); color: var(--text-dim); }
 .rc-fixes { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.rc-fix { padding: 0.25rem 0.6rem; font-size: 0.9rem; font-weight: 600; }
+.rc-fix, .rc-right { padding: 0.25rem 0.6rem; font-size: 0.9rem; font-weight: 600; }
 .rc-sugg { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--text-dim); line-height: 1.4; }
 .rc-intro { color: var(--text-dim); margin: 0 0 0.6rem; }
 .rc-sec { margin: 0.6rem 0 0.3rem; font-size: 1rem; }

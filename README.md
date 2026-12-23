@@ -1,6 +1,7 @@
-## New in 8.43.11 — A right quotation is not called wrong
+## New in 8.43.11 — A right quotation is not called wrong, and you have the last word
 
-- The app said “the temple of the Lord” is not in 1 Samuel 1:9, then listed 1 Samuel 1:9 among the places it is. It looks in two copies of the KJV, the book loaded on your device and the app's own, and trusted only the first. A quotation (or number) that either copy has in the verse you named is now right.
+- The app said “the temple of the Lord” is not in 1 Samuel 1:9, then listed 1 Samuel 1:9 among the places it is. The verse you name is now also read from the same text that finds where the words are, so a warning can no longer contradict itself.
+- **✓ It is right** is on every warning under a box and in Check your writing (names and spellings had it already). Tap it and that warning goes and is not shown again; you no longer have to close Word study. Check your writing can bring them all back.
 
 ## New in 8.43.10 — Back survives an update
 

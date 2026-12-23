@@ -17,5 +17,6 @@ run node checks/sidebar-chapter-browser.js
 run node checks/keyverse-browser.js
 run node checks/boot-browser.js
 run node checks/back-browser.js
+run node checks/warning-browser.js
 if [ "$fail" = 1 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
 echo "all checks passed"
