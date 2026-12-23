@@ -7424,3 +7424,7 @@ body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 /* v8.43.12: + Collect on every verse, beside Tools */
 .verse-status-row .collect-verse { flex: 0 0 auto; margin-left: auto; min-height: 34px; padding: 0.2rem 0.85rem; border-radius: 999px; font-size: 0.95rem; }
 .verse-status-row .collect-verse + .verse-tools-toggle { margin-left: 0; }
+
+/* v8.43.13: Check your writing: fix all the small things at once */
+.rc-all { font-weight: 700; }
+.rc-all-t { color: var(--text-dim); font-size: 0.9rem; }

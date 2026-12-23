@@ -34,7 +34,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.12';
+const APP_VERSION = '8.43.13';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27572,7 +27572,10 @@ async function rcPaintStrip(box, res, onFix) {
 // Every box of the chapter study, with where it is and how Guided opens it.
 async function rcStudyBoxes(overlay, opts) {
   const out = [];
-  const s = liveStructDraft() || overlay._csStruct || null;
+  let s = liveStructDraft() || overlay._csStruct || null;
+  // v8.43.13: opened from the sidebar, Chapter study may still be loading: read what is saved, or the
+  // sections' boxes were skipped and "Nothing found" was said of a study that had not been read.
+  if (!s && chapterStudy) { const rec = await getStructureUserClean(chapterStudyUserKey()).catch(() => null); s = (rec && rec.structure) || null; }
   const add = (where, text, it) => { if (String(text || '').trim()) out.push({ where, text: String(text), it }); };
   if (s) {
     (s.elements || []).forEach((el, ei) => (el.answers || []).forEach((t, pi) => add(el.label + ' — ' + (SECT_NAMES[pi] || 'Answer'), t, { go: { kind: 'el', ei, pis: [pi], any: true } })));
@@ -27653,20 +27656,32 @@ function rcSelectInBox(b, iss) {
 // v8.37.8: opts.back / opts.backLabel: where you came from (Wrap up), kept through every fix,
 // shown at the top, and offered again once nothing is left to look at.
 async function rcOpenCheck(overlay, opts = {}) {
-  const again = () => rcOpenCheck(overlay, opts);
-  const toCheck = { back: again, backLabel: '← Back to Check your writing' };
-  document.querySelectorAll('.rc-overlay').forEach((o) => o.remove());
-  const ov = document.createElement('div');
+  // v8.43.13: a fix takes its line off the list and leaves the rest where it was: the same window, drawn
+  // again, with Small things still open. It used to start over, folded, at the top. opts._at: where you were.
+  const at = opts._at || null;
+  const placeNow = (b) => {
+    const bodyEl = $('.gdc-body', ov);
+    const i = b ? all.indexOf(b) : -1;
+    return { top: bodyEl ? bodyEl.scrollTop : 0, tips: !!$('.rc-tips[open]', ov), where: b ? b.where : '', next: all.slice(i + 1).map((x) => x.where) };
+  };
+  const again = (b) => { const p = Object.assign(placeNow(b), { ov }); $('.gdc-body', ov).inert = true; return rcOpenCheck(overlay, Object.assign({}, opts, { _at: p })); };
+  const toCheck = { back: () => rcOpenCheck(overlay, Object.assign({}, opts, { _at: leftAt })), backLabel: '← Back to Check your writing' };
+  let leftAt = null; // where the list was when you went to a box
+  const same = at && at.ov && at.ov.isConnected ? at.ov : null;
+  document.querySelectorAll('.rc-overlay').forEach((o) => { if (o !== same) o.remove(); });
+  const ov = same || document.createElement('div');
+  if (!same) {
   ov.className = 'overlay center rc-overlay';
   ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check your writing</h2>' +
     (opts.back ? '<button type="button" class="win-back rc-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"><p class="rc-busy">Checking every box of ' + escapeHtml(chapterStudyTitle().trim()) + '…</p></div></div>';
   document.body.appendChild(ov);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) ov.remove(); });
+  }
   const close = () => ov.remove();
   $('.gdc-close', ov).onclick = close;
   const goBack = () => { close(); opts.back(); };
   if (opts.back) $('.rc-back', ov).onclick = goBack;
-  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
   const found = await rcCheckStudy(overlay);
   if (!ov.isConnected) return;
   const errs = found.filter((b) => b.res.issues.some((x) => x.severity === 'error'));
@@ -27723,12 +27738,59 @@ async function rcOpenCheck(overlay, opts = {}) {
       (iss.severity === 'error' && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ It is right</button></p>' : '') +
       dupHtml(b, iss)).join('') + '</div>';
   const all = errs.concat(tips);
+  // The small things with one sure fix: a short verse written out, spaces.
+  const sureOf = (b) => b.res.issues.filter((x) => x.severity !== 'error' && x.fixes.length && x.fixes[0].with != null && (x.kind === 'short' || (x.kind === 'writing' && !String(x.fixes[0].raw).trim() && !String(x.fixes[0].with).trim()))).map((x) => x.fixes[0]);
+  const nSure = all.reduce((n, b) => n + sureOf(b).length, 0);
   const nRefs = rcLast ? rcLast.boxes : 0;
   $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
     (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
-    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' + tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' +
+      (nSure > 1 ? '<p class="rc-here"><button type="button" class="rc-all">✓ Fix all ' + nSure + ' in one tap</button> <span class="rc-all-t">Writes out every short verse (v4 → ' + escapeHtml((chapterStudyBook() || {}).name + ' ' + chapterStudy.chapter) + ':4) and takes out extra spaces.</span></p>' : '') +
+      tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+  const bodyEl = $('.gdc-body', ov);
+  bodyEl.inert = false;
+  if (ov._undo) {
+    const u = ov._undo;
+    ov._undo = null;
+    bodyEl.insertAdjacentHTML('afterbegin', '<p class="rc-here rc-undo-line">✓ Fixed ' + u.n + ' small things in ' + u.boxes.length + ' box' + (u.boxes.length === 1 ? '' : 'es') + '. <button type="button" class="rc-undo-all">Undo</button></p>');
+    $('.rc-undo-all', ov).onclick = async () => {
+      bodyEl.inert = true;
+      const cur = await rcStudyBoxes(overlay, { words: true }).catch(() => []);
+      let kept = 0;
+      for (const x of u.boxes) { const c = cur.find((y) => y.where === x.b.where && y.text === x.now); if (!c || !(await studySetBox(overlay, c, x.was))) kept++; }
+      showAppStatus(kept ? kept + ' box' + (kept === 1 ? ' was' : 'es were') + ' changed since, and left as ' + (kept === 1 ? 'it is.' : 'they are.') : 'Put back as it was.', kept ? 'todo' : 'ok');
+      again();
+    };
+  }
+  if (at) {
+    const tipsEl = $('.rc-tips', ov);
+    if (tipsEl && at.tips) tipsEl.open = true;
+    bodyEl.scrollTop = at.top;
+    // The box you were in is done and gone: the next one, from its start.
+    if (at.where && !all.some((b) => b.where === at.where)) {
+      const nx = (at.next || []).map((w) => all.findIndex((b) => b.where === w)).find((i) => i >= 0);
+      const el = nx != null ? ov.querySelector('.rc-open[data-b="' + nx + '"]') : null;
+      const box = el && el.closest('.rc-box');
+      if (box) { const d = box.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top; if (d < 0 || d > bodyEl.clientHeight - 80) bodyEl.scrollTop += d - 8; }
+    }
+  }
+  const allBtn = $('.rc-all', ov);
+  if (allBtn) allBtn.onclick = async () => {
+    bodyEl.inert = true;
+    const boxes = []; let n = 0;
+    for (const b of all) {
+      const fx = sureOf(b).sort((x, y) => y.start - x.start); // from the end, so the places before stay right
+      let now = b.text, k = 0, from = Infinity;
+      fx.forEach((f) => { if (f.end <= from && now.slice(f.start, f.end) === f.raw) { now = now.slice(0, f.start) + f.with + now.slice(f.end); from = f.start; k++; } });
+      if (k && await studySetBox(overlay, b, now)) { n += k; boxes.push({ b, was: b.text, now }); }
+    }
+    if (n) ov._undo = { n, boxes };
+    showAppStatus(n ? 'Fixed ' + n + ' small things.' : 'Those could not be fixed here.', n ? 'ok' : 'todo');
+    await again();
+    if (n) $('.gdc-body', ov).scrollTop = 0;
+  };
   if (opts.back && $('.rc-back2', ov)) $('.rc-back2', ov).onclick = goBack;
-  $$('.rc-right', ov).forEach((btn) => { btn.onclick = () => { rcSayRight(all[Number(btn.dataset.b)].res.issues[Number(btn.dataset.i)]); again(); }; });
+  $$('.rc-right', ov).forEach((btn) => { btn.onclick = () => { const b = all[Number(btn.dataset.b)]; rcSayRight(b.res.issues[Number(btn.dataset.i)]); again(b); }; });
   const nRight = rcRight().size;
   if (nRight) {
     $('.gdc-body', ov).insertAdjacentHTML('beforeend', '<p class="rc-here"><button type="button" class="rc-right-undo">Bring back the ' + nRight + ' you marked “It is right”</button></p>');
@@ -27737,6 +27799,7 @@ async function rcOpenCheck(overlay, opts = {}) {
   $$('.rc-open', ov).forEach((btn) => {
     btn.onclick = async () => {
       const b = all[Number(btn.dataset.b)];
+      leftAt = placeNow(b);
       close();
       await gdcGo(overlay, Object.assign({}, b.it, toCheck));
       // v8.15.5: the first thing to look at, selected in the box.
@@ -27751,7 +27814,7 @@ async function rcOpenCheck(overlay, opts = {}) {
       if (!fix) return;
       btn.disabled = true;
       const now = rc.applyFix(b.text, fix);
-      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); again(); }
+      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); again(b); }
       else { btn.disabled = false; showAppStatus('That could not be fixed here: tap Fix it in its box.', 'todo'); }
     };
   });
@@ -27762,6 +27825,7 @@ async function rcOpenCheck(overlay, opts = {}) {
     btn.onclick = () => {
       const b = allBoxes.find((x) => x.where === btn.dataset.w);
       if (!b) return;
+      leftAt = placeNow(null);
       close();
       gdcGo(overlay, Object.assign({}, b.it, toCheck));
     };

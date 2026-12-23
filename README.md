@@ -1,3 +1,9 @@
+## New in 8.43.13 — Check your writing keeps its list while you fix
+
+- **A fix takes its line off the list and leaves you where you are.** The list used to start over after every fix: folded shut, at the top. “Fix it in its box” also comes back to the same place.
+- **“Nothing found” is only said when everything was read.** Opened from the sidebar, the check could run before the study had loaded and skip the sections’ boxes.
+- **✓ Fix all in one tap**, at the top of Small things to tidy: writes out every short verse (v4 → Ezra 6:4) and takes out extra spaces, in every box. **Undo** puts it all back.
+
 ## New in 8.43.12 — + Collect is on every verse, and works for every note
 
 - **+ Collect** (gold) is beside **Tools** on every verse, always in sight. It was inside Tools.
