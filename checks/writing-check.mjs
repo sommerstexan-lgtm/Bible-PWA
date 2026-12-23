@@ -86,6 +86,12 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     const got = rc.findRefs('It is so (' + t + ').', c6).map((r) => r.label).join(' + ');
     if (got !== w) { bad++; console.log('READ WRONG: ' + t + ' as “' + got + '”, not “' + w + '”'); }
   }
+  // v8.43.11: 1 Samuel on the device is worded differently from the app's KJV: never "not in 1 Samuel 1:9. It is in … 1 Samuel 1:9".
+  const other = Object.assign({}, c6, { getText: async (k) => (k === '1sa.1.9' ? 'Now Eli sat by a post of the L ord\'s house.' : k === 'ezr.1.11' ? 'All the vessels.' : map.get(k) ?? null) });
+  for (const [t, want] of [['It is called “the temple of the Lord” (1 Sam. 1:9).', 0], ['There were 5,400 (Ezra 1:11).', 0], ['It is called “the temple of the Lord” (1 Sam. 1:8).', 1]]) {
+    const got = (await rc.checkText(t, other)).issues.map((x) => x.msg);
+    if (got.length !== want) { bad++; console.log('WRONG with another wording on the device: ' + t + ' → ' + (got.join(' | ') || 'nothing')); }
+  }
   if (!(await errs('See Gen. 1:99.')).some((m) => /no Genesis 1:99/.test(m))) { bad++; console.log('MISSED: Gen. 1:99 is not there'); }
 }
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }

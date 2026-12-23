@@ -275,6 +275,11 @@ export async function checkText(text, ctx) {
       const against = by ? [by] : here;
       if (q.parts.every((p) => has(against, p))) continue;
       const vs = await verses();
+      // v8.43.11: a book loaded on this device can differ from the app's KJV: "“the temple of the Lord” is not
+      // in 1 Samuel 1:9. It is in … 1 Samuel 1:9". Words the app's KJV has in the verse named are rightly quoted.
+      const named = new Set(against.flatMap((x) => x.keys));
+      const kjv = [{ texts: vs.filter((x) => named.has(x.k)).map((x) => x.tx) }];
+      if (q.parts.every((p) => has(kjv, p))) continue;
       const keys = sortHere(vs.filter((x) => q.parts.every((p) => x.n.includes(' ' + p + ' '))).map((x) => x.k));
       if (!keys.length && !by) continue; // found nowhere: your own wording in quotes
       const r = by || here[0];
@@ -294,6 +299,7 @@ export async function checkText(text, ctx) {
         const hit = ctx.numberHits(m[1]);
         if (!hit || by.texts.some((tx) => hit(tx).length || tx.includes(m[1]))) continue;
         const vs = await verses();
+        if (vs.some((x) => by.keys.includes(x.k) && hit(x.tx).length)) continue;
         const keys = sortHere(vs.filter((x) => hit(x.tx).length).map((x) => x.k));
         if (!keys.length || keys.length > 8) continue;
         issues.push({ kind: 'number', severity: 'error', refIdx: refs.indexOf(by), at, keys,
