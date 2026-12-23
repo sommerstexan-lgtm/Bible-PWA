@@ -1,3 +1,7 @@
+## New in 8.46.2 — Every quotation gets its verse, not only the first
+
+- **A second quotation on the same line is checked too.** Once one verse was named, ✓ Check writing passed over every other quotation on that line. Now each is looked at by itself, and its verse is offered when it has none. One verse named at the end for two quotations, or ahead of them (“Ezra 7:7 says…”), still counts for both.
+
 ## New in 8.46.1 — Every correction finds its place
 
 - **Corrections find words written with a short verse** (“v. 3”, where the General Note says Ezra 6:3). Two of the 29 for Ezra 6 were missed.

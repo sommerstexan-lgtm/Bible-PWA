@@ -122,6 +122,16 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     'Believe his prophets: “believe his prophets, so shall ye prosper” (2 Chronicles 20:20) was said long before this day.']) {
     if (find(t).length) { bad++; console.log('QUOTES, FALSE ALARM: ' + t + '\n    ' + JSON.stringify(find(t))); }
   }
+  // v8.46.2: each quotation of a line by itself: a verse named for one does not cover the next
+  {
+    const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
+    const at7 = (t) => quoteSlips(t, { verses: v7, chapter: 7, ref: (n) => 'Ezra 7:' + n }).filter((x) => /no verse is named/.test(x.why)).map((x) => x.to.match(/\(([^)]*)\)$/)[1]).join();
+    const a = '"there went up some of the children of Israel"', b = '"priests, and the Levites, and the singers, and the porters, and the Nethinims,"', c = '"And he came to Jerusalem in the fifth month"';
+    for (const [t, w] of [[a + ' (Ezra 7:7) and ' + b, 'Ezra 7:7'], [a + ', (Ezra 7:7) and ' + b + ' unto Jerusalem.', 'Ezra 7:7'], [a + ' (Ezra 7:7). ' + c, 'Ezra 7:8'], [a + ' and ' + b, 'Ezra 7:7,Ezra 7:7'],
+      [a + ' and ' + b + ' (Ezra 7:7).', ''], ['Ezra 7:7 says ' + a + ' and ' + b, ''], ['(Ezra 7:7) ' + a, ''], ['In vv. 1-10 ' + a, ''], [a + ' (7) and ' + c + ' (8)', ''], [a + ' (Ezra 7:7) and ' + b + ' (Ezra 7:7)', '']]) {
+      if (at7(t) !== w) { bad++; console.log('QUOTES: ' + t + '\n    verses offered: ' + (at7(t) || 'none') + ', not ' + (w || 'none')); }
+    }
+  }
   // only the box's own verses are offered
   const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];
   if (!s || /6:22/.test(s.to || '')) { bad++; console.log('QUOTES: a verse outside the box was offered: ' + JSON.stringify(s)); }

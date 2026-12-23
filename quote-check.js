@@ -2,11 +2,26 @@
 // Part of ✓ Check writing and Check your writing: what a reader needs to tell the KJV's words from yours.
 //  1. A quotation mark opened and never closed, or closed and never opened.
 //  2. The KJV's own words (6 or more in a row, from this chapter) with no quotation marks.
-//  3. Quoted words of this chapter with no verse named on the line.
+//  3. Quoted words of this chapter with no verse named for them (each quotation of a line on its own, v8.46.2).
 // Returns findings as writing-check.js does: { start, end, from, to, why, word: '', guess: true }; to is null
 // when only you can say where the mark goes. Tested in checks/writing-check.mjs (part 4).
 const tokens = (t) => [...String(t).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), raw: m[0], a: m.index, b: m.index + m[0].length }));
-const HAS_REF = /\d+\s*:\s*\d+|\bvv?\.?\s?\d/i;
+// A verse named: Ezra 7:7, 7:1–5, v. 7, or (7) by itself.
+const REFS = /(?:\d+\s*:\s*|\bvv?\.?\s?|\((?=\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?)*\)))(\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?(?!\s*:))*)/gi;
+const names = (list, n) => list.split(',').some((x) => { const [a, b] = x.split(/[–-]/).map((y) => parseInt(y, 10)); return b ? n >= a && n <= b : a === n; });
+
+/** Is a verse named for this quotation (pairs[i], whose words stand in verse n)? One after it, before the next
+ *  quotation; or its own verse named further on ("…" and "…" (Ezra 7:7)) or ahead of it (Ezra 7:7 says "…").
+ *  The (Ezra 7:7) that closes an earlier quotation belongs to that one. */
+function named(line, pairs, i, n) {
+  const [a, b] = pairs[i], next = pairs[i + 1] ? pairs[i + 1][0] : line.length;
+  return [...line.matchAll(REFS)].some((m) => {
+    const at = m.index;
+    if (pairs.some(([x, y]) => at >= x && at < y)) return false;
+    if (at >= b) return at < next || names(m[1], n);
+    return at < a && names(m[1], n) && !pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)));
+  });
+}
 
 /** The marks of one line in order: { pairs: [[start, end]], open: [index], close: [index] } (left without a partner). */
 export function quoteMarks(line) {
@@ -74,11 +89,11 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
         i += len;
       } else i++;
     }
-    if (!HAS_REF.test(line)) q.pairs.forEach(([a, b]) => {
+    q.pairs.forEach(([a, b], i) => {
       const qt = tokens(line.slice(a, b));
       if (qt.length < 4) return;
       const r = runAt(qt, 0);
-      if (r.len === qt.length && r.ns.length === 1) add(a, b, line.slice(a, b) + ' (' + ref(r.ns[0]) + ')', 'Quoted, but no verse is named');
+      if (r.len === qt.length && r.ns.length === 1 && !named(line, q.pairs, i, r.ns[0])) add(a, b, line.slice(a, b) + ' (' + ref(r.ns[0]) + ')', 'Quoted, but no verse is named');
     });
   });
   return out.sort((x, y) => x.start - y.start);
