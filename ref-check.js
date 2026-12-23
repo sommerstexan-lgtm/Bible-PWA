@@ -21,16 +21,58 @@ export function normWords(s) {
   return String(s || '').toLowerCase().replace(/[’‘`´]/g, "'").replace(/'s\b/g, '').replace(/[^a-z0-9']+/g, ' ').replace(/'/g, '').trim();
 }
 
+// v8.43.9: a book's name as people and dictionaries shorten it: "Gen. 1:14", "1 Chr. 3:19", "Ps 23:1".
+// Without these, "Gen. 1:14" was read as a bare "1:14" of the book being studied (Ezra 1:14).
+const BOOK_SHORT = {
+  gen: 'Gen Ge', exo: 'Exod Exo Ex', lev: 'Lev', num: 'Num', deu: 'Deut Deu', jos: 'Josh Jos', jdg: 'Judg Jdg', rut: 'Rut',
+  '1sa': 'Sam Sa', '2sa': 'Sam Sa', '1ki': 'Kgs Kin Ki', '2ki': 'Kgs Kin Ki', '1ch': 'Chron Chr Ch', '2ch': 'Chron Chr Ch',
+  ezr: 'Ezr', neh: 'Neh', est: 'Esth Est', psa: 'Psalm Psa Pss Ps', pro: 'Prov Pro', ecc: 'Eccles Eccl Ecc',
+  sng: 'Song_of_Songs Canticles Cant Song', isa: 'Isa', jer: 'Jer', lam: 'Lam', eze: 'Ezek Eze', dan: 'Dan', hos: 'Hos',
+  joe: 'Joe', amo: 'Amo', oba: 'Obad Oba', jon: 'Jon', mic: 'Mic', nah: 'Nah', hab: 'Hab', zep: 'Zeph Zep', hag: 'Hag',
+  zec: 'Zech Zec', mal: 'Mal', mat: 'Matt Mat Mt', mrk: 'Mrk Mk', luk: 'Luk Lk', jhn: 'Jhn Jn', act: 'Act', rom: 'Rom',
+  '1co': 'Cor Co', '2co': 'Cor Co', gal: 'Gal', eph: 'Eph', php: 'Phil Php', col: 'Col', '1th': 'Thess Thes Th', '2th': 'Thess Thes Th',
+  '1ti': 'Tim Ti', '2ti': 'Tim Ti', tit: 'Tit', phm: 'Philem Phlm Phm', heb: 'Heb', jas: 'Jas Jam', '1pe': 'Pet Pe', '2pe': 'Pet Pe',
+  '1jn': 'Jn', '2jn': 'Jn', '3jn': 'Jn', jud: 'Jud', rev: 'Rev',
+};
+const nameKey = (n) => n.replace(/\./g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+let NAMES_CACHE = null;
+/** Every way a book is written: { map: name → book, alt: those names as part of a pattern, longest first }. */
+function bookNames(books) {
+  if (NAMES_CACHE && NAMES_CACHE.books === books) return NAMES_CACHE;
+  const map = new Map(), shown = [];
+  for (const b of books) {
+    const n = /^[123]/.test(b.id) ? b.id[0] + ' ' : '';
+    const shorts = (BOOK_SHORT[b.id] || '').split(' ').filter(Boolean).map((x) => n + x.replace(/_/g, ' '));
+    [b.name, ...shorts].forEach((x, i) => { if (!map.has(nameKey(x))) { map.set(nameKey(x), b); shown.push([x, i > 0]); } });
+  }
+  const alt = shown.sort((a, b) => b[0].length - a[0].length)
+    .map(([x, short]) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + (short ? '\\.?' : '')).join('|');
+  NAMES_CACHE = { books, map, alt };
+  return NAMES_CACHE;
+}
 function bookRe(books) {
-  const names = books.map((b) => b.name).concat(['Psalm']).sort((a, b) => b.length - a.length)
-    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
-  return new RegExp('(?<![A-Za-z])(' + names.join('|') + ')\\s+(\\d{1,3}):(\\d{1,3})([a-d]?)(?:\\s*[–—-]\\s*(?:(\\d{1,3}):)?(\\d{1,3})([a-d]?))?(?![\\d:])', 'g');
+  return new RegExp('(?<![A-Za-z])(' + bookNames(books).alt + ')\\s+(\\d{1,3}):(\\d{1,3})([a-d]?)(?:\\s*[–—-]\\s*(?:(\\d{1,3}):)?(\\d{1,3})([a-d]?))?(?![\\d:])', 'g');
 }
 const SHORT_RE = /(?<![\w:.–—-])(\d{1,3}):(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(?:(\d{1,3}):)?(\d{1,3})([a-d]?))?(?![\w:]|\s*(?:am|pm|a\.m|p\.m)\b)/gi;
 const V_RE = /(?<![A-Za-z])(?:vv?\.?\s*|verses?\s+)(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(\d{1,3})([a-d]?))?(?![\d:])/gi;
 // More verses after the first: ", 6" or ", 7–11" (same chapter), "; 2:3" or ", 2:3" (same book).
-const MORE_V = /^\s*,\s*(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:]|,\d{3})/;
+const MORE_V = /^\s*,\s*(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:]|,\d{3}|\s*(?:Sam|Kings|Kgs|Kin|Chr|Cor|Thes|Tim|Pet|John|Jn|Macc|Esd)[a-z]*\.?\s+\d)/;
 const MORE_CV = /^\s*[,;]\s*(\d{1,3}):(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:])/;
+// Books that are not in the KJV's 66: "1 Macc. 2:4", "Enoch 1:9" is not 1:9 of the book you are studying.
+const OTHER_BOOK = /(?:^|[^A-Za-z])(?:Macc(?:abees)?|Esd(?:ras|r)?|Enoch|Jubilees|Jub|Tobit|Tob|Judith|Sirach|Sir|Ecclus|Wisd(?:om)?|Baruch|Ant(?:iq)?|Wars)\.?\s+$/;
+// v8.43.9: an entry added from Easton's ("Year (Easton’s Bible Dictionary): …") is one line. Those are the
+// dictionary's words, not yours: a bare "5:3" there is not of the book you are studying, its shorthand and
+// misprints are not your mistakes, and nothing in it is reported. Your own words, on other lines, are.
+const EASTON = /\(Easton[’']s Bible Dictionary\):/;
+/** Is the character at `at` part of an entry added from Easton's? */
+function inEaston(t, at) {
+  const ls = at > 0 ? t.lastIndexOf('\n', at - 1) + 1 : 0;
+  const le = t.indexOf('\n', at);
+  const line = t.slice(ls, le < 0 ? t.length : le);
+  const m = EASTON.exec(line);
+  // from the entry's own word ("Year (Easton’s …"), which starts the line
+  return !!m && (at - ls >= m.index || !/[.!?:;]\s/.test(line.slice(0, m.index)));
+}
 let BOOK_RE_CACHE = null;
 let CH_RE_CACHE = null;
 
@@ -55,10 +97,7 @@ export function findRefs(text, ctx) {
   const t = String(text || '');
   const books = ctx.books || [];
   if (!BOOK_RE_CACHE || BOOK_RE_CACHE.books !== books) BOOK_RE_CACHE = { books, re: bookRe(books) };
-  const byName = (n) => {
-    const k = n.replace(/\s+/g, ' ').toLowerCase();
-    return books.find((b) => b.name.toLowerCase() === k) || (k === 'psalm' ? books.find((b) => b.name === 'Psalms') : null);
-  };
+  const byName = (n) => bookNames(books).map.get(nameKey(n));
   const out = [];
   const taken = (s, e) => out.some((r) => s < r.end && e > r.start);
   const push = (r) => {
@@ -85,10 +124,13 @@ export function findRefs(text, ctx) {
     const c1 = +m[2], v1 = +m[3];
     push({ start: m.index, end: m.index + m[0].length, bookId: b.id, bookName: b.name, parts: [{ c1, v1, c2: m[5] ? +m[5] : c1, v2: m[6] ? +m[6] : v1 }], form: 'full' });
   }
+  // A bare "1:5" or "v3" is of the chapter you are studying, unless another book or Easton's says otherwise.
+  const notHere = (at) => OTHER_BOOK.test(t.slice(Math.max(0, at - 14), at)) || inEaston(t, at);
   if (ctx.bookId) {
     SHORT_RE.lastIndex = 0;
     while ((m = SHORT_RE.exec(t))) {
       if (taken(m.index, m.index + m[0].length)) continue;
+      if (notHere(m.index)) continue;
       const c1 = +m[1], v1 = +m[2];
       push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1, v1, c2: m[4] ? +m[4] : c1, v2: m[5] ? +m[5] : v1 }], form: 'short' });
     }
@@ -96,6 +138,7 @@ export function findRefs(text, ctx) {
       V_RE.lastIndex = 0;
       while ((m = V_RE.exec(t))) {
         if (taken(m.index, m.index + m[0].length)) continue;
+        if (notHere(m.index)) continue;
         const v1 = +m[1];
         push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1: +ctx.chapter, v1, c2: +ctx.chapter, v2: m[3] ? +m[3] : v1 }], form: 'v' });
       }
@@ -156,7 +199,7 @@ const besideBefore = (gap) => /^[\s)\]]*[—–:-]?[\s(]*$/.test(gap) && gap.len
  */
 export async function checkText(text, ctx) {
   const t = String(text || '');
-  const refs = findRefs(t, ctx);
+  let refs = findRefs(t, ctx);
   const issues = [];
   const nameOf = (id) => ((ctx.books || []).find((b) => b.id === id) || {}).name || id;
   const pos = orderOf(ctx.books || []);
@@ -194,6 +237,7 @@ export async function checkText(text, ctx) {
       }
     }
   }
+  refs = refs.filter((r) => !(r.missing && inEaston(t, r.start)));
   refs.forEach((r, i) => { if (r.missing) issues.push({ kind: 'missing', severity: 'error', refIdx: i, at: r.start, msg: r.missing, fixes: [] }); });
   // Where words are in the whole KJV, Bible order, the study's own book first.
   let all = null;
@@ -222,6 +266,7 @@ export async function checkText(text, ctx) {
     if (!here.length) continue;
     // "Quoted words"
     for (const q of quotesIn(t, sn.start, sn.end)) {
+      if (inEaston(t, q.start)) continue;
       // v8.43.2: a meaning written after a Strong's number (Strong's H1124), “to build”) is a meaning,
       // not words quoted from the verse.
       if (/Strong['’]s [HG]\d+[a-z]?\),?\s*$/.test(t.slice(Math.max(0, q.start - 40), q.start))) continue;
@@ -243,7 +288,7 @@ export async function checkText(text, ctx) {
       const sText = t.slice(sn.start, sn.end);
       for (const m of sText.matchAll(/(?<![\d:.,])(\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d:]|,\d)/g)) {
         const at = sn.start + m.index, end = at + m[0].length;
-        if (refs.some((r) => at < r.end && end > r.start)) continue;
+        if (inEaston(t, at) || refs.some((r) => at < r.end && end > r.start)) continue;
         const by = beside(at, end, here);
         if (!by || !(Number(m[1].replace(/,/g, '')) >= 10)) continue;
         const hit = ctx.numberHits(m[1]);
@@ -269,7 +314,7 @@ export async function checkText(text, ctx) {
   const sns = sentences(t);
   while ((cm = chRe.exec(t))) {
     const start = cm.index, end = cm.index + cm[0].length;
-    if (refs.some((r) => start < r.end && end > r.start)) continue;
+    if (inEaston(t, start) || refs.some((r) => start < r.end && end > r.start)) continue;
     const after = t.slice(end, end + 12);
     if (/^\s*[–—-]\s*\d/.test(after)) continue; // Ezra 1–2: chapters
     const colon = cm[3] === ':';
@@ -497,7 +542,7 @@ export async function checkAll(text, ctx) {
         fixes: [{ label: keep ? 'Keep only ' + (ctx.scope.short || ctx.scope.label) + '’s verses' : 'Remove this sentence', start, end, raw, with: withText }] });
     }
   }
-  res.issues = res.issues.concat(add).sort((a, b) => a.at - b.at);
+  res.issues = res.issues.concat(add.filter((x) => !inEaston(t, x.at))).sort((a, b) => a.at - b.at);
   return res;
 }
 

@@ -63,5 +63,30 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   if ((await rc.checkAll(old, c5)).issues.some((x) => x.kind === 'scope')) { bad++; console.log('FALSE ALARM: scope with no section'); }
   if ((await rc.checkAll(f2, sc)).issues.some((x) => x.severity === 'error')) { bad++; console.log('FALSE ALARM on a sentence inside B′: ' + f2); }
 }
+// 4. v8.43.9: shortened book names, and entries added from Easton's.
+{
+  const c6 = Object.assign({}, ctx, { chapter: 6 });
+  const errs = async (t) => (await rc.checkAll(t, c6)).issues.filter((x) => x.severity === 'error').map((x) => x.msg);
+  const E = JSON.parse(fs.readFileSync(path.join(dir, 'easton.json'), 'utf8')).entries;
+  const added = ([label, text]) => label + ' (Easton’s Bible Dictionary): ' + text.replace(/\n+/g, ' ') + '\n';
+  const every = Object.values(E).flat();
+  for (const e of [...E.year, ...every.filter((_, i) => i % 60 === 0)]) {
+    const got = await errs(added(e));
+    if (got.length) { bad++; console.log('FALSE ALARM in Easton\'s “' + e[0] + '”: ' + got.join(' | ')); }
+  }
+  // your own words around it are still checked
+  for (const t of ['See Ezra 1:14.\n' + added(E.year[0]), added(E.year[0]) + 'See 1:14 for this.']) {
+    if (!(await errs(t)).some((m) => /no Ezra 1:14/.test(m))) { bad++; console.log('MISSED: your own Ezra 1:14 beside an Easton\'s entry'); }
+  }
+  // each shortened name is its own book
+  const want = { 'Gen. 1:14; 5:3': 'Genesis 1:14; 5:3', 'Ex. 3:2': 'Exodus 3:2', '1 Chr. 3:19': '1 Chronicles 3:19', '2 Kings 3:4': '2 Kings 3:4', 'Joel 1:2': 'Joel 1:2',
+    'Nah. 3:13': 'Nahum 3:13', 'Ps 23:1': 'Psalms 23:1', 'Matt. 5:3': 'Matthew 5:3', '1 John 1:9': '1 John 1:9', 'John 3:16': 'John 3:16', 'Phil. 4:13': 'Philippians 4:13',
+    'Cant. 2:1': 'Song of Solomon 2:1', 'Judg. 4:4': 'Judges 4:4', 'Jude 1:3': 'Jude 1:3', '1:5': 'Ezra 1:5', 'Ezra 1:4, 1 Kings 2:3': 'Ezra 1:4 + 1 Kings 2:3', '1 Macc. 2:4': '', 'Enoch 1:9': '' };
+  for (const [t, w] of Object.entries(want)) {
+    const got = rc.findRefs('It is so (' + t + ').', c6).map((r) => r.label).join(' + ');
+    if (got !== w) { bad++; console.log('READ WRONG: ' + t + ' as “' + got + '”, not “' + w + '”'); }
+  }
+  if (!(await errs('See Gen. 1:99.')).some((m) => /no Genesis 1:99/.test(m))) { bad++; console.log('MISSED: Gen. 1:99 is not there'); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
-console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section');
+console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

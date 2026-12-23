@@ -33,7 +33,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.43.8';
+const APP_VERSION = '8.43.9';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -33661,7 +33661,7 @@ function glWordPopupGuided(overlay, info) {
   // v8.18.0: a dictionary entry goes into your answer too, named as Easton's.
   if (box) $$('.easton-add', overlay).forEach((b) => {
     b.hidden = false;
-    b.onclick = () => { const x = (overlay._easton || [])[Number(b.dataset.i)]; if (x) put(x.label + ' (Easton’s Bible Dictionary): ' + x.text.replace(/\n+/g, ' '), true); };
+    b.onclick = () => { const x = (overlay._easton || [])[Number(b.dataset.i)]; if (x) put(x.label + ' (Easton’s Bible Dictionary): ' + x.text.replace(/\n+/g, ' ') + '\n', true); }; // v8.43.9: what you write next starts its own line, and is checked as yours
   });
   const useFull = $('.gl-heb-full', bar);
   if (useFull) useFull.onclick = async () => { useFull.disabled = true; put(await full, true); };

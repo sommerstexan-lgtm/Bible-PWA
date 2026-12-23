@@ -1,3 +1,9 @@
+## New in 8.43.9 — “Gen. 1:14” is Genesis, not Ezra
+
+- **Shortened book names are read.** An Easton’s entry in an Ezra 6 study said “(Gen. 1:14; 5:3)”, and the app warned “There is no Ezra 1:14”. Only full names (Genesis 1:14) were known, so 1:14 was taken as Ezra’s. Now Gen., 1 Chr., Matt., Ps. and the rest are read as their books, and “1 Macc. 2:4” or “Enoch 1:9” is no longer taken as a verse of the book you are studying.
+- **Easton’s words are not checked as yours.** The dictionary has its own shorthand and a few misprinted verses; nothing in an added entry is reported as your mistake. After **Add to my answer** you go on writing on a new line, and what you write there is checked as before.
+- “Ezra 1:4, 1 Kings 2:3” is no longer read as Ezra 1:4 and 1:1.
+
 ## New in 8.43.8 — The Key verse check no longer interrupts
 
 - **It never opens by itself.** It came up at every start, over the chapter you were studying, until it was dealt with. Now it waits in **Backups → 🔑 Key verse check** until you want it, and the opening screen no longer mentions it.
