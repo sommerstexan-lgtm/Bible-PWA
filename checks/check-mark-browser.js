@@ -1,5 +1,5 @@
 // Check: the ✓ on Chapter study's Check button (v8.45.0, check-mark.js).
-//  1. Nothing written: never a ✓. 2. Just before Wrap up; after a check it says how many are left, and every
+//  1. Nothing written: ✏️ Start writing, to Still to write (or the outline when there is none), never a ✓. 2. Just before Wrap up; after a check it says how many are left, and every
 //     one can be settled. 3. All settled: ✓ Checked; ← Back ends in Chapter study.
 //  4. Remembered over a restart; gone when a word is changed. 5. Each chapter has its own.
 //
@@ -67,9 +67,17 @@ const server = http.createServer((req, res) => {
     const right = 'The people of the land wrote against them “in the days of Artaxerxes” (Ezra 4:7).';
     // 1
     await write('', ''); await start(); await tap('chapter-study');
-    await says(/^Check \| nothing written yet/, '1: an empty chapter');
-    await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
-    await p.evaluate(() => document.querySelector('.rc-back').click()); await p.waitForTimeout(700);
+    await says(/^✏️ Start writing/, '1: an empty chapter');
+    if (process.env.SHOTS) for (const [n, w] of [['pc', 1366], ['phone', 390]]) { await p.setViewportSize({ width: w, height: 768 }); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/mark-start-' + n + '.png' }); }
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.evaluate(() => document.getElementById('cs-check-btn').click());
+    check(await until(() => !!document.querySelector('.stw-overlay .stw-row, .stw-overlay .stw-group'), 10000), '1: Start writing does not open Still to write');
+    await p.evaluate(() => document.querySelector('.stw-back').click()); await p.waitForTimeout(300);
+    await tap('check-writing');
+    check(await until(() => !!document.querySelector('.rc-overlay .rc-start-go') && !document.querySelector('.rc-allok'), 15000), '1: from the sidebar it does not say there is nothing to check yet');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/mark-start-list.png' });
+    await p.evaluate(() => document.querySelector('.rc-start-go').click());
+    check(await until(() => !document.querySelector('.rc-overlay') && !!document.querySelector('.stw-overlay'), 10000), '1: its Start writing goes nowhere');
     check(!(await tile()).ok, '1: ✓ on a chapter with nothing written');
     // 2
     await write('The enemies stopped the work on the house of God and it was still for years (Ezra 4:99).\nThe Lord always keeps watch over his people when their enemies rise up against them.', right);
@@ -109,7 +117,15 @@ const server = http.createServer((req, res) => {
     // 5: another chapter has its own
     await p.evaluate(() => document.getElementById('cs-close').click()); await p.waitForTimeout(800);
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 5 }); });
-    await start(); await tap('chapter-study'); await says(/^Check \| (not checked|nothing written) yet/, '5: another chapter shows this one’s ✓');
+    await start(); await tap('chapter-study'); await says(/^(Check \| not checked yet|✏️ Start writing)/, '5: another chapter shows this one’s ✓');
+    // 6: no outline yet: Start writing goes to the outline
+    await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 8 }); });
+    await start(); await tap('chapter-study'); await says(/^✏️ Start writing/, '6: a chapter with no outline');
+    await p.waitForTimeout(800);
+    check(!/everything written/.test(await p.evaluate(() => document.getElementById('cs-stw-btn').textContent)), '6: Still to write says an empty chapter is all written');
+    await p.evaluate(() => document.getElementById('cs-check-btn').click());
+    check(await until(() => document.getElementById('cs-view-select').value === 'structure' && !document.querySelector('.stw-overlay'), 10000), '6: Start writing does not go to the outline');
+    if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/mark-start-outline.png' }); }
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The ✓ on Check:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

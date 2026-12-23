@@ -1,3 +1,9 @@
+## New in 8.45.1 — ✏️ Start writing
+
+- **A chapter with nothing written says ✏️ Start writing** where Check is, and takes you to a place to begin: Still to write, or the outline when the chapter has none yet. Once something is written it is Check again.
+- Check your writing, opened from the sidebar on such a chapter, says the same. It used to say “Nothing found”.
+- **Still to write** no longer says “✓ everything written” on a chapter that has no outline yet.
+
 ## New in 8.45.0 — Check, with its ✓, just before Wrap up
 
 - **Check is in Chapter study’s row, right before ✅ Wrap up / Update note**: the last thing to do before the General Note. It opens Check your writing (still in the sidebar too).

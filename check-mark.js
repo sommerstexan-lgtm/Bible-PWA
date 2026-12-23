@@ -22,9 +22,9 @@ export function remember(key, boxes, left) {
   try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (_) {}
 }
 
-// What the button says for a chapter: its name, the line under it, and is: 'ok' | 'todo' | ''.
+// What the button says for a chapter: its name, the line under it, and is: 'ok' | 'todo' | 'start' | ''.
 export function look(key, boxes) {
-  if (!boxes.length) return { is: '', label: 'Check', sub: 'nothing written yet' };
+  if (!boxes.length) return { is: 'start', label: '✏️ Start writing', sub: 'tap to begin' };
   const r = load()[key];
   if (!r) return { is: '', label: 'Check', sub: 'not checked yet' };
   if (r.p !== printOf(boxes)) return { is: '', label: 'Check', sub: 'changed: check again' };

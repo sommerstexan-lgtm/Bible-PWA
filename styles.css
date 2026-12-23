@@ -6599,6 +6599,10 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .study-steps .sd .sd-chk.chk-todo { --sd-c: #ffb300; border-color: var(--sd-c); }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
+.study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+.rc-start p { margin: 0 0 1.2rem; }
+.rc-start { padding: 1.5rem 0.5rem; text-align: center; font-size: 1.25rem; line-height: 1.5; }
+.rc-start-go { min-height: 56px; width: auto; padding: 0.5rem 1.6rem; font-size: 1.25rem; font-weight: 700; }
 @media (max-width: 1400px) { .sd-chk .sd-ico { display: none; } }
 @media (max-width: 760px) {
   .study-steps .sd .sd-chk { order: 3; min-width: 0; justify-content: center; text-align: center; padding: 0.2rem 0.3rem; }

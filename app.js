@@ -37,7 +37,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.45.0';
+const APP_VERSION = '8.45.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27740,6 +27740,13 @@ async function rcOpenCheck(overlay, opts = {}) {
   if (opts.back) $('.rc-back', ov).onclick = goBack;
   const found = await rcCheckStudy(overlay);
   if (!ov.isConnected) return;
+  // v8.45.1: nothing written is not "Nothing found": it says so, and where to start.
+  if (rcLast && !rcLast.boxes) {
+    $('.gdc-body', ov).innerHTML = '<div class="rc-start"><p>There is nothing to check in ' + escapeHtml(chapterStudyTitle().trim()) + ' yet: this chapter is waiting for you.</p><button type="button" class="rc-start-go">✏️ Start writing</button></div>';
+    $('.gdc-body', ov).inert = false;
+    $('.rc-start-go', ov).onclick = () => { close(); studyStartWriting(overlay); };
+    return;
+  }
   const errs = found.filter((b) => b.res.issues.some((x) => x.severity === 'error'));
   const tips = found.filter((b) => !b.res.issues.some((x) => x.severity === 'error'));
   const snippet = (b, iss) => {
@@ -31764,6 +31771,15 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t && t.matches && t.matches('textarea.cs-struct-answer, textarea.cs-answer')) gdcRefreshSoon();
 }, true);
+// v8.45.1: ✏️ Start writing, on a chapter with nothing written: Still to write lists its boxes, the most
+// important first. With no outline yet there are none, so it starts at the outline.
+async function studyStartWriting(overlay) {
+  if ((overlay._csStructCount || 0) > 0) { openStillToWrite(overlay, { back: () => {}, backLabel: '← Back to Chapter study' }); return; }
+  await switchChapterStudyView(overlay, 'structure');
+  const v = overlay.querySelector('#cs-view-select');
+  if (v) v.value = 'structure';
+  showAppStatus('Start here: put in the outline of ' + chapterStudyTitle().trim() + ', and each section gets its boxes to write in.', 'info');
+}
 // The Steps line in Chapter study: the count, the next task, Go, and the checklist.
 function renderStudySteps(overlay) {
   const box = overlay && overlay.querySelector('#cs-steps');
@@ -31833,18 +31849,21 @@ function renderStudySteps(overlay) {
       stwCount(overlay).then((n) => {
         const sb = csStw.querySelector('.sd-sub');
         if (!sb || n == null || overlay._gdcTok !== tok) return;
-        sb.textContent = n ? n + ' left to write' : '✓ everything written';
+        sb.textContent = n ? n + ' left to write' : hasStructure ? '✓ everything written' : 'needs the outline first'; // v8.45.1: an empty chapter is not finished
         csStw.classList.toggle('stw-has', n > 0);
       }).catch(() => {});
     }
     const csChk = box.querySelector('#cs-check-btn');
     if (csChk) {
-      csChk.onclick = () => rcOpenCheck(overlay, { back: () => {}, backLabel: '← Back to Chapter study' });
+      csChk.onclick = async () => { // nothing written: the button says Start writing, and goes where to start
+        const some = await rcStudyBoxes(overlay, { words: true }).then((b) => b.length, () => 1);
+        if (some) rcOpenCheck(overlay, { back: () => {}, backLabel: '← Back to Chapter study' }); else studyStartWriting(overlay);
+      };
       const key = chapterStudyUserKey();
       const show = (v) => {
         csChk.querySelector('.sd-lab').textContent = v.label;
         csChk.querySelector('.sd-sub').textContent = v.sub;
-        ['ok', 'todo'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
+        ['ok', 'todo', 'start'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
       };
       if (overlay._chkLook && overlay._chkLook.key === key) show(overlay._chkLook); // no flicker while you type
       rcStudyBoxes(overlay, { words: true }).then((boxes) => {
