@@ -29,10 +29,10 @@
   import * as storage from './storage.js';
   const $ = (id) => document.getElementById(id);
   const say = (t) => { $('say').textContent = t; };
-  /** The link: base64url of the UTF-8 JSON { title, text }, packed with deflate-raw. */
+  /** The link: base64url of the UTF-8 JSON { title, text }, packed with deflate (zlib: its checksum refuses a damaged link). */
   async function read() {
     const b = Uint8Array.from(atob(location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-    const n = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+    const n = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
     if (!n || typeof n.title !== 'string' || typeof n.text !== 'string' || !n.text.trim()) throw new Error('no note');
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', b));
     return { id: 'gn_link_' + [...h.slice(0, 8)].map((x) => x.toString(16).padStart(2, '0')).join(''), title: n.title, text: n.text, category: 'Uncategorized' };
