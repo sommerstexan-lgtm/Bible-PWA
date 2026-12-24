@@ -99,7 +99,11 @@ sentence with a fix. Guarded by checks/writing-check.mjs (part 3) and write-hand
 
 The Back steps (`navStack`) are kept on the device by back-place.js, with the study screen that is open
 (`backStudyNow`), so a restart never loses the way back. A new study screen must be added to `backStudyNow`
-and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/back-browser.js.
+and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/back-browser.js and checks/back-update-browser.js.
+
+This has broken for the owner before. Rules: a step comes off `navStack` only in `goNavBack`, after its screen is
+open; a step keeps the box, cursor and unsaved words (`bp.boxOf`, `bp.toBox`); what earlier versions saved under
+`kjv-back` must always be readable (the check holds their exact words: never edit them to make it pass).
 
 ## The whole document
 

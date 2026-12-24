@@ -40,7 +40,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.46.2';
+const APP_VERSION = '8.46.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3573,24 +3573,36 @@ function hideChrome() {
 
 
 async function goNavBack() {
-  if (!navStack.length) return;
-  const prev = navStack.pop();
-  if (prev.study) { await backToStudy(prev); return; }
+  if (!navStack.length || navGoing) return; // a second tap while it opens is not a second step
+  const prev = navStack[navStack.length - 1];
+  navGoing = true;
+  // v8.46.3: a step is used up only when you are really there. It used to be taken off first, so when
+  // anything went wrong on the way, Back was gone. Failing twice, it makes room for the step under it.
+  let there = false;
+  try {
+    if (!books.some((b) => b.id === prev.bookId)) showAppStatus('That book is not on this device yet, so Back cannot go there.', 'fail');
+    else there = await within(prev.study ? backToStudy(prev) : backToChapter(prev), 20000, false); // never stuck
+  } catch (err) { console.error('Back:', err); }
+  navGoing = false;
+  if (!there) { prev.failed = (prev.failed || 0) + 1; if (prev.failed < 2) showAppStatus('Back could not open that. Tap it again.', 'fail'); }
+  if (there || prev.failed >= 2) navStack = navStack.filter((x) => x !== prev);
+  updateNavBackButton();
+}
+let navGoing = false;
+async function backToChapter(prev) {
   const reopenTheme = !!prev.reopenTheme;
   const reopenXrefKey = prev.reopenXref && prev.verseKey ? prev.verseKey : null;
-  updateNavBackButton();
   await renderChapter(prev.bookId, prev.chapter, {
     scrollToKey: prev.verseKey || null,
     preserveScroll: prev.scrollTop
   });
-  if (reopenXrefKey) {
-    await openCrossRefs(reopenXrefKey);
-    return;
-  }
-  if (reopenTheme) {
+  if (currentBookId !== prev.bookId || Number(currentChapter) !== Number(prev.chapter)) return false;
+  if (reopenXrefKey) await openCrossRefs(reopenXrefKey);
+  else if (reopenTheme) {
     reopenResearchTheme = true;
     openResearch();
   }
+  return true;
 }
 
 function updateNavBackButton() {
@@ -3636,20 +3648,42 @@ function backStudyNow() {
       if (ta && row.contains(ta) && ta.matches('.ws-ed-why')) study.field = ta.dataset.f || '';
     }
   }
+  if (it.kind === 'shape') study.word = backWord(it.o);
+  study.box = bp.boxOf(it.o, glLastBox);
   return bp.studyStep(bookId, chapter, study);
 }
+/** The word whose card is open in Shape. */
+function backWord(ov) {
+  const w = ov.querySelector('.shape-tray:not([hidden]) .tray-what b');
+  return w ? w.textContent.replace(/[“”]/g, '').trim() : '';
+}
+/** The open window of a step, with the same word or view on it, or null. */
+function backWindow(step) {
+  const s = step.study;
+  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
+  if (!ov) return null;
+  const same = () => (s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
+  return { ov, same };
+}
 function backKeep() {
-  if (!backReady) return;
+  if (!backReady || navGoing) return; // on the way: the step is still kept as it was
   try {
     const open = backStudyNow();
     // You are back on that screen by another way: the step to it is used up.
-    if (bp.atTop(navStack, open)) { navStack.pop(); updateNavBackButton(); return; }
+    if (bp.atTop(navStack, open)) {
+      const top = navStack.pop();
+      const w = top.study.box && top.study.box.text != null && backWindow(top);
+      if (w) bp.toBox(w.ov, top.study.box, w.same, false).catch(() => {}); // words not saved before the restart
+      updateNavBackButton();
+      return;
+    }
     bp.saveBack(navStack, open);
   } catch (err) { console.error('Back:', err); }
 }
 function backStart() {
   if (backReady) return;
-  try { navStack = bp.loadBack().filter((x) => books.some((b) => b.id === x.bookId)); } catch (err) { console.error('Back:', err); }
+  // Every step is kept, also when a book is slow to load: whether it can be opened is asked when you tap.
+  try { navStack = bp.loadBack(); } catch (err) { console.error('Back:', err); }
   backReady = true;
   // Written as the page is left or hidden, and every few seconds in case the browser is closed at once.
   window.addEventListener('pagehide', backKeep);
@@ -3660,10 +3694,9 @@ async function backToStudy(step) {
   const s = step.study;
   const ch = Number(step.chapter);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
-  // Not moved (you chose to stay): the step is kept.
-  if (currentBookId !== step.bookId || Number(currentChapter) !== ch) { navStack.push(step); updateNavBackButton(); return; }
+  if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
   const cs = await ensureChapterStudyFor(step.bookId, ch);
-  if (!cs) { navStack.push(step); updateNavBackButton(); showAppStatus('Chapter study did not open. Tap Back to try again.', 'fail'); return; }
+  if (!cs) return false;
   if (s.kind === 'words') {
     await openWordStudyGuide(cs, s.id ? { id: s.id, label: s.field || '', why: s.field === '' } : {});
   } else if (s.kind === 'shape') {
@@ -3672,7 +3705,10 @@ async function backToStudy(step) {
     if (!chapterStudyIsFront()) document.body.appendChild(cs);
     if (s.view && chapterStudy.view !== s.view) await switchChapterStudyView(cs, s.view);
   }
-  updateNavBackButton();
+  const w = backWindow(step);
+  if (!w) return false;
+  if (s.box && !(s.kind === 'words' && s.box.text == null)) await bp.toBox(w.ov, s.box, w.same);
+  return true;
 }
 
 function persistAnchor() {
@@ -15419,9 +15455,7 @@ async function openCrossRefs(key) {
   if (backBtn) {
     backBtn.onclick = async () => {
       closeOverlay(overlay);
-      if (navStack.length && navStack[navStack.length - 1].study) { await goNavBack(); return; }
-      const prev = navStack.pop();
-      if (prev) await renderChapter(prev.bookId, prev.chapter);
+      await goNavBack();
     };
   }
 }
@@ -15863,7 +15897,8 @@ async function jumpToRef(targetKey, opts) {
   if (!books.find(b => b.id === bookId)) {
     showAppStatus('Book “' + bookId + '” is not loaded yet. Import it first.', 'fail');
     // undo stack push if we cannot complete the jump
-    if (navStack.length) navStack.pop();
+    // (never the step to a study screen: that one was not made by this jump)
+    if (navStack.length && !navStack[navStack.length - 1].study) navStack.pop();
     updateNavBackButton();
     return;
   }

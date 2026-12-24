@@ -1,3 +1,9 @@
+## New in 8.46.3 — Back returns you to the very box, after any update
+
+- **Back names the word you were on** (“← Back · Shape · israel”) and puts you in the box you were writing in, with the cursor where it was.
+- **Words typed just before the app closes or updates are kept.** They could be lost when the app closed within a moment of typing.
+- **Back cannot vanish on the way.** A step is used up only when its screen is really open; if something goes wrong it stays, to be tapped again.
+
 ## New in 8.46.2 — Every quotation gets its verse, not only the first
 
 - **A second quotation on the same line is checked too.** Once one verse was named, ✓ Check writing passed over every other quotation on that line. Now each is looked at by itself, and its verse is offered when it has none. One verse named at the end for two quotations, or ahead of them (“Ezra 7:7 says…”), still counts for both.
