@@ -1,3 +1,8 @@
+## New in 8.49.1 — A note saved from a link shows at once
+
+- **A note saved from a link** is at the top of General notes, whatever Category or Book you last chose there, and a list that is already open shows it.
+- **Show me the note** opens it. On a device without your study, **Copy the note** lets you paste it into a new note.
+
 ## New in 8.49.0 — Hide the narrator, and Back to what you are studying
 
 - **▼ Hide on the narrator bar.** Reading goes on. **▲ Narrator**, beside the clock, brings the bar back. A new Listen shows it again.

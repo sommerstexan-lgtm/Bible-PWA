@@ -23,7 +23,7 @@
 <body>
 <!-- Saves one note into General notes from a link (add-note.html#…). The note is in the part of the link after #, which a
      browser never sends to any server. Nothing is saved until the button is tapped, and no note is ever written over. -->
-<div class="top"><div><p id="say">Reading the note …</p><button type="button" id="save" hidden>✅ Save in my General notes</button> <a class="go" id="open" href="./" hidden>Open my study</a></div></div>
+<div class="top"><div><p id="say">Reading the note …</p><button type="button" id="save" hidden>✅ Save in my General notes</button> <a class="go" id="open" href="./" hidden>Show me the note</a> <button type="button" id="copy" hidden>📋 Copy the note</button></div></div>
 <main><h1 id="title"></h1><div id="text"></div></main>
 <script type="module">
   import * as storage from './storage.js';
@@ -35,7 +35,7 @@
     const n = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
     if (!n || typeof n.title !== 'string' || typeof n.text !== 'string' || !n.text.trim()) throw new Error('no note');
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', b));
-    return { id: 'gn_link_' + [...h.slice(0, 8)].map((x) => x.toString(16).padStart(2, '0')).join(''), title: n.title, text: n.text, category: 'Uncategorized' };
+    return { id: 'gn_link_' + [...h.slice(0, 8)].map((x) => x.toString(16).padStart(2, '0')).join(''), title: n.title, text: n.text, category: '' };
   }
   (async () => {
     let note;
@@ -45,17 +45,33 @@
     document.title = note.title;
     try {
       const saved = async () => !!(await storage.getGeneralNote(note.id));
-      const done = (t) => { say(t); $('save').hidden = true; $('open').hidden = false; };
-      if (await saved()) { done('This note is already in your General notes.'); return; }
+      const done = (t) => { say(t); $('save').hidden = true; $('open').hidden = false; $('open').href = './index.html#note=' + note.id; };
+      // General notes keeps your last Category, Book, Show and search: a new note outside them was there but not seen.
+      const toTop = () => {
+        try {
+          const v = JSON.parse(localStorage.getItem('kjv-gn-view') || '{}') || {};
+          localStorage.setItem('kjv-gn-view', JSON.stringify(Object.assign(v, { cat: '', book: '', status: '', q: '', scope: 'both', sort: 'edited', scroll: 0, lastId: note.id })));
+        } catch (_) {}
+        try { new BroadcastChannel('kjv-notes').postMessage({ id: note.id, title: note.title }); } catch (_) {}
+      };
+      const old = await storage.getGeneralNote(note.id);
+      if (old && old.category === 'Uncategorized') { old.category = ''; await storage.saveGeneralNote(old, { touch: false }); } // the first version of this page
+      if (await saved()) { toTop(); done('✓ This note is in your General notes, at the top of the list.'); return; }
       const mine = (await storage.getAllBooks()).length > 0;
-      say(mine ? 'Tap the button to keep this note.' : 'Your study is not in this browser. Open this link on the device and in the browser where you study.');
+      say(mine ? 'Tap the button to keep this note.' : 'Your study is not in this browser, so the note cannot be saved from here. Open this page where you study. Or tap Copy the note, then in your study open General notes, tap New note, and paste.');
       $('save').hidden = !mine;
+      $('copy').hidden = mine;
+      $('copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(note.title + '\n\n' + note.text); say('✓ Copied. In your study, open General notes, tap New note, and paste.'); }
+        catch (_) { say('It could not be copied. Select the words below and copy them.'); }
+      };
       $('save').onclick = async () => {
         $('save').disabled = true;
         try {
           if (!(await saved())) await storage.saveGeneralNote(note);
           if (!(await saved())) throw new Error('not kept');
-          done('✓ Saved in your General notes. You can close this page and go on studying.');
+          toTop();
+          done('✓ Saved. It is at the top of your General notes. You can close this page and go on studying.');
         } catch (_) { $('save').disabled = false; say('It could not be saved. Tap the button again.'); }
       };
     } catch (_) { say('Your study could not be opened. Close this page and open the link again.'); }

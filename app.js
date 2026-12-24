@@ -33,6 +33,7 @@ import * as corr from './corrections.js';
 import { cover } from './busy-cover.js';
 import * as welcome from './welcome.js';
 import { openGuide } from './guide.js';
+import { noteLinks } from './note-link.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -42,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.0';
+const APP_VERSION = '8.49.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1495,6 +1496,13 @@ async function init() {
   else bootDone('No backup yet: Save & share → Backups', 'warn');
 
   await bootFinish();
+  noteLinks({
+    list: () => { const p = document.querySelector('body > .overlay .gn-list-panel'); return p && p.closest('.overlay'); },
+    reopen: (list) => { closeOverlay(list); openGeneralNotesList(); },
+    open: (note) => openGeneralNoteEditor(note, { fromList: true }),
+    get: (id) => storage.getGeneralNote(id),
+    say: (t) => showAppStatus(t, 'ok')
+  });
   stMisfiled().catch((err) => console.error('Study time:', err));
 }
 async function appPublishedVersion() {
