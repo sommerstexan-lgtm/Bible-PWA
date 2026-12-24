@@ -101,6 +101,9 @@ The Back steps (`navStack`) are kept on the device by back-place.js, with the st
 (`backStudyNow`), so a restart never loses the way back. A new study screen must be added to `backStudyNow`
 and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/back-browser.js and checks/back-update-browser.js.
 
+A look-up (search, cross-reference, a word's verses) remembers where you are with `navPush`, never `navStack.push`: Back leads
+to the chapter on the study clock, and a chapter only looked up (`step.to`) is no step. Guarded by case 6 of back-browser.js.
+
 This has broken for the owner before. Rules: a step comes off `navStack` only in `goNavBack`, after its screen is
 open; a step keeps the box, cursor and unsaved words (`bp.boxOf`, `bp.toBox`); what earlier versions saved under
 `kjv-back` must always be readable (the check holds their exact words: never edit them to make it pass).

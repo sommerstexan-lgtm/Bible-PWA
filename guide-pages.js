@@ -86,7 +86,7 @@ export const PAGES = [
       { t: 'To hear several places one after another, open **Listen to…** and type them, with a semicolon between **(1)**. Then tap **▶ Listen (2)**.', img: 'listen-to', act: 'listen-to', go: 'Listen to…' },
       { t: 'To hear sections in an order you choose, open **Pick the order**. Tap the letters **(2)** in the order you want, or **Structure order (1)** for the pairs, then **Start (3)**.', img: 'pick-order', act: 'cs-narrator', go: 'Pick the order' }
     ],
-    tips: ['**▶ This book** in the sidebar reads the whole book.', 'If a name is said wrong, open **⚙ → Pronunciation**, type the name, and give it a better spelling.', 'If the voice stops and starts, choose a plain **Natural** voice instead of **Natural HD**.', 'Your own notes can be read in a second voice, so you always know which words are yours.'], see: ['commentary', 'chains', 'read'] },
+    tips: ['Is the bar in the way? Tap **▼ Hide**. It goes on reading, and **▲ Narrator** beside the clock brings the bar back.', '**▶ This book** in the sidebar reads the whole book.', 'If a name is said wrong, open **⚙ → Pronunciation**, type the name, and give it a better spelling.', 'If the voice stops and starts, choose a plain **Natural** voice instead of **Natural HD**.', 'Your own notes can be read in a second voice, so you always know which words are yours.'], see: ['commentary', 'chains', 'read'] },
 
   { id: 'verse-tools', group: 'read', icon: '🛠', title: 'The buttons on a verse', one: 'Tools, + Collect, and what tapping a word or a number does', k: 'tools verse collect tap number buttons analyze then-now',
     what: 'Each verse has two buttons under it. **Tools** opens everything you can do with that verse. **+ Collect** picks the verse up, to put into a note.',
@@ -103,7 +103,7 @@ export const PAGES = [
     steps: [
       { t: '**Anchor** is a bookmark. Tap **Set Anchor here** in the sidebar, under **Go to**. It holds the verse at the top of your screen.', img: 'anchor' },
       { t: 'Wherever you go after that, **Go to Anchor** brings you back to it.', act: 'anchor', go: 'Go to my Anchor' },
-      { t: '**← Back**, near the top of the sidebar, takes you one step back at a time.' },
+      { t: '**← Back**, near the top of the sidebar, takes you back to where you were before you looked something up. If the study clock is running, that is the chapter you are studying.' },
       { t: '**Study trail** lists the places you have been. Tap one to go there, listen to them all **(1)**, or keep the list as a chain **(2)**.', img: 'trail', act: 'trail', go: 'Open my Study trail' }
     ],
     tips: ['There is one Anchor. Setting a new one replaces it.'], see: ['chains', 'read'] },

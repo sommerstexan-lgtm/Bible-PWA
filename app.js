@@ -42,7 +42,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.48.1';
+const APP_VERSION = '8.49.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3582,6 +3582,34 @@ function hideChrome() {
 }
 
 
+/** v8.49.0: remember where you are before a verse is looked up (search, cross-references, a word's other verses …).
+ *  Back leads to the chapter you are studying, not to every verse looked up on the way: with Ezra 7 on the clock,
+ *  Ezra 8 looked up and then Nehemiah 2, Back is Ezra 7. Each place looked at is still in the Study trail. */
+function navPush(step) {
+  const cur = currentBookId + ':' + Number(currentChapter);
+  const run = sbStudyRun();
+  const home = run && run.key ? run.key : '';
+  const top = navStack[navStack.length - 1];
+  const studyHere = home === cur || !!(typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId + ':' + Number(chapterStudy.chapter) === cur && chapterStudyOverlayEl());
+  const of = (x) => x.bookId + ':' + Number(x.chapter);
+  navPushed = false;
+  if (studyHere || (!home && !(top && top.to === cur))) { navStack.push(step); navPushed = true; }
+  else if (home && !(top && of(top) === home)) {
+    const had = navStack.map(of).lastIndexOf(home);
+    if (had >= 0) navStack.push(navStack.splice(had, 1)[0]); // moved to the front, never lost
+    else {
+      const [bookId, ch] = home.split(':');
+      const at = navLeft && navLeft.key === home ? navLeft : {};
+      navStack.push({ bookId, chapter: Number(ch), verseKey: at.verseKey || null, scrollTop: at.scrollTop || 0, label: sbStudyName(home) });
+      navPushed = true;
+    }
+  }
+  navLooking = navStack[navStack.length - 1] || null;
+  setTimeout(() => { navLooking = null; }, 5000); // the look-up did not go through
+}
+let navPushed = false; // the last look-up made a step
+let navLooking = null; // the step a look-up is leaving from: it notes which chapter was only looked up (step.to)
+let navLeft = null; // where you were in the chapter last left
 async function goNavBack() {
   if (!navStack.length || navGoing) return; // a second tap while it opens is not a second step
   const prev = navStack[navStack.length - 1];
@@ -12342,6 +12370,12 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     if (!(await requireAnchorLeaveOk())) return;
   }
   skipAnchorLeaveCheck = false;
+  if (leavingChapter) {
+    const m0 = document.getElementById('main');
+    navLeft = { key: currentBookId + ':' + Number(currentChapter), verseKey: getNearestVerseKey() || null, scrollTop: m0 ? m0.scrollTop : 0 };
+    if (navLooking) navLooking.to = navLooking.bookId === bookId && Number(navLooking.chapter) === Number(chapterNum) ? '' : bookId + ':' + Number(chapterNum);
+    navLooking = null;
+  }
   // v7.5.2: a redraw that keeps your place keeps the verse you are on where it is on screen.
   const keepVerse = (!leavingChapter && typeof opts.preserveScroll === 'number' && !opts.scrollToKey)
     ? captureVerseOnScreen(opts.anchorKey) : null;
@@ -13658,7 +13692,7 @@ async function openReviewByColor(preselectColor = null) {
           const main = document.getElementById('main');
           const book = books.find(b => b.id === currentBookId);
           const label = book ? `${book.name} ${currentChapter}` : `${currentBookId} ${currentChapter}`;
-          navStack.push({
+          navPush({
             bookId: currentBookId,
             chapter: currentChapter,
             verseKey: getNearestVerseKey() || null,
@@ -15356,7 +15390,7 @@ async function openCrossRefs(key) {
         const main = document.getElementById('main');
         const book = await storage.getBook(currentBookId);
         const label = book ? `${book.name} ${currentChapter}` : `${currentBookId} ${currentChapter}`;
-        navStack.push({
+        navPush({
           bookId: currentBookId,
           chapter: currentChapter,
           verseKey: key,
@@ -15393,7 +15427,7 @@ async function openCrossRefs(key) {
             if (abbrev) {
               const target = `${abbrev}.${m[2]}.${m[3]}`;
               const main = document.getElementById('main');
-              navStack.push({
+              navPush({
                 bookId: currentBookId,
                 chapter: currentChapter,
                 verseKey: key,
@@ -15412,7 +15446,7 @@ async function openCrossRefs(key) {
           return;
         }
         const main = document.getElementById('main');
-        navStack.push({
+        navPush({
           bookId: currentBookId,
           chapter: currentChapter,
           verseKey: key,
@@ -15910,7 +15944,8 @@ async function jumpToRef(targetKey, opts) {
     showAppStatus('Book “' + bookId + '” is not loaded yet. Import it first.', 'fail');
     // undo stack push if we cannot complete the jump
     // (never the step to a study screen: that one was not made by this jump)
-    if (navStack.length && !navStack[navStack.length - 1].study) navStack.pop();
+    if (navPushed && navStack.length && !navStack[navStack.length - 1].study) navStack.pop();
+    navPushed = false; navLooking = null;
     updateNavBackButton();
     return;
   }
@@ -16021,7 +16056,7 @@ async function openSearch() {
           const main = document.getElementById('main');
           const book = books.find(b => b.id === currentBookId);
           const label = book ? `${book.name} ${currentChapter}` : `${currentBookId} ${currentChapter}`;
-          navStack.push({
+          navPush({
             bookId: currentBookId,
             chapter: currentChapter,
             verseKey: getNearestVerseKey() || null,
@@ -20566,7 +20601,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
         const main = document.getElementById('main');
         const book = books.find(b => b.id === currentBookId);
         const label = book ? (book.name + ' ' + currentChapter) : (currentBookId + ' ' + currentChapter);
-        navStack.push({
+        navPush({
           bookId: currentBookId,
           chapter: currentChapter,
           verseKey: (typeof getNearestVerseKey === 'function' ? getNearestVerseKey() : null) || null,
@@ -20976,7 +21011,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       if (!segs.length || (segs.length === 1 && segs[0].unit === -1)) { showAppStatus('Nothing to read in this note.', 'fail'); return; }
       const unmark = () => readEl.querySelectorAll('.gn-reading').forEach((n) => n.classList.remove('gn-reading'));
       narrReq = null;
-      narrBarOpen = true;
+      narrBarOpen = true; narrHid = null;
       const problem = narr.play(segs, {
         source: 'gnote',
         overlay,
@@ -22417,7 +22452,7 @@ async function gnOpenInReader(bookId, chapter, overlays, back) {
   if (currentBookId) {
     const main = document.getElementById('main');
     const book = books.find(b => b.id === currentBookId);
-    navStack.push({
+    navPush({
       bookId: currentBookId,
       chapter: currentChapter,
       verseKey: (typeof getNearestVerseKey === 'function' ? getNearestVerseKey() : null) || null,
@@ -24288,7 +24323,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
     if (!segs.length) { showAppStatus('Nothing to read.', 'fail'); return; }
     if (opts.csOverlay && opts.csOverlay._narr) opts.csOverlay._narr.stop(true);
     narrReq = null;
-    narrBarOpen = true;
+    narrBarOpen = true; narrHid = null;
     const mark = (seg) => {
       overlay.querySelectorAll('.cm-reading').forEach((n) => n.classList.remove('cm-reading'));
       const el = seg && seg.meta ? overlay.querySelector('[data-cm="' + seg.meta.cm + '"]') : null;
@@ -32677,6 +32712,7 @@ function chapterStudyRefreshMsg(overlay) {
 const narr = createNarrator();
 let narrReq = null;        // what is being read: { kind, title, pieces | chain, notes, structureCapable, continueTo }
 let narrBarOpen = false;
+let narrHid = null; // v8.49.0: the player is hidden (the message it showed then), or null
 let narrMarked = [];       // elements outlined in the reading area
 
 function narrBookObj(bookId) { return books.find((b) => b.id === bookId) || null; }
@@ -33178,7 +33214,7 @@ async function narrStart(req, how) {
   }
   if (narrReq !== req) return; // a newer request started while this one was being built
   if (!segs.some((s) => s.verseKey)) {
-    narrBarOpen = true;
+    narrBarOpen = true; narrHid = null;
     narr.stop('replaced');
     narr.message = 'Nothing to read here' + (req.notes.length ? ': ' + req.notes.join(' ') : '.');
     narrRenderBar();
@@ -33192,7 +33228,7 @@ async function narrStart(req, how) {
       while (startIdx > 0 && segs[startIdx - 1].unit === segs[i].unit) startIdx--;
     }
   }
-  narrBarOpen = true;
+  narrBarOpen = true; narrHid = null;
   const problem = narr.play(segs, {
     source: req.kind,
     startIdx,
@@ -34643,6 +34679,7 @@ function ensureNarrBar() {
       '<button type="button" id="narr-continue" class="narr-txt narr-go" hidden>Continue</button>' +
       '<button type="button" id="narr-goto" class="narr-txt" title="Open the verse being read">Go to</button>' +
       '<button type="button" id="narr-settings" aria-label="Narrator settings" title="Voices, speed and what is read">⚙</button>' +
+      '<button type="button" id="narr-hide" class="narr-txt" title="Hide the player. Reading goes on; ▲ Narrator beside the clock brings it back">▼ Hide</button>' +
     '</div>';
   document.body.appendChild(bar);
   $('#narr-prev', bar).onclick = () => narr.prev();
@@ -34652,6 +34689,7 @@ function ensureNarrBar() {
     narr.toggle();
   };
   $('#narr-stop', bar).onclick = () => narrClose();
+  $('#narr-hide', bar).onclick = () => { narrHid = narr.message || ''; narrRenderBar(); };
   $('#narr-settings', bar).onclick = () => openNarratorSettings();
   $('#narr-goto', bar).onclick = () => {
     const seg = narr.current();
@@ -34684,7 +34722,24 @@ function ensureNarrBar() {
 function narrSyncBodyPad() {
   const h = narrBarHeight();
   document.body.classList.toggle('narr-on', h > 0);
+  if (document.documentElement.style.getPropertyValue('--narr-h') !== h + 'px' && activeMapSession) setTimeout(() => window.dispatchEvent(new Event('resize')), 60); // the open map measures itself again
   document.documentElement.style.setProperty('--narr-h', h + 'px');
+}
+/** While the player is hidden, ▲ Narrator beside the clock brings it back: there it covers nothing. */
+function narrHiddenChip(on) {
+  let c = document.getElementById('narr-show');
+  if (!on) { if (c) c.remove(); return; }
+  if (c) return;
+  const left = document.querySelector('#time-bar .tb-left');
+  if (!left) { narrHid = null; $('#narr-bar').hidden = false; return; }
+  c = document.createElement('button');
+  c.type = 'button';
+  c.id = 'narr-show';
+  c.setAttribute('aria-label', 'Show the narrator player');
+  c.title = 'Show the narrator player';
+  c.innerHTML = '▲ <span>Narrator</span>';
+  c.onclick = () => { narrHid = null; narrRenderBar(); };
+  left.appendChild(c);
 }
 function narrClose() {
   narr.stop('user');
@@ -34696,7 +34751,9 @@ function narrClose() {
 function narrRenderBar() {
   const bar = ensureNarrBar();
   const show = narrBarOpen && (narr.state !== 'idle' || !!narr.message);
-  bar.hidden = !show;
+  if (narrHid !== null && narr.state === 'idle' && narr.message && narr.message !== narrHid) narrHid = null; // it cannot read: say so
+  bar.hidden = !show || narrHid !== null;
+  narrHiddenChip(show && narrHid !== null);
   narrSyncBodyPad();
   if (!show) return;
   const seg = narr.current();
@@ -35601,7 +35658,7 @@ function setupChapterStudyNarrator(overlay) {
     N.opts = opts;
     N.playing = true;
     N.lastDone = null;
-    narrBarOpen = true;
+    narrBarOpen = true; narrHid = null;
     const problem = narr.play(segs, opts);
     narrRenderBar();
     if (problem) {
@@ -37198,7 +37255,7 @@ function bindOccClicks(overlay) {
         const main = document.getElementById('main');
         const book = books.find(b => b.id === currentBookId);
         const label = book ? `${book.name} ${currentChapter}` : `${currentBookId} ${currentChapter}`;
-        navStack.push({
+        navPush({
           bookId: currentBookId,
           chapter: currentChapter,
           verseKey: getNearestVerseKey() || null,
@@ -39308,7 +39365,7 @@ async function openResearch() {
           const main = document.getElementById("main");
           const book = books.find(b => b.id === currentBookId);
           const originLabel = book ? `${book.name} ${currentChapter}` : `${currentBookId} ${currentChapter}`;
-          navStack.push({
+          navPush({
             bookId: currentBookId,
             chapter: currentChapter,
             verseKey: getNearestVerseKey() || null,

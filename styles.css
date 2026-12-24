@@ -4159,6 +4159,9 @@ mark.gn-hit { background: var(--search-hit-bg); color: var(--search-hit-text); p
 /* Keep everything above the bar while it shows */
 body.narr-on #app { padding-bottom: var(--narr-h, 0px); }
 body.narr-on .overlay { bottom: var(--narr-h, 0px); }
+body.narr-on .overlay > * { max-height: 100% !important; } body.narr-on .places-fs { min-height: 0; } body.narr-on .overlay.places-fs-overlay, body.narr-on .overlay:has(.places-fs) { bottom: var(--narr-h, 0px); } body.narr-on .map-mini-bar { bottom: var(--narr-h, 0px); } /* v8.49.0: no window runs under the player (the map's buttons did) */
+.time-bar #narr-show { background: var(--success); color: #111; font-weight: 700; white-space: nowrap; }
+@media (max-width: 620px) { #narr-show span { display: none; } }
 body.narr-on .color-tray,
 body.narr-on .notes-return-bar { bottom: calc(var(--narr-h, 0px) + 4px); }
 body.narr-on .app-status-toast { bottom: calc(var(--narr-h, 0px) + 12px); }

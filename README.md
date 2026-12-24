@@ -1,3 +1,9 @@
+## New in 8.49.0 — Hide the narrator, and Back to what you are studying
+
+- **▼ Hide on the narrator bar.** Reading goes on. **▲ Narrator**, beside the clock, brings the bar back. A new Listen shows it again.
+- **No window runs under the narrator bar.** The map did: its buttons were covered.
+- **Back leads to the chapter you are studying**, not to a verse you only looked up on the way. With Ezra 7 on the study clock, looking up Ezra 8 and then Nehemiah 2, Back says Ezra 7. Every place you looked at is still in the Study trail.
+
 ## New in 8.48.1 — Why study this way: comparing the parts
 
 - **A new paragraph in “Why study this way”**, in every General Note wrapped up from now on: why matching sections are laid side by side and followed inward, with the verses that support it (Ecclesiastes 12:9–10, Mark 2:27, Matthew 19:30 and 20:16, 1 Corinthians 2:13). Notes already saved are not changed.

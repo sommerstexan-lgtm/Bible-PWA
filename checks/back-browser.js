@@ -110,6 +110,26 @@ const server = http.createServer((req, res) => {
     await p.locator('#sb-back-top').click();
     check(await until(() => /Ezra 3$/.test(document.getElementById('header-title').textContent.trim())), '5: Back did not go to Ezra 3');
     check(await until(() => document.getElementById('sb-back-top').hidden, 3000), '5: Back stays after its last step');
+
+    // 6: studying Ezra 4 with the clock on it, two verses are looked up one after the other: Back is Ezra 4, not the first of them
+    const look = async (q, key) => { await p.evaluate(() => document.getElementById('btn-search').click()); await p.fill('#search-input', q); await until(() => !!document.querySelector('.search-panel .search-result, .search-panel [data-book]'), 8000); await p.waitForTimeout(900);
+      for (let i = 0; i < 3 && !(await p.evaluate((k) => { const r = document.querySelector('.search-panel .search-result[data-key="' + k + '"]'); if (r) r.click(); return !!r; }, key)); i++) { await p.evaluate((b) => { const x = [...document.querySelectorAll('.search-panel [data-book], .search-panel [data-book-id], .search-panel button')].find((e) => new RegExp('^' + b).test(e.innerText.trim())); if (x) x.click(); }, { ezr: 'Ezra', neh: 'Nehemiah' }[key.slice(0, 3)]); await p.waitForTimeout(700); }
+      return p.waitForFunction((k) => !!document.getElementById('v-' + k.replace(/\./g, '-')), key, { timeout: 8000 }).then(() => p.waitForTimeout(500)).catch(() => bad.push('6: ' + key + ' could not be looked up')); };
+    const at4 = () => until(() => /Ezra 4$/.test(document.getElementById('header-title').textContent.trim()), 8000);
+    for (const [n, clock] of [['clock running', true], ['no clock', false]]) {
+      await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 }); window.addEventListener('pagehide', () => localStorage.removeItem('kjv-back')); });
+      await start(); await at4();
+      await p.evaluate((on) => { if (on) localStorage.setItem('kjv-study-run', JSON.stringify({ key: 'ezr:4', start: Date.now() })); else localStorage.removeItem('kjv-study-run'); }, clock);
+      await look('good hand', 'ezr.8.18'); check((await back()) === '← Back · Ezra 4', '6 ' + n + ': after one look-up Back says “' + await back() + '”');
+      await look('good hand', 'neh.2.8'); check((await back()) === '← Back · Ezra 4', '6 ' + n + ': after two look-ups Back says “' + await back() + '”, not the chapter being studied');
+      await p.locator('#sb-back-top').click(); check(await at4(), '6 ' + n + ': Back did not return to Ezra 4');
+      check(await until(() => document.getElementById('sb-back-top').hidden, 3000), '6 ' + n + ': Back stays after its last step');
+    }
+    // gone to Ezra 8 another way while Ezra 4 is on the clock: still Ezra 4
+    await p.evaluate(() => localStorage.setItem('kjv-study-run', JSON.stringify({ key: 'ezr:4', start: Date.now() })));
+    await p.evaluate(() => document.querySelector('.sb-tool[data-sb="next"]:not([hidden]), #btn-next').click()); await p.waitForTimeout(900);
+    await look('good hand', 'neh.2.8'); check((await back()) === '← Back · Ezra 4', '6: from the next chapter, Back says “' + await back() + '”');
+    await p.evaluate(() => localStorage.removeItem('kjv-study-run'));
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Back does not lead back:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
