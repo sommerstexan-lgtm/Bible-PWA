@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.1';
+const APP_VERSION = '8.49.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3593,12 +3593,28 @@ function hideChrome() {
 /** v8.49.0: remember where you are before a verse is looked up (search, cross-references, a word's other verses …).
  *  Back leads to the chapter you are studying, not to every verse looked up on the way: with Ezra 7 on the clock,
  *  Ezra 8 looked up and then Nehemiah 2, Back is Ezra 7. Each place looked at is still in the Study trail. */
+/** v8.49.2: the chapter on the study clock, running or paused, is the one in the reader. */
+function navOnClock() {
+  if (!currentBookId) return false;
+  const cur = currentBookId + ':' + Number(currentChapter);
+  const run = sbStudyRun();
+  return run && run.key ? run.key === cur : sbStudyState(cur, sbStudyMs(cur)) === 'paused';
+}
+/** In the chapter you are studying, you are back: steps to other chapters are used up, however you got here. Kept: study
+ *  screens, and the way back when this chapter was itself looked up and the clock moved to it (step.to, made since v8.49.2). */
+function navTidy() {
+  if (navGoing || !navStack.length || !navOnClock()) return;
+  const cur = currentBookId + ':' + Number(currentChapter);
+  const top = navStack[navStack.length - 1];
+  if (top.to === cur && top.tidy) return;
+  navStack = navStack.filter((x) => x.study || x.bookId + ':' + Number(x.chapter) === cur);
+}
 function navPush(step) {
   const cur = currentBookId + ':' + Number(currentChapter);
   const run = sbStudyRun();
   const home = run && run.key ? run.key : '';
   const top = navStack[navStack.length - 1];
-  const studyHere = home === cur || !!(typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId + ':' + Number(chapterStudy.chapter) === cur && chapterStudyOverlayEl());
+  const studyHere = home === cur || navOnClock() || !!(typeof chapterStudy !== 'undefined' && chapterStudy && chapterStudy.bookId + ':' + Number(chapterStudy.chapter) === cur && chapterStudyOverlayEl());
   const of = (x) => x.bookId + ':' + Number(x.chapter);
   navPushed = false;
   if (studyHere || (!home && !(top && top.to === cur))) { navStack.push(step); navPushed = true; }
@@ -3652,6 +3668,7 @@ async function backToChapter(prev) {
 }
 
 function updateNavBackButton() {
+  navTidy();
   const btn = document.getElementById('nav-back') || { hidden: true, textContent: '' };
   if (navStack.length) {
     btn.hidden = false;
@@ -3714,6 +3731,9 @@ function backWindow(step) {
 function backKeep() {
   if (!backReady || navGoing) return; // on the way: the step is still kept as it was
   try {
+    const n = navStack.length;
+    navTidy();
+    if (navStack.length !== n) { updateNavBackButton(); return; }
     const open = backStudyNow();
     // You are back on that screen by another way: the step to it is used up.
     if (bp.atTop(navStack, open)) {
@@ -12381,6 +12401,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   if (leavingChapter) {
     const m0 = document.getElementById('main');
     navLeft = { key: currentBookId + ':' + Number(currentChapter), verseKey: getNearestVerseKey() || null, scrollTop: m0 ? m0.scrollTop : 0 };
+    if (navLooking) navLooking.tidy = 1;
     if (navLooking) navLooking.to = navLooking.bookId === bookId && Number(navLooking.chapter) === Number(chapterNum) ? '' : bookId + ':' + Number(chapterNum);
     navLooking = null;
   }

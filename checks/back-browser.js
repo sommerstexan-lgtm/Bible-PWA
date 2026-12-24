@@ -125,6 +125,20 @@ const server = http.createServer((req, res) => {
       await p.locator('#sb-back-top').click(); check(await at4(), '6 ' + n + ': Back did not return to Ezra 4');
       check(await until(() => document.getElementById('sb-back-top').hidden, 3000), '6 ' + n + ': Back stays after its last step');
     }
+    // 7: in Ezra 4, with it on the clock, a step to Ezra 8 left by an earlier version is gone by itself; a paused clock too
+    for (const [n, run, left] of [['running', true, {}], ['paused', false, {}], ['paused, looked up', false, { to: 'ezr:4' }]]) {
+      await p.evaluate(async ([run, left]) => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 });
+        window.addEventListener('pagehide', () => localStorage.setItem('kjv-back', JSON.stringify({ steps: [Object.assign({ bookId: 'ezr', chapter: 8, label: 'Ezra 8' }, left)], open: null })));
+        localStorage.setItem('kjv-study-time', JSON.stringify({ 'ezr:4': 14193000 })); localStorage.setItem('kjv-study-last', JSON.stringify('ezr:4'));
+        if (run) localStorage.setItem('kjv-study-run', JSON.stringify({ key: 'ezr:4', start: Date.now() })); else localStorage.removeItem('kjv-study-run'); }, [run, left]);
+      await start(); await at4(); await p.waitForTimeout(600);
+      check((await back()) === '', '7 ' + n + ': in Ezra 4, the chapter being studied, Back says “' + await back() + '”');
+    }
+    // looked up from there, read for so long that the clock moved to it: the way back is kept
+    await look('good hand', 'ezr.8.18'); await p.evaluate(() => localStorage.setItem('kjv-study-run', JSON.stringify({ key: 'ezr:8', start: Date.now() }))); await p.waitForTimeout(3500);
+    check((await back()) === '← Back · Ezra 4', '7: the clock moved to the chapter looked up, and Back says “' + await back() + '”');
+    await p.locator('#sb-back-top').click(); check(await at4(), '7: Back did not return to Ezra 4');
+    await p.evaluate(() => { localStorage.removeItem('kjv-study-run'); localStorage.removeItem('kjv-study-time'); localStorage.removeItem('kjv-study-last'); });
     // gone to Ezra 8 another way while Ezra 4 is on the clock: still Ezra 4
     await p.evaluate(() => localStorage.setItem('kjv-study-run', JSON.stringify({ key: 'ezr:4', start: Date.now() })));
     await p.evaluate(() => document.querySelector('.sb-tool[data-sb="next"]:not([hidden]), #btn-next').click()); await p.waitForTimeout(900);

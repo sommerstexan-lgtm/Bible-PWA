@@ -1,3 +1,7 @@
+## New in 8.49.2 — No Back to Ezra 8 while you are in Ezra 7
+
+- **In the chapter you are studying, Back no longer offers another chapter**, whether the study clock is running or paused, and however you got there. A wrong step left from an earlier version goes away by itself.
+
 ## New in 8.49.1 — A note saved from a link shows at once
 
 - **A note saved from a link** is at the top of General notes, whatever Category or Book you last chose there, and a list that is already open shows it.
