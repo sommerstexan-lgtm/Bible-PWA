@@ -40,7 +40,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.46.3';
+const APP_VERSION = '8.46.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21339,7 +21339,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const ls = val.lastIndexOf('\n', x.start - 1) + 1;
       let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
       const a = Math.max(ls, x.start - 40), b = Math.min(le, x.end + 40);
-      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
+      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + wcShown(x.from) + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
     };
     gnCheckEl.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at' : '✓ No slips found') + '</b>' +
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
@@ -21964,6 +21964,8 @@ function quoteFind(text, { bookId, chapter, scope }) {
 }
 // "→ the fix" and its Fix button; a finding only you can settle has neither.
 const wcToHtml = (x) => (x.to == null ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
+// Spaces that are the slip itself (two in a row, one at the end) are kept; the others let a long line wrap (v8.46.4).
+const wcShown = (t) => escapeHtml(t).replace(/^ | $| {2,}/g, (x) => '&nbsp;'.repeat(x.length));
 const wcSure = (y) => !y.word && !y.guess;
 // v8.20.0: ✓ Check writing for every box you write in, the same check as the General Note editor's:
 // a button at the bottom right of the box you are in; it lists what it finds under the box, each with
@@ -22073,7 +22075,7 @@ const wcSure = (y) => !y.word && !y.guess;
       const ls = val.lastIndexOf('\n', x.start - 1) + 1;
       let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
       const a = Math.max(ls, x.start - 40), b = Math.min(le, x.end + 40);
-      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + escapeHtml(x.from).replace(/ /g, '&nbsp;') + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
+      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + wcShown(x.from) + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
     };
     panel.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at in this box' : '✓ No slips found in this box') + '</b>' +
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +

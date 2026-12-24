@@ -122,6 +122,17 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     'Believe his prophets: “believe his prophets, so shall ye prosper” (2 Chronicles 20:20) was said long before this day.']) {
     if (find(t).length) { bad++; console.log('QUOTES, FALSE ALARM: ' + t + '\n    ' + JSON.stringify(find(t))); }
   }
+  // v8.46.4: a closing mark after a ' ("A'") is not an opening one, in every check of the box; a missing one is still found
+  {
+    const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
+    const o7 = { verses: v7, chapter: 7, ref: (n) => 'Ezra 7:' + n }, c7 = Object.assign({}, ctx, { chapter: 7 });
+    const mine = '"A" is the result of "A\'", God "hath extended mercy unto me before the king" (Ezra 7:28), "I was strengthened as the hand of the LORD my God" (Ezra 7:28).';
+    for (const t of [mine, mine.replace("A'", 'A′'), mine.replace("A'", 'A’'), '"A\'" and "B\'" are read together.', '("A\'") answers "A".', 'He said \'"Let the work of this house of God alone" and go\'.', 'Here "\'Let it be\'" stands.']) {
+      const f = quoteSlips(t, o7).filter((x) => /quotation mark/i.test(x.why)).map((x) => x.why).concat(t.startsWith('"A" is') ? (await rc.checkAll(t, c7)).issues.filter((x) => x.severity === 'error').map((x) => x.msg) : []);
+      if (f.length) { bad++; console.log('QUOTES, FALSE ALARM: ' + t + '\n    ' + f.join(' | ')); }
+    }
+    for (const t of ['"A\' answers "A" here.', 'God "hath extended mercy, says "A\'".']) if (!quoteSlips(t, o7).some((x) => /never closed|no opening/.test(x.why))) { bad++; console.log('QUOTES, MISSED: ' + t); }
+  }
   // v8.46.2: each quotation of a line by itself: a verse named for one does not cover the next
   {
     const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));

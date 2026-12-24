@@ -32,7 +32,9 @@ export function quoteMarks(line) {
     if (c !== '"' && c !== '“' && c !== '”') continue;
     const before = i ? line[i - 1] : ' ', after = line[i + 1] || ' ';
     // A straight mark opens after a space or bracket and before a word; it closes after anything else.
-    const opens = c === '“' || (c === '"' && /[\s(\[—–‘']/.test(before) && !/\s/.test(after));
+    // v8.46.4: after a ' only when that one opens too ('"Let the work); in "A'" and "the king's'" it closes.
+    const lead = /['‘]/.test(before) ? (i > 1 ? line[i - 2] : ' ') : before;
+    const opens = c === '“' || (c === '"' && /[\s(\[—–]/.test(lead) && /[A-Za-z0-9'‘(\[….]/.test(after));
     if (opens) { if (at >= 0) open.push(at); at = i; }
     else if (at >= 0) { pairs.push([at, i + 1]); at = -1; }
     else if (!(c === '"' && /\d/.test(before))) close.push(i); // 6" is inches

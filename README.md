@@ -1,3 +1,8 @@
+## New in 8.46.4 — "A'" in quotation marks is not a missing mark
+
+- **A section letter with its mark, in quotation marks ("A'"), is read rightly.** ✓ Check writing took the mark that closes it for one that opens, and said a quotation was never closed.
+- **Long findings wrap** instead of running off the edge of the list.
+
 ## New in 8.46.3 — Back returns you to the very box, after any update
 
 - **Back names the word you were on** (“← Back · Shape · israel”) and puts you in the box you were writing in, with the cursor where it was.
