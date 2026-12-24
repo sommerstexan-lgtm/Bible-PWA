@@ -1,3 +1,9 @@
+## New in 8.49.4 — Back from anywhere, to the very box you were in
+
+- **Whatever takes you to another chapter, Back returns you**: Books, Next, a link or a note, not only a look-up. If you were in Shape, Word study or Chapter study, it opens again at the same word and box, even when a tap outside had closed it.
+- **← Back stays in sight** at the top of the sidebar however far it is scrolled.
+- **The question “Study time on the wrong chapter” is gone.** It was a one-time repair for an old fault, and it could come up wrongly when the app was opened on another chapter.
+
 ## New in 8.49.3 — A verse is suggested when the words are in two verses
 
 - **✓ Check writing** offers the verse for a quotation that stands in more than one verse, such as “Ezra the priest, the scribe” (Ezra 7:11 and 7:21). It used to say nothing. In a section's box the verse of that section is offered; when more than one still fits, there is a button for each.

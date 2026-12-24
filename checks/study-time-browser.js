@@ -6,7 +6,7 @@
 //  D. The clock is about the chapter you are reading, also when Chapter study was left on another one, and
 //     when the app was closed with the timer running on another (v8.43.6).
 //  E. Studying the next chapter for a minute with the timer running moves the time there from when you began.
-//  F. Time the old fault counted on the chapter before is offered for moving, once, by the amount after its note.
+//  F. The app opened on another chapter while one is paused asks nothing (the one-time repair of v8.43.6 is gone, v8.49.4).
 // Needs Playwright with Chromium. Run:  node checks/study-time-browser.js   (exit code 1 when wrong)
 const http = require('http');
 const fs = require('fs');
@@ -74,23 +74,10 @@ const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
     await p.evaluate(() => document.getElementById('cs-min').click()); await tap('next'); await p.waitForTimeout(2500);
     check(/^Ezra 7\b/.test(await bar()), 'D: Chapter study left on Ezra 6, the reader on Ezra 7, the clock shows: ' + await bar());
 
-    // F. Ezra 5's note was saved at 2 h 50 min; the clock has 4 h 26 min for it: 1 h 36 min is offered to Ezra 6.
-    await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveGeneralNote({ title: 'Ezra 5 — The eye of their God', category: 'Chapter overviews', text: '⏱ Study time: 2 h 50 min (as of Dec 22, 2026)\n\nMy note.' }); });
-    const misfiled = { 'kjv-study-moved-8436': null, 'kjv-study-run': null, 'kjv-study-last': 'ezr:5', 'kjv-study-time': { 'ezr:5': 4 * H + 26 * 60000 + 29000, 'ezr:6': 14 * 60000 } };
-    const times = () => p.evaluate(() => { const t = JSON.parse(localStorage.getItem('kjv-study-time')); return Math.floor(t['ezr:5'] / 60000) + '/' + Math.floor(t['ezr:6'] / 60000); });
-    await ls(misfiled); await open6();
-    check(/1 h 36 min was added after that/.test(await p.locator('.st-ask').innerText().catch(() => '')), 'F: the misplaced 1 h 36 min was not offered: ' + await p.locator('.st-ask').innerText().catch(() => 'no question'));
-    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/st-move.png' });
-    await p.locator('.st-ask button', { hasText: 'Move 1 h 36 min to Ezra 6' }).click(); await p.waitForTimeout(400);
-    check(await times() === '170/110', 'F: after moving, Ezra 5/Ezra 6 should have 170/110 minutes and have ' + await times());
-    await open6();
-    check(!(await p.locator('.st-ask').count()) && await times() === '170/110', 'F: it was asked or moved a second time');
-    await ls(misfiled); await open6(); p.once('dialog', (d) => d.accept('30'));
-    await p.locator('.st-ask button', { hasText: 'another amount' }).click(); await p.waitForTimeout(400);
-    check(await times() === '236/44', 'F: moving 30 minutes by hand gave ' + await times());
-    await ls(Object.assign({}, misfiled, { 'kjv-study-last': 'ezr:6' })); await open6();
-    check(await p.locator('.st-ask').count() === 1, 'F: with Ezra 6 started since, the misplaced time is no longer offered');
-    await ls({ 'kjv-study-moved-8436': 'test' });
+    // F. Ezra 5 has time and is paused, the app opens on Ezra 6: nothing is asked and nothing moves.
+    await ls({ 'kjv-study-moved-8436': null, 'kjv-study-run': null, 'kjv-study-last': 'ezr:5', 'kjv-study-time': { 'ezr:5': 4 * H + 26 * 60000, 'ezr:6': 14 * 60000 } }); await open6();
+    const kept = await p.evaluate(() => { const t = JSON.parse(localStorage.getItem('kjv-study-time')); return Math.floor(t['ezr:5'] / 60000) + '/' + Math.floor(t['ezr:6'] / 60000); });
+    check(!(await p.locator('.st-ask').count()) && kept === '266/14', 'F: opened on another chapter with a paused one, it asked or moved time: ' + kept);
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 }); });
 
     // B. Study a minute: asked to Resume (time kept); 5 minutes away pauses without counting it.

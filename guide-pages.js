@@ -103,7 +103,7 @@ export const PAGES = [
     steps: [
       { t: '**Anchor** is a bookmark. Tap **Set Anchor here** in the sidebar, under **Go to**. It holds the verse at the top of your screen.', img: 'anchor' },
       { t: 'Wherever you go after that, **Go to Anchor** brings you back to it.', act: 'anchor', go: 'Go to my Anchor' },
-      { t: '**← Back**, near the top of the sidebar, takes you back to where you were before you looked something up. If the study clock is running, that is the chapter you are studying.' },
+      { t: '**← Back**, near the top of the sidebar, takes you back to where you were, whether you left by **Books**, a search or a link. If you were writing in **Shape** or **Word study**, it opens the very box you were in.' },
       { t: '**Study trail** lists the places you have been. Tap one to go there, listen to them all **(1)**, or keep the list as a chain **(2)**.', img: 'trail', act: 'trail', go: 'Open my Study trail' }
     ],
     tips: ['There is one Anchor. Setting a new one replaces it.'], see: ['chains', 'read'] },

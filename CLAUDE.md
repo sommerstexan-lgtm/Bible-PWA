@@ -104,6 +104,9 @@ and `backToStudy`. Nothing opens by itself after a restart. Guarded by checks/ba
 A look-up (search, cross-reference, a word's verses) remembers where you are with `navPush`, never `navStack.push`: Back leads
 to the chapter on the study clock, and a chapter only looked up (`step.to`) is no step. Guarded by case 6 of back-browser.js.
 In the chapter on the clock, running or paused, steps to other chapters are used up (`navTidy`, case 7), leftovers of older versions too.
+Every change of chapter passes `navLeave` (in `renderChapter`, and `changeChapter` for Next and Previous, v8.49.4), so Books, Next, links and notes make a step too, and when a study
+screen was open in the last minutes (`backStudied`, noted before each tap) the step is that screen, word and box. Never add a way to
+change chapter that goes round `renderChapter`. Guarded by back-anywhere-browser.js.
 A step to the chapter you are in is used up too, unless the look-up stayed within it (`step.here`, case 8: Back then names the verse).
 
 This has broken for the owner before. Rules: a step comes off `navStack` only in `goNavBack`, after its screen is

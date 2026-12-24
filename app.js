@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.3';
+const APP_VERSION = '8.49.4';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1503,7 +1503,6 @@ async function init() {
     get: (id) => storage.getGeneralNote(id),
     say: (t) => showAppStatus(t, 'ok')
   });
-  stMisfiled().catch((err) => console.error('Study time:', err));
 }
 async function appPublishedVersion() {
   try {
@@ -3121,54 +3120,6 @@ function stAtOpen() {
   const run = sbStudyRun();
   if (run && run.key !== sbStudyHere()) stPauseAt(Math.max(run.start, Number(sbGet('kjv-study-active', 0)) || 0));
 }
-// v8.43.6, once: time the old fault counted on the chapter before (Ezra 5) while you were on this one.
-// A wrap-up writes the chapter's time into its General note, so what was added after it can be told.
-const ST_FIXED = 'kjv-study-moved-8436';
-async function stMisfiled() {
-  if (sbGet(ST_FIXED, '')) return;
-  const here = sbStudyHere();
-  if (!here) return;
-  const noted = async (key) => {
-    const [id, ch] = key.split(':');
-    const notes = (await storage.getAllGeneralNotes().catch(() => [])).filter((n) => { const g = gnPassage(n.title); return g && g.bookId === id && Number(g.chapter) === Number(ch) && !g.verse; }).sort(sbChapterNoteOrder);
-    return /^⏱ Study time: (?:(\d+) h )?(\d+) min/m.exec((notes[0] || {}).text || '');
-  };
-  // The chapter last timed; if that is this one, the chapter before it, when its note tells its time.
-  let last = sbGet('kjv-study-last', '');
-  const own = last === here;
-  if (!last || own) last = here.split(':')[0] + ':' + (Number(here.split(':')[1]) - 1);
-  const total = sbStudyMs(last), run = sbStudyRun();
-  if (total < 60000 || (run && run.key === last)) return;
-  const m = await noted(last);
-  if (!m && last !== sbGet('kjv-study-last', '')) return;
-  const saved = m ? (Number(m[1] || 0) * 60 + Number(m[2])) * 60000 : 0;
-  const over = m ? Math.floor((total - saved) / 60000) * 60000 : 0;
-  const b = (k) => '<b>' + escapeHtml(sbStudyName(k)) + '</b>';
-  if (m && over < 60000) { sbSet(ST_FIXED, 'none'); return; }
-  const v = await sbStudyAsk('Study time on the wrong chapter',
-    'The clock has ' + sbStudyFmt(total) + ' for ' + b(last) + '. A fault, now fixed, counted some of your ' + b(here) + ' time there.<br>' +
-    (m ? b(last) + ' had ' + sbStudyFmt(saved) + ' when its note was saved, so ' + sbStudyFmt(over) + ' was added after that.' : 'Its note has no study time saved, so only you can say how much.'),
-    (m ? [{ label: 'Move ' + sbStudyFmt(over) + ' to ' + sbStudyName(here), value: 'over', primary: true }] : [])
-      .concat([{ label: 'Move another amount…', value: 'some', primary: !m }, { label: 'Leave it as it is', value: 'leave' }]));
-  if (!v) return; // asked again next time
-  let ms = v === 'over' ? over : 0;
-  if (v === 'some') {
-    const t = prompt('How many minutes of ' + sbStudyName(last) + '’s ' + sbStudyFmt(total) + ' belong to ' + sbStudyName(here) + '?', m ? String(over / 60000) : '');
-    if (t === null) return;
-    ms = Math.round(Number(String(t).trim()) * 60000);
-    if (!(ms > 0) || ms > total) { showAppStatus('Nothing moved: type minutes between 1 and ' + Math.floor(total / 60000) + '. You will be asked again next time.', 'fail'); return; }
-  }
-  if (ms) {
-    const all = sbGet('kjv-study-time', {});
-    all[last] = Math.max(0, Number(all[last] || 0) - ms);
-    all[here] = Number(all[here] || 0) + ms;
-    sbSet('kjv-study-time', all);
-    sbSet('kjv-study-last', here);
-    showAppStatus('Moved ' + sbStudyFmt(ms) + ' to ' + sbStudyName(here) + ' (' + sbStudyFmt(sbStudyMs(here)) + ' in all). ' + sbStudyName(last) + ' has ' + sbStudyFmt(sbStudyMs(last)) + '.', 'done');
-  }
-  sbSet(ST_FIXED, ms ? String(ms) : 'left');
-  sbStudyPaint();
-}
 function stAutoInit() {
   // First run of this version: no last action saved yet, so a timer already running is not wiped.
   try { if (!localStorage.getItem('kjv-study-active')) { stAuto.last = Date.now(); sbSet('kjv-study-active', stAuto.last); } } catch (_) {}
@@ -3609,8 +3560,40 @@ function navTidy() {
   navStack = navStack.filter((x) => x.study || x.here || x.bookId + ':' + Number(x.chapter) !== cur);
   if (!navStack.length || !navOnClock()) return;
   const top = navStack[navStack.length - 1];
-  if (top.to === cur && top.tidy) return;
+  if (top.to === cur && top.tidy && !top.next) return;
+  navStack = navStack.filter((x) => !x.next || x.bookId + ':' + Number(x.chapter) === cur); // gone on to study the next chapter
   navStack = navStack.filter((x) => x.study || x.bookId + ':' + Number(x.chapter) === cur);
+}
+/** The reader is about to go to another chapter: renderChapter, and changeChapter (Next, Previous), which moves first. */
+function navLeave(bookId, chapterNum, next) {
+  const m0 = document.getElementById('main');
+  navLeft = { key: currentBookId + ':' + Number(currentChapter), verseKey: getNearestVerseKey() || null, scrollTop: m0 ? m0.scrollTop : 0 };
+  navLeaving(bookId, chapterNum, next);
+  if (navLooking) { navLooking.tidy = 1; navLooking.here = 0; }
+  if (navLooking) navLooking.to = navLooking.bookId === bookId && Number(navLooking.chapter) === Number(chapterNum) ? '' : bookId + ':' + Number(chapterNum);
+  navLooking = null;
+}
+/** v8.49.4: every change of chapter comes through here (renderChapter), whatever made it: Books, Next, a link, a note.
+ *  Leaving the chapter you study (on the clock, or a study screen of it was open in the last minutes) always leaves a way
+ *  back, and it leads to that screen, word and box. Leaving any other chapter does too, except to the next or previous one. */
+function navLeaving(bookId, chapter, step1) {
+  if (navGoing || !backReady) return;
+  const cur = currentBookId + ':' + Number(currentChapter);
+  const next = step1 || bookId === currentBookId && Math.abs(Number(chapter) - Number(currentChapter)) === 1;
+  const s = backStudied && Date.now() - backStudied.t < 10 * 60000 && backStudied.step.bookId + ':' + Number(backStudied.step.chapter) === cur ? backStudied.step : null;
+  const at = navStack[navStack.length - 1];
+  const run = sbStudyRun();
+  if (!navLooking) {
+    if (!s && !navOnClock() && at && at.to === cur) { at.to = bookId + ':' + Number(chapter); return; } // still looking around
+    if (!s && !navOnClock() && !(run && run.key) && next) return; // reading on
+    navPush({ bookId: currentBookId, chapter: currentChapter, verseKey: navLeft.verseKey, scrollTop: navLeft.scrollTop, label: sbStudyName(cur) });
+    // Used up once the clock is on the chapter you went to: after Next, or when the one you left was only being read.
+    if (navLooking && (next || (!s && !navOnClock()))) navLooking.next = 1;
+  }
+  const top = navStack[navStack.length - 1];
+  if (!s || !top || top.study || top.reopenXref || top.reopenTheme || top.bookId + ':' + Number(top.chapter) !== cur) return;
+  navStack = navStack.filter((x) => x !== top && !(x.study && x.bookId + ':' + Number(x.chapter) === cur));
+  navStack.push(navLooking = Object.assign({}, s, { next: top.next || 0 }));
 }
 function navPush(step) {
   const cur = currentBookId + ':' + Number(currentChapter);
@@ -3634,6 +3617,7 @@ function navPush(step) {
   navLooking = navStack[navStack.length - 1] || null;
   setTimeout(() => { navLooking = null; }, 5000); // the look-up did not go through
 }
+let navStepped = false; // Next or Previous has noted the place already
 let navPushed = false; // the last look-up made a step
 let navLooking = null; // the step a look-up is leaving from: it notes which chapter was only looked up (step.to)
 let navLeft = null; // where you were in the chapter last left
@@ -3651,6 +3635,7 @@ async function goNavBack() {
   navGoing = false;
   if (!there) { prev.failed = (prev.failed || 0) + 1; if (prev.failed < 2) showAppStatus('Back could not open that. Tap it again.', 'fail'); }
   if (there || prev.failed >= 2) navStack = navStack.filter((x) => x !== prev);
+  if (there && prev.study) navStack = navStack.filter((x) => !(x.study && x.study.kind === 'study' && x.bookId === prev.bookId && Number(x.chapter) === Number(prev.chapter))); // open under it
   updateNavBackButton();
 }
 let navGoing = false;
@@ -3731,6 +3716,26 @@ function backWindow(step) {
   const same = () => (s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
   return { ov, same };
 }
+// v8.49.4: the study screen you were on last, with its word and box: a tap outside closes it, and going to another chapter
+// must still lead back to it. Looked at before each tap, so what the tap closes is known.
+let backStudied = null; // { step, t }
+function backNote() {
+  try {
+    const now = backStudyNow();
+    if (!now) return;
+    const s = now.study, was = backStudied && backStudied.step;
+    if (s.box) { delete s.box.text; delete s.box.base; } // saved as you type: only the place is kept
+    const here = was && was.bookId === now.bookId && Number(was.chapter) === Number(now.chapter), same = here && was.study.kind === s.kind;
+    // The card or window you were writing in was closed just now, and you write nowhere else yet: that is still your place.
+    if (here && !s.box && !s.word && (was.study.box || was.study.word) && Date.now() - backStudied.typed < 5 * 60000) { backStudied.t = Date.now(); return; }
+    if (s.kind === 'shape') s.place = shapePlaces()[now.bookId + '.' + now.chapter] || (same && was.study.place) || null;
+    if (!s.box && same && was.study.word === s.word) s.box = was.study.box;
+    backStudied = { step: now, t: Date.now(), typed: Date.now() };
+  } catch (err) { console.error('Back:', err); }
+}
+document.addEventListener('pointerdown', backNote, true);
+document.addEventListener('click', backNote, true); // also a tap made by a key
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') backNote(); }, true);
 function backKeep() {
   if (!backReady || navGoing) return; // on the way: the step is still kept as it was
   try {
@@ -3739,14 +3744,18 @@ function backKeep() {
     if (navStack.length !== n) { updateNavBackButton(); return; }
     const open = backStudyNow();
     // You are back on that screen by another way: the step to it is used up.
-    if (bp.atTop(navStack, open)) {
+    // Set aside while you look at another chapter, it is not where you are: the step stays.
+    const here = open && (open.bookId + ':' + open.chapter === currentBookId + ':' + Number(currentChapter) || backWindow(open));
+    if (here && bp.atTop(navStack, open)) {
       const top = navStack.pop();
       const w = top.study.box && top.study.box.text != null && backWindow(top);
       if (w) bp.toBox(w.ov, top.study.box, w.same, false).catch(() => {}); // words not saved before the restart
       updateNavBackButton();
       return;
     }
-    bp.saveBack(navStack, open);
+    // A screen set aside in another chapter comes after a restart too, but under the way back you were given.
+    if (open && !here) bp.saveBack([open].concat(navStack.filter((x) => !(x.study && x.study.kind === open.study.kind && x.bookId === open.bookId && Number(x.chapter) === Number(open.chapter)) || x === navStack[navStack.length - 1])), null);
+    else bp.saveBack(navStack, open);
   } catch (err) { console.error('Back:', err); }
 }
 function backStart() {
@@ -3769,6 +3778,7 @@ async function backToStudy(step) {
   if (s.kind === 'words') {
     await openWordStudyGuide(cs, s.id ? { id: s.id, label: s.field || '', why: s.field === '' } : {});
   } else if (s.kind === 'shape') {
+    if (s.place) setShapePlace(step.bookId + '.' + ch, s.place);
     await openStructureShape(books.find((b) => b.id === step.bookId), ch, { studyOverlay: cs });
   } else {
     if (!chapterStudyIsFront()) document.body.appendChild(cs);
@@ -6320,8 +6330,10 @@ async function changeChapter(dir) {
   // Chapter arrows live in Controls. Keep the panel open so Set Anchor
   // can be used on the new chapter without reopening Controls.
   pauseChromeHide(600);
+  navLeave(targetBook.id, ch, true);
   currentChapter = ch;
-  await renderChapter(targetBook.id, currentChapter);
+  navStepped = true; // into the next book: not noted a second time, with this book and that chapter
+  try { await renderChapter(targetBook.id, currentChapter); } finally { navStepped = false; }
   await storage.saveLastPosition({ bookId: targetBook.id, chapter: currentChapter });
   updateChapterButtons();
   showChrome();
@@ -12403,11 +12415,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   }
   skipAnchorLeaveCheck = false;
   if (leavingChapter) {
-    const m0 = document.getElementById('main');
-    navLeft = { key: currentBookId + ':' + Number(currentChapter), verseKey: getNearestVerseKey() || null, scrollTop: m0 ? m0.scrollTop : 0 };
-    if (navLooking) { navLooking.tidy = 1; navLooking.here = 0; }
-    if (navLooking) navLooking.to = navLooking.bookId === bookId && Number(navLooking.chapter) === Number(chapterNum) ? '' : bookId + ':' + Number(chapterNum);
-    navLooking = null;
+    if (!navStepped) navLeave(bookId, chapterNum);
   } else if (navLooking) { navLooking.here = navLooking.study ? 0 : 1; navLooking = null; }
   // v7.5.2: a redraw that keeps your place keeps the verse you are on where it is on screen.
   const keepVerse = (!leavingChapter && typeof opts.preserveScroll === 'number' && !opts.scrollToKey)
