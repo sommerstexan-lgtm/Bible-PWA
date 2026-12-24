@@ -3,6 +3,8 @@
 //  1. A quotation mark opened and never closed, or closed and never opened.
 //  2. The KJV's own words (6 or more in a row, from this chapter) with no quotation marks.
 //  3. Quoted words of this chapter with no verse named for them (each quotation of a line on its own, v8.46.2).
+//     Words that stand in several verses ("Ezra the priest, the scribe": 7:11 and 7:21, v8.49.3): the verse of the box's
+//     own section; when several are left, each is offered in x.or: [{ label, to }], and x.to is the first.
 // Returns findings as writing-check.js does: { start, end, from, to, why, word: '', guess: true }; to is null
 // when only you can say where the mark goes. Tested in checks/writing-check.mjs (part 4).
 const tokens = (t) => [...String(t).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), raw: m[0], a: m.index, b: m.index + m[0].length }));
@@ -49,7 +51,7 @@ export function quoteMarks(line) {
 }
 
 /** verses: [{ number, text }] of the chapter the box is about; ref(n) → "Ezra 6:14". */
-export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
+export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = null, near = null } = {}) {
   const t = String(text || '');
   const vt = verses.map((v) => ({ n: Number(v.number), ws: tokens(v.text).map((x) => x.w) }));
   // The longest run of words from toks[i] on that stands in one verse: { len, ns }
@@ -100,9 +102,14 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
     }
     q.pairs.forEach(([a, b], i) => {
       const qt = tokens(line.slice(a, b));
-      if (qt.length < 4) return;
+      if (qt.length < 3) return;
       const r = runAt(qt, 0);
-      if (r.len === qt.length && r.ns.length === 1 && !named(line, q.pairs, i, r.ns[0])) add(a, b, line.slice(a, b) + ' (' + ref(r.ns[0]) + ')', 'Quoted, but no verse is named');
+      if (r.len !== qt.length || r.ns.some((n) => named(line, q.pairs, i, n))) return;
+      const inBox = [nums, near].map((s) => r.ns.filter((n) => s && s.has(n))).find((x) => x.length) || r.ns;
+      if (inBox.length > (qt.length > 3 ? 6 : 1)) return; // a common phrase: no one verse is meant
+      const to = (n) => line.slice(a, b) + ' (' + ref(n) + ')';
+      add(a, b, to(inBox[0]), 'Quoted, but no verse is named');
+      if (inBox.length > 1) Object.assign(out[out.length - 1], { why: 'Quoted, but no verse is named. These words are in ' + inBox.length + ' verses. Tap the one you mean', or: inBox.map((n) => ({ label: ref(n), to: to(n) })) });
     });
   });
   return out.sort((x, y) => x.start - y.start);

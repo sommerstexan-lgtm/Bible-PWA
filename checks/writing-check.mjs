@@ -167,6 +167,16 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
       if (at7(t) !== w) { bad++; console.log('QUOTES: ' + t + '\n    verses offered: ' + (at7(t) || 'none') + ', not ' + (w || 'none')); }
     }
   }
+  // v8.49.3: words that stand in several verses: the box's own, else a choice; a verse named for any of them settles it
+  {
+    const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
+    const at7 = (t, m) => quoteSlips(t, Object.assign({ verses: v7, chapter: 7, ref: (n) => 'Ezra 7:' + n }, m)).filter((x) => /no verse is named/.test(x.why)).map((x) => (x.or ? x.or.map((o) => o.to) : [x.to]).map((y) => y.match(/\(([^)]*)\)$/)[1]).join('|')).join();
+    const q = '"Ezra the priest, the scribe" ', B = new Set([11, 12, 13, 14]), B2 = new Set([25, 26]);
+    for (const [t, m, w] of [[q, { nums: B }, 'Ezra 7:11'], [q, { near: new Set([11, 12]) }, 'Ezra 7:11'], [q, {}, 'Ezra 7:11|Ezra 7:21'], [q, { nums: B2 }, 'Ezra 7:11|Ezra 7:21'],
+      [q + '(Ezra 7:11)', {}, ''], [q + '(Ezra 7:21)', { nums: B }, ''], ['Ezra 7:21 says ' + q, {}, ''], ['He was "a ready scribe" ', {}, 'Ezra 7:6'], ['"of the LORD" ', {}, '']]) {
+      if (at7(t, m) !== w) { bad++; console.log('QUOTES: ' + t + '\n    verses offered: ' + (at7(t, m) || 'none') + ', not ' + (w || 'none')); }
+    }
+  }
   // only the box's own verses are offered
   const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];
   if (!s || /6:22/.test(s.to || '')) { bad++; console.log('QUOTES: a verse outside the box was offered: ' + JSON.stringify(s)); }

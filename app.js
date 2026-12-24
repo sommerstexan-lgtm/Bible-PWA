@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.2';
+const APP_VERSION = '8.49.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3603,8 +3603,11 @@ function navOnClock() {
 /** In the chapter you are studying, you are back: steps to other chapters are used up, however you got here. Kept: study
  *  screens, and the way back when this chapter was itself looked up and the clock moved to it (step.to, made since v8.49.2). */
 function navTidy() {
-  if (navGoing || !navStack.length || !navOnClock()) return;
+  if (navGoing || navLooking || !navStack.length || !currentBookId) return;
   const cur = currentBookId + ':' + Number(currentChapter);
+  // v8.49.3: a step to this very chapter, made to look at another one: you are back. Only a look-up within the chapter keeps it.
+  navStack = navStack.filter((x) => x.study || x.here || x.bookId + ':' + Number(x.chapter) !== cur);
+  if (!navStack.length || !navOnClock()) return;
   const top = navStack[navStack.length - 1];
   if (top.to === cur && top.tidy) return;
   navStack = navStack.filter((x) => x.study || x.bookId + ':' + Number(x.chapter) === cur);
@@ -3673,7 +3676,7 @@ function updateNavBackButton() {
   if (navStack.length) {
     btn.hidden = false;
     const top = navStack[navStack.length - 1];
-    const label = top.label || (top.bookId + ' ' + top.chapter);
+    const label = top.here && top.verseKey && !top.reopenXref && !top.reopenTheme ? formatKeyLabel(top.verseKey) : top.label || (top.bookId + ' ' + top.chapter);
     btn.textContent = '← Back' + (label ? ' · ' + label : '');
   } else {
     btn.hidden = true;
@@ -7980,6 +7983,7 @@ function wsEditor(box, o) {
   // v7.68.2: tap the verse line to read the whole verses here, the word marked; tap again to fold them.
   // v7.98.0: a word kept for a pair opens with both sides' verses in full, to read and compare
   // while you write; tap a verse line to fold it.
+  const taAt = (xs) => (o.ck ? ' data-ck="' + attrEsc(o.ck) + '" data-vs="' + [...new Set(xs.flatMap((x) => x.hits.map((h) => h.n)).filter(Boolean))].join() + '"' : '');
   o.fullOpen = o.fullOpen || new Set(sc.type === 'pair' ? shown.filter((x) => x.hits.length).map((x) => x.label) : []);
   const fullHtml = (x) => {
     if (!o.verse || !o.fullOpen.has(x.label) || !x.hits.length) return '';
@@ -8031,7 +8035,7 @@ function wsEditor(box, o) {
         ' <span class="ws-ed-cover-sc">(kept for ' + escapeHtml(wsScopeName(coverOf(x.label).from.scope)) + ')</span></div>' +
         '<div class="ws-ed-cover-t">' + escapeHtml(coverOf(x.label).text).replace(/\n/g, '<br>') + '</div>' +
         '<button type="button" class="ws-ed-own" data-f="' + attrEsc(x.label) + '">＋ Add something only for ' + escapeHtml(x.label) + '</button></div>'
-      : '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '" rows="2" placeholder="What it means in ' + attrEsc(x.label) + (senseOn ? ' — the same sense as elsewhere, or a different one?' : '') + '">' + escapeHtml(by[x.label] || '') + '</textarea>') + '</div>';
+      : '<textarea class="ws-ed-why" data-f="' + attrEsc(x.label) + '"' + taAt([x]) + ' rows="2" placeholder="What it means in ' + attrEsc(x.label) + (senseOn ? ' — the same sense as elsewhere, or a different one?' : '') + '">' + escapeHtml(by[x.label] || '') + '</textarea>') + '</div>';
   const single = !multi && w.per.length === 1 ? w.per[0] : null;
   let notes = '';
   if (shown.length) {
@@ -8064,7 +8068,7 @@ function wsEditor(box, o) {
     notes +
     // v7.70.2: a word kept for one section shows its verses here too (tap to read them whole).
     '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? clipBtn(single) + listenOf(single) : '') + '</div>' + (single ? fullHtml(single) : '') +
-    '<textarea class="ws-ed-why" data-f="" rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
+    '<textarea class="ws-ed-why" data-f=""' + taAt(shown) + ' rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
       '<button type="button" class="ws-ed-sorted" title="The rest is about both: stop asking">Done splitting ✓</button></div>' : '');
@@ -12401,10 +12405,10 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
   if (leavingChapter) {
     const m0 = document.getElementById('main');
     navLeft = { key: currentBookId + ':' + Number(currentChapter), verseKey: getNearestVerseKey() || null, scrollTop: m0 ? m0.scrollTop : 0 };
-    if (navLooking) navLooking.tidy = 1;
+    if (navLooking) { navLooking.tidy = 1; navLooking.here = 0; }
     if (navLooking) navLooking.to = navLooking.bookId === bookId && Number(navLooking.chapter) === Number(chapterNum) ? '' : bookId + ':' + Number(chapterNum);
     navLooking = null;
-  }
+  } else if (navLooking) { navLooking.here = navLooking.study ? 0 : 1; navLooking = null; }
   // v7.5.2: a redraw that keeps your place keeps the verse you are on where it is on screen.
   const keepVerse = (!leavingChapter && typeof opts.preserveScroll === 'number' && !opts.scrollToKey)
     ? captureVerseOnScreen(opts.anchorKey) : null;
@@ -21421,7 +21425,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        wcToHtml(x) + (x.to == null ? '' : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>') + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
+        wcToHtml(x) + wcFixBtns(x, n) + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading the note aloud with ▶ Listen catches the rest.</p>');
@@ -21445,7 +21449,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
       const act = b.dataset.gc;
       if (act === 'close') { gnCheckEl.hidden = true; gnCheckEl.innerHTML = ''; return; }
       if (act === 'all') gnCheckApply(list.filter(wcSure)); // spelling is a guess: each one is yours to tap
-      else if (act === 'fix' && x) gnCheckApply([x]);
+      else if (act === 'fix' && x) gnCheckApply([wcPicked(x, b)]);
       else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
       else if (act === 'skip' && x) gnCheckSkip.add(x.from + '|' + x.start);
       else if (act === 'ok' && x) wcAddOk(x.word);
@@ -22031,15 +22035,19 @@ function writingCheck(text, at) {
   const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
   return at ? list.concat(quoteFind(text, at)).sort((a, b) => a.start - b.start) : list;
 }
-function quoteFind(text, { bookId, chapter, scope }) {
+function quoteFind(text, { bookId, chapter, scope, near }) {
   try {
     const book = books.find((b) => b.id === bookId);
-    const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null };
+    const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null, near };
     return quoteSlips(text, o).concat(unsupported(text, o));
   } catch (err) { console.error('Quotation marks:', err); return []; }
 }
 // "→ the fix" and its Fix button; a finding only you can settle has neither.
-const wcToHtml = (x) => (x.to == null ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
+// v8.49.3: words that stand in several verses: a button for each verse.
+const wcFixBtns = (x, n) => (x.to == null ? '' : x.or ? x.or.map((o, k) => '<button type="button" data-gc="fix" data-n="' + n + '" data-or="' + k + '">' + escapeHtml(o.label) + '</button>').join('')
+  : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>');
+const wcPicked = (x, b) => (x.or && b.dataset.or ? Object.assign({}, x, { to: x.or[Number(b.dataset.or)].to }) : x);
+const wcToHtml = (x) => (x.to == null || x.or ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
 // Spaces that are the slip itself (two in a row, one at the end) are kept; the others let a long line wrap (v8.46.4).
 const wcShown = (t) => escapeHtml(t).replace(/^ | $| {2,}/g, (x) => '&nbsp;'.repeat(x.length));
 const wcSure = (y) => !y.word && !y.guess;
@@ -22157,7 +22165,7 @@ const wcSure = (y) => !y.word && !y.guess;
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
       (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        wcToHtml(x) + (x.to == null ? '' : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>') + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
+        wcToHtml(x) + wcFixBtns(x, n) + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading it aloud catches the rest.</p>');
@@ -22177,7 +22185,7 @@ const wcSure = (y) => !y.word && !y.guess;
     const act = b.dataset.gc;
     if (act === 'close') { panel.hidden = true; panel.innerHTML = ''; return; }
     if (act === 'all') apply(list.filter(wcSure));
-    else if (act === 'fix' && x) apply([x]);
+    else if (act === 'fix' && x) apply([wcPicked(x, b)]);
     else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
     else if (act === 'skip' && x) skip.add(x.from + '|' + x.start);
     else if (act === 'ok' && x) wcAddOk(x.word);
@@ -27660,7 +27668,7 @@ async function rcCheckAll(text, ctx) {
     quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: 'tip', refIdx: -1, at: x.start,
       of: checkMark.print(text.slice(text.lastIndexOf('\n', x.start - 1) + 1).split('\n')[0].trim()), // the line it is about
       msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
-      fixes: x.to == null ? [] : [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }] }));
+      fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }] }));
     res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)));
     return res;
   }
@@ -27686,6 +27694,11 @@ function rcCtxFor(ta) {
   const ov = ta.closest('.overlay');
   const gt = ov && ov.querySelector('#gn-title');
   if (gt) { const p = gnPassage(gt.value || ''); return p ? at(p.bookId, p.chapter) : base; }
+  // v8.49.3: a word's note knows its own chapter, and the verses of its section that hold the word.
+  const own = ta.dataset.ck ? ta.dataset.ck.split('.') : null;
+  const near = ta.dataset.vs ? new Set(ta.dataset.vs.split(',').map(Number)) : null;
+  if (own && !(chapterStudy && chapterStudyOverlayEl() && chapterStudyBook() && chapterStudy.bookId === own[0] && Number(chapterStudy.chapter) === Number(own[1]))) return Object.assign(at(own[0], own[1]), { near });
+  if (near) base.near = near;
   if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return Object.assign(at(chapterStudyBook().id, chapterStudy.chapter), { scope: csBoxScope(null, ta) });
   return currentBookId ? at(currentBookId, currentChapter) : base;
 }

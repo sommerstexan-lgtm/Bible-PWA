@@ -1,3 +1,8 @@
+## New in 8.49.3 — A verse is suggested when the words are in two verses
+
+- **✓ Check writing** offers the verse for a quotation that stands in more than one verse, such as “Ezra the priest, the scribe” (Ezra 7:11 and 7:21). It used to say nothing. In a section's box the verse of that section is offered; when more than one still fits, there is a button for each.
+- **Back** no longer names the chapter you are already in. After a look-up within the chapter it names the verse you came from.
+
 ## New in 8.49.2 — No Back to Ezra 8 while you are in Ezra 7
 
 - **In the chapter you are studying, Back no longer offers another chapter**, whether the study clock is running or paused, and however you got there. A wrong step left from an earlier version goes away by itself.

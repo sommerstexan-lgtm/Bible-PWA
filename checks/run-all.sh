@@ -16,6 +16,7 @@ run node checks/write-handoff-browser.js
 run node checks/sidebar-chapter-browser.js
 run node checks/keyverse-browser.js
 run node checks/boot-browser.js
+run node checks/verse-offer-browser.js
 run node checks/back-browser.js
 run node checks/back-update-browser.js
 run node checks/warning-browser.js

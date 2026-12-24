@@ -119,9 +119,9 @@ const server = http.createServer((req, res) => {
     check((await back()) === '← Back · Ezra 5', '5: the last step is gone: “' + await back() + '”');
     await press('5, Ezra 5'); check(await until(() => /Ezra 5$/.test(document.getElementById('header-title').textContent.trim())), '5: Back did not go to Ezra 5');
     // 6: a step to a book that is not there does not take the others with it
-    await keep({ steps: [{ bookId: 'ezr', chapter: 3, label: 'Ezra 3' }, { bookId: 'zzz', chapter: 1, label: 'Gone' }], open: null });
+    await keep({ steps: [{ bookId: 'ezr', chapter: 2, label: 'Ezra 2' }, { bookId: 'zzz', chapter: 1, label: 'Gone' }], open: null });
     await press('6'); await p.waitForTimeout(400); await press('6'); await p.waitForTimeout(400);
-    check((await back()) === '← Back · Ezra 3', '6: a step that cannot open blocks the others: “' + await back() + '”');
+    check((await back()) === '← Back · Ezra 2', '6: a step that cannot open blocks the others: “' + await back() + '”');
     const real = errs.filter((e) => !/planted/.test(e));
     check(!real.length, 'page errors: ' + real.join(' | '));
   } finally { await browser.close(); server.close(); }
