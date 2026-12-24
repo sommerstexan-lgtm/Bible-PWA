@@ -184,7 +184,8 @@ export function quotesIn(text, from, to) {
   let m;
   while ((m = re.exec(t))) {
     if (m[1].length < 2 || m[1].length > 400) continue;
-    const parts = m[1].split(/\.\.\.|…/).map(normWords).filter((p) => p.length >= 2);
+    // v8.47.0: a verse named inside the quotation ("… companions (Ezra 4:9), And the rest …") divides it, as … does.
+    const parts = m[1].split(/\.\.\.|…|\((?:[1-3] )?[A-Z][A-Za-z ]*\.? \d+:[\d, –-]+[a-d]?\)/).map(normWords).filter((p) => p.length >= 2);
     if (parts.length) out.push({ start: from + m.index, end: from + m.index + m[0].length, text: m[1], parts, words: parts.join(' ').split(' ').length });
   }
   return out;
@@ -273,14 +274,20 @@ export async function checkText(text, ctx) {
     if (!here.length) continue;
     // "Quoted words"
     for (const q of quotesIn(t, sn.start, sn.end)) {
-      if (inEaston(t, q.start)) continue;
+      if (inEaston(t, q.start) || /^\s.*\s$/.test(q.text)) continue; // words between two quotations, when a mark is missing before them
       // v8.43.2: a meaning written after a Strong's number (Strong's H1124), “to build”) is a meaning,
       // not words quoted from the verse.
       if (/Strong['’]s [HG]\d+[a-z]?\),?\s*$/.test(t.slice(Math.max(0, q.start - 40), q.start))) continue;
+      if (/\([^()]*\b[HG]\d{1,4}[a-z]?\b[^()]*$/.test(t.slice(Math.max(0, q.start - 60), q.start))) continue; // (H104 'iggerah, “an epistle”)
+      // The app's own label for a Hebrew word kept in Word study: “light / day (yowm)”.
+      if (/^[^"“”/]+(?: \/ [^"“”/]+)+ \([^()\s]+\)$/.test(q.text) || (/^[a-z' -]+ \([^()\s]+\)$/i.test(q.text) && /(^|\n)•\s*$/.test(t.slice(0, q.start)))) continue;
       const by = beside(q.start, q.end, here);
       if (!by && q.words < 2) continue; // "willingly": your emphasis, unless a verse is written right beside it
-      const against = by ? [by] : here;
+      const inside = refs.filter((r) => r.start > q.start && r.end < q.end && !r.missing);
+      const against = (by ? [by] : here).concat(by ? inside.filter((r) => r !== by) : []);
       if (q.parts.every((p) => has(against, p))) continue;
+      // "cities and city": a few single words of these verses, set side by side.
+      if (q.words <= 5 && / (?:and|or) /.test(' ' + q.parts[0] + ' ') && q.parts.join(' ').split(' ').every((w) => /^(and|or|the|a)$/.test(w) || has(against, w))) continue;
       const vs = await verses();
       // v8.43.11: "“the temple of the Lord” is not in 1 Samuel 1:9. It is in … 1 Samuel 1:9". The verse named is
       // also read from the same text that says where the words are, so the two can never disagree.

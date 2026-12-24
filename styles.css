@@ -6600,6 +6600,21 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
 .study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+/* v8.47.0: the first visit, and About */
+.welcome { margin: 0 0 1rem; padding: 1rem 1.1rem; border: 2px solid #f4c430; border-radius: 12px; background: var(--bg-alt, #1c2333); font-size: 1.1rem; line-height: 1.55; }
+.welcome h2 { margin: 0 0 0.3rem; border: 0; padding: 0; font-size: 1.5rem; }
+.welcome p { margin: 0 0 0.8rem; }
+.welcome-go { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.9rem; }
+.welcome-go > * { flex: 1 1 13rem; display: flex; align-items: center; justify-content: center; min-height: 54px; padding: 0.4rem 0.8rem; border-radius: 10px; border: 0; background: #f4c430; color: #111; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.welcome .welcome-x { min-height: 48px; padding: 0.3rem 1.1rem; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; cursor: pointer; }
+.xref-load-bar:not(.is-loaded) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; }
+.xref-load-bar:not(.is-loaded) .xref-load-status { flex: 1 1 14rem; margin: 0; }
+.xref-load-bar:not(.is-loaded) button { width: auto; margin: 0; }
+.about h3 { margin: 1.1rem 0 0.2rem; font-size: 1.15rem; color: #f4c430; }
+.about p { margin: 0; line-height: 1.65; }
+.about .about-v { margin-top: 1.2rem; color: var(--text-dim); }
+/* A phone has no room for the chapter's name between the buttons: it stands whole in the line under them. */
+@media (max-width: 480px) { .chrome-header .title { visibility: hidden; flex: 1 1 0; min-width: 0; padding: 0; } }
 /* v8.46.1: a still screen with a progress bar, nothing seen moving behind it */
 .busy-cover { box-sizing: border-box; color: var(--text); font-family: inherit; position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 1rem; background: var(--bg, #10162b); outline: none; }
 .busy-box { width: min(34rem, 100%); padding: 1.6rem; border: 2px solid #ffb300; border-radius: 14px; background: var(--bg-alt, #1c2333); text-align: center; }

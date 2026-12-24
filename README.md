@@ -1,3 +1,10 @@
+## New in 8.47.0 — Ready for a stranger to open
+
+- **Far fewer false alarms.** ✓ Check writing and Check your writing no longer question the app's own word labels (“light / day (yowm)”) and sentences, a meaning in quotation marks, or a quotation with a verse named inside it. A space after an opening quotation mark is one slip with a Fix, not three. In a whole document, “no scripture quoted” is asked once in a section, and only when nothing is quoted there.
+- **A first visit has the whole Bible at once**, opens at Genesis 1, and is welcomed with three ways to begin. If you have studied here before, you will not see it.
+- **On a phone** the chapter's name is no longer cut short.
+- **About, privacy and terms** (Menu) says in plain words what stays on your device, what uses the internet, the terms, and whose texts these are.
+
 ## New in 8.46.4 — "A'" in quotation marks is not a missing mark
 
 - **A section letter with its mark, in quotation marks ("A'"), is read rightly.** ✓ Check writing took the mark that closes it for one that opens, and said a quotation was never closed.

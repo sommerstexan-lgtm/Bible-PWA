@@ -125,6 +125,12 @@ the fix's button beside its verse. A new warning that says a verse is wrong must
 quotation belongs to that one: a fix for another quotation adds its own (ref-check.js `taken`). Guarded by
 checks/writing-check.mjs (part 5) and checks/check-mark-browser.js (2).
 
+## Before the public
+
+A false alarm is a bug: run the writing checks over whole real studies before changing their rules, and add the case to
+checks/writing-check.mjs. A new outside address or source must be named in `openAbout` (checks/first-visit-browser.js looks).
+The owner's backup and private notes never go in this repository, not even as a fixture.
+
 ## Corrections sent for a chapter
 
 Never send the owner a list of things to copy, paste or change by hand. Put corrections in studies/fixes/<name>.json

@@ -24,5 +24,6 @@ run node checks/check-writing-browser.js
 run node checks/whole-note-browser.js
 run node checks/check-mark-browser.js
 run node checks/corrections-browser.js
+run node checks/first-visit-browser.js
 if [ "$fail" = 1 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
 echo "all checks passed"

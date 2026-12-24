@@ -31,6 +31,7 @@ import * as checkMark from './check-mark.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { cover } from './busy-cover.js';
+import * as welcome from './welcome.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -40,7 +41,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.46.4';
+const APP_VERSION = '8.47.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1439,6 +1440,14 @@ async function init() {
   else bootDone('Version ' + APP_VERSION + '; ' + pub + ' is out: close and reopen the app to get it', 'warn');
 
   bootStep('Checking the Bible text…');
+  // v8.47.0: a first visit gets the whole Bible at once. It used to open on two chapters and ask for a tap.
+  const onDevice = await storage.getAllBooks().catch(() => null);
+  if (onDevice && !onDevice.length) {
+    welcome.markNew();
+    bootDone('This is your first visit');
+    bootStep('Putting the whole King James Bible on this device (this once)…');
+    try { await Promise.all(['OT', 'NT'].map((t) => bible.loadBundledTestament(t, []))); } catch (err) { console.warn('First load:', err); }
+  }
   books = await bible.loadSampleIfEmpty();
   try { await applyKjvTextFixes(); } catch (e) { console.warn('KJV text fixes', e); }
   {
@@ -1452,7 +1461,7 @@ async function init() {
     currentBookId = last.bookId;
     currentChapter = last.chapter || 1;
   } else if (books.length) {
-    currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
+    currentBookId = (books.find((b) => b.id === 'gen') || bible.kjvOnly(books)[0] || books[0]).id;
     currentChapter = 1;
   }
 
@@ -2098,7 +2107,7 @@ function sbSuggestions() {
   // it takes the last place rather than wait for room.
   try {
     const d = bkDaysSince();
-    if (d >= 7) { if (out.length >= 3) out.pop(); add('export', d === Infinity ? 'Your study has never been backed up on this device' : 'Back up your study: the last backup was ' + Math.floor(d) + ' days ago'); }
+    if (d >= 7 && !welcome.isNew()) { if (out.length >= 3) out.pop(); add('export', d === Infinity ? 'Your study has never been backed up on this device' : 'Back up your study: the last backup was ' + Math.floor(d) + ' days ago'); }
   } catch (_) {}
   return { list: out, hunting };
 }
@@ -12408,11 +12417,12 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     }
   }
   main.innerHTML = otherText ? `${otherBanner}` : `
+    ${welcome.isNew() ? welcome.welcomeHtml() : ''}
     ${kjvBanner}
     ${loadBanner}
     <div id="xref-load-bar" class="xref-load-bar">
       <div id="xref-load-status" class="xref-load-status">Checking…</div>
-      <button type="button" id="btn-load-book-xrefs">Load Cross-References for ${book.name}</button>
+      <button type="button" id="btn-load-book-xrefs">Load for ${book.name}</button>
       <button type="button" id="btn-load-remaining-xrefs" hidden>Load remaining books</button>
     </div>`;
   if (otherText && otherNotes.has(0)) {
@@ -12686,10 +12696,10 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       if (remainBtn) remainBtn.hidden = true;
     };
     const setNotLoadedUI = () => {
-      loadStatus.textContent = 'Not loaded yet. Tap once to load cross-references for this book. They stay on this device.';
+      loadStatus.textContent = 'Cross-references: other verses that speak of the same thing.';
       loadBtn.hidden = false;
       loadBtn.disabled = false;
-      loadBtn.textContent = 'Load Cross-References for ' + book.name;
+      loadBtn.textContent = 'Load for ' + book.name;
       if (bar) bar.classList.remove('is-loaded');
     };
 
@@ -12740,6 +12750,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     }
   }
 
+  welcome.welcomeWire(main, { books: () => openBookNav(), listen: () => narrListenHere() });
   const loadMissingBtn = document.getElementById('btn-load-missing-kjv');
   const dismissLoadBtn = document.getElementById('btn-dismiss-load-kjv');
   if (loadMissingBtn) {
@@ -36005,7 +36016,7 @@ function openMenu() {
       <button type="button" id="menu-settings" style="width:100%;margin-bottom:0.5rem;min-height:52px">Settings</button>
       <button type="button" id="menu-check-update" style="width:100%;margin-bottom:0.5rem;min-height:52px">Check for update</button>
       <button type="button" id="menu-force-refresh" style="width:100%;margin-bottom:0.5rem;min-height:52px">Force refresh app</button>
-      <button type="button" id="menu-about" style="width:100%;margin-bottom:0.5rem;min-height:52px">About / Privacy</button>
+      <button type="button" id="menu-about" style="width:100%;margin-bottom:0.5rem;min-height:52px">About, privacy and terms</button>
       <button type="button" id="menu-lock" style="width:100%;margin-bottom:0.5rem;min-height:52px">Lock app (require password)</button>
       <button type="button" id="menu-clear-sample" style="width:100%;margin-bottom:0.5rem;min-height:52px;color:var(--danger)">Remove sample book</button>
     </div>
@@ -36057,7 +36068,7 @@ function openMenu() {
       books = await storage.getAllBooks();
       closeOverlay(overlay);
       if (books.length) {
-        currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
+        currentBookId = (books.find((b) => b.id === 'gen') || bible.kjvOnly(books)[0] || books[0]).id;
         currentChapter = 1;
         await renderChapter(currentBookId, currentChapter);
       } else {
@@ -36703,7 +36714,7 @@ function openImportData() {
           currentBookId = last.bookId;
           currentChapter = last.chapter || 1;
         } else {
-          currentBookId = (bible.kjvOnly(books)[0] || books[0]).id;
+          currentBookId = (books.find((b) => b.id === 'gen') || bible.kjvOnly(books)[0] || books[0]).id;
           currentChapter = 1;
         }
         await renderChapter(currentBookId, currentChapter);
@@ -39675,8 +39686,8 @@ function openHelp() {
       </div>
       <div style="line-height:1.65;font-size:1.02em">
         <p style="margin-bottom:1rem"><strong>Which Bible text am I reading?</strong><br>
-        The first-run sample is public-domain KJV Genesis 1–2.<br>
-        Full KJV is already in this app folder. Use the banner, Books, or Menu → <strong>Import Old Testament / New Testament</strong> to load every missing book. That does not touch your notes.<br>
+        The King James Version, all 66 books, put on this device the first time the app opens.<br>
+        If a book is missing (the internet dropped out), use Books, or Menu → <strong>Import Old Testament / New Testament</strong>. That does not touch your notes.<br>
         Per-book <strong>Import Book (JSON)</strong> is only for your own extra file.<br>
         Highlights and notes stay by verse reference (e.g. gen.1.1) when you replace text for the same numbers.</p>
 
@@ -39789,43 +39800,20 @@ function openHelp() {
   $('.close', overlay).onclick = () => closeOverlay(overlay);
 }
 
+// v8.47.0: what a stranger needs to know before trusting it with their writing: what stays here, what goes out, whose
+// texts these are, and the terms. Keep it true: a new outside address or source is added here.
 function openAbout() {
-  showOverlay(`
-    <div class="panel">
-      <button class="close" type="button">×</button>
-      <h2>About – KJV Study v${APP_VERSION}</h2>
-      <p style="line-height:1.65;margin-bottom:0.8rem">
-        Strictly private, local-only Progressive Web App for personal Bible study.
-        Designed for comfortable long sessions and deep color-index thematic study.
-      </p>
-      <p style="line-height:1.65;margin-bottom:0.8rem">
-        <strong>Privacy:</strong> No accounts, no servers, no analytics, no sync.
-        All Bible text you import, all highlights, notes, cross-references and
-        Analyze learning data remain on this device only (IndexedDB).
-      </p>
-      <p style="line-height:1.65;margin-bottom:0.8rem">
-        <strong>Text:</strong> Public-domain KJV. Genesis 1–2 is the first-run sample.
-        Full OT and NT JSON files ship with the app. Use Books or Menu to load missing books.
-        A lock screen password only hides the UI on this device; it is not encryption.
-        Study data stays in this browser profile (IndexedDB). App updates replace files only.
-      </p>
-      <p style="line-height:1.65;margin-bottom:0.8rem">
-        <strong>Context:</strong> Offline book purpose, key themes, chapter outline, and place in the story for the current chapter.<br><br>
-        <strong>Research:</strong> Adam Clarke, Jamieson-Fausset-Brown (66 books), and Tyndale Open Study Notes
-        (via the free bible.helloao.org API). Chapters are cached locally after first load.
-        <strong>Theme</strong> tab is a workbench: scan loaded KJV, peek verses in place, then optionally copy a Grok prompt. It does not answer as Grok.
-        <strong>Places</strong> tab loads Theographic places, then a full-screen zoomable OpenStreetMap with footnotes under the map.
-      </p>
-      <p style="line-height:1.65;margin-bottom:0.8rem">
-        <strong>Install:</strong> On supported browsers (Chrome, Edge, Safari on iOS/iPadOS,
-        Chromebook) use the browser’s “Add to Home Screen” / “Install app” option
-        for a full-screen, offline-capable experience.
-      </p>
-      <p style="font-size:0.9em;color:var(--text-dim)">Version ${APP_VERSION} – personal data stays on device</p>
-    </div>
-  `).querySelector('.close').onclick = function () {
-    closeOverlay(this.closest('.overlay'));
-  };
+  const h = (t, x) => '<h3>' + t + '</h3><p>' + x + '</p>';
+  const ov = showOverlay(`<div class="panel about">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <h2>About, privacy and terms</h2>` +
+    h('What this is', 'The King James Bible, with tools to study it one chapter at a time. It is free, with no account and no advertising.') +
+    h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>. The password only hides the screen. It does not lock the data.') +
+    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with one exception that is yours to choose: if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
+    h('Terms', 'Use it freely for your own study, teaching and church. It is given as it is, with no promise that it is free of mistakes or will always be here. The dictionaries, commentaries and checks are helps: test everything by the Scripture itself (Acts 17:11). What you write is yours, and so is the choice to share it.') +
+    h('Whose texts these are', 'King James Version, Strong’s, Brown-Driver-Briggs, Thayer, Easton (1897), Torrey, the Treasury of Scripture Knowledge, the commentaries of Adam Clarke and Jamieson-Fausset-Brown, and 1 Enoch (R.H. Charles, 1917): public domain. Easton’s file, people and places: Theographic Bible Metadata, CC BY-SA 4.0. Some Hebrew word tags checked against STEPBible TAHOT, CC BY. Tyndale Open Study Notes, CC BY-SA 4.0, through bible.helloao.org. Place locations: OpenBible.info. Maps: Leaflet, Esri, © OpenStreetMap contributors. Natural voices: Kokoro, Apache 2.0. English word list: pyspellchecker, MIT.') +
+    `<p class="about-v">Version ${APP_VERSION}</p></div>`);
+  $('.close', ov).onclick = () => closeOverlay(ov);
 }
 
 // ---------- Start ----------

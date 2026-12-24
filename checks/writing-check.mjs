@@ -122,6 +122,30 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     'Believe his prophets: “believe his prophets, so shall ye prosper” (2 Chronicles 20:20) was said long before this day.']) {
     if (find(t).length) { bad++; console.log('QUOTES, FALSE ALARM: ' + t + '\n    ' + JSON.stringify(find(t))); }
   }
+  // v8.47.0: the false alarms a whole study raised: the app's own labels and sentences, a meaning in quotation marks,
+  // a verse named inside a quotation, a space after an opening mark (one slip, not three), a document asked in every line
+  {
+    const c3 = Object.assign({}, ctx, { chapter: 3 }), c4 = Object.assign({}, ctx, { chapter: 4 });
+    const at = (n) => ({ verses: all.filter(([k]) => k.startsWith('ezr.' + n + '.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text })), chapter: n, ref: (v) => 'Ezra ' + n + ':' + v });
+    const errs = async (t, c) => (await rc.checkAll(t, c)).issues.filter((x) => x.severity === 'error').map((x) => x.msg);
+    for (const [t, c] of [['• “light / day (yowm)” (Ezra 3:4, 6) — A label the app writes.', c3], ['They wrote a letter (H104 אִגְּרָה \'iggerah, “an epistle”) to him (Ezra 4:8).', c4],
+      ['• cities (Ezra 4:10, 12) — "Cities and city" are both named.', c4],
+      ['"Then wrote Rehum the chancellor, and Shimshai the scribe, and the rest of their companions (Ezra 4:9), And the rest of the nations whom the great and noble Asnapper brought over" (Ezra 4:10).', c4]]) {
+      const f = await errs(t, c); if (f.length) { bad++; console.log('FALSE ALARM: ' + t + '\n    ' + f.join(' | ')); }
+    }
+    if (!(await errs('It says "the fountains of the deep" and "the noise of the weeping of the people" (Ezra 3:4).', c3)).some((m) => /It is in Ezra 3:13/.test(m))) { bad++; console.log('MISSED: words of Ezra 3:13 given as 3:4'); }
+    if (!(await errs('He wrote "the great and noble Asnapper carried them over" (Ezra 4:10).', c4)).length) { bad++; console.log('MISSED: words that are not in the verse'); }
+    const sp = 'We read that " the work of the house of God" (Ezra 4:24) stood still.', f = quoteSlips(sp, at(4));
+    if (f.length !== 1 || !/space after/.test(f[0].why) || sp.slice(0, f[0].start) + f[0].to + sp.slice(f[0].end) !== sp.replace('" the', '"the')) { bad++; console.log('QUOTES: a space after the opening mark: ' + JSON.stringify(f)); }
+    if (quoteSlips('"letter (H104 \'iggerah, “an epistle”) is a word borrowed from Persia"', at(4)).length) { bad++; console.log('QUOTES, FALSE ALARM: a pair within a pair'); }
+    if (quoteSlips('Ezra 4:4 — Then the people of the land weakened the hands of the people of Judah, and troubled them in building,', at(4)).length) { bad++; console.log('QUOTES, FALSE ALARM: a verse written out after its reference'); }
+    const own = 'I think that this whole section is about people who would not give up at all.';
+    const doc = '## How Ezra 4 was studied\nEzra 4 was first listened to and read through several times. Then it was divided.\n\nThe shape of Ezra 4: A B C X C′ B′ A′. The sections lead in to the center, X, and back out.\n\n## A\n' + own + '\n' + own + '\n\n## B\n' + own + '\n"the people of the land weakened the hands" (Ezra 4:4).\n\n## Key words\n• land (Ezra 4:4) — ' + own;
+    const u = unsupported(doc, at(4));
+    if (u.length !== 1 || doc.slice(0, u[0].start).split('## ').length !== 3) { bad++; console.log('QUOTES: a document is asked once in a section with nothing quoted: ' + JSON.stringify(u)); }
+    if (unsupported(own, at(4)).length !== 1) { bad++; console.log('QUOTES, MISSED: a box with nothing quoted'); }
+    if (unsupported('Still open — When will the people of the land leave them alone to build this house?', at(4)).length) { bad++; console.log('QUOTES, FALSE ALARM: a question left open'); }
+  }
   // v8.46.4: a closing mark after a ' ("A'") is not an opening one, in every check of the box; a missing one is still found
   {
     const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));

@@ -23,9 +23,10 @@ function named(line, pairs, i, n) {
   });
 }
 
-/** The marks of one line in order: { pairs: [[start, end]], open: [index], close: [index] } (left without a partner). */
+/** The marks of one line in order: { pairs: [[start, end]], open: [index], close: [index] } (left without a partner),
+ *  loose: [index] of opening marks with a space after them (" in the beginning"). */
 export function quoteMarks(line) {
-  const pairs = [], open = [], close = [];
+  const pairs = [], open = [], close = [], loose = [];
   let at = -1;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -35,12 +36,16 @@ export function quoteMarks(line) {
     // v8.46.4: after a ' only when that one opens too ('"Let the work); in "A'" and "the king's'" it closes.
     const lead = /['‘]/.test(before) ? (i > 1 ? line[i - 2] : ' ') : before;
     const opens = c === '“' || (c === '"' && /[\s(\[—–]/.test(lead) && /[A-Za-z0-9'‘(\[….]/.test(after));
+    // v8.47.0: “to build” inside "my own words" is a pair within a pair.
+    if (c === '“' && at >= 0 && line[at] === '"') { const e = line.indexOf('”', i), s = line.indexOf('"', i); if (e > 0 && s > e) { i = e; continue; } }
+    // A mark with a space on both sides opens when none is open and another follows: the space is the slip, not the mark.
+    if (!opens && at < 0 && c === '"' && /[\s(]/.test(before) && /\s/.test(after) && line.indexOf('"', i + 1) > 0) { loose.push(i); at = i; continue; }
     if (opens) { if (at >= 0) open.push(at); at = i; }
     else if (at >= 0) { pairs.push([at, i + 1]); at = -1; }
     else if (!(c === '"' && /\d/.test(before))) close.push(i); // 6" is inches
   }
   if (at >= 0) open.push(at);
-  return { pairs, open, close };
+  return { pairs, open, close, loose };
 }
 
 /** verses: [{ number, text }] of the chapter the box is about; ref(n) → "Ezra 6:14". */
@@ -77,7 +82,9 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
       else { const e = Math.min(line.length, i + 40); add(i, e, null, 'Quotation mark never closed: add one where the quoted words end'); used.push([i, e]); }
     });
     q.close.forEach((i) => { const a = Math.max(0, i - 40); add(a, i + 1, null, 'Closing quotation mark with no opening one: add one where the quoted words begin'); used.push([a, i + 1]); });
-    if (!vt.length) return;
+    q.loose.forEach((i) => { const e = i + 1 + line.slice(i + 1).match(/^\s+\S*/)[0].length; add(i, e, '"' + line.slice(i + 1, e).trimStart(), 'A space after the opening quotation mark'); });
+    // "Ezra 1:5 — Then rose up …": a verse written out after its reference is marked by it.
+    if (!vt.length || new RegExp('^\\s*' + ref('N').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('N', '\\d+') + '\\s*[—–:-]\\s*[A-Z]').test(line)) return;
     for (let i = 0; i < toks.length;) {
       if (used.some(([a, b]) => toks[i].a >= a && toks[i].a < b)) { i++; continue; }
       let { len } = runAt(toks, i);
@@ -104,6 +111,8 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n } = {}) {
 // ---------- A point with no scripture beside it (v8.44.0) ----------
 // A note of 10 words or more that quotes nothing from the KJV: the reader has only your word for it. The verse
 // named in the note, else the verse of the box that shares the most of its words, is offered to quote.
+// Lines that ask nothing of the reader's trust: what the app writes itself ("Ezra 1 was first listened to…"), a question left open.
+const NO_PROOF = /was first listened to and read through|^\s*The shape of .{2,30}:|^\s*(?:Still open|Still unresolved|Questions?)\s*[—–:-]|\?["”’)\s]*$/;
 const SMALL = new Set('that this these those they them their there then than with from have been were what when which where will would should could shall unto upon into also because very about after before being does doing done each every here more most only other over same some such through under until while your ours used uses using shows show showing verse verses chapter writer section god lord'.split(' '));
 const root = (w) => w.replace(/'s$/, '').replace(/(ing|ed|es|s|eth|est|e)$/, '');
 const content = (ws) => new Set(ws.filter((w) => w.length >= 4 && !SMALL.has(w)).map(root));
@@ -133,11 +142,19 @@ export function unsupported(text, { verses = [], nums = null, chapter = 0, ref =
   if (!pool.length) return [];
   const often = new Map();
   pool.forEach((v) => v.c.forEach((w) => often.set(w, (often.get(w) || 0) + 1)));
+  // v8.47.0: a whole document (it has ## headings) is asked once in a section, and only when nothing at all is quoted
+  // there; its key words name their verses. A box by itself is asked line by line.
+  const doc = /^## /m.test(t);
+  const secs = [];
+  let sec = null;
   const out = [];
   let base = 0;
   t.split('\n').forEach((line) => {
     const at0 = base;
     base += line.length + 1;
+    if (!sec || /^## /.test(line)) secs.push(sec = { quoted: false, found: [] });
+    if (quoteMarks(line).pairs.some(([a, b]) => tokens(line.slice(a, b)).length >= 3)) sec.quoted = true;
+    if (NO_PROOF.test(line) || (doc && /^\s*•/.test(line))) return;
     if (/^\s*(#|\||[-–—=]{3,}|⏱|\d+\.\s|\[|\()/.test(line)) return;
     const toks = tokens(line);
     if (toks.length < 10) return;
@@ -160,9 +177,10 @@ export function unsupported(text, { verses = [], nums = null, chapter = 0, ref =
     const from = last.slice(a);
     const mark = /[“”]/.test(t) ? ['“', '”'] : ['"', '"'];
     const end = /[.!?:;,]["”’)]*$/.test(from) ? '' : '.';
-    out.push({ start: at0 + a, end: at0 + last.length, from, word: '', guess: true, support: true,
+    (doc ? sec.found : out).push({ start: at0 + a, end: at0 + last.length, from, word: '', guess: true, support: true,
       to: best ? from + end + ' ' + mark[0] + bestClause(best.v.text, wanted) + mark[1] + ' (' + ref(best.v.n) + ').' : null,
       why: best ? 'No scripture quoted here to back this up. This verse may:' : 'No scripture quoted here to back this up: add the verse that shows it' });
   });
+  if (doc) secs.forEach((x) => { if (!x.quoted && x.found.length) out.push(x.found[0]); });
   return out;
 }
