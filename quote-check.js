@@ -13,14 +13,20 @@ const REFS = /(?:\d+\s*:\s*|\bvv?\.?\s?|\((?=\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?)
 const names = (list, n) => list.split(',').some((x) => { const [a, b] = x.split(/[–-]/).map((y) => parseInt(y, 10)); return b ? n >= a && n <= b : a === n; });
 
 /** Is a verse named for this quotation (pairs[i], whose words stand in verse n)? One after it, before the next
- *  quotation; or its own verse named further on ("…" and "…" (Ezra 7:7)) or ahead of it (Ezra 7:7 says "…").
+ *  quotation; or its own verse named further on ("…" and "…" (Ezra 7:7), a word or three between them) or ahead of it (Ezra 7:7 says "…").
  *  The (Ezra 7:7) that closes an earlier quotation belongs to that one. */
 function named(line, pairs, i, n) {
   const [a, b] = pairs[i], next = pairs[i + 1] ? pairs[i + 1][0] : line.length;
   return [...line.matchAll(REFS)].some((m) => {
     const at = m.index;
     if (pairs.some(([x, y]) => at >= x && at < y)) return false;
-    if (at >= b) return at < next || names(m[1], n);
+    if (at >= b) {
+      if (at < next) return true;
+      // v8.49.5: with a thought of yours between them, the verse of the next quotation is not this one's.
+      const upTo = pairs.filter(([x]) => x < at).length - 1;
+      for (let k = i; k < upTo; k++) if (tokens(line.slice(pairs[k][1], pairs[k + 1][0])).length > 3) return false;
+      return names(m[1], n);
+    }
     return at < a && names(m[1], n) && !pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)));
   });
 }
@@ -85,6 +91,11 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
     });
     q.close.forEach((i) => { const a = Math.max(0, i - 40); add(a, i + 1, null, 'Closing quotation mark with no opening one: add one where the quoted words begin'); used.push([a, i + 1]); });
     q.loose.forEach((i) => { const e = i + 1 + line.slice(i + 1).match(/^\s+\S*/)[0].length; add(i, e, '"' + line.slice(i + 1, e).trimStart(), 'A space after the opening quotation mark'); });
+    // v8.49.5: "have freely offered " (Ezra 7:15)
+    q.pairs.forEach(([a, b]) => {
+      const m = /\S*\s+$/.exec(line.slice(a, b - 1));
+      if (m && m[0].trim() && b - 1 - a > m[0].length - 1) add(a + m.index, b, m[0].trimEnd() + line[b - 1], 'A space before the closing quotation mark');
+    });
     // "Ezra 1:5 — Then rose up …": a verse written out after its reference is marked by it.
     if (!vt.length || new RegExp('^\\s*' + ref('N').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('N', '\\d+') + '\\s*[—–:-]\\s*[A-Z]').test(line)) return;
     for (let i = 0; i < toks.length;) {

@@ -1,3 +1,9 @@
+## New in 8.49.5 — Two quotation slips found, and a kinder notes search
+
+- **A space before the closing quotation mark** (“have freely offered ”) is found by ✓ Check writing, with a one-tap fix.
+- **A quotation is asked for its own verse** when your own words stand between it and the next one. The next one's verse used to count for both.
+- **General notes search**: when no note has all the words typed, the closest notes are shown instead of nothing. Searching weights or measures also offers Biblical measures.
+
 ## New in 8.49.4 — Back from anywhere, to the very box you were in
 
 - **Whatever takes you to another chapter, Back returns you**: Books, Next, a link or a note, not only a look-up. If you were in Shape, Word study or Chapter study, it opens again at the same word and box, even when a tap outside had closed it.

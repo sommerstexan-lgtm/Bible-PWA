@@ -7580,3 +7580,5 @@ textarea.note-input.wd-text { flex: 1 1 auto; min-height: 8rem; height: auto; ma
 .gn-check-to.wc-verse { white-space: normal; overflow: visible; }
 .wc-float.wc-some { background: #f0b34a; color: #111; }
 @media (max-width: 600px) { .wd-tools { flex-wrap: nowrap; overflow-x: auto; flex: 0 0 auto; } .wd-tools button { flex: 0 0 auto; } .wd-foot { padding-right: 0; } }
+
+.gn-measures { width: 100%; min-height: 48px; text-align: left; font-size: 1.05rem; padding: 0.5rem 0.8rem; }

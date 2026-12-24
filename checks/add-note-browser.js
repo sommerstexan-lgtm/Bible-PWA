@@ -61,6 +61,18 @@ const server = http.createServer((req, res) => {
     check(await p.evaluate((t) => [...document.querySelectorAll('body > .overlay')].some((o) => o.innerText.includes(t)), N.title), 'the note is not in the General notes list');
     await go(link(N)); await p.click('#open'); await p.waitForFunction(() => !document.getElementById('boot') && !!document.querySelector('.verse'), null, { timeout: 60000 }); await p.waitForTimeout(900);
     check(await p.evaluate(() => [...document.querySelectorAll('body > .overlay')].some((o) => [...o.querySelectorAll('input, textarea')].some((x) => x.value === 'A made-up note')) && !location.hash), '“Show me the note” does not open it');
+    // v8.49.5: a search no note matches in full shows the closest, and the measures tool
+    await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveGeneralNote({ title: 'Shekel Weight', category: 'Word & name studies', text: 'A shekel is about 11 grams.' }); await st.saveGeneralNote({ title: 'Made up', category: '', text: 'Nothing of the kind.' }); });
+    await p.goto(U); await p.waitForFunction(() => !document.getElementById('boot') && !!document.querySelector('.verse'), null, { timeout: 60000 });
+    await p.evaluate(() => document.querySelector('.sb-tool[data-sb="general-notes"]').click()); await p.waitForSelector('#gn-filter');
+    for (const q of ['weights and measures', 'measures of weight and other types', 'measurements', 'shekel conversion chart']) {
+      await p.fill('#gn-filter', q); await p.waitForTimeout(700);
+      check(await p.evaluate(() => { const r = document.querySelectorAll('#gn-list .gn-row'); return !!r[0] && /Shekel Weight/.test(r[0].innerText) && !!document.querySelector('.gn-measures'); }), 'searching “' + q + '” does not show the note on the shekel first');
+    }
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/near.png' });
+    await p.fill('#gn-filter', 'made up shekel weight'); await p.fill('#gn-filter', 'nothing kind'); await p.waitForTimeout(700); check(await p.evaluate(() => /Made up/.test(document.querySelector('#gn-list .gn-row').innerText)), 'a note with the words is not first');
+    await p.fill('#gn-filter', 'measurements'); await p.waitForTimeout(700);
+    await p.locator('#gn-list .gn-row').first().click(); await p.waitForTimeout(600); check(await p.evaluate(() => [...document.querySelectorAll('.overlay input')].some((x) => x.value === 'Shekel Weight')), 'the closest note does not open');
     check(!asked.some((u) => /#|made-up/.test(u)) && asked.length > 5, 'the note went to the server');
     check(!errs.length, errs[0]);
   } finally { await browser.close(); server.close(); }

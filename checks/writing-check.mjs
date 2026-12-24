@@ -177,6 +177,15 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
       if (at7(t, m) !== w) { bad++; console.log('QUOTES: ' + t + '\n    verses offered: ' + (at7(t, m) || 'none') + ', not ' + (w || 'none')); }
     }
   }
+  // v8.49.5: a space before the closing mark; a thought between two quotations, each needs its own verse
+  {
+    const v7 = all.filter(([k]) => k.startsWith('ezr.7.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
+    const at7 = (t) => quoteSlips(t, { verses: v7, chapter: 7, ref: (n) => 'Ezra 7:' + n }).map((x) => x.why.split(':')[0] + '|' + t.slice(0, x.start) + x.to + t.slice(x.end));
+    const sp = 'The silver is released by the king "have freely offered " (Ezra 7:15) and carried back.';
+    if (at7(sp).join() !== 'A space before the closing quotation mark|' + sp.replace('offered "', 'offered"')) { bad++; console.log('QUOTES: a space before the closing mark: ' + at7(sp)); }
+    const own = 'Use it as you see fit "And whatsoever shall seem good to thee" and however God wills its use "that do after the will of your God" (Ezra 7:18).';
+    if (at7(own).join() !== 'Quoted, but no verse is named|' + own.replace('to thee"', 'to thee" (Ezra 7:18)')) { bad++; console.log('QUOTES: a thought between two quotations: ' + at7(own)); }
+  }
   // only the box's own verses are offered
   const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];
   if (!s || /6:22/.test(s.to || '')) { bad++; console.log('QUOTES: a verse outside the box was offered: ' + JSON.stringify(s)); }

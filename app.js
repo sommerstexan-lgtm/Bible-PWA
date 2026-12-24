@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.4';
+const APP_VERSION = '8.49.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22218,7 +22218,7 @@ const wcSure = (y) => !y.word && !y.guess;
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
-  document.addEventListener('input', (e) => { if (e.target === ta) { place(true); recount(1500); } }, true);
+  document.addEventListener('input', (e) => { if (e.target === ta) { place(true); recount(900); } }, true);
   // The box gone (its screen closed): the button and the list go with it.
   // v8.34.2: and a window opened over the box (Shape over Chapter study) hides it; closed, it is back.
   let mo = 0;
@@ -22414,6 +22414,21 @@ function gnMatcher(terms) {
     },
     count(t) { return this.ranges(t).length; }
   };
+}
+
+// v8.49.5: no note has every word typed ("weights and measures"): the notes that come closest, by the words they do have, a
+// word in the title counting most. The kinds of measure stand for "measures", so that search finds the note on the shekel.
+const GN_MEASURE = /\b(weights?|weigh\w*|measur\w*|units?|conver\w*|sizes?|lengths?|cubits?|shekels?|talents?|ephahs?|baths?|homers?|money|currency)\b/i;
+const GN_SMALL = new Set('a an and are as at by do does for from how i in is it my note notes of on or other others some that the them this to type types was were what when where which who with document documents about chart list table'.split(' '));
+function gnNearest(list, q) {
+  const words = [...new Set(gnFold(String(q || '').toLowerCase()).match(/[a-z]{2,}|\d+/g) || [])].filter((w) => !GN_SMALL.has(w));
+  const roots = words.map((w) => (w.length > 5 ? w.replace(/(ements?|ings?|ed|es|s)$/, '') : w.replace(/s$/, '')));
+  if (GN_MEASURE.test(q)) ['shekel', 'cubit', 'talent', 'ephah', 'weight', 'gallon'].forEach((w) => { if (!roots.includes(w)) roots.push(w); });
+  if (!roots.length) return [];
+  const hay = list.map((n) => ({ n, title: gnFold(n.title || '').toLowerCase(), text: gnFold(n.text || '').toLowerCase() }));
+  const rare = roots.map((r) => 1 / Math.sqrt(1 + hay.filter((h) => h.title.includes(r) || h.text.includes(r)).length));
+  return hay.map((h) => ({ n: h.n, s: roots.reduce((s, r, i) => s + rare[i] * ((h.title.includes(r) ? 4 : 0) + Math.min(3, h.text.split(r).length - 1)), 0) }))
+    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8).map((x) => x.n);
 }
 
 /** v7.52.0: the General notes matcher for a typed search, "or" included
@@ -22808,6 +22823,15 @@ async function openGeneralNotesList() {
     }
     const looseHtml = !loose.length ? '' :
       `<button type="button" class="gn-loose-toggle" aria-expanded="${showLoose}">${showLoose ? '▾' : '▸'} ${loose.length} more note${loose.length === 1 ? '' : 's'} in this category name${loose.length === 1 ? 's' : ''} no book — ${showLoose ? 'hide' : 'show'}</button>`;
+    const tool = GN_MEASURE.test(filterBox.value) ? '<p><button type="button" class="gn-measures">📏 Open Biblical measures: turn cubits, shekels and baths into feet, pounds and gallons</button></p>' : '';
+    const near = list.length && !out.length && !otherTotal && filterBox.value.trim() ? gnNearest(list, filterBox.value) : [];
+    if (near.length) {
+      shown = near;
+      gnNavIds = near.map((n) => n.id);
+      el.innerHTML = tool + '<h3 class="gn-group-head">No note has all of that. These come closest:</h3>' + near.map((n) => rowHtml(n, f)).join('');
+      renderJump([], []);
+      return;
+    }
     if (!list.length || (!out.length && !showLoose)) {
       el.innerHTML = (!list.length
         ? '<p style="color:var(--text-dim)">None yet. Tap New note and give it a title.</p>'
@@ -22853,11 +22877,19 @@ async function openGeneralNotesList() {
       }
       html += looseHtml;
     }
-    el.innerHTML = html;
-    renderJump(groups, shown);
+    // Only a note or two has the words: the closest others are under them.
+    const more = out.length < 3 && !loose.length && filterBox.value.trim() ? gnNearest(list, filterBox.value).filter((n) => !out.includes(n)).slice(0, 5) : [];
+    if (more.length) {
+      html += '<h3 class="gn-group-head">Close to what you typed</h3>' + more.map((n) => rowHtml(n, f)).join('');
+      shown = shown.concat(more);
+      gnNavIds = shown.map((n) => n.id);
+    }
+    el.innerHTML = tool + html;
+    renderJump(more.length ? [] : groups, shown);
   }
   // One click handler for every row (rows are rebuilt on each search).
   el.addEventListener('click', (ev) => {
+    if (ev.target.closest('.gn-measures')) { persist(); openBiblicalMeasures(); return; }
     if (ev.target.closest('.gn-loose-toggle')) {
       view.showLoose = !view.showLoose;
       renderList();
