@@ -154,3 +154,8 @@ guide.js is the window, guide-pages.js the words, guide/*.webp the pictures (Psa
 owner's). A new sidebar tool needs a page; a renamed button must be renamed there; a screen that changes much needs a new
 picture. Write for someone who has never seen the app: plain words, one step at a time. The way back to the guide is the
 chip beside the clock, not a Back step. Guarded by checks/guide-browser.js.
+
+## A note sent to the owner
+
+add-note.html saves one note into General notes from a link: the note is in the part after #, so it never reaches a server or
+this repository. It shows the note, saves only by its button, and never writes over one. Guarded by checks/add-note-browser.js.
