@@ -26,7 +26,7 @@ import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
-import { quoteSlips, unsupported } from './quote-check.js';
+import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.5';
+const APP_VERSION = '8.49.6';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22043,10 +22043,22 @@ function writingCheck(text, at) {
   const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
   return at ? list.concat(quoteFind(text, at)).sort((a, b) => a.start - b.start) : list;
 }
+// v8.49.6: a quotation from another book gets its verse too. Built once, in a quiet moment after you begin to write.
+let quoteFar = null; // { n, find }
+function quoteElsewhere(ws) {
+  const all = bible.kjvOnly(books);
+  if (!quoteFar || quoteFar.n !== all.length) quoteFar = { n: all.length, find: bibleFinder(all) };
+  return quoteFar.find(ws);
+}
+document.addEventListener('focusin', (e) => {
+  if (quoteFar || !e.target || e.target.tagName !== 'TEXTAREA') return;
+  const go = () => { try { if (!quoteFar) quoteElsewhere(['-']); } catch (_) {} };
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 8000 }) : go()), 1500);
+});
 function quoteFind(text, { bookId, chapter, scope, near }) {
   try {
     const book = books.find((b) => b.id === bookId);
-    const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null, near };
+    const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null, near, elsewhere: quoteElsewhere };
     return quoteSlips(text, o).concat(unsupported(text, o));
   } catch (err) { console.error('Quotation marks:', err); return []; }
 }

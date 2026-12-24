@@ -2,7 +2,8 @@
 // Part of ✓ Check writing and Check your writing: what a reader needs to tell the KJV's words from yours.
 //  1. A quotation mark opened and never closed, or closed and never opened.
 //  2. The KJV's own words (6 or more in a row, from this chapter) with no quotation marks.
-//  3. Quoted words of this chapter with no verse named for them (each quotation of a line on its own, v8.46.2).
+//  3. Quoted words of the KJV with no verse named for them: each quotation of a line needs its own (v8.49.6), also when it runs
+//     over two verses, leaves words out with …, is from another book, or is a word off.
 //     Words that stand in several verses ("Ezra the priest, the scribe": 7:11 and 7:21, v8.49.3): the verse of the box's
 //     own section; when several are left, each is offered in x.or: [{ label, to }], and x.to is the first.
 // Returns findings as writing-check.js does: { start, end, from, to, why, word: '', guess: true }; to is null
@@ -12,22 +13,23 @@ const tokens = (t) => [...String(t).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)].
 const REFS = /(?:\d+\s*:\s*|\bvv?\.?\s?|\((?=\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?)*\)))(\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?(?!\s*:))*)/gi;
 const names = (list, n) => list.split(',').some((x) => { const [a, b] = x.split(/[–-]/).map((y) => parseInt(y, 10)); return b ? n >= a && n <= b : a === n; });
 
-/** Is a verse named for this quotation (pairs[i], whose words stand in verse n)? One after it, before the next
- *  quotation; or its own verse named further on ("…" and "…" (Ezra 7:7), a word or three between them) or ahead of it (Ezra 7:7 says "…").
- *  The (Ezra 7:7) that closes an earlier quotation belongs to that one. */
-function named(line, pairs, i, n) {
+/** Is a verse named for this quotation (pairs[i], whose words stand in the verses ns)? v8.49.6: each quotation needs its own.
+ *  Yes: one right after it (three words at most between, "in Ezra 7:7"), or its own verse further on before the next quotation;
+ *  the verse after the next quotation only when nothing but "and", "or" or a comma joins the two ("…" and "…" (Ezra 7:7));
+ *  or its own verse ahead of it (Ezra 7:7 says "…"). The (Ezra 7:7) that closes an earlier quotation belongs to that one. */
+const JOINED = /^[\s,;:.&—–-]*(?:(?:and|or|nor|but|then|also|with)[\s,]*){0,2}$/i;
+function named(line, pairs, i, ns) {
   const [a, b] = pairs[i], next = pairs[i + 1] ? pairs[i + 1][0] : line.length;
+  const own = (list) => ns.some((n) => names(list, n));
   return [...line.matchAll(REFS)].some((m) => {
     const at = m.index;
     if (pairs.some(([x, y]) => at >= x && at < y)) return false;
+    if (at >= b && at < next) return own(m[1]) || tokens(line.slice(b, at)).length <= 3;
     if (at >= b) {
-      if (at < next) return true;
-      // v8.49.5: with a thought of yours between them, the verse of the next quotation is not this one's.
-      const upTo = pairs.filter(([x]) => x < at).length - 1;
-      for (let k = i; k < upTo; k++) if (tokens(line.slice(pairs[k][1], pairs[k + 1][0])).length > 3) return false;
-      return names(m[1], n);
+      for (let k = i; pairs[k + 1] && pairs[k + 1][0] < at; k++) if (!JOINED.test(line.slice(pairs[k][1], pairs[k + 1][0]))) return false;
+      return own(m[1]);
     }
-    return at < a && names(m[1], n) && !pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)));
+    return own(m[1]) && !pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)));
   });
 }
 
@@ -56,8 +58,36 @@ export function quoteMarks(line) {
   return { pairs, open, close, loose };
 }
 
+/** How many of the words a stand in b in the same order, close together (within a stretch of b not much longer than a). */
+function inOrder(a, b) {
+  let best = 0;
+  for (let s = 0; s < b.length; s++) {
+    if (!a.slice(0, 3).includes(b[s])) continue;
+    const c = b.slice(s, s + a.length + 3);
+    const row = new Array(c.length + 1).fill(0);
+    a.forEach((w) => { let was = 0; c.forEach((x, j) => { const keep = row[j + 1]; row[j + 1] = w === x ? was + 1 : Math.max(row[j + 1], row[j]); was = keep; }); });
+    best = Math.max(best, row[c.length]);
+  }
+  return best;
+}
+
+/** Finds words anywhere in the Bible: books [{ id, name, chapters }] → (words) => [{ ref, n }]. The text is gone through once. */
+export function bibleFinder(books) {
+  let big = '', at = [];
+  books.forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => { at.push([big.length, b.name + ' ' + c.number + ':' + v.number, Number(v.number)]); big += '| ' + tokens(v.text).map((x) => x.w).join(' ') + ' '; })));
+  return (ws) => {
+    const s = ' ' + ws.join(' ') + ' ', out = [];
+    for (let i = big.indexOf(s); i >= 0 && out.length < 8; i = big.indexOf(s, i + 1)) {
+      let lo = 0, hi = at.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (at[m][0] <= i) lo = m; else hi = m - 1; }
+      if (!out.some((x) => x.ref === at[lo][1])) out.push({ ref: at[lo][1], n: at[lo][2] });
+    }
+    return out;
+  };
+}
+
 /** verses: [{ number, text }] of the chapter the box is about; ref(n) → "Ezra 6:14". */
-export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = null, near = null } = {}) {
+export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = null, near = null, elsewhere = null } = {}) {
   const t = String(text || '');
   const vt = verses.map((v) => ({ n: Number(v.number), ws: tokens(v.text).map((x) => x.w) }));
   // The longest run of words from toks[i] on that stands in one verse: { len, ns }
@@ -71,6 +101,31 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
       }
     });
     return { len, ns };
+  };
+  // Where the words of a quotation stand: { refs: ['Ezra 7:11', …], ns: verse numbers, close } or null. Tried in turn: in one verse
+  // of the chapter; across two verses; its parts around a “…”; elsewhere in the Bible; in the chapter with a word or two different.
+  const run = vt.flatMap((v) => v.ws.map((w) => ({ w, n: v.n })));
+  const pick = (ns, most) => {
+    const x = [nums, near].map((s) => ns.filter((n) => s && s.has(n))).find((l) => l.length) || ns;
+    return x.length && x.length <= most ? { refs: x.map(ref), ns } : null; // a common phrase: no one verse is meant
+  };
+  const whereOf = (text, qt) => {
+    const r = runAt(qt, 0), ws = qt.map((x) => x.w), many = qt.length > 3 ? 6 : 1;
+    if (r.len === qt.length) return qt.length === 3 && elsewhere && elsewhere(ws).length > 3 ? null : pick(r.ns, many); // “house of God”: a phrase used all through the Bible
+    if (qt.length < 4) return null;
+    const two = [];
+    for (let k = 0; k + ws.length <= run.length; k++) if (run[k].w === ws[0] && ws.every((w, j) => run[k + j].w === w)) two.push([run[k].n, run[k + ws.length - 1].n]);
+    if (two.length === 1) return { refs: [ref(two[0][0]) + '–' + two[0][1]], ns: two[0] };
+    const parts = text.split(/…|\.{3,}/).map(tokens).filter((p) => p.length);
+    if (parts.length > 1 && parts.every((p) => p.length > 1 || parts.length === 2)) {
+      const all = vt.filter((v) => { let k = 0; return parts.every((p) => { for (; k + p.length <= v.ws.length; k++) if (p.every((x, j) => v.ws[k + j] === x.w)) { k += p.length; return true; } return false; }); }).map((v) => v.n);
+      if (all.length) return pick(all, 6);
+    }
+    const far = elsewhere ? elsewhere(ws) : [];
+    if (far.length) return far.length <= 6 ? { refs: far.map((x) => x.ref), ns: far.map((x) => x.n) } : null;
+    if (qt.length < 6) return null;
+    const alike = vt.map((v) => ({ n: v.n, s: inOrder(ws, v.ws) / ws.length })).filter((x) => x.s >= 0.8).sort((x, y) => y.s - x.s);
+    return alike.length && (!alike[1] || alike[1].s < alike[0].s) ? { refs: [ref(alike[0].n)], ns: [alike[0].n], close: true } : null;
   };
   const out = [];
   let base = 0;
@@ -112,15 +167,13 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
       } else i++;
     }
     q.pairs.forEach(([a, b], i) => {
-      const qt = tokens(line.slice(a, b));
+      const text = line.slice(a, b), qt = tokens(text);
       if (qt.length < 3) return;
-      const r = runAt(qt, 0);
-      if (r.len !== qt.length || r.ns.some((n) => named(line, q.pairs, i, n))) return;
-      const inBox = [nums, near].map((s) => r.ns.filter((n) => s && s.has(n))).find((x) => x.length) || r.ns;
-      if (inBox.length > (qt.length > 3 ? 6 : 1)) return; // a common phrase: no one verse is meant
-      const to = (n) => line.slice(a, b) + ' (' + ref(n) + ')';
-      add(a, b, to(inBox[0]), 'Quoted, but no verse is named');
-      if (inBox.length > 1) Object.assign(out[out.length - 1], { why: 'Quoted, but no verse is named. These words are in ' + inBox.length + ' verses. Tap the one you mean', or: inBox.map((n) => ({ label: ref(n), to: to(n) })) });
+      const w = whereOf(text, qt);
+      if (!w || named(line, q.pairs, i, w.ns)) return;
+      const to = (r) => text + ' (' + r + ')';
+      add(a, b, to(w.refs[0]), w.close ? 'Quoted, but no verse is named. The words are close to this verse, not the same' : 'Quoted, but no verse is named');
+      if (w.refs.length > 1) Object.assign(out[out.length - 1], { why: 'Quoted, but no verse is named. These words are in ' + w.refs.length + ' verses. Tap the one you mean', or: w.refs.map((r) => ({ label: r, to: to(r) })) });
     });
   });
   return out.sort((x, y) => x.start - y.start);

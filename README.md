@@ -1,3 +1,8 @@
+## New in 8.49.6 — Every quotation keeps its fix until it has a verse
+
+- **A quotation without a verse stays on the list until you give it one.** Naming the verse of the next quotation used to make the first one's fix disappear. Only two quotations joined by “and”, “or” or a comma still share one verse.
+- **More quotations get their verse**: words that run over two verses, words left out with …, a quotation from another book of the Bible, and one that is a word off (it says so).
+
 ## New in 8.49.5 — Two quotation slips found, and a kinder notes search
 
 - **A space before the closing quotation mark** (“have freely offered ”) is found by ✓ Check writing, with a one-tap fix.

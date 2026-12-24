@@ -164,3 +164,8 @@ chip beside the clock, not a Back step. Guarded by checks/guide-browser.js.
 
 add-note.html saves one note into General notes from a link: the note is in the part after #, so it never reaches a server or
 this repository. It shows the note, saves only by its button, and never writes over one. Guarded by checks/add-note-browser.js.
+
+## Quotations and their verses (quote-check.js)
+Each quotation needs its own verse; a finding never goes away because of what is written after it, except by its own verse or "and"/"or"/a
+comma joining it to the next (`named`, `JOINED`). The owner lost fixes to looser rules four times. checks/writing-check.mjs types hundreds of
+quotations letter by letter to hold this. A new false alarm is answered in `whereOf`, not by loosening `named`.

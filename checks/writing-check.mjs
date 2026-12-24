@@ -96,7 +96,7 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
 }
 // 4. v8.44.0: quotation marks, and a point with no scripture quoted (quote-check.js), in Ezra 6.
 {
-  const { quoteSlips, unsupported } = await import(path.join(dir, 'quote-check.js'));
+  const { quoteSlips, unsupported, bibleFinder } = await import(path.join(dir, 'quote-check.js'));
   const verses = all.filter(([k]) => k.startsWith('ezr.6.')).map(([k, text]) => ({ number: Number(k.split('.')[2]), text }));
   const o = { verses, chapter: 6, ref: (n) => 'Ezra 6:' + n };
   const find = (t, more) => { const p = Object.assign({}, o, more); return quoteSlips(t, p).concat(unsupported(t, p)); };
@@ -185,6 +185,41 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     if (at7(sp).join() !== 'A space before the closing quotation mark|' + sp.replace('offered "', 'offered"')) { bad++; console.log('QUOTES: a space before the closing mark: ' + at7(sp)); }
     const own = 'Use it as you see fit "And whatsoever shall seem good to thee" and however God wills its use "that do after the will of your God" (Ezra 7:18).';
     if (at7(own).join() !== 'Quoted, but no verse is named|' + own.replace('to thee"', 'to thee" (Ezra 7:18)')) { bad++; console.log('QUOTES: a thought between two quotations: ' + at7(own)); }
+  }
+  // v8.49.6: THE RULE, letter by letter as it is typed: a quotation once found without a verse stays found until it is given one,
+  // whatever is written after it. Only "and", "or" or a comma lets it share the next one's verse. Every fix settles its finding.
+  {
+    const books = [];
+    all.forEach(([k, text]) => { const [id, c, v] = k.split('.'); let b = books.find((x) => x.id === id); if (!b) books.push(b = { id, name: id, chapters: [] }); let ch = b.chapters.find((x) => x.number === +c); if (!ch) b.chapters.push(ch = { number: +c, verses: [] }); ch.verses.push({ number: +v, text }); });
+    const elsewhere = bibleFinder(books);
+    const of = (id, c) => ({ verses: books.find((b) => b.id === id).chapters.find((x) => x.number === c).verses, chapter: c, ref: (n) => id + ' ' + c + ':' + n, elsewhere });
+    const open = (t, o) => quoteSlips(t, o).filter((x) => /no verse is named/.test(x.why));
+    const clip = (v, k) => { const w = v.text.replace(/["“”]/g, '').split(/\s+/); return '"' + w.slice(k, k + 7).join(' ').replace(/[,;:.?!]+$/, '') + '"'; };
+    let tried = 0;
+    for (const [id, c] of [['ezr', 7], ['ezr', 1], ['psa', 119], ['rom', 8], ['gen', 1]]) {
+      const o = of(id, c), vs = o.verses.filter((v) => v.text.split(/\s+/).length > 12);
+      for (let i = 0; i + 1 < Math.min(vs.length, 14); i++) {
+        const q1 = clip(vs[i], 1), q2 = clip(vs[i + 1], 2), r2 = '(' + o.ref(vs[i + 1].number) + ')';
+        if (!open(q1, o).length || !open(q2, o).length) continue; // a phrase used all through the chapter
+        for (const own of [' any money from ', ' so ', ' and he says ', ', which shows it. Then ', ' and however God wills its use ']) {
+          const t = 'We read ' + q1 + own + q2 + ' ' + r2 + '. That is all.', from = t.indexOf(q1) + q1.length;
+          tried++;
+          for (let n = from; n <= t.length; n++) if (!open(t.slice(0, n), o).some((x) => x.from === q1)) { bad++; console.log('QUOTES: the fix goes away while typing: ' + t.slice(0, n)); break; }
+          const f = open(t, o).find((x) => x.from === q1);
+          if (f && open(t.slice(0, f.start) + f.to + t.slice(f.end), o).some((x) => x.from === q1)) { bad++; console.log('QUOTES: the fix does not settle it: ' + t); }
+        }
+        const both = q1 + ' and ' + q2 + ' ' + r2.replace(':' + vs[i + 1].number, ':' + vs[i].number + '–' + vs[i + 1].number);
+        if (open(both, o).length) { bad++; console.log('QUOTES, FALSE ALARM: one verse for two joined by and: ' + both); }
+      }
+    }
+    if (tried < 150) { bad++; console.log('QUOTES: only ' + tried + ' quotations were tried'); }
+    const e7 = of('ezr', 7), to = (t) => open(t, e7).map((x) => (x.or ? x.or.map((y) => y.label).join('|') : x.to.match(/\(([^)]*)\)$/)[1]) + (/close/.test(x.why) ? ' close' : '')).join();
+    for (const [t, w] of [['We will not collect "we certify you, that touching" any money from "priests and Levites, singers, porters, Nethinims, or ministers of this house of God" (Ezra 7:24).', 'ezr 7:24'],
+      ['"that know them not. And whosoever will not do the law of thy God"', 'ezr 7:25–26'], ['"set magistrates and judges… all such as know the laws of thy God"', 'ezr 7:25'],
+      ['"unto the great river, the river Euphrates"', 'gen 15:18|deu 1:7|jos 1:4'], ['"set magistrates and judges, who may judge all the people"', 'ezr 7:25 close'],
+      ['I would call this "a very good lesson for us all to learn today" and no more.', ''], ['The words "house of God" and "law" are used.', ''], ['He was "a ready scribe" there.', 'ezr 7:6']]) {
+      if (to(t) !== w) { bad++; console.log('QUOTES: ' + t + '\n    verses offered: ' + (to(t) || 'none') + ', not ' + (w || 'none')); }
+    }
   }
   // only the box's own verses are offered
   const s = unsupported('The king of Assyria felt in his heart that they needed his help to go on working on the house.', Object.assign({}, o, { nums: new Set([1, 2, 3]) }))[0];

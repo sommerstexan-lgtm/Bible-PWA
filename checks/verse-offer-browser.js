@@ -76,6 +76,12 @@ const server = http.createServer((req, res) => {
     const two = p.locator('.wc-pop button[data-or]'); check((await two.allTextContents()).join() === 'Ezra 7:11,Ezra 7:21', 'two verses: offered ' + await two.allTextContents());
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/offer-two.png' });
     if (await two.count() === 2) { await two.nth(1).click(); check((await last.inputValue()).trim() === '"Ezra the priest, the scribe" (Ezra 7:21)', 'two verses: the box holds ' + await last.inputValue()); }
+    // v8.49.6: typed by hand, the thing to look at stays on the button until the quotation has its verse
+    await last.click(); await last.fill(''); const said = [];
+    for (const part of ['We will not collect "we certify you, that touching" ', 'any money from "priests and Levites, singers, porters" ', '(Ezra 7:24). ', 'So it is.']) { await p.keyboard.type(part); await p.waitForTimeout(2300); said.push(await p.evaluate(() => document.querySelector('.wc-float').textContent)); }
+    check(said.map((x) => (x.match(/\d+/) || ['0'])[0]).join() === '1,2,1,1', 'typed by hand, the button said: ' + said.join(' / '));
+    await last.fill('It is "the great river, the river Euphrates, all the land of the Hittites" '); await p.waitForTimeout(2500); await p.evaluate(() => document.querySelector('.wc-float').click()); await p.waitForTimeout(500);
+    check(/Joshua 1:4/.test(await p.evaluate(() => document.querySelector('.wc-pop').innerText)), 'a quotation from Joshua is not given its verse: ' + await p.evaluate(() => document.querySelector('.wc-pop').innerText));
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The verse of a quotation:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
