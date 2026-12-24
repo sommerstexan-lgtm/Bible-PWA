@@ -32,6 +32,7 @@ import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { cover } from './busy-cover.js';
 import * as welcome from './welcome.js';
+import { openGuide } from './guide.js';
 import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
@@ -41,7 +42,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.47.0';
+const APP_VERSION = '8.48.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1914,8 +1915,7 @@ const SB_GROUPS = [
     { a: 'spell-help', l: 'Spelling help: on', t: 'Spelling suggestions while you write', k: 'spelling spell check suggestions' },
     { a: 'show-controls', l: 'Show controls', t: 'Show the header and toolbar again', k: 'show controls toolbar header buttons hidden' },
     { a: 'clear-markers', l: 'Clear markers', t: 'Clear minimized markers, then optionally the trail', k: 'clear markers reset' },
-    { a: 'help', l: 'Help', t: 'How to use the app', k: 'help how to guide instructions manual' },
-    { a: 'menu', l: 'Menu', t: 'Import, backup, settings, updates, lock', k: 'menu settings import update about lock' }
+    { a: 'menu', l: 'Menu', t: 'Guide, backups, settings, updates', k: 'menu settings import update about' }
   ] }
 ];
 const SB_TOOLS = new Map();
@@ -1949,6 +1949,7 @@ function sidebarHtml() {
     '<div class="sb-find"><input type="search" id="sb-find" class="sb-find-input" placeholder="Find a tool  ( / )" autocomplete="off" spellcheck="false" aria-label="Find a tool"></div>' +
     '<div id="sb-results" class="sb-results" hidden></div>' +
     '<button type="button" class="sb-tool sb-back-top" data-sb="back" id="sb-back-top" hidden>← Back</button>' +
+    '<button type="button" class="sb-tool sb-guide" data-sb="help" title="How to use every tool, step by step">📖 Guide</button>' +
     '<div id="sb-top"></div>' +
     '<div id="sb-groups">' + groups + '</div>';
 }
@@ -3314,7 +3315,7 @@ function renderShell() {
         <button type="button" id="btn-font-up" aria-label="Larger text">A+</button>
         <button type="button" id="btn-colors" title="Color Index">Colors</button>
         <button type="button" id="btn-review" title="Review by color">Review by color</button>
-        <button type="button" id="btn-help" title="Help">Help</button>
+        <button type="button" id="btn-help" title="Guide: what every tool does, step by step">📖 Guide</button>
         <button type="button" id="btn-summary" title="Chapter study">Chapter study</button>
         <button type="button" id="btn-dict" title="Dictionary">Dictionary</button>
         <button type="button" id="btn-research" title="Commentary / Research">Research</button>
@@ -12750,7 +12751,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     }
   }
 
-  welcome.welcomeWire(main, { books: () => openBookNav(), listen: () => narrListenHere() });
+  welcome.welcomeWire(main, { books: () => openBookNav(), listen: () => narrListenHere(), guide: () => openHelp('first-study') });
   const loadMissingBtn = document.getElementById('btn-load-missing-kjv');
   const dismissLoadBtn = document.getElementById('btn-dismiss-load-kjv');
   if (loadMissingBtn) {
@@ -16622,7 +16623,7 @@ async function openFocusedSearch() {
   if (clearBtn) clearBtn.onclick = clearSearch;
   $('.search-close', overlay).onclick = fullClose;
 
-  const fs = createFocusedSearch(bible.kjvOnly(books), bible);
+  const fs = createFocusedSearch(bible.kjvOnly(books), bible, parseUserRef);
   let lastResult = null;
   let mode = 'focused'; // 'focused' | 'all'
   let shown = 20;
@@ -35998,36 +35999,38 @@ async function stepChapterStudyNote(overlay, dir) {
 }
 
 function openMenu() {
+  // v8.48.0: what is used often is first; loading files and repairs are folded away under it.
+  const b = (id, t, cls) => '<button type="button" id="menu-' + id + '" class="menu-b' + (cls ? ' ' + cls : '') + '">' + t + '</button>';
+  const sample = books.some((x) => bible.isSampleBook(x));
   const overlay = showOverlay(`
-    <div class="panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
-        <h2 style="margin:0;border:none;padding:0">Menu</h2>
-        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
-      </div>
-      <p class="menu-hint" style="margin:0 0 0.7rem;color:var(--text-dim);font-size:0.9em;line-height:1.4">Study tools (notes, Chapter study, word lists, Chains, Help…) are in the sidebar: tap ☰ and type in <b>Find a tool</b>.</p>
-      <button type="button" id="menu-export" style="width:100%;margin-bottom:0.5rem;min-height:52px">💾 Backups (back up now, automatic backups)</button>
-      <button type="button" id="menu-import-data" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import study data</button>
-      <button type="button" id="menu-import-lex" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import Dictionary (Strong's)</button>
-      <button type="button" id="menu-import-tsk" style="width:100%;margin-bottom:0.5rem;min-height:52px">Load More Cross-References (optional)</button>
-      <button type="button" id="menu-import-topics" style="width:100%;margin-bottom:0.5rem;min-height:52px">Load Topical Pack (optional)</button>
-      <button type="button" id="menu-import-ot" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import Old Testament (JSON)</button>
-      <button type="button" id="menu-import-nt" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import New Testament (JSON)</button>
-      <button type="button" id="menu-import" style="width:100%;margin-bottom:0.5rem;min-height:52px">Import Book (JSON)</button>
-      <button type="button" id="menu-settings" style="width:100%;margin-bottom:0.5rem;min-height:52px">Settings</button>
-      <button type="button" id="menu-check-update" style="width:100%;margin-bottom:0.5rem;min-height:52px">Check for update</button>
-      <button type="button" id="menu-force-refresh" style="width:100%;margin-bottom:0.5rem;min-height:52px">Force refresh app</button>
-      <button type="button" id="menu-about" style="width:100%;margin-bottom:0.5rem;min-height:52px">About, privacy and terms</button>
-      <button type="button" id="menu-lock" style="width:100%;margin-bottom:0.5rem;min-height:52px">Lock app (require password)</button>
-      <button type="button" id="menu-clear-sample" style="width:100%;margin-bottom:0.5rem;min-height:52px;color:var(--danger)">Remove sample book</button>
+    <div class="panel menu-panel">
+      <div class="menu-head"><h2>Menu</h2><button type="button" class="close" aria-label="Close">×</button></div>
+      ${b('guide', '📖 Guide <small>what every tool does, with pictures</small>', 'menu-gold')}
+      ${b('start', '🧭 Getting started <small>your first study, step by step</small>', 'menu-gold')}
+      ${b('export', '💾 Backups <small>keep your study safe, or put it back</small>')}
+      ${b('settings', '⚙ Settings <small>letter size, line spacing, contrast</small>')}
+      ${b('check-update', '🔄 Check for update <small>this is version ' + APP_VERSION + '</small>')}
+      ${b('about', 'ℹ About, privacy and terms')}
+      <p class="menu-hint">The study tools are in the sidebar: tap ☰ and type in <b>Find a tool</b>.</p>
+      <details class="menu-more"><summary>Load files <small>seldom needed</small></summary>
+        ${b('import-data', 'Restore study data from a file')}
+        ${b('import-lex', 'Load a dictionary file (Strong’s)')}
+        ${b('import-tsk', 'Load more cross-references')}
+        ${b('import-topics', 'Load topic lists for Search')}
+        ${b('import-ot', 'Load missing Old Testament books')}
+        ${b('import-nt', 'Load missing New Testament books')}
+        ${b('import', 'Load a book from a file')}
+      </details>
+      <details class="menu-more"><summary>If something is wrong</summary>
+        ${b('force-refresh', 'Get the app’s files again <small>your study is not touched</small>')}
+        ${sample ? b('clear-sample', 'Remove the sample book', 'menu-danger') : ''}
+      </details>
     </div>
   `);
   $('.close', overlay).onclick = () => closeOverlay(overlay);
-  [
-    ['menu-export', 'export']
-  ].forEach(([id, act]) => {
-    const btn = $('#' + id, overlay);
-    if (btn) btn.onclick = () => { closeOverlay(overlay); runShellAction(act); };
-  });
+  $('#menu-guide', overlay).onclick = () => { closeOverlay(overlay); openHelp(); };
+  $('#menu-start', overlay).onclick = () => { closeOverlay(overlay); openHelp('first-study'); };
+  $('#menu-export', overlay).onclick = () => { closeOverlay(overlay); runShellAction('export'); };
   $('#menu-import-data', overlay).onclick = () => { closeOverlay(overlay); openImportData(); };
   $('#menu-import-lex', overlay).onclick = () => { closeOverlay(overlay); openImportLexicon(); };
   $('#menu-import-tsk', overlay).onclick = () => { closeOverlay(overlay); openImportTsk(); };
@@ -36058,11 +36061,7 @@ function openMenu() {
     } catch (_) {}
     location.reload();
   };
-  $('#menu-lock', overlay).onclick = () => {
-    localStorage.removeItem('kjv-unlocked');
-    location.reload();
-  };
-  $('#menu-clear-sample', overlay).onclick = async () => {
+  if (sample) $('#menu-clear-sample', overlay).onclick = async () => {
     if (confirm('Remove the public-domain sample Genesis book? Your highlights/notes for it will remain in storage but the text will be gone until re-imported.')) {
       await storage.deleteBook('gen');
       books = await storage.getAllBooks();
@@ -39677,127 +39676,9 @@ async function openResearch() {
   loadSource(preferred);
 }
 
-function openHelp() {
-  const overlay = showOverlay(`
-    <div class="panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
-        <h2 style="margin:0;border:none;padding:0">How to use</h2>
-        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
-      </div>
-      <div style="line-height:1.65;font-size:1.02em">
-        <p style="margin-bottom:1rem"><strong>Which Bible text am I reading?</strong><br>
-        The King James Version, all 66 books, put on this device the first time the app opens.<br>
-        If a book is missing (the internet dropped out), use Books, or Menu → <strong>Import Old Testament / New Testament</strong>. That does not touch your notes.<br>
-        Per-book <strong>Import Book (JSON)</strong> is only for your own extra file.<br>
-        Highlights and notes stay by verse reference (e.g. gen.1.1) when you replace text for the same numbers.</p>
-
-        <p style="margin-bottom:1rem"><strong>Color tray</strong><br>
-        Color opens a tray and leaves it open. Select words, tap a color, select the next group, tap a color. Same color or a different one. Done closes the tray. A tap with no words selected does not paint the verse.</p>
-
-        <p style="margin-bottom:1rem"><strong>Color precision</strong><br>
-        Color and Analyze paint a speech frame (<em>God said</em>, <em>Jesus saith</em>) when that is the subject — not the whole quote. Tap a color chip for the saved span, Unpaint, or Shrink speech colors to frames. Bare <em>spirit / beast / serpent</em> ask for a sense first. Holy Spirit paints yellow, Antichrist figure paints pink, and Satan paints grey. The other choice leaves the word unpainted. Review by color lists the painted words.</p>
-        <p style="margin-bottom:1rem"><strong>Verse tools</strong><br>
-        Each verse keeps a compact row: colored dots if a note, cross-ref, chain, or color is stored. Tap <strong>Tools</strong> for Analyze, Color, Note, Cross-refs, Chains, Then-Now, Places, <strong>Chapter notes</strong>, and <strong>Chapter study</strong>. Tap a green/color dot to open that tool directly.<br>
-        <strong>Chapter notes</strong> opens this chapter’s verse-note list in one tap (filter already set). Gold <strong>Back to verse</strong> returns to the verse you left. From the list, <strong>Edit this note</strong> (in Read mode) or a row opens the note so you can correct it then and there.<br>
-        <strong>Chapter study</strong> opens the same Chapter study screen as Sidebar → Chapter study, from the same Tools row.</p>
-        <p style="margin-bottom:1rem"><strong>Color a few words (segment)</strong><br>
-        1. Long-press the verse and drag to select only the words you want.<br>
-        2. Lift your finger (keep the selection visible a moment).<br>
-        3. Tap <strong>Tools</strong> → <strong>Color</strong> → choose color → <strong>Apply Color</strong>.<br>
-        The app remembers the selection even after the blue highlight disappears on phones.</p>
-
-        <p style="margin-bottom:1rem"><strong>Shared notes</strong><br>
-        Note → type → add other refs (gen.1.3 or Genesis 1:3) → Add links → Save Note.</p>
-
-        <p style="margin-bottom:1rem"><strong>Chapter study</strong><br>
-        Sidebar → <strong>Chapter study</strong> opens the chapter on screen as one session. Verses, verse notes, and the chapter summary stay on that session. Use Prev, Next, First, Last, or the verse number menu to move. The working verse stays the same in all three views. A private note saved empty is cleared. A shared note edited here updates every verse it is linked to. Images stay on the note. Close returns to that verse in reading. Sidebar → Verse notes, Key verse summary, and Book summary are unchanged.</p>
-
-        <p style="margin-bottom:1rem"><strong>Find your verse notes</strong><br>
-        Sidebar → <strong>Verse notes</strong>. Filter matches the note text and the verse reference.
-        Tap a row to open that verse and the note. Shared notes appear once with every linked verse listed.<br>
-        <strong>Read these notes</strong> shows that same page on screen. <strong>Copy these notes</strong> and <strong>Print these notes</strong> use it too. Each note keeps its verse number, then the note as written, with a blank line between notes.<br>
-        <strong>Open</strong> under a note goes to that verse. <strong>Back to notes</strong> returns to the same place in the list or the reading page.<br>
-        <strong>Chapter summary</strong> opens the summary for the chapter on screen. <strong>Back to verse notes</strong> returns to the same note. <strong>Back to chapter summary</strong> returns to the same answer box.<br>
-        On a verse note, <strong>Chapter summary</strong> opens that chapter’s summary. <strong>Back to</strong> the verse returns to the same cursor.<br>
-        On a chapter summary, the gold <strong>Verse notes</strong> button stays on screen. It returns to the verse that was on screen, with the Note button green when that verse has a note. On verse notes, the gold <strong>Back to chapter summary</strong> button stays on screen and returns to the same answer box.<br>
-        From any verse: Tools → <strong>Chapter notes</strong> or <strong>Chapter study</strong> without going through Menu. Gold hop buttons keep your place between verse, verse notes, and chapter summary.</p>
-
-        <p style="margin-bottom:1rem"><strong>General notes</strong><br>
-        Menu or Path → <strong>General notes</strong>. Filter by category and by book (or a group such as Minor Prophets). A note is in a book when its title names the book anywhere (“Who wrote Chronicles?”, “Josiah (2 Kings 22)”) or its text cites it with a chapter (“see 2 Kings 11:4”, shown as <em>Cites …</em>). Type a reference such as <em>2 Chr 23</em> or <em>Ezra</em> to find every note on it. With <em>Title only</em> or <em>Note only</em>, a button shows how many more the other place would find. Notes that name no book at all (a place, a Hebrew word) are never hidden by the Book filter: a dashed button under the list shows how many there are and opens them as a group. Rows show the date the list is sorted by (Created or Edited). Sort by Last edited, Date created, Title, or canon order (English or Hebrew Bible). Search the title, the note, or both; several words match in any order, "quotes" match an exact phrase. <strong>Show</strong> lists notes in a given state, with counts: empty notes, notes with no title, short drafts, overview or verse notes with no passage in the title, and notes that name no book. Accents do not matter (hesed finds ḥesed) and a number matches the whole number (7 does not find 17 or 70). The list reopens where you left it. A <strong>jump bar</strong> stays at the top of the list: <strong>↑ Top</strong> (back to search and filters), <strong>‹ ›</strong> (previous / next group), the <strong>group you are in</strong> (tap it for an index of every group with its count — books in canon order, letters for Title A–Z, months for Last edited or Date created) and <strong>◎</strong> (the note you opened last). Every jump puts that group’s heading right under the bar, even the last group. <strong>Coverage grid</strong> shows which chapters of a book are covered: blue = a note, green CS = covered by Chapter study (summary or structure), yellow ? = a note only in another category. Tap an empty chapter to see why it is empty, with one-tap fixes (Move to this category, fix a title the grid cannot read) or start its note; saving brings you back to the grid. <strong>Next missing chapter</strong> walks the gaps in order. Tap a note to <strong>read</strong> it (title, category, dates, the text set out in paragraphs, images). While reading, the <strong>Find</strong> box at the top marks every place a word or phrase occurs, jumps to the first and shows how many were found (‹ › or Enter step through them); a note opened from a list search arrives with that search already marked. Lines starting with | in a note show as a table, and a paragraph starting ## starts with a heading. <strong>Edit</strong> (or the E key) switches to editing, <strong>Save</strong> (or Ctrl+S) saves and shows it again, <strong>Cancel</strong> goes back to the saved note. While editing, Title and Category stay at the top and the note box scrolls by itself; <strong>Show reference</strong> puts the chapter summary, verses and verse notes beside the note (on a phone it takes the note's place until <strong>Back to note</strong>). <strong>Previous / Next</strong> (‹ ›) follow the list order; × returns to the list. <strong>Print / copy list</strong> puts every note in the list into one document. <strong>▶ Listen</strong> reads the note aloud: select some text first to hear only that. A note with structure sections (a copied Commentary: <em>A · vv. 1–8 — …</em>) is read in study order (A, A′, A / A′ together … the center last), each section once with its parts folded in (parts are read only when their section has nothing written). <strong>Pick</strong> shows the section letters; tap them in the order you want, or tap <strong>In study order</strong>, and ▶ plays only those, each pair's reflection right after its second section.
-        These notes are not tied to a verse. They stay on this device and go out with Export study data.</p>
-
-        <p style="margin-bottom:1rem"><strong>Study Index</strong><br>
-        Sidebar → <strong>Study Index</strong>. Type a name, place, word or subject once. <strong>In your study</strong> lists every outline line, Chapter study answer (section and pair), verse note, summary, general note and chain that uses it, in Bible order; tap one to open it. <strong>Chapter by chapter</strong> lists each chapter it is in, with the letters of your outline it falls in (or not outlined). <strong>In the Bible</strong> counts it book by book, with the first and last mention. <strong>Meaning</strong> shows the Strong's entry under the word in these verses, the KJV word list, and topics. When the same Hebrew or Greek word is given another way in the KJV (Huram and Hiram), tap + to add it to the search. Your confirmed name spellings are always included. Summary notes are still at the bottom of Study Index.</p>
-        <p style="margin-bottom:1rem"><strong>Summary notes</strong><br>
-        Sidebar → <strong>Key verse summary</strong>. A chapter note locks the four questions, each with this chapter’s reference, and each has its own answer box. The question lines do not change.<br>
-        <strong>Read these notes</strong>, <strong>Copy these notes</strong>, and <strong>Print these notes</strong> use the notes on screen, in order. Each note keeps its title, then the note as written, with a blank line between notes.<br>
-        <strong>Edit this note</strong> opens that summary. Save or Cancel returns to the same place in the reading page.<br>
-        Sidebar → <strong>Book summary</strong> opens this book. The five questions use the same locked lines and answer boxes. Chapter summaries stay on that screen, in order. A missing chapter stays marked not written.<br>
-        Sidebar → <strong>Print or copy</strong>. Title, size, and bold are already set. Chapter notes print as one document. A general note prints alone, with its image. A chapter summary, a book’s chapter summaries, and the book summary each have their own page.<br>
-        <strong>Summary</strong> in Controls opens this chapter’s note. <strong>Minimize</strong> saves it and leaves a chip beside Controls. Tap the chip to return to the same answer box.<br>
-        No length limit. Saved on this device until you delete them. They go out with Export study data.</p>
-
-        <p style="margin-bottom:1rem"><strong>Anchor</strong><br>
-        One reading spot. Books, Search, and hops do not move it.<br>
-        <strong>Set Anchor here</strong> saves the verse at the top of the screen.<br>
-        <strong>Tools → Set Anchor</strong> saves that verse, including the last verse of a chapter.<br>
-        <strong>Anchor</strong> returns you there. <strong>Undo</strong> is offered for a few seconds after a set.<br>
-        When controls are hidden, the Anchor chip at the top also returns you.</p>
-
-        <p style="margin-bottom:1rem"><strong>Chapters</strong><br>
-        ◀ ▶ move chapters and leave Controls open, so Set Anchor here is still there. Dim at first/last. Sample has Gen 1–2.</p>
-
-        <p style="margin-bottom:1rem"><strong>Context (offline)</strong><br>
-        Tap <strong>Context</strong> while viewing a chapter for a short overview: book purpose, key themes, simple chapter outline, and where the chapter sits in the larger story. Fully offline.</p>
-
-        <p style="margin-bottom:1rem"><strong>Research / Commentary</strong><br>
-        Tap <strong>Research</strong> while viewing a chapter. Choose Adam Clarke, Jamieson-Fausset-Brown (all 66 books), or Tyndale Open Study Notes.
-        Notes are fetched from the free bible.helloao.org API and cached on this device so they work offline afterward.</p>
-        <p style="margin-bottom:1rem"><strong>Research / Theme</strong><br>
-        Same Research button, then <strong>Theme</strong>. Follow the numbered steps on that tab.
-        <strong>Clear theme</strong> wipes the box, prompt, hits, and pasted list so the next motif starts clean.
-        <strong>Scan KJV</strong> lists whole-word hits. Tap a hit to peek. <strong>Open chapter</strong> jumps to the reader; ← Back returns to Theme.</p>
-        <p style="margin-bottom:1rem"><strong>Research / Places</strong><br>
-        Tools → <strong>Places</strong> opens this chapter’s place list. <strong>Chapter picture</strong> plots towns, districts, and regions on one map. Gold is a usual site. Blue is proposed. Rings are regions. The dashed line is a straight-line picture, not a surveyed walk.</p>
-
-        <p style="margin-bottom:1rem"><strong>Import a whole testament</strong><br>
-        Open Books. Tap <strong>Import missing Old Testament</strong> or <strong>Import missing New Testament</strong>. The app reads the bundled KJV files on this site (<code>kjv-ot.json</code> / <code>kjv-nt.json</code>) and stores only books that are not already loaded. Green when done. Red <strong>Not completed</strong> plus <strong>Try again</strong> if a pack file is missing. Per-book Import still accepts your own JSON.</p>
-
-        <p style="margin-bottom:1rem"><strong>Search</strong><br>
-        Type a word, a subject, or a reference such as <strong>John 3:16</strong> or <strong>jhn.3.16</strong>. A reference is offered first. Word hits scan loaded books in canon order (you will see which book is being scanned). Subject headings still come from the topical pack, then aliases.<br>
-        Every search uses the same rules: whole words in any order, <strong>"quotes"</strong> for an exact phrase (punctuation inside does not matter), and a number finds it as the KJV writes it: 40 finds forty, 70 finds threescore and ten, 42,360 (or 42360) finds “forty and two thousand three hundred and threescore” (Ezra 2:64). <strong>Commas</strong> part a search into items, and an item of several words is a phrase: <em>Jeroboam, son of Nebat</em> finds verses with the word Jeroboam and the phrase “son of Nebat” (the same as <em>Jeroboam "son of Nebat"</em>). A number such as 1,000 is not split. <strong>or</strong> between items finds either: <em>Jeroboam or Rehoboam</em>; <em>"son of Nebat" or "son of Joash"</em>. A line under each search box says how it read what you typed, with a <strong>How to search</strong> button. In Bible search, word endings count (sharpen also finds sharpeneth, sin finds sinned and sinneth); a word in quotes is matched exactly. A modern word the KJV does not use (worry, anxious, honor, Holy Spirit) shows the KJV's own wording to tap (take no thought, careful for nothing, honour, Holy Ghost). When a search of several items finds nothing, each item's own count is shown (a misspelt word shows <em>not found</em>), with a button to find verses with any of them. Matches are highlighted in the results.<br>
-        Open a result from Search, Focused Search or a word study and the word stays highlighted in the reading area, even in the next chapter. The chapter search box shows it; <strong>Clear</strong> stops it.</p>
-        <p style="margin-bottom:1rem"><strong>Topical pack (Step B, optional)</strong><br>
-        Menu → <strong>Load Topical Pack</strong>. One action. Green when loaded. Red <strong>Not completed</strong> and <strong>Try again</strong> if it fails.
-        Place <code>topics-torrey.json</code> in the repo root (same folder as index.html), same pattern as the TSK pack. The app still works if that file is missing.</p>
-
-        <p style="margin-bottom:1rem"><strong>Tap-a-word</strong><br>
-        Tap a word: its meaning from the <strong>KJV word list</strong> first (Words requiring look up), then this word in this book, then in the loaded KJV. Strong’s stays second if the dictionary is installed.<br>
-        In the meaning box: <strong>Find every use</strong> opens Search, <strong>Mark Brown</strong> saves it as Words requiring look up, <strong>My meaning</strong> adds or changes your own meaning.<br>
-        Use <strong>Mark this word</strong> inside the panel to put a thin outline on that occurrence only.<br>
-        <strong>Remove mark</strong> clears it. Long-press + drag still selects text for Color as before.</p>
-        <p style="margin-bottom:1rem"><strong>Verse number</strong><br>
-        Tap a verse number. Faint groups open on the same color tray. Nothing is saved. Tap a group, then a color, to recolor it. Tap that group again to drop it. Select words the app missed, then tap a color, to add them. Keep writes the set once. Clear throws the preview away. If nothing qualifies, the note quotes the verse and says why it was left alone.<br>
-        Brown (Words requiring look up) offers every word and phrase in the KJV word list, and the tray lists each one with its meaning.</p>
-        <p style="margin-bottom:1rem"><strong>KJV word list</strong><br>
-        Sidebar → <strong>KJV word list</strong>. About 460 old words, words whose meaning has changed (meat, conversation, prevent), measures and money (cubit, talent, penny), worship words (ephod, heave offering) and sayings (gird up thy loins). Search a word or a meaning, filter by kind, <strong>Find in Bible</strong>, add <strong>My meaning</strong>, or <strong>Don’t suggest</strong> a word you already know. Your words are saved with Export study data.</p>
-        <p style="margin-bottom:1rem"><strong>Phrase as a unit</strong><br>
-        If you tap a word that belongs to a known phrase (meal offering, burnt offering, holy convocation), the phrase is treated first: one sense, then that phrase in this book, then in the loaded KJV.</p>
-        <p style="margin-bottom:1rem"><strong>Then · Kind · Now</strong><br>
-        On a verse tap <strong>Tools</strong> then <strong>Then-Now</strong>. You get Then / Kind / Now questions only. Close returns to the verse. Nothing is saved.</p>
-
-        <p style="margin-bottom:1rem"><strong>Backup</strong><br>
-        Menu → Export / Import study data.</p>
-
-        <p style="margin-bottom:1rem"><strong>Check for update</strong><br>
-        Menu → <strong>Check for update</strong>. Needs internet. Compares this device to <code>version.json</code> on the site.
-        If the site is newer, Update now replaces app files only. Notes, highlights, and imported KJV stay on this device.
-        <strong>Force refresh app</strong> is the iOS hammer: drops the service worker cache and reloads.</p>
-        <p style="margin-bottom:0.5rem"><strong>Version</strong> ${APP_VERSION}</p>
-      </div>
-    </div>
-  `);
-  $('.close', overlay).onclick = () => closeOverlay(overlay);
+// v8.48.0: Help is the guide (guide.js, guide-pages.js): a page for every tool, with pictures.
+function openHelp(page) {
+  return openGuide({ showOverlay, run: runShellAction, version: APP_VERSION }, typeof page === 'string' ? page : '');
 }
 
 // v8.47.0: what a stranger needs to know before trusting it with their writing: what stays here, what goes out, whose
@@ -39808,7 +39689,7 @@ function openAbout() {
       <button class="close" type="button" aria-label="Close">×</button>
       <h2>About, privacy and terms</h2>` +
     h('What this is', 'The King James Bible, with tools to study it one chapter at a time. It is free, with no account and no advertising.') +
-    h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>. The password only hides the screen. It does not lock the data.') +
+    h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>.') +
     h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with one exception that is yours to choose: if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
     h('Terms', 'Use it freely for your own study, teaching and church. It is given as it is, with no promise that it is free of mistakes or will always be here. The dictionaries, commentaries and checks are helps: test everything by the Scripture itself (Acts 17:11). What you write is yours, and so is the choice to share it.') +
     h('Whose texts these are', 'King James Version, Strong’s, Brown-Driver-Briggs, Thayer, Easton (1897), Torrey, the Treasury of Scripture Knowledge, the commentaries of Adam Clarke and Jamieson-Fausset-Brown, and 1 Enoch (R.H. Charles, 1917): public domain. Easton’s file, people and places: Theographic Bible Metadata, CC BY-SA 4.0. Some Hebrew word tags checked against STEPBible TAHOT, CC BY. Tyndale Open Study Notes, CC BY-SA 4.0, through bible.helloao.org. Place locations: OpenBible.info. Maps: Leaflet, Esri, © OpenStreetMap contributors. Natural voices: Kokoro, Apache 2.0. English word list: pyspellchecker, MIT.') +

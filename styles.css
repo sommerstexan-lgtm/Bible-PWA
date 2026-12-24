@@ -4949,6 +4949,8 @@ body.narr-on .cm-panel { height: calc(calc(var(--app-h) * 0.96) - var(--narr-h, 
 
 /* Chapter-name row: ☰ and Books beside the chapter name, styled like the header buttons (v7.19.2) */
 .chapter-bar-left { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.chapter-bar .chapter-bar-title { flex-shrink: 0; max-width: 100%; }
+.chapter-bar { flex-wrap: wrap; row-gap: 0.3rem; } /* v8.48.0: the buttons go under the chapter's name rather than cut it to "P…" */
 .chapter-bar .bar-chip {
   flex-shrink: 0; min-height: 36px; min-width: 36px; padding: 0.2rem 0.7rem; margin: 0;
   border-radius: 8px; border: 1px solid var(--border); background: var(--bg-alt); color: var(--text);
@@ -6600,6 +6602,52 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .sd-chk.chk-ok .sd-sub, .sd-chk.chk-todo .sd-sub { color: var(--text); }
 @media (min-width: 761px) { .study-steps .sd .sd-tp { min-width: max-content; } } /* its name whole, now that the row holds one more */
 .study-steps .sd .sd-chk.chk-start { border: 2px dashed var(--sd-c); }
+/* v8.48.0: the guide, and the Menu */
+.overlay.gd-overlay { padding: 0; align-items: stretch; z-index: 10060; }
+.gd-panel { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 1060px; height: 100%; max-height: none; margin: 0 auto; padding: 0; border-radius: 0; overflow: hidden; }
+.gd-panel button { width: auto; margin: 0; }
+.gd-head { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--border); }
+.gd-head button { min-height: 50px; font-size: 1.15rem; font-weight: 700; padding: 0.3rem 0.9rem; border-radius: 10px; }
+.gd-head .gd-home { flex: none; white-space: nowrap; }
+.gd-head .gd-x { min-width: 52px; font-size: 1.6rem; }
+.gd-find { flex: 1 1 6rem; min-width: 0; min-height: 50px; padding: 0.3rem 0.8rem; font: inherit; font-size: 1.1rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.gd-body { flex: 1; overflow-y: auto; padding: 1rem 1.2rem 3rem; font-size: calc(var(--font-size, 1.35rem) * 0.88); line-height: 1.6; -webkit-overflow-scrolling: touch; }
+.gd-body h2 { margin: 0.4rem 0 0.5rem; padding: 0; border: 0; font-size: 1.55em; line-height: 1.25; outline: 0; }
+.gd-body h3 { margin: 1.6rem 0 0.6rem; font-size: 1.15em; color: #f4c430; }
+.gd-lead { margin: 0 0 0.6rem; }
+.gd-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.6rem; }
+.gd-panel .gd-tile { display: flex; align-items: flex-start; gap: 0.7rem; width: 100%; min-height: 64px; padding: 0.7rem 0.9rem; text-align: left; font: inherit; line-height: 1.35; color: var(--text); background: var(--bg-alt, #1c2333); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.gd-panel .gd-tile:hover { border-color: #f4c430; }
+.gd-start .gd-tile { border: 2px solid #f4c430; }
+.gd-ic { flex: 0 0 1.6em; font-size: 1.15em; text-align: center; }
+.gd-tile b { display: block; }
+.gd-one { display: block; margin-top: 0.15rem; font-size: 0.86em; color: var(--text-dim); }
+.gd-panel .gd-all { min-height: 46px; padding: 0.2rem 0.9rem; border-radius: 10px; font: inherit; font-size: 0.9em; }
+.gd-page p { margin: 0 0 0.7rem; }
+.gd-panel .gd-open { min-height: 54px; margin: 0.3rem 0 0.4rem; padding: 0.4rem 1.2rem; font: inherit; font-weight: 700; color: #06240f; background: #2ecc71; border: 0; border-radius: 12px; cursor: pointer; }
+.gd-steps { list-style: none; counter-reset: gd; margin: 1rem 0; padding: 0; }
+.gd-steps > li { counter-increment: gd; position: relative; margin: 0 0 1.4rem; padding-left: 3.1rem; }
+.gd-steps > li::before { content: counter(gd); position: absolute; left: 0; top: 0; width: 2.2rem; height: 2.2rem; line-height: 2.2rem; border-radius: 50%; text-align: center; font-weight: 800; font-size: 1.15rem; color: #0d1b2a; background: #4fc3f7; }
+.gd-panel .gd-pic { display: block; width: fit-content; max-width: 100%; margin: 0.6rem 0 0.2rem; padding: 0; background: none; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: zoom-in; }
+.gd-pic img { display: block; max-width: min(100%, 720px); height: auto; }
+.gd-panel .gd-link { display: inline; min-height: 0; padding: 0; font: inherit; color: #7fd4ff; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gd-tips { padding: 0.2rem 1.1rem 0.9rem; border-left: 5px solid #f4c430; border-radius: 8px; background: var(--bg-alt, #1c2333); }
+.gd-tips h3 { margin-top: 0.7rem; } .gd-tips ul { margin: 0; padding-left: 1.2rem; } .gd-tips li { margin-bottom: 0.45rem; }
+.gd-out a { display: inline-block; margin: 0.5rem 1rem 0 0; color: #7fd4ff; font-weight: 700; }
+.gd-pn { display: flex; justify-content: space-between; gap: 0.6rem; margin-top: 1.8rem; }
+.gd-panel .gd-pn button { min-height: 54px; padding: 0.3rem 1rem; border-radius: 10px; font: inherit; font-size: 0.95em; }
+.gd-big { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #0b0f1a; }
+.gd-big > button { min-height: 54px; border-radius: 0; font-size: 1.15rem; font-weight: 700; } .gd-big > div { flex: 1; overflow: auto; }
+.gd-big img { display: block; width: auto; max-width: max(100%, 760px); margin: 0 auto; }
+.gd-chip { display: inline-flex; gap: 2px; } .time-bar .gd-chip button { background: #f4c430; color: #111; font-weight: 700; white-space: nowrap; }
+@media (max-width: 620px) { .gd-chip-b span { display: none; } .gd-head { flex-wrap: wrap; justify-content: space-between; } .gd-find { order: 3; flex: 1 1 100%; } .gd-body { padding: 0.8rem 0.8rem 3rem; } .gd-steps > li { padding-left: 0; } .gd-steps > li::before { position: static; display: inline-block; margin-bottom: 0.3rem; } }
+.menu-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.7rem; } .menu-head h2 { margin: 0; border: 0; padding: 0; } .menu-panel .menu-head .close { float: none; min-width: 52px; min-height: 52px; font-size: 1.5rem; }
+.menu-panel .menu-b { display: block; width: 100%; min-height: 56px; margin: 0 0 0.55rem; padding: 0.5rem 0.9rem; text-align: left; font-size: 1.12rem; font-weight: 700; line-height: 1.3; }
+.menu-b small, .menu-more small { display: block; font-size: 0.82em; font-weight: 400; opacity: 0.85; } .menu-more small { display: inline; margin-left: 0.4rem; }
+.menu-panel .menu-gold { background: #f4c430; color: #111; } .menu-panel .menu-danger { color: var(--danger); }
+.menu-panel .menu-hint { margin: 0.7rem 0; font-size: 1.05rem; color: var(--text-dim); line-height: 1.45; }
+.menu-more { margin-bottom: 0.5rem; } .menu-more summary { min-height: 48px; padding: 0.7rem 0.2rem; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+.study-sidebar .sb-tool.sb-guide { display: block; width: 100%; min-height: 48px; margin: 0 0 0.6rem; padding: 0.4rem 0.6rem; text-align: left; font: inherit; font-size: 0.95rem; font-weight: 700; color: #f4c430; background: transparent; border: 2px solid #f4c430; border-radius: 8px; cursor: pointer; }
 /* v8.47.0: the first visit, and About */
 .welcome { margin: 0 0 1rem; padding: 1rem 1.1rem; border: 2px solid #f4c430; border-radius: 12px; background: var(--bg-alt, #1c2333); font-size: 1.1rem; line-height: 1.55; }
 .welcome h2 { margin: 0 0 0.3rem; border: 0; padding: 0; font-size: 1.5rem; }

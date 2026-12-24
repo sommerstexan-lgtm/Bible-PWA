@@ -1,0 +1,383 @@
+// The words of the guide (guide.js shows them). One page for each thing a person wants to do.
+// act: the tool its button opens (SHELL_ACTIONS in app.js). covers: other tools the page explains.
+// **bold**, and [[page-id]] or [[page-id|words]] for a link. img: a picture in guide/ (studies of Psalm 1 made up for it).
+// checks/guide-browser.js fails when a sidebar tool has no page, a link or picture is missing, or a button named here is gone.
+export const GROUPS = [
+  { id: 'start', label: 'Start here' },
+  { id: 'read', label: 'Read and listen' },
+  { id: 'words', label: 'What does this word mean?' },
+  { id: 'find', label: 'Find things' },
+  { id: 'study', label: 'Study a chapter' },
+  { id: 'helps', label: 'Commentaries, background and maps' },
+  { id: 'notes', label: 'Your notes, colors and lists' },
+  { id: 'keep', label: 'Keep it, print it, share it' },
+  { id: 'app', label: 'The app itself' }
+];
+
+export const PAGES = [
+  // ---------- Start here ----------
+  { id: 'first-study', group: 'start', icon: '🧭', title: 'Your first study, step by step', one: 'One chapter from start to finish, with a picture for each step', k: 'getting started begin beginner new tutorial how to study walk through lesson',
+    what: 'This walks you through one whole study, using Psalm 1, which has only six verses. You do not have to finish in one sitting: everything you write is kept, and the app opens where you left off.',
+    steps: [
+      { t: 'Open the chapter. Tap **Books**, type **ps 1**, then tap **Go to Psalm 1**.', img: 'books', act: 'books', go: 'Open Books' },
+      { t: 'Read it, or listen to it, all the way through. Do it two or three times before you write anything. Tap **▶ Listen** at the top. The first time, it asks you to choose a voice.', img: 'listen-bar', act: 'listen', go: 'Listen to this chapter' },
+      { t: 'See which words the writer uses again. Open **Repeats**. Tap a word **(1)** to light it up everywhere in the chapter. In Psalm 1 look at “ungodly”: it stands in the first verse and in the last.', img: 'repeats', act: 'repeats', go: 'Open Repeats' },
+      { t: 'Divide the chapter into sections. Open **Structure (add / edit)** and type one line for each section: a letter, its verses, and a few words from the text **(1)**. Then tap **Save outline (2)**. The letters are explained in [[shape-idea|What A, B and A′ mean]].', img: 'outline', act: 'edit-structure', go: 'Open Structure' },
+      { t: 'Look at the shape. **Shape** sets the sections out so you can see which one answers which. Tap a section **(1)** to read it beside its partner.', img: 'shape', act: 'structure-shape', go: 'Open Shape' },
+      { t: 'Write what each section says. Under the pair, tap **not yet — write it ›**. It takes you to the right box, with the verses above it. Say in a sentence or two what the section says, and put the words you lean on in quotation marks with their verse: “his delight is in the law of the Lord” (Psalm 1:2).', img: 'shape-pair' },
+      { t: 'Choose the key words. **Word study** offers the words the text itself points to. Tap **🔑 Key** to keep one **(1)** or **Skip (2)**. Three to five are plenty.', img: 'word-study', act: 'word-study', go: 'Open Word study' },
+      { t: 'Write the teaching point: in one sentence, what does the writer teach through this chapter? In Chapter study, tap **Teaching point**.', img: 'teaching-point', act: 'chapter-study', go: 'Open Chapter study' },
+      { t: 'Let the app check it. **Check** looks for a verse that does not say what you wrote beside it, unfinished sentences and typing slips. It shows you the verse, so you can decide.', img: 'check', act: 'check-writing', go: 'Check my writing' },
+      { t: 'Finish. **✅ Wrap up** puts all you wrote into one note, lets you read it over, and saves it in [[general-notes]].', img: 'wrap' },
+      { t: 'Back it up. Tap **💾 Back up now**. Your writing is only on this device, so this is the one step never to skip.', img: 'backup', act: 'export', go: 'Open Backups' }
+    ],
+    tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', 'In Chapter study, **Still to write** always says what comes next.'],
+    links: [['studies/index.html', 'See finished studies made this way']], see: ['shape-idea', 'chapter-study', 'backups'] },
+
+  { id: 'find-your-way', group: 'start', icon: '🗺', title: 'Find your way around', one: 'What the main buttons do, and how to find any tool', k: 'screen buttons sidebar toolbar menu navigate find a tool pin keyboard shortcut layout', act: 'show-controls', name: 'the main screen',
+    what: 'Nearly everything is reached from four places: the row at the top, the sidebar on the left, the **Tools** button on each verse, and Chapter study.',
+    steps: [
+      { t: 'The main screen. **(1) ☰** shows or hides the sidebar. **(2) Books** goes to a chapter. **(3) Search** finds words in the Bible. **(4) Menu** has this guide, backups and settings. **(5) Listen** reads the chapter aloud. **(6) Tools** has everything for that one verse.', img: 'reader' },
+      { t: 'You need not remember where a tool is. In the sidebar, type in **Find a tool (1)** what you want to do: “map”, “meaning”, “print”. Then tap it **(2)**.', img: 'sidebar-find' },
+      { t: 'Tap the **☆** beside a tool to keep it at the top, under **★ Pinned**. **💡 Suggested now** offers what fits the chapter you are on.' },
+      { t: 'Windows in the way? Tap the button beside the clock **(1)**. It sets every open window aside, just as it is, so you can use the sidebar.', img: 'aside' },
+      { t: 'Tap **↩ Back**, in the same place **(1)**, and your windows return where you left them.', img: 'aside2' }
+    ],
+    tips: ['To close a window, tap **×**. What you typed is kept.', '**← Back** in the sidebar returns you to the place you were before.', 'With a keyboard: **/** jumps to Find a tool, and **Alt+S** sets the windows aside and brings them back.', 'If the top row is hidden, **Show controls** in the sidebar brings it back.'],
+    see: ['phone', 'verse-tools', 'text-size'] },
+
+  { id: 'phone', group: 'start', icon: '📱', title: 'On a phone or tablet', one: 'The same tools, where to find them, and how to put the app on your home screen', k: 'phone tablet ipad iphone android install home screen icon small',
+    what: 'Everything works on a phone. There is just less room, so the sidebar stays out of the way until you ask for it.',
+    steps: [
+      { t: 'Tap **☰ (1)** for the sidebar with all the tools. The top row slides: push it sideways with a finger to see more buttons.', img: 'phone' },
+      { t: 'To select words in a verse, press and hold on a word, then drag the ends.' },
+      { t: 'Put the app on your home screen, so it opens like any other app. On an iPhone or iPad, in Safari: tap **Share**, then **Add to Home Screen**. On Android or a Chromebook, in Chrome: tap **⋮**, then **Install app** or **Add to Home screen**.' }
+    ],
+    tips: ['Long writing is easier on a computer or a tablet. To move your study between devices, see [[backups]]: they do not share by themselves.'], see: ['find-your-way', 'text-size'] },
+
+  { id: 'shape-idea', group: 'start', icon: '🪜', title: 'What A, B and A′ mean', one: 'The idea behind this way of studying, in two minutes', k: 'structure chiasm outline letters center x prime pairs parallel literary idea method explain',
+    what: 'Bible writers often built a chapter in matching parts. The first part is answered by the last, the second by the one before the last, and so on inward. When you read the partners side by side, you see what the writer was pointing to.',
+    steps: [
+      { t: 'Each section gets a letter. The section that answers **A** is called **A′** (say “A prime”). **B** is answered by **B′**.' },
+      { t: 'In Psalm 1, **A** (verses 1 and 2) shows the way of the blessed man, and **A′** (verses 5 and 6) shows the end of the other way. **B** (verse 3) says “like a tree”. **B′** (verse 4) says “like the chaff”.', img: 'shape' },
+      { t: 'Some chapters have one section alone in the middle, called **X**. It is often what the chapter turns on.' },
+      { t: 'Others simply go forward and are answered in the same order: A B C, then A′ B′ C′. And some chapters have no such shape. Then just use A, B, C for the parts.' },
+      { t: 'What shows that two sections belong together? Mostly the writer’s own words, used in both. That is why the study starts with [[repeats]].' }
+    ],
+    tips: ['There is no prize for finding a shape. If the words do not point to one, leave it.', 'People who study the same chapter can divide it differently. Keep what the text supports.'],
+    links: [['studies/index.html', 'See finished studies']], see: ['outline', 'shape', 'repeats'] },
+
+  // ---------- Read and listen ----------
+  { id: 'read', group: 'read', icon: '📖', title: 'Go to a chapter or verse', one: 'Type “jn 3:16”, or pick from the list', k: 'books chapter open go to reference switch previous next read bible navigate', act: 'books', name: 'Books', covers: ['switch-chapter', 'prev', 'next'],
+    what: 'All 66 books of the King James Bible are on your device, so reading needs no internet.', where: '**Books** in the top row.',
+    steps: [
+      { t: 'Tap **Books** and type where you want to go **(1)**. Short names are fine: **ps 1**, **jn 3:16**, **2 chr 20:15**. Then tap **Go to**.', img: 'books' },
+      { t: 'Or pick a book from the list, then the chapter number.' },
+      { t: '**◀** and **▶** in the top row go to the chapter before and after.' },
+      { t: 'Tap the chapter’s name above the text to choose another chapter.' }
+    ],
+    tips: ['The app opens where you left off.', '**Switch chapter** in the sidebar does the same. While you are in Chapter study, it moves your study to the new chapter.', 'The book **1 Enoch** is there to load too, at the end of the list. It is not part of the King James Bible, and says so.'], see: ['anchor', 'search', 'listen'] },
+
+  { id: 'listen', group: 'read', icon: '🔊', title: 'Listen to the Bible', one: 'Have a chapter, a book or your own list read to you', k: 'audio read aloud narrator voice speed hear play sound pronounce names', act: 'listen', name: 'Listen', covers: ['listen-book', 'listen-to', 'cs-narrator', 'narr-settings'],
+    what: 'The app reads aloud. It knows how to say more than three thousand Bible names.', when: 'before you study a chapter, to hear it as a whole; and whenever your eyes are tired.', where: '**▶ Listen** in the top row, or **Listen** in the sidebar.',
+    steps: [
+      { t: 'The first time, choose a **Reading voice (1)**. The ones called **Natural** sound like a person. The voice you pick downloads once (about 63 MB for the plain Natural voices, more for Natural HD), so do it on Wi-Fi. After that it needs no internet.', img: 'voices', act: 'narr-settings', go: 'Choose a voice' },
+      { t: 'Tap **▶ Listen**. The bar at the bottom has play and pause, back and forward. **Order (1)** reads the verses straight through, or pair by pair if the chapter has an outline. **Go to (2)** jumps to another place. **⚙ (3)** changes the voice and speed.', img: 'listen-bar' },
+      { t: 'To hear several places one after another, open **Listen to…** and type them, with a semicolon between **(1)**. Then tap **▶ Listen (2)**.', img: 'listen-to', act: 'listen-to', go: 'Listen to…' },
+      { t: 'To hear sections in an order you choose, open **Pick the order**. Tap the letters **(2)** in the order you want, or **Structure order (1)** for the pairs, then **Start (3)**.', img: 'pick-order', act: 'cs-narrator', go: 'Pick the order' }
+    ],
+    tips: ['**▶ This book** in the sidebar reads the whole book.', 'If a name is said wrong, open **⚙ → Pronunciation**, type the name, and give it a better spelling.', 'If the voice stops and starts, choose a plain **Natural** voice instead of **Natural HD**.', 'Your own notes can be read in a second voice, so you always know which words are yours.'], see: ['commentary', 'chains', 'read'] },
+
+  { id: 'verse-tools', group: 'read', icon: '🛠', title: 'The buttons on a verse', one: 'Tools, + Collect, and what tapping a word or a number does', k: 'tools verse collect tap number buttons analyze then-now',
+    what: 'Each verse has two buttons under it. **Tools** opens everything you can do with that verse. **+ Collect** picks the verse up, to put into a note.',
+    steps: [
+      { t: 'Tap **Tools (1)**. **Color (2)** marks words, **Note (3)** writes about the verse, **Cross-refs (4)** shows related verses, **Chains (5)** adds it to a list, and **Set Anchor (6)** marks your place.', img: 'verse-tools' },
+      { t: 'Tap **any word** in the verse for its meaning: see [[tap-word]].' },
+      { t: 'Tap the **verse number** and the app shows, faintly, words it would color and why. Nothing is saved until you tap **Keep**.' },
+      { t: 'The small colored labels under a verse (**Note**, **Color**, **X-ref**, **Chain**) mean that something is there. Tap one to open it.' }
+    ],
+    tips: ['**▶ Verse** in Tools reads that verse aloud. **From here** reads on from it.', '**Then-Now** gives you questions to ask: what did this mean then, what kind of thing is it, what does it mean now?'], see: ['colors', 'verse-notes', 'collect', 'crossrefs'] },
+
+  { id: 'anchor', group: 'read', icon: '⚓', title: 'Mark your place, and get back', one: 'Anchor, Back and the Study trail', k: 'bookmark return place trail history back anchor lost where was i', act: 'set-anchor', name: 'Set Anchor here', covers: ['anchor', 'trail'],
+    what: 'Look up as many verses as you like: there are three ways back.',
+    steps: [
+      { t: '**Anchor** is a bookmark. Tap **Set Anchor here** in the sidebar, under **Go to**. It holds the verse at the top of your screen.', img: 'anchor' },
+      { t: 'Wherever you go after that, **Go to Anchor** brings you back to it.', act: 'anchor', go: 'Go to my Anchor' },
+      { t: '**← Back**, near the top of the sidebar, takes you one step back at a time.' },
+      { t: '**Study trail** lists the places you have been. Tap one to go there, listen to them all **(1)**, or keep the list as a chain **(2)**.', img: 'trail', act: 'trail', go: 'Open my Study trail' }
+    ],
+    tips: ['There is one Anchor. Setting a new one replaces it.'], see: ['chains', 'read'] },
+
+  // ---------- Words ----------
+  { id: 'tap-word', group: 'words', icon: '👆', title: 'Tap a word for its meaning', one: 'The quickest way to understand a hard word', k: 'meaning definition word tap hebrew greek easton dictionary card',
+    what: 'Tap any word in the text. A card tells you what it means, the Hebrew or Greek word behind it, and where else that word is used.',
+    steps: [
+      { t: 'Tap the word. Old King James words are explained first. Under that is the Hebrew or Greek word in this verse, how to say it, and its meaning.', img: 'word-card' },
+      { t: 'Tap **This verse word by word (1)** to see the whole verse that way: [[interlinear]].' },
+      { t: 'Further down, the card lists other verses with the same Hebrew or Greek word, even where the English word is different.' },
+      { t: 'Know a better way to put it? Tap **Add my meaning (2)**. It is shown from then on.' }
+    ],
+    tips: ['In the verses above a box you are writing in, the card also has **Easton’s Bible Dictionary**: who a person was, what a thing was. **✍️** puts it in your note.', 'To select words instead of opening the card, press and drag across them.'], see: ['dictionary', 'interlinear', 'word-list'] },
+
+  { id: 'dictionary', group: 'words', icon: '📚', title: 'Dictionary (Hebrew and Greek)', one: 'Look up an English word and see every word behind it', k: 'strongs strong bdb brown driver briggs thayer lexicon original language definition number', act: 'dict', name: 'the Dictionary',
+    what: 'One English word in the King James Bible can stand for several Hebrew or Greek words. The dictionary shows them all, and how often each is used.', when: 'when you want more than the short meaning on the word card.', where: 'Sidebar → **Words** → **Dictionary**.',
+    steps: [
+      { t: 'Type an English word **(1)**, such as **blessed**, and tap **Search (2)**.', img: 'dictionary' },
+      { t: 'Each result is one Hebrew or Greek word. Tap its number (such as **H1288**) for the full entry.' },
+      { t: 'For a longer entry choose **BDB (3)** for the Old Testament or **Thayer’s** for the New.' }
+    ],
+    tips: ['H means Hebrew, G means Greek. The numbers are Strong’s, used in many Bible books, so you can type one: **H430**.', 'A dictionary lists all a word can mean. The verse decides which one it means there.'], see: ['tap-word', 'interlinear', 'word-study'] },
+
+  { id: 'interlinear', group: 'words', icon: '🔤', title: 'Interlinear: word by word', one: 'The Hebrew or Greek under every word of the chapter', k: 'interlinear hebrew greek original transliteration word by word', act: 'interlinear', name: 'the Interlinear',
+    what: 'The whole chapter with the Hebrew word (Greek in the New Testament) under each English word, how to say it, and a short meaning. You do not need to know either language.', when: 'to see whether two English words are really one Hebrew word, which often shows what the writer was tying together.', where: 'Sidebar → **Words** → **Interlinear**.',
+    steps: [
+      { t: 'Read across. A small blue **×3** means the word comes three times in this chapter. Gold means one Hebrew or Greek word has been put into different English words.', img: 'interlinear' },
+      { t: 'Tap a word and every place it comes in the chapter lights up, with its meaning.' },
+      { t: 'In that box, **✍️ Insert into my note** puts the word, written up, where you were writing. **+ Collect** picks up all its verses.' }
+    ],
+    tips: ['Words in grey italics have nothing under them: the translators added them to make good English.'], see: ['tap-word', 'dictionary', 'word-study'] },
+
+  { id: 'word-list', group: 'words', icon: '📜', title: 'Old King James words', one: 'About 460 words that are old, or have changed their meaning', k: 'kjv word list archaic old words glossary thee thou conversation prevent', act: 'word-list', name: 'the KJV word list',
+    what: 'Some words are strange (“ague”). Others look familiar but meant something else: “conversation” meant the way a person lives.', where: 'Sidebar → **Words** → **KJV word list**.',
+    steps: [
+      { t: 'Type a word, or a meaning **(1)**. Or choose a kind, such as **Meaning has changed**, and read through it.', img: 'word-list' },
+      { t: '**Find in Bible** shows every verse with that word.' },
+      { t: '**My meaning (2)** lets you put it in your own words. **Add a word** adds one that is missing.' }
+    ], tips: ['**Don’t suggest** is for words you already know. The app will stop pointing them out.'], see: ['tap-word', 'dictionary', 'measures'] },
+
+  { id: 'measures', group: 'words', icon: '📏', title: 'Cubits, shekels and other measures', one: 'Turn Bible measures into feet, pounds and gallons', k: 'measures weights cubit shekel talent ephah convert feet pounds money distance', act: 'measures', name: 'Biblical measures',
+    what: 'Goliath’s height was “six cubits and a span” (1 Samuel 17:4). How tall is that?', where: 'Sidebar → **Words** → **Biblical measures**.',
+    steps: [ { t: 'Choose the **Unit**, type how many **(1)**, and the modern sizes appear below.', img: 'measures' }, { t: '**Copy results** copies them, to paste in a note.' } ],
+    tips: ['These are good estimates. Measures varied from place to place and over the years.'], see: ['word-list'] },
+
+  { id: 'subjects', group: 'words', icon: '🗂', title: 'Study subjects', one: 'Figures of speech, prophecy, end times: words and passages, gathered', k: 'subjects topics prophecy figures parables tribulation rapture antichrist satan end times', act: 'subjects', name: 'Study subjects',
+    what: 'Lists of words, passages, parables and prophecies for six subjects, each with a short explanation.', where: 'Sidebar → **Words** → **Study subjects**.',
+    steps: [ { t: 'Choose a subject **(2)**, or type a word **(1)**.', img: 'subjects' }, { t: 'Tap a passage to read it, or **+** to pick it up for a note.' }, { t: '**Add** puts in a word or passage of your own.' } ],
+    tips: ['Christians differ on some of these subjects. The lists are a place to begin looking, not the last word.'], see: ['colors', 'search'] },
+
+  // ---------- Find ----------
+  { id: 'search', group: 'find', icon: '🔎', title: 'Search the Bible', one: 'Find a verse from a few words you remember', k: 'search concordance find verse word phrase where does it say', act: 'search', name: 'Search',
+    what: 'Type the words you remember, in any order.', where: '**Search** in the top row.',
+    steps: [
+      { t: 'Type your words **(1)**. **planted tree** finds the verses that have both. The line under the box says how the app read what you typed.', img: 'search' },
+      { t: 'The verses are grouped by book. Tap a book **(3)** to see them, and tap a verse to go there.' },
+      { t: 'To find an exact phrase, use quotation marks: **"tree of life"**. To find either of two words, put **or** between them: **vine or vineyard**.' },
+      { t: 'You can type a place, too: **John 3:16**.' }
+    ],
+    tips: ['Endings count: **bless** also finds blessed and blesseth. Put a word in quotation marks for that exact word only.', 'Numbers work: **40** finds “forty”, and **70** finds “threescore and ten”.', 'If you type a word that is not in the King James Bible, the app suggests the words it uses instead.', '**How to search (2)** shows more examples.'], see: ['focused-search', 'study-index', 'crossrefs'] },
+
+  { id: 'focused-search', group: 'find', icon: '🎯', title: 'Focused search', one: 'Search while keeping one verse in front of you', k: 'focused narrow anchor compare verse search', act: 'focused', name: 'Focused search',
+    what: 'Keeps the verse you are working on at the top while you look through results, so you can compare them.', where: 'Sidebar → **Find** → **Focused search**.',
+    steps: [ { t: 'Type a word or phrase **(1)**. In the box beside it, type the verse you want to keep in view, such as **Ps 1:3**. Then tap **Search**.', img: 'focused' }, { t: 'Tap a result to see it under **Selected**, right below your verse.' }, { t: '**Minimize** puts it aside with your results kept. Open it again from the sidebar.' } ],
+    tips: ['For an ordinary search, [[search]] is simpler.'], see: ['search', 'crossrefs'] },
+
+  { id: 'study-index', group: 'find', icon: '🗃', title: 'Search what you wrote', one: 'Everything you have written about a name, a word or a place', k: 'study index my notes find what did i write search notes summaries', act: 'study-index', name: 'the Study Index', covers: ['cs-search'],
+    what: 'One search through all your notes, outlines and summaries. It also counts the word through the whole Bible.', when: 'when you know you wrote about something but not where.', where: 'Sidebar → **Find** → **Search my study**.',
+    steps: [
+      { t: 'Type a name, word or subject **(1)** and tap **Find (2)**. What you wrote is listed first. Tap one to open it.', img: 'study-index' },
+      { t: 'Further down, it shows the word chapter by chapter, and book by book through the Bible.' },
+      { t: '**Chapter study search** looks only in your chapter studies: your verse notes, outlines and key verse answers.', img: 'cs-search', act: 'cs-search', go: 'Open Chapter study search' }
+    ], tips: ['It suggests other English words for the same Hebrew or Greek word. Tap **+** to add one to the search.'], see: ['general-notes', 'search'] },
+
+  { id: 'crossrefs', group: 'find', icon: '🔗', title: 'Cross-references', one: 'Other verses that speak of the same thing', k: 'cross references related verses tsk treasury of scripture knowledge parallel xref', act: 'crossrefs', name: 'Cross-references',
+    what: 'Let Scripture explain Scripture. For each verse there is a list of others on the same matter, from the old **Treasury of Scripture Knowledge**.', where: '**Tools → Cross-refs** on a verse, or the green **X-ref** label.',
+    steps: [
+      { t: 'The references are grouped by the words they go with. Tap one **(1)** to go to it. **← Back** in the sidebar returns you.', img: 'crossrefs' },
+      { t: 'To keep a verse in your own list, type it in the box at the bottom, such as **John 3:16**, and tap **Add Cross-ref**.' },
+      { t: 'For the full list, tap **Load for** (the book’s name) at the top of a chapter. It is needed once for each book.' }
+    ], tips: ['When several verses belong together in your mind, make a [[chains|chain]] of them.'], see: ['chains', 'search'] },
+
+  // ---------- Study ----------
+  { id: 'chapter-study', group: 'study', icon: '✍️', title: 'Chapter study: your desk', one: 'Where you write, with the chapter beside you', k: 'chapter study workspace write still to write summary four questions', act: 'chapter-study', name: 'Chapter study',
+    what: 'Chapter study holds everything about one chapter: its verses, your notes, your outline, and what is left to do.', where: '**Chapter study** in the top row.',
+    steps: [
+      { t: 'The menu at the top left **(1)** chooses what you see: **Verses**, **Verse notes**, **Literary structure**, **Key verse** or **Images**.', img: 'chapter-study' },
+      { t: 'The row of buttons follows the order of a study: [[shape]] **(2)**, [[word-study]] **(3)**, **Still to write (4)**, [[teaching-point]] **(5)**, [[check]] **(6)**, and [[wrap-up]] **(7)**. Each says how far along you are.' },
+      { t: 'Choose **Literary structure** to write about each section. Every section has the same five questions, starting with **Main point**. Answer the ones that help **(1)**. You may leave the rest empty.', img: 'cs-struct' },
+      { t: 'Not sure what is next? Tap **Still to write**. **Go › (1)** takes you to the box, and a button brings you back to the list. **Written — review (2)** shows what you have done.', img: 'still' }
+    ],
+    tips: ['What you type saves by itself.', 'The letters **A**, **B**, **A/A′** jump to that section or pair.', '**–** puts Chapter study aside. The same button in the top row brings it back.', 'You can use it without an outline: just write verse notes.'], see: ['outline', 'key-verse', 'first-study'] },
+
+  { id: 'repeats', group: 'study', icon: '🔁', title: 'Repeats', one: 'The words the writer uses again and again', k: 'repeats repeated words phrases count lens frequency', act: 'repeats', name: 'Repeats',
+    what: 'Writers repeat the words that matter to them. Repeats counts them for you and shows where they fall.', when: 'first, before you divide the chapter into sections.', where: 'Sidebar → **Study this chapter** → **Repeats**.',
+    steps: [
+      { t: 'Tap a word **(1)** to light it up in the chapter. You can light up to four, each in its own color. This is called the **lens**, and it marks nothing permanently.', img: 'repeats' },
+      { t: 'Look at where the word falls. Near the start and the end? It may frame the chapter. In two sections only? They may be a pair. Again and again in one place? That may be one section.' },
+      { t: 'Tap **＋ Keep (2)** to keep a word for your [[word-study]].' },
+      { t: '**Hebrew / Greek** counts the original words instead of the English ones. **Phrases** finds groups of words.' }
+    ], tips: ['Everyday words are left out of the list.'], see: ['outline', 'word-study', 'interlinear'] },
+
+  { id: 'outline', group: 'study', icon: '📝', title: 'Make an outline (Structure)', one: 'Divide the chapter into sections', k: 'structure outline sections add edit ai prompt divide chapter', act: 'edit-structure', name: 'Structure',
+    what: 'The outline is the backbone of the study. Shape, Word study and the writing boxes all follow it.', where: '**Add structure** above the chapter, or Sidebar → **Structure (add / edit)**.',
+    steps: [
+      { t: 'Type one line for each section **(1)**: the letter, then its verses, then a few words from the text. For example: **B 3 “like a tree planted by the rivers of water”**. Then tap **Save outline (2)**.', img: 'outline' },
+      { t: 'For the section that answers B, type **B′**. If your keyboard has no ′ use an ordinary apostrophe: **B\'**. Type **X** for a section alone in the center.' },
+      { t: 'The letters then appear beside the verses, and in the sidebar under **Sections**, where a tap shows only that section.' },
+      { t: 'To change it, open Structure again and tap **Edit**.' }
+    ],
+    tips: ['Would you like a suggestion? **Copy AI prompt** copies a request about this chapter. Paste it into an AI assistant you use, then paste its answer here. Test it against the text: such answers can be wrong.', 'New to this? Read [[shape-idea]].'], see: ['shape-idea', 'repeats', 'shape'] },
+
+  { id: 'shape', group: 'study', icon: '🪜', title: 'Shape', one: 'See the chapter as pairs, and read each pair side by side', k: 'shape ladder pairs chiasm outline picture compare', act: 'structure-shape', name: 'Shape',
+    what: 'Shape draws your outline like steps going in and coming out again. Partners have the same indent.', where: 'Sidebar → **Shape**, or the **Shape** button above the chapter.',
+    steps: [
+      { t: 'Tap a section **(1)** to open it beside its partner.', img: 'shape' },
+      { t: 'You see what you have written for the pair, and what is missing. Tap **not yet — write it › (1)** and you are taken to the box. **← Back to Shape** returns you.', img: 'shape-pair' },
+      { t: 'Below that are the words both sections share, and their verses side by side. Tap a word to mark it in both.' },
+      { t: '**Save as picture** makes an image of the shape, to print or to send to someone.' }
+    ], tips: ['It needs an outline first. See [[outline]].', '**Balanced** means that every section has its partner and no verse is left out.'], see: ['outline', 'word-study', 'teaching-point'] },
+
+  { id: 'word-study', group: 'study', icon: '🔑', title: 'Word study', one: 'Choose the words that carry the chapter, and say why', k: 'word study key words why it matters tag frame echo contrast', act: 'word-study', name: 'Word study',
+    what: 'A few words usually carry a chapter. Word study helps you find them, and gives you a place to write why each one matters.', where: 'Sidebar → **Word study**.',
+    steps: [
+      { t: 'Under **🔑 Finding key words** the app lists words and gives its reasons: in both sister sections, opens and closes the chapter, repeated. Tap **🔑 Key (1)** to keep one or **Skip (2)** to set it aside.', img: 'word-study' },
+      { t: 'Tap a word you kept to open it. You see it in its verses, with a box for each section. Write why it matters there **(1)**.', img: 'word-note' },
+      { t: 'You can add your own with **Add words**, or tap a word listed under a pair.' }
+    ], tips: ['Three to five key words are plenty.', 'A **tag** is a short label: **Frame** (opens and closes something), **Echo** (the partner says it again), **Contrast** (the partner says the opposite) or **Key word**.'], see: ['repeats', 'interlinear', 'dictionary'] },
+
+  { id: 'key-verse', group: 'study', icon: '⭐', title: 'Key verse and chapter summary', one: 'Four questions that sum up a chapter', k: 'key verse summary four questions chapter summary before after unresolved', act: 'notes', name: 'Key verse summary',
+    what: 'Which verse is the hinge of the chapter? What came before it, and after it? What is left open? Answer these four and you have a summary.', when: 'on its own, for a shorter study, or as part of a full one.', where: 'Sidebar → **Key verse summary**.',
+    steps: [ { t: 'Write your answer under each question **(1)**.', img: 'key-verse' }, { t: 'Tap **Save chapter summary** at the end.' } ],
+    tips: ['Your chapter summaries are gathered, in order, in the [[book-study|book summary]].'], see: ['book-study', 'teaching-point'] },
+
+  { id: 'teaching-point', group: 'study', icon: '🎯', title: 'Teaching point', one: 'In one sentence: what does this chapter teach?', k: 'teaching point main idea one sentence chapter point application', act: 'chapter-points', name: 'Chapter points',
+    what: 'This is what the whole study leads to. Many lessons can be drawn from a chapter, but look for the one its writer was making.', where: '**Teaching point** in Chapter study.',
+    steps: [
+      { t: 'Write one sentence **(1)**. Your own notes are listed below to help. **✍️ Draft it from my notes (2)** makes a start using only sentences you wrote.', img: 'teaching-point' },
+      { t: 'Below it is **📌 The chapter’s point, in 2 sentences**: what the writer is showing, and where the chapter shows it.' },
+      { t: '**Chapter points**, in the sidebar, gathers them from every chapter you have done. Read them in a row and you hear the story of the book.', img: 'chapter-points' }
+    ], tips: ['Go through the short list at the end of the screen. Does the key verse say the same? Does the first pair support it?'], see: ['wrap-up', 'key-verse', 'book-study'] },
+
+  { id: 'check', group: 'study', icon: '✅', title: 'Check your writing', one: 'Catches wrong verses, unfinished sentences and typing slips', k: 'check proofread spelling mistakes verses quotation wrong reference grammar', act: 'check-writing', name: 'Check your writing', covers: ['spell-help'],
+    what: 'It reads all you wrote for the chapter and compares every verse you named with the Bible text.', where: '**Check** in Chapter study, or Sidebar → **Check your writing**.',
+    steps: [
+      { t: 'Each finding shows your sentence and what is wrong. Here a verse number is one off. You see the verse you named, and the one that has the words.', img: 'check' },
+      { t: '**✓ Fix it here** puts it right in one tap, when the app is sure. **Fix it in its box** takes you there to change it yourself.' },
+      { t: 'If you are right and the app is wrong, say so with **It is right** or **Leave it as it is**. You have the last word.' },
+      { t: 'When nothing is left, the button in Chapter study shows a green **✓ Checked**. It goes away when you change your writing.' }
+    ], tips: ['While you write, **✓ Check writing** at the corner of a box checks just that box.', '**Spelling help** in the sidebar, under **Display**, turns the spelling suggestions on or off.', 'It cannot tell whether your thought is true to the passage. Read it over yourself, too.'], see: ['wrap-up', 'chapter-study'] },
+
+  { id: 'wrap-up', group: 'study', icon: '🏁', title: 'Wrap up: finish a chapter', one: 'Turn all you wrote into one finished note', k: 'wrap up finish save general note whole document complete', act: 'chapter-study', name: 'Chapter study',
+    what: 'Wrap up gathers your boxes into one document, ready to keep, print or share.', where: '**✅ Wrap up**, at the end of the row in Chapter study.',
+    steps: [
+      { t: '**Ready?** lists what is not done, with a button for each: **Still to write (1)**, the writing check **(2)**. You can go on without them.', img: 'wrap' },
+      { t: 'Read it over, just as it will be saved. **✏️ Edit** beside a part takes you to its box and back.' },
+      { t: 'Give it a title, then tap **✅ Save and finish (3)**. It is now in [[general-notes]].' }
+    ], tips: ['**Open the whole document** gives you the note on one page, to edit as a whole. Older versions are kept there.', 'You can come back later, add more, and wrap up again.'], see: ['general-notes', 'print', 'backups'] },
+
+  { id: 'commentary', group: 'study', icon: '📰', title: 'Read your study as one page', one: 'All you wrote about the chapter, in order, to read or hear', k: 'commentary my own read answers page listen print story', act: 'commentary', name: 'my Commentary',
+    what: 'In this app **Commentary** is yours: what you wrote about the sections, set out as a page. For what scholars wrote, see [[research]].', where: 'Sidebar → **Commentary**.',
+    steps: [ { t: '**▶ Listen (1)** reads it to you. Hearing your own words is a good way to catch what is not clear. **Print (2)** and **Copy (3)** do what they say.', img: 'commentary' }, { t: '**Pairs** sets partners together. **Story** follows the order of the verses.' }, { t: '**Edit** beside a section lets you change it.' } ],
+    tips: ['It opens once you have written about a section in [[chapter-study]].'], see: ['chapter-study', 'research', 'print'] },
+
+  { id: 'book-study', group: 'study', icon: '📘', title: 'Study a whole book', one: 'Its summary, and how its chapters fit together', k: 'book summary structure overview whole book key chapter', act: 'book-summary', name: 'Book summary', covers: ['book-structure'],
+    what: 'When you have done several chapters of a book, step back and look at the whole.',
+    steps: [
+      { t: '**Book summary** lists your chapter summaries in order, then asks five questions about the book. Write under each **(1)**.', img: 'book-summary' },
+      { t: '**Book structure** shows which chapters have an outline. You can also write an outline of the whole book there.', img: 'book-structure', act: 'book-structure', go: 'Open Book structure' }
+    ], tips: ['**Copy book AI prompt (1)** gathers your own outlines into a request for an AI assistant, if you want a suggestion. Test what it says against the text.'], see: ['key-verse', 'teaching-point'] },
+
+  { id: 'study-time', group: 'study', icon: '⏱', title: 'Clock, study time, timer and alarm', one: 'The bar across the top of the screen', k: 'clock time timer alarm study time stopwatch reminder',
+    what: 'The bar stays on top whatever you open, so you always see the time and how long you have studied.',
+    steps: [
+      { t: '**Study time (1)** counts the time you spend on a chapter. Tap the green **▶** to start. If you forget, the app asks after a minute of studying. After five minutes with nothing happening, it pauses by itself.' , img: 'clock' },
+      { t: '**Timer (2)** counts down the minutes you choose.' },
+      { t: '**Alarm (3)** rings at a set time and shows what you typed, such as “Lunch with Mary”.' }
+    ], tips: ['The app must be open for the timer and the alarm to ring.', 'To stop the app asking about study time, turn off **Ask when I study** in the sidebar’s Study time panel.'], see: ['chapter-study'] },
+
+  // ---------- Helps ----------
+  { id: 'research', group: 'helps', icon: '🎓', title: 'Commentaries and Bible helps', one: 'Adam Clarke, Jamieson-Fausset-Brown and Tyndale, for the chapter you are on', k: 'research commentary scholars clarke jfb jamieson tyndale people prophecy theme study helps', act: 'research', name: 'Research',
+    what: 'What others have written about the chapter. A good rule: write your own notes first, then see what they say.', where: '**Research** in the top row.',
+    steps: [
+      { t: 'Choose a commentary: **Clarke (1)**, **JFB (2)** or **Tyndale (3)**. It needs internet the first time you open a chapter. After that, the chapter is kept on your device.', img: 'research-tabs' },
+      { t: '**Places (4)** shows the towns and lands in the chapter on a map. **People (5)** lists who is named in it.' },
+      { t: '**Theme** follows an idea through the Bible. Type one word for it, such as **way**, and tap **Scan KJV (1)**. Tap a verse in the list to read it there.', img: 'theme' },
+      { t: '**Prophecy** has a link to a free list of prophecies about the Messiah, on another website.' }
+    ], tips: ['Clarke wrote around 1820 and JFB in 1871. Tyndale’s notes are modern and short.', 'Commentators disagree at times. Weigh them by the text.'], see: ['context', 'maps', 'commentary'] },
+
+  { id: 'context', group: 'helps', icon: '🏛', title: 'Context', one: 'What the book is about, in a few lines', k: 'context background purpose themes book overview who when', act: 'context', name: 'Context',
+    what: 'A short page on why the book was written and its main themes. It needs no internet.', when: 'before you begin a book you do not know well.', where: '**Context** in the top row.',
+    steps: [ { t: 'Open it on any chapter. It tells you the book’s purpose, its themes, and where the chapter sits.', img: 'context' } ],
+    tips: ['Genesis also has an outline of each chapter. The other books have the overview only.'], see: ['research', 'book-study'] },
+
+  { id: 'maps', group: 'helps', icon: '🌍', title: 'Maps and journeys', one: 'See the places in a chapter, and trace a journey', k: 'map places route journey travel distance geography city miles', act: 'new-route', name: 'a new map', covers: ['places'],
+    what: 'See where things happened, how far apart, and draw the way someone went. Maps need the internet.', where: '**Tools → Places** on a verse, or Sidebar → **Maps**.',
+    steps: [
+      { t: 'For the places in your chapter, tap **Tools** on any verse, then **Places**. Tap a name to see it on the map.' },
+      { t: 'To draw a journey, open **New route map**. The buttons are along the bottom of the map.', img: 'map' },
+      { t: 'Tap **Add place (1)**. Add the place they set out from first, then each stop in order. Tap a name from the chapter, or type one.' },
+      { t: '**Distances (3)** shows the miles between stops. **New route (2)** begins a second journey on the same map. **Save image (4)** makes a picture you can put in a note.' }
+    ], tips: ['Distances are in a straight line. The road was longer.', 'Some places are not known for certain. The map shows the usual or the proposed site.', '**Minimize** keeps the map while you read. **Places / Map** in the sidebar brings it back.'], see: ['research', 'measures'] },
+
+  // ---------- Notes ----------
+  { id: 'verse-notes', group: 'notes', icon: '🗒', title: 'Write a note on a verse', one: 'The simplest way to begin', k: 'verse notes note comment write image picture shared', act: 'verse-notes', name: 'my Verse notes',
+    what: 'A note stays with its verse, and the verse shows a **Note** label from then on.', where: '**Tools → Note** on a verse.',
+    steps: [
+      { t: 'Tap **Tools** on the verse, then **Note**.', img: 'verse-tools' },
+      { t: 'Write in the box **(1)**. It saves by itself as you write. Close it when you are done.', img: 'verse-note' },
+      { t: 'To see all your verse notes for a chapter, open **Verse notes** in the sidebar. You can read, print or copy them there.' }
+    ], tips: ['One note can belong to several verses. Under **Linked verses**, type the others.', '**Add image** puts a picture in the note.'], see: ['collect', 'general-notes', 'chapter-study'] },
+
+  { id: 'collect', group: 'notes', icon: '📋', title: 'Put verses into a note', one: 'Pick up verses as you read, then drop them where you write', k: 'collect insert verses quote copy paste clipboard gold tab', 
+    what: 'You need never type out a verse. Pick up as many as you like, then put them all in at once.',
+    steps: [
+      { t: 'Tap **+ Collect (1)** on each verse you want. A gold tab **(2)** at the edge of the screen counts them.', img: 'collect' },
+      { t: 'Go to the note you are writing, and tap where the verses should go.' },
+      { t: 'Tap the gold tab. It now says **Insert verse**. Choose how you want them, and they go in with their references.' }
+    ], tips: ['**+ Collect** is also in search results, cross-references and the word card.', 'Collected verses wait for you, even after you close the app.'], see: ['verse-notes', 'general-notes', 'chains'] },
+
+  { id: 'general-notes', group: 'notes', icon: '📓', title: 'General notes', one: 'Your notebook: finished studies and anything else', k: 'general notes notebook category coverage grid finished studies overview', act: 'general-notes', name: 'General notes',
+    what: 'These notes are not tied to one verse. Your finished chapter studies are kept here, along with anything else you write: a person, a theme, a question.', where: 'Sidebar → **My notes & marks** → **General notes**.',
+    steps: [
+      { t: 'Find a note by typing in the box **(1)**, or by choosing a **Category** or a **Book**. Tap a note to read it.', img: 'general-notes' },
+      { t: 'Tap **New note (2)**. Give it a title **(1)** and a category, and write. **Insert verses (2)** puts in verses you collected. Tap **Save (3)**.', img: 'new-note' },
+      { t: '**Coverage grid (3 in the first picture)** shows, book by book, which chapters you have studied. **Next missing chapter** goes to the next one that has nothing yet.', img: 'coverage' }
+    ], tips: ['Your chapter is shown beside the note as you write, so you can copy from it. **Hide reference** gives you more room.', '**Kings of Israel and Judah** is a note the app put there for you, with dates and reigns. Change it or delete it, as you like.'], see: ['wrap-up', 'study-index', 'print'] },
+
+  { id: 'colors', group: 'notes', icon: '🎨', title: 'Color words in a verse', one: 'Fourteen colors, each with a meaning', k: 'color highlight mark paint underline review tray colours', act: 'colors', name: 'the Color Index', covers: ['review'],
+    what: 'Each color stands for something: what Jesus said, figures of speech, prophecy, words to look up. Used the same way every time, colors let you see a theme at a glance.', where: '**Tools → Color** on a verse.',
+    steps: [
+      { t: 'Tap **Tools**, then **Color**. Press and drag across the words you want, then tap a color **(1)**. Go on to more words if you like, then tap **Done (2)**.', img: 'color-tray' },
+      { t: '**Colors** in the top row shows what each color means. **Show all (1)** lists every verse you marked with it.', img: 'colors' },
+      { t: '**Review by color** gathers them by book. Choose the color **(1)**, then tap a book.', img: 'review', act: 'review', go: 'Open Review by color' }
+    ], tips: ['To take a color off, tap the color’s name under the verse, then **Unpaint this span**. In the color tray, **Clear verse** takes off all of them.', 'Not sure what to mark? Tap the verse number and the app suggests. Nothing is saved until you tap **Keep**.'], see: ['subjects', 'verse-tools'] },
+
+  { id: 'chains', group: 'notes', icon: '⛓', title: 'Chains: your own lists of verses', one: 'Verses on one theme, to read, hear or teach from', k: 'chain list topical series verses theme teach', act: 'chains', name: 'Chains',
+    what: 'A chain is a list of verses that belong together, such as “trees and fruit” from Genesis to Revelation. You can walk through it one verse at a time.', where: 'Sidebar → **My notes & marks** → **Chains**.',
+    steps: [
+      { t: 'Tap **+ New (3)**. Give it a title, add the verses, and say why they belong together. Then save it.', img: 'chains' },
+      { t: '**▶ Listen (1)** reads them all. **Step through (2)** takes you to each verse in its chapter, and **Next** goes on to the one after.', img: 'chain-step' },
+      { t: 'To add the verse you are reading to a chain, tap **Tools**, then **Chains**.' }
+    ], tips: ['**⋯** has more: edit it, copy it, or **Pin to top**.', 'Your [[anchor|Study trail]] can be saved as a chain.'], see: ['crossrefs', 'collect', 'listen'] },
+
+  // ---------- Keep ----------
+  { id: 'backups', group: 'keep', icon: '💾', title: 'Backups: keep your study safe', one: 'Please read this one. Your writing is only on this device', k: 'backup save restore export import lost new computer move transfer device automatic folder', act: 'export', name: 'Backups',
+    what: 'Nothing you write is sent anywhere. That keeps it private, but if this device is lost, or the browser’s data is cleared, your work goes with it. A backup is one file with everything in it.', when: 'at least once a week, and after any long day of writing.', where: '**Menu → Backups**.',
+    steps: [
+      { t: 'Tap **💾 Back up now (1)**. A file is saved in your Downloads. Copy it to a second place too, such as a memory stick or your own cloud folder.', img: 'backup' },
+      { t: 'In Chrome or Edge on a computer or Chromebook, tap **Choose a folder (2)** once. The app then makes a backup there by itself each day you study.' },
+      { t: 'To put a study back, or move it to a new device: open the app there, go to **Backups**, tap **Restore from a backup (3)**, and choose the file.' }
+    ], tips: ['Restoring puts the backup’s notes over notes for the same place on that device. If you have written on both, back up both first.', 'Never clear “site data” or “cookies and site data” for this app without a backup.', 'The file holds all your private notes. Take care whom you send it to.'], see: ['print', 'update'] },
+
+  { id: 'print', group: 'keep', icon: '🖨', title: 'Print, copy and share', one: 'On paper, or into an email or document', k: 'print copy paper pdf share email send facebook', act: 'print-copy', name: 'Print or copy',
+    what: 'You can print or copy the chapter, your notes on it, your commentary or your summaries.', where: 'Sidebar → **Save & share** → **Print or copy**.',
+    steps: [ { t: 'Choose what you want. **Print** opens your printer’s window. **Copy** lets you paste it into an email or a document.', img: 'print' }, { t: 'For a finished study, open it in [[general-notes]] and use **Print** or **Copy** there.' }, { t: 'To make a PDF, choose **Print**, then **Save as PDF** in place of a printer.' } ],
+    tips: ['Sending a **backup** file shares everything you have written. To share one study, copy or print it instead.'], see: ['general-notes', 'shape', 'backups'] },
+
+  // ---------- The app ----------
+  { id: 'text-size', group: 'app', icon: '🔠', title: 'Bigger letters, easier reading', one: 'Letter size, line spacing, contrast and full screen', k: 'font size bigger larger smaller letters text zoom contrast eyes settings full screen', act: 'font-up', name: 'larger text', covers: ['font-down', 'fullscreen', 'show-controls'],
+    what: 'Set the page so that your eyes are comfortable. The app remembers it.',
+    steps: [
+      { t: 'Tap **A+** in the top row for larger letters and **A−** for smaller. Tap more than once.' },
+      { t: '**Menu → Settings** has the letter size **(1)**, the space between lines, and **High contrast (2)**.', img: 'settings' },
+      { t: '**⛶** uses the whole screen. Press **Esc**, or tap it again, to leave.', act: 'fullscreen', go: 'Full screen' }
+    ], tips: ['To make everything larger, buttons too, use your browser’s own zoom: hold **Ctrl** and press **+** (**⌘** and **+** on a Mac).', 'In this guide, tap a picture to see it bigger.'], see: ['phone', 'find-your-way'] },
+
+  { id: 'update', group: 'app', icon: '🔄', title: 'Updates, and when something goes wrong', one: 'What to try, in order', k: 'update version problem broken stuck help refresh error offline internet clear markers', act: 'menu', name: 'the Menu', covers: ['clear-markers'],
+    what: 'Updates change the app and leave your study alone.',
+    steps: [
+      { t: 'The app looks for a new version when it opens. To look yourself: **Menu → Check for update**.' },
+      { t: 'If something looks wrong, close the app and open it again. That settles most things.' },
+      { t: 'Still wrong? Make a backup first. Then **Menu → If something is wrong → Get the app’s files again**. Your study is not touched.' },
+      { t: 'If a book is missing, use **Menu → Load files**, and load the missing Old or New Testament books.' }
+    ], tips: ['Without internet you can still read, search, write and use the dictionaries. You need it for commentaries you have not opened before, maps, updates, and downloading a voice.', '**Clear markers** in the sidebar, under **Display**, clears the small buttons left by windows you put aside.', 'What stays on your device, and what uses the internet, is in **Menu → About, privacy and terms**.'], see: ['backups', 'find-your-way'] }
+];

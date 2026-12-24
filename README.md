@@ -1,3 +1,12 @@
+## New in 8.48.0 — A guide to everything, with pictures
+
+- **📖 Guide**, first in the Menu, in the top row and in the sidebar: 42 pages in large print, one for each thing you can do. Each says what it is for, when to use it and how, step by step, with pictures of the real app. Search it in your own words.
+- **🧭 Getting started** walks through a whole study of Psalm 1, from opening the chapter to the backup.
+- **Every page opens its tool.** 📖 Back to the guide, beside the clock, returns you to the same page.
+- **A tidier Menu:** Guide, Getting started, Backups, Settings, updates and About first. Loading files and repairs are folded away below.
+- **Taken out of the Menu:** “Lock app”, which no longer did anything, and “Remove sample book” when Genesis is the real one, not the sample.
+- **Focused search** reads short names such as “Ps 1:3”, as Books does. **The chapter's name** above the text is no longer cut short beside its buttons.
+
 ## New in 8.47.0 — Ready for a stranger to open
 
 - **Far fewer false alarms.** ✓ Check writing and Check your writing no longer question the app's own word labels (“light / day (yowm)”) and sentences, a meaning in quotation marks, or a quotation with a verse named inside it. A space after an opening quotation mark is one slip with a Fix, not three. In a whole document, “no scripture quoted” is asked once in a section, and only when nothing is quoted there.

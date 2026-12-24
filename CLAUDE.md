@@ -144,3 +144,10 @@ check-mark.js remembers each chapter's last check with a print of the words it r
 row shows ✓ only while the writing is still those words and nothing at all is listed (errors and small things). Never show
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
+
+## The guide
+
+guide.js is the window, guide-pages.js the words, guide/*.webp the pictures (Psalm 1 with a study made up for it: never the
+owner's). A new sidebar tool needs a page; a renamed button must be renamed there; a screen that changes much needs a new
+picture. Write for someone who has never seen the app: plain words, one step at a time. The way back to the guide is the
+chip beside the clock, not a Back step. Guarded by checks/guide-browser.js.

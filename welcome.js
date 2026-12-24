@@ -10,14 +10,15 @@ export const isNew = () => get() === 'new';
 export function welcomeHtml() {
   return '<section class="welcome" aria-label="Welcome"><h2>Welcome</h2>' +
     '<p>This is the King James Bible, with tools to study it one chapter at a time. It is free, and there is no account.</p>' +
-    '<div class="welcome-go"><button type="button" data-w="books">📖 Choose a chapter</button>' +
+    '<div class="welcome-go"><button type="button" data-w="guide">🧭 Show me how, step by step</button>' +
+    '<button type="button" data-w="books">📖 Choose a chapter</button>' +
     '<button type="button" data-w="listen">▶ Listen to this one</button>' +
     '<a href="studies/index.html" target="_blank" rel="noopener">👀 See finished studies</a></div>' +
-    '<p class="welcome-s"><b>Ready to study?</b> Tap <b>Chapter study</b>. What you write stays on this device, so make a backup now and then: <b>☰ → Backups</b>.</p>' +
+    '<p class="welcome-s">The <b>📖 Guide</b> is always in the Menu. What you write stays on this device, so make a backup now and then: <b>Menu → Backups</b>.</p>' +
     '<button type="button" class="welcome-x" data-w="close">Got it, close this</button></section>';
 }
 
-/** on: { books, listen } */
+/** on: { guide, books, listen } */
 export function welcomeWire(root, on) {
   const el = root.querySelector('.welcome');
   if (!el) return;

@@ -37,7 +37,8 @@ const STOP = new Set([
   'cut','young','talk','soon','list','song','being','leave','family','it','is','am','you','i'
 ]);
 
-export function createFocusedSearch(books, bible) {
+/** readRef (optional): reads short names as Books does ("Ps 1:3"), giving { key }. */
+export function createFocusedSearch(books, bible, readRef) {
   let cache = null;
   let cacheBooks = null;
 
@@ -98,6 +99,14 @@ export function createFocusedSearch(books, bible) {
     const byRef = allVerses.find(v => v.ref.toLowerCase() === normalized);
     if (byRef) {
       info.verse = byRef;
+      info.note = 'Anchor matched by reference.';
+      return info;
+    }
+
+    const got = readRef ? readRef(trimmed) : null; // v8.48.0
+    const byName = got && got.key && !got.chapterOnly && allVerses.find(v => v.key === got.key);
+    if (byName) {
+      info.verse = byName;
       info.note = 'Anchor matched by reference.';
       return info;
     }
