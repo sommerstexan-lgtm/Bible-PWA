@@ -1,3 +1,7 @@
+## New in 8.48.1 — Why study this way: comparing the parts
+
+- **A new paragraph in “Why study this way”**, in every General Note wrapped up from now on: why matching sections are laid side by side and followed inward, with the verses that support it (Ecclesiastes 12:9–10, Mark 2:27, Matthew 19:30 and 20:16, 1 Corinthians 2:13). Notes already saved are not changed.
+
 ## New in 8.48.0 — A guide to everything, with pictures
 
 - **📖 Guide**, first in the Menu, in the top row and in the sidebar: 42 pages in large print, one for each thing you can do. Each says what it is for, when to use it and how, step by step, with pictures of the real app. Search it in your own words.

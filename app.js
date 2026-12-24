@@ -42,7 +42,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.48.0';
+const APP_VERSION = '8.48.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27361,6 +27361,7 @@ async function wrapNoteText(book, chapter, opts = {}) {
 const WRAP_WHY = '## Why study this way\n' +
   'Hear it. Scripture was written to be read aloud and heard: “thou shalt read this law before all Israel in their hearing” (Deuteronomy 31:11), and “when this epistle is read among you, cause that it be read also in the church of the Laodiceans” (Colossians 4:16). “So then faith cometh by hearing, and hearing by the word of God” (Romans 10:17). Hearing a chapter brings out the words the writer repeats and the echoes he built in.\n\n' +
   'Read it the way the writer wrote it. Writers of scripture often say a thing twice, setting one part to answer another, so that we notice what they stress. Following the writer’s own order, not ours, is part of “rightly dividing the word of truth” (2 Timothy 2:15). In Nehemiah’s day “they read in the book in the law of God distinctly, and gave the sense, and caused them to understand the reading” (Nehemiah 8:8).\n\n' +
+  'Compare the parts, moving toward the center. The writers of scripture chose their order and their words: the preacher “set in order many proverbs” and “sought to find out acceptable words” (Ecclesiastes 12:9–10). Often one part answers another. Jesus said, “The sabbath was made for man, and not man for the sabbath” (Mark 2:27). Before a parable he says “many that are first shall be last; and the last shall be first” (Matthew 19:30), and after it, “So the last shall be first, and the first last” (Matthew 20:16). The two sayings frame the parable, and the parable explains them. So we lay matching sections side by side, “comparing spiritual things with spiritual” (1 Corinthians 2:13), and follow their shared words inward. Where a chapter has a center, it often shows what the chapter is about. Where it has none, the pairs and the key verse show it.\n\n' +
   'One central point, many verses to quote. Each chapter has one main point the writer is driving at, and the other lessons in it support that point. Every verse can still be quoted on its own, for “all scripture is given by inspiration of God, and is profitable for doctrine, for reproof, for correction, for instruction in righteousness” (2 Timothy 3:16). Knowing the chapter’s point keeps a quoted verse in the sense the writer gave it.\n\n' +
   'Search it out, and check it. “It is the glory of God to conceal a thing: but the honour of kings is to search out a matter” (Proverbs 25:2). Like the Bereans, who “searched the scriptures daily, whether those things were so” (Acts 17:11), test every note here against your own Bible.';
 function wrapShapeInfo(sx) {
