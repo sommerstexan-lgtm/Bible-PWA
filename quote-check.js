@@ -16,7 +16,8 @@ const names = (list, n) => list.split(',').some((x) => { const [a, b] = x.split(
 /** Is a verse named for this quotation (pairs[i], whose words stand in the verses ns)? v8.49.6: each quotation needs its own.
  *  Yes: one right after it (three words at most between, "in Ezra 7:7"), or its own verse further on before the next quotation;
  *  the verse after the next quotation only when nothing but "and", "or" or a comma joins the two ("…" and "…" (Ezra 7:7));
- *  or its own verse ahead of it (Ezra 7:7 says "…"). The (Ezra 7:7) that closes an earlier quotation belongs to that one. */
+ *  or its own verse ahead of it in the same sentence (Ezra 7:7 says "…"). The (Ezra 7:7) that closes an earlier quotation belongs to that
+ *  one, and a verse in brackets further back, "(v2) forth (H5186 …). Make room "…"", to the words it stands with (v8.51.1). */
 const JOINED = /^[\s,;:.&—–-]*(?:(?:and|or|nor|but|then|also|with)[\s,]*){0,2}$/i;
 function named(line, pairs, i, ns) {
   const [a, b] = pairs[i], next = pairs[i + 1] ? pairs[i + 1][0] : line.length;
@@ -29,7 +30,14 @@ function named(line, pairs, i, ns) {
       for (let k = i; pairs[k + 1] && pairs[k + 1][0] < at; k++) if (!JOINED.test(line.slice(pairs[k][1], pairs[k + 1][0]))) return false;
       return own(m[1]);
     }
-    return own(m[1]) && !pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)));
+    if (!own(m[1]) || pairs.some(([, y]) => y <= at && /^[\s.,;:]*[(\[][^)\]"“”]*$/.test(line.slice(y, at + 1)))) return false;
+    if (/^\s*•[^—]*$/.test(line.slice(0, at)) && /^[^"“”]*\)\s*—/.test(line.slice(at))) return true; // "• grief (Isaiah 53:3, 10) — …": the word's own verses
+    // Ahead of it: no new sentence begins between them, and one in brackets stands right before it.
+    let gap = line.slice(at + m[0].length, a);
+    pairs.forEach(([x, y]) => { if (x > at && y <= a) gap = gap.replace(line.slice(x, y), '""'); });
+    if (/[.!?]["”’)\]]*\s+["“‘(\[]*[A-Z]/.test(gap)) return false;
+    const back = line.slice(0, at + 1).replace(/\([^()]*\)|\[[^\[\]]*\]/g, '');
+    return !/[(\[]/.test(back) || tokens(gap).length <= 3;
   });
 }
 

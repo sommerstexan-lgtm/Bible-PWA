@@ -212,6 +212,29 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
         if (open(both, o).length) { bad++; console.log('QUOTES, FALSE ALARM: one verse for two joined by and: ' + both); }
       }
     }
+    // v8.51.1: nor because of a verse written BEFORE it, for something else: the owner's own note on “forth”, and every quotation after
+    // its own verse in brackets, in an earlier sentence, or beside a word. From the closing mark on, letter by letter.
+    {
+      const isa = of('isa', 54), mine = '"more are the children of the desolate than the children of the married wife" (Isaiah 54:1). (v2) forth (H5186 נָטָה natah, ‘to stretch out, extend, spread out’). Increase the size of your house "Enlarge the place of thy tent" and make room for all of them.';
+      const q = '"Enlarge the place of thy tent"';
+      for (let n = mine.indexOf(q) + q.length; n <= mine.length; n++) if (open(mine.slice(0, n), isa).map((x) => x.to).join() !== q + ' (isa 54:2)') { bad++; console.log('QUOTES: the fix goes away, a verse written before it: ' + mine.slice(0, n)); break; }
+      for (const [id, c] of [['isa', 54], ['isa', 53], ['ezr', 7], ['rom', 8], ['psa', 119]]) {
+        const o = of(id, c);
+        o.verses.filter((v) => v.text.split(/\s+/).length > 12).slice(0, 14).forEach((v) => {
+          const q1 = clip(v, 1), r = o.ref(v.number);
+          if (!open(q1, o).length) return;
+          for (const before of ['(v' + v.number + ') forth (H5186 natah, ‘to stretch out’). Make room ', 'The word is in ' + r + '. God says to them ', 'He spoke (' + r + ') to his people of old and says ', 'See ' + r + ' for the word. Then we read ', '(' + r + ') His people heard him say it. They wrote ']) {
+            const t = before + q1 + ' and it stands to this day.';
+            tried++;
+            for (let n = before.length + q1.length; n <= t.length; n++) if (!open(t.slice(0, n), o).some((x) => x.from === q1)) { bad++; console.log('QUOTES: the fix goes away, a verse written before it: ' + t.slice(0, n)); break; }
+            const f = open(t, o)[0];
+            if (f && open(t.slice(0, f.start) + f.to + t.slice(f.end), o).length) { bad++; console.log('QUOTES: the fix does not settle it: ' + t); }
+          }
+          for (const t of [r + ' says ' + q1, 'In ' + r + ' God tells his people "the" words ' + q1, '(' + r + ') ' + q1, r + '. ' + q1, '(' + r + ') God said ' + q1, '• grief (' + r + ') — God said it. He wrote ' + q1])
+            if (open(t, o).length) { bad++; console.log('QUOTES, FALSE ALARM: its verse is right before it: ' + t); }
+        });
+      }
+    }
     if (tried < 150) { bad++; console.log('QUOTES: only ' + tried + ' quotations were tried'); }
     const e7 = of('ezr', 7), to = (t) => open(t, e7).map((x) => (x.or ? x.or.map((y) => y.label).join('|') : x.to.match(/\(([^)]*)\)$/)[1]) + (/close/.test(x.why) ? ' close' : '')).join();
     for (const [t, w] of [['We will not collect "we certify you, that touching" any money from "priests and Levites, singers, porters, Nethinims, or ministers of this house of God" (Ezra 7:24).', 'ezr 7:24'],

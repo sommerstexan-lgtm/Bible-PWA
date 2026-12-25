@@ -82,8 +82,32 @@ const server = http.createServer((req, res) => {
     check(said.map((x) => (x.match(/\d+/) || ['0'])[0]).join() === '1,2,1,1', 'typed by hand, the button said: ' + said.join(' / '));
     await last.fill('It is "the great river, the river Euphrates, all the land of the Hittites" '); await p.waitForTimeout(2500); await p.evaluate(() => document.querySelector('.wc-float').click()); await p.waitForTimeout(500);
     check(/Joshua 1:4/.test(await p.evaluate(() => document.querySelector('.wc-pop').innerText)), 'a quotation from Joshua is not given its verse: ' + await p.evaluate(() => document.querySelector('.wc-pop').innerText));
+    // v8.51.1: in Shape's word tray, the verses open, a verse named earlier for a word: once the quotation is closed its fix stays.
+    await p.setViewportSize({ width: 1366, height: 599 });
+    await p.evaluate(async (F) => { const st = await import('/storage.js');
+      const el = (label, range) => ({ label, range, note: 'made up', answers: ['', '', '', '', ''] });
+      const S = [['A', '1-3'], ['B', '4-6'], ['X', '7-10'], ['B′', '11-13'], ['A′', '14-17']];
+      await st.saveLiteraryStructure('isa.54', S.map(([a, b]) => a + ' ' + b + ' made up').join('\n'), Object.assign({}, F.structure, { groups: [], elements: S.map(([a, b]) => el(a, b)) })); }, F);
+    for (let i = 0; i < 4; i++) { await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'isa', chapter: 54 }); }); await start(); if (await p.evaluate(() => /Isaiah 54$/.test(document.getElementById('header-title').textContent.trim()))) break; }
+    await tap('structure-shape'); await until(() => !!document.querySelector('.shape-row')); await p.waitForTimeout(600);
+    await p.locator('.shape-row').first().click(); await until(() => !!document.querySelector('.shape-card[data-label="A"] .shape-card-text')); await p.waitForTimeout(800);
+    const at = await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.shape-card[data-label="A"] .shape-card-text'), 4); let n; while ((n = w.nextNode())) { const i = n.nodeValue.indexOf('forth'); if (i < 0) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 5); r.startContainer.parentElement.closest('.shape-card').scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(); if (b.y > 200 && b.y < 560) return [b.x + b.width / 2, b.y + b.height / 2]; } return null; });
+    if (!at) throw new Error('Shape: “forth” is not in sight');
+    await p.mouse.click(at[0], at[1]); await p.waitForTimeout(800);
+    await p.evaluate(() => { const b = [...document.querySelectorAll('.shape-tray button')].find((x) => /Add to word study/.test(x.textContent)); if (b) b.click(); });
+    check(await until(() => !!document.querySelector('.shape-tray textarea.ws-ed-why')), 'Shape: no note in the word tray');
+    await p.evaluate(() => { const v = [...document.querySelectorAll('.shape-tray *')].find((x) => /^▸ v\. 1/.test(x.textContent) && x.children.length < 3); if (v) v.click(); }); await p.waitForTimeout(500);
+    const tray = p.locator('.shape-tray textarea.ws-ed-why:visible').first(); await tray.click();
+    await p.keyboard.type('"more are the children of the desolate" (Isaiah 54:1). (v2) forth (H5186 natah, ‘to stretch out’). Increase the size of your house "Enlarge the place of thy tent"');
+    await until(() => /1 to look at/.test(document.querySelector('.wc-float').textContent), 5000);
+    const seen = await p.evaluate(async () => { const out = new Set(), end = Date.now() + 6000; while (Date.now() < end) { const b = document.querySelector('.wc-float'), r = b.getBoundingClientRect(); out.add((b.hidden ? 'hidden' : b.textContent) + ' ' + Math.round(r.left) + ',' + Math.round(r.top)); await new Promise((r2) => requestAnimationFrame(r2)); } return [...out]; });
+    check(seen.length === 1 && /1 to look at/.test(seen[0]), 'Shape: the fix does not stay still on the screen: ' + seen.join(' / '));
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/tray.png' });
+    for (const part of [' and', ' make room', ' for them. ', 'So it is.']) { await p.keyboard.type(part); await p.waitForTimeout(1500); check(/1 to look at/.test(await p.evaluate(() => { const b = document.querySelector('.wc-float'); return b.hidden ? 'hidden' : b.textContent; })), 'Shape: the fix is gone after typing “' + part + '”'); }
+    await p.locator('.wc-float').click(); await p.waitForTimeout(400); await p.locator('.wc-pop button[data-gc="fix"]').first().click();
+    check(/tent" \(Isaiah 54:2\) and make room/.test(await tray.inputValue()), 'Shape: the fix is not put in: ' + await tray.inputValue());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The verse of a quotation:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
-  console.log('ok: words that stand in two verses get the verse of their own section, or a button for each');
+  console.log('ok: words that stand in two verses get the verse of their own section, or a button for each, and the fix stays until it is used, in Shape too');
 })().catch((e) => { console.error(e); process.exit(1); });

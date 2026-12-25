@@ -1,3 +1,7 @@
+## New in 8.51.1 — A quotation keeps its fix, whatever verse was written before it
+
+- **The fix no longer comes and goes as you close a quotation.** A verse named earlier for something else, like “(v2) forth (H5186 …)”, was taken for the verse of the next quotation, so its fix disappeared. A verse ahead of a quotation counts only in the same sentence, and one in brackets only right before it.
+
 ## New in 8.51.0 — Look up a subject in your own words
 
 - **Find verses is in the sidebar too**, with no note open: type a subject or a question, like “prayer for those you don't know”. **+ Collect** keeps a verse for a note, **Open** goes to it.

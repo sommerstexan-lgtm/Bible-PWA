@@ -44,7 +44,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.51.0';
+const APP_VERSION = '8.51.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22216,7 +22216,7 @@ const wcSure = (y) => !y.word && !y.guess;
     const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : '✓ Check writing';
     btn.classList.toggle('wc-some', count > 0);
     if (btn.textContent !== label) btn.textContent = label;
-    const bw2 = mini ? (btn.offsetWidth || 32) : bw, bh2 = mini ? (btn.offsetHeight || 30) : bh;
+    const bw2 = btn.offsetWidth || (mini ? 32 : bw), bh2 = mini ? (btn.offsetHeight || 30) : bh;
     const pillTop = under ? r.bottom + 3 : over ? r.top - bh - 3 : Math.min(r.bottom, visB) - bh2 - 6;
     btn.style.top = Math.max(4, pillTop - bodyTop) + 'px';
     btn.style.left = Math.max(4, r.right - bw2 - (mini ? 18 : 4)) + 'px';

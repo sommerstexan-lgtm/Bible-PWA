@@ -182,4 +182,5 @@ this repository. It shows the note, saves only by its button, and never writes o
 ## Quotations and their verses (quote-check.js)
 Each quotation needs its own verse; a finding never goes away because of what is written after it, except by its own verse or "and"/"or"/a
 comma joining it to the next (`named`, `JOINED`). The owner lost fixes to looser rules four times. checks/writing-check.mjs types hundreds of
-quotations letter by letter to hold this. A new false alarm is answered in `whereOf`, not by loosening `named`.
+quotations letter by letter to hold this, with other verses written after them and before them (v8.51.1: a verse ahead counts only in the same
+sentence, one in brackets only right before; the fifth time the owner lost a fix). verse-offer-browser.js types his note in Shape's word tray. A new false alarm is answered in `whereOf`, not by loosening `named`.
