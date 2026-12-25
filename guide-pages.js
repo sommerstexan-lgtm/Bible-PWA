@@ -325,6 +325,16 @@ export const PAGES = [
       { t: 'Tap the gold tab. Choose how you want them, then tap **Insert ticked verses**. The tab shows only while you have verses collected.' }
     ], tips: ['**+ Collect** is also in search results, cross-references and the word card.', 'Collected verses wait for you, even after you close the app.'], see: ['verse-notes', 'general-notes', 'chains'] },
 
+  { id: 'find-verses', group: 'notes', icon: '🔎', title: 'Find scripture for what you wrote', one: 'Start from your own words and find the verses for them', k: 'find verses commentary support quoted new testament fulfilled reference insert proof ask ai',
+    what: 'You need not know what to search for. Give the app your own sentence, and it finds verses for each thought in it, and where the rest of Scripture quotes the chapter.', where: '**🔎 Find verses**, at the corner of the box you are writing in, and under a General note.',
+    steps: [
+      { t: 'Write your sentence. Tap where the verses should go, then tap **🔎 Find verses**. To look for one part only, select it first.' },
+      { t: 'Read what it found. The words that match are marked, and a line says where the verse comes from.' },
+      { t: 'Tap **✍️ Reference** to put in the reference, or **✍️ With the verse** for its words too. References go together in one pair of brackets.' },
+      { t: 'Know the verse already? Type it in the box at the top, like Acts 10:43, and tap **🔎 Find**.' },
+      { t: 'For harder questions tap **📋 Copy to ask an AI** and paste it into any AI. Paste its answer in the box at the top and tap **🔎 Find**: each verse it names is shown as the KJV has it.' }
+    ], tips: ['It matches words and cross-references. It cannot tell whether a verse means what you mean, so read each one first.'], see: ['collect', 'teaching-point', 'check'] },
+
   { id: 'general-notes', group: 'notes', icon: '📓', title: 'General notes', one: 'Your notebook: finished studies and anything else', k: 'general notes notebook category coverage grid finished studies overview', act: 'general-notes', name: 'General notes',
     what: 'These notes are not tied to one verse. Your finished chapter studies are kept here, along with anything else you write: a person, a theme, a question.', where: 'Sidebar → **My notes & marks** → **General notes**.',
     steps: [

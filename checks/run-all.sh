@@ -22,6 +22,8 @@ run node checks/back-browser.js
 run node checks/back-update-browser.js
 run node checks/warning-browser.js
 run node checks/collect-browser.js
+run node checks/find-verses.mjs
+run node checks/find-verses-browser.js
 run node checks/check-writing-browser.js
 run node checks/whole-note-browser.js
 run node checks/check-mark-browser.js

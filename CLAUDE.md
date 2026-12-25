@@ -158,6 +158,13 @@ it from a check that failed or read nothing. Everything Check your writing lists
 The gold tab (`refreshCollectChip`) shows only while verses are collected: never for an empty list, whatever box the cursor is in.
 Guarded by checks/collect-browser.js (4), which puts the cursor in every kind of writing box with nothing collected.
 
+## Find verses
+
+find-verses.js looks (no page in it; checks/find-verses.mjs holds what it must find for real commentary), find-verses-view.js is the window.
+Its button is placed with ✓ Check writing (`fvPlace`), so it is on every writing box; a General note has its own. It matches words and
+cross-references: never word the screen as if it knew what a verse means. A new group of words in `ALIKE` is words only, never a doctrine.
+Guarded by checks/find-verses-browser.js, which also scrolls every kind of window and fails when anything shows above its title.
+
 ## The guide
 
 guide.js is the window, guide-pages.js the words, guide/*.webp the pictures (Psalm 1 with a study made up for it: never the

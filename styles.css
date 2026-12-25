@@ -7095,9 +7095,9 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .panel button.draft-yes, button.draft-yes { background: #f5c542; color: #111; font-weight: 700; }
 
 /* v8.20.0: ✓ Check writing on every box you write in */
-.wc-float { position: fixed; z-index: 20015; width: auto; min-width: 0; min-height: 30px; padding: 0.1rem 0.7rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+.wc-float, .fv-float { position: fixed; z-index: 20015; width: auto; min-width: 0; min-height: 30px; padding: 0.1rem 0.7rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
   border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); color: var(--accent, #4fc3f7); opacity: 0.92; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
-.wc-float[hidden], .wc-pop[hidden] { display: none; }
+.wc-float[hidden], .fv-float[hidden], .wc-pop[hidden] { display: none; }
 .wc-pop { position: fixed; z-index: 20012; overflow: auto; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 0.92rem; }
 .wc-pop .gn-check-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.3rem; }
 .wc-pop .gn-check-head b { flex: 1 1 auto; }
@@ -7239,7 +7239,7 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 .time-bar .tb-fs { display: grid; place-items: center; min-width: 38px; padding: 0 8px; border-color: var(--border); background: var(--btn); }
 .time-bar .tb-fs.is-on { border-color: var(--accent); color: var(--accent); }
 /* v8.24.2: when there is no room outside the box, Check writing shrinks to a small ✓ */
-.wc-float.wc-mini { padding: 0; width: 30px; min-width: 30px; height: 30px; font-size: 0.95rem; opacity: 0.8; }
+.wc-float.wc-mini, .fv-float.wc-mini { padding: 0; width: 30px; min-width: 30px; height: 30px; font-size: 0.95rem; opacity: 0.8; }
 /* v8.28.0: Studied — words in your word study, outlined wherever the verse is shown */
 :root { --studied: #00e08a; }
 .ws-studied { outline: 1.5px solid var(--studied); outline-offset: 1px; border-radius: 3px; }
@@ -7582,3 +7582,28 @@ textarea.note-input.wd-text { flex: 1 1 auto; min-height: 8rem; height: auto; ma
 @media (max-width: 600px) { .wd-tools { flex-wrap: nowrap; overflow-x: auto; flex: 0 0 auto; } .wd-tools button { flex: 0 0 auto; } .wd-foot { padding-right: 0; } }
 
 .gn-measures { width: 100%; min-height: 48px; text-align: left; font-size: 1.05rem; padding: 0.5rem 0.8rem; }
+
+/* v8.50.0: a title that stays put while its window scrolls. The window's padding was left open above it, so what scrolled
+   by showed over the title. This covers it; not scrolled, it is the same color as the window. */
+.panel > .search-header:first-child::before, .panel > .research-header:first-child::before, .panel > .context-header:first-child::before {
+  content: ""; position: absolute; left: -1.3rem; right: -1.3rem; bottom: 100%; height: 1.3rem; background: inherit; pointer-events: none; }
+/* 🔎 Find verses */
+.find-verses-btn { display: block; width: 100%; min-height: 48px; margin: 0 0 0.3rem; border-radius: 8px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.panel.search-panel.fv-panel { max-width: 860px; height: calc(var(--app-h) * 0.94); max-height: calc(var(--app-h) * 0.94); }
+.fv-panel .search-header { padding: 0.4rem 1rem 0.3rem; }
+.fv-panel .search-header-top { margin-bottom: 0; }
+.fv-panel .search-close { min-height: 44px !important; }
+.fv-label { display: block; margin: 0.2rem 0 0.35rem; font-weight: 700; font-size: 1rem; }
+.fv-in { width: 100%; min-height: 72px; padding: 0.5rem 0.7rem; font: inherit; font-size: 1.05rem; line-height: 1.5; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: #111; resize: vertical; }
+.fv-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.fv-row button { flex: 1 1 200px; min-height: 48px; border-radius: 8px; font-size: 1.05rem; font-weight: 700; }
+.fv-row .fv-go { background: #f4c430; color: #111; border: none; }
+.fv-where, .fv-note { margin: 0.4rem 0; color: var(--text-dim); line-height: 1.5; font-size: 0.95rem; }
+.fv-out h3 { margin: 1.1rem 0 0.4rem; font-size: 1.08rem; line-height: 1.4; }
+.fv-list { list-style: none; margin: 0; padding: 0; }
+.fv-list li { padding: 0.55rem 0; border-top: 1px solid var(--border); line-height: 1.55; }
+.fv-list mark { background: rgba(255, 214, 0, 0.35); color: inherit; border-radius: 3px; }
+.fv-why { display: block; color: var(--text-dim); font-size: 0.92rem; }
+.fv-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.35rem; }
+.fv-btns button { width: auto; min-width: 0; min-height: 40px; padding: 0 0.9rem; border-radius: 999px; font-size: 0.95rem; }
+.fv-more summary { padding: 0.55rem 0; cursor: pointer; color: var(--accent, #4fc3f7); font-weight: 700; }

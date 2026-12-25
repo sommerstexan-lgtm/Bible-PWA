@@ -15,7 +15,7 @@ const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
 // 1
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const NOTES = ((app.match(/const NOTE_BOXES = '([^']+)'/) || [])[1] || '').split(', ').map((x) => x.slice(1));
-const OTHER = /id="(struct-input|book-input|struct-edit-input|link-refs|lk-meaning|lk-note|se-meaning|se-note|theme-q|theme-paste)"|gn-ref-editbox/; // outlines, lists of references, word lists
+const OTHER = /id="(struct-input|book-input|struct-edit-input|link-refs|lk-meaning|lk-note|se-meaning|se-note|theme-q|theme-paste|fv-in)"|gn-ref-editbox/; // outlines, lists of references, word lists
 [...app.matchAll(/<textarea[^>]*/g)].map((m) => m[0]).filter((t) => !OTHER.test(t)).forEach((t) => {
   const cls = ((t.match(/class="([^"]+)"/) || [])[1] || '').split(/\s+/);
   check(cls.some((c) => NOTES.includes(c)), 'a writing box the gold tab does not know (add it to NOTE_BOXES, or to OTHER here): ' + t.slice(0, 90));

@@ -28,6 +28,7 @@ import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
+import { openFindVerses } from './find-verses-view.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { cover } from './busy-cover.js';
@@ -43,7 +44,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.7';
+const APP_VERSION = '8.50.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20126,6 +20127,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
           <textarea class="note-input" id="gn-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(gnText)}</textarea>
           <div class="gn-check" id="gn-check" hidden></div>
           <button type="button" class="insert-verses-btn" data-for="gn-text">📋 Insert verses</button>
+          <button type="button" class="find-verses-btn" data-for="gn-text">🔎 Find verses</button>
           ${noteImagesMarkup()}
         </div>
         <div class="gn-ref" id="gn-ref">
@@ -22020,6 +22022,32 @@ async function gnFixInStudy(bookId, chapter, pairs) {
     showAppStatus('Could not fix it in the ' + title + ' study. Fix it there by hand.', 'fail');
   }
 }
+// v8.50.0: 🔎 Find verses (find-verses-view.js) for the box you are writing in.
+function findVersesFor(ta) {
+  return openFindVerses(ta, {
+    showOverlay, closeOverlay, esc: attrEsc, status: showAppStatus, copyText, ref: phRef, runs: verseRuns, label: runLabel, textOf: verseTextAny, allVerses: rcAllVerses,
+    readRefs: async (t) => (await refsToVerseKeys(t)).keys,
+    refsIn: (t) => { const re = gnRefRe(); re.lastIndex = 0; return [...new Set((t.match(re) || []).map((x) => x.replace(/\s+/g, ' ')))]; },
+    tiedTo: async (key) => {
+      const out = [];
+      (await phTskFor(key)).forEach((e) => (e.r || []).forEach((r) => subj.parseRefs(r).forEach((x) => {
+        if (x.c1 !== x.c2 || x.v2 - x.v1 > 30) return; // a whole chapter is no one verse
+        for (let v = x.v1; v <= x.v2; v++) out.push(x.book + '.' + x.c1 + '.' + v);
+      })));
+      return out;
+    },
+    where: (box) => {
+      const c = rcCtxFor(box), book = c.bookId && c.chapter ? books.find((b) => b.id === c.bookId) : null, vs = book && !bible.isOtherText(book) ? chapterVerses(book, c.chapter) : [];
+      return vs.length ? { name: c.bookName + ' ' + c.chapter, keys: vs.map((v) => c.bookId + '.' + c.chapter + '.' + v.number), text: vs.map((v) => v.number + ' ' + v.text).join('\n') } : null;
+    }
+  });
+}
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.find-verses-btn')) e.preventDefault(); }, true);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.find-verses-btn');
+  const box = b && (b.closest('.overlay') || document).querySelector('#' + b.dataset.for);
+  if (box) { e.preventDefault(); findVersesFor(box); }
+});
 // ✓ Check writing: slips a reader would trip on. Not every grammar rule, only ones that are nearly
 // always right, each shown in its sentence with a one-tap fix.
 const WC_OK_KEY = 'kjv-check-ok';
@@ -22081,6 +22109,24 @@ const wcSure = (y) => !y.word && !y.guess;
   btn.textContent = '✓ Check writing';
   btn.title = 'Look for spelling slips and common grammar slips in this box, each with a one-tap fix';
   btn.hidden = true;
+  // v8.50.0: 🔎 Find verses, beside it: the same places, shown and hidden with it.
+  const fv = document.createElement('button');
+  fv.type = 'button';
+  fv.className = 'fv-float';
+  fv.title = 'Find scripture for what you wrote here, or put in a verse by its reference';
+  fv.hidden = true;
+  const fvPlace = () => {
+    fv.hidden = btn.hidden || btn.style.display === 'none';
+    if (fv.hidden) return;
+    const mini = btn.classList.contains('wc-mini'), label = mini ? '🔎' : window.innerWidth < 600 ? '🔎 Verses' : '🔎 Find verses'; // a phone has no room for more
+    fv.classList.toggle('wc-mini', mini);
+    if (fv.textContent !== label) fv.textContent = label;
+    fv.style.top = btn.style.top;
+    fv.style.left = Math.max(4, (parseFloat(btn.style.left) || 0) - (fv.offsetWidth || 120) - 6) + 'px';
+  };
+  new MutationObserver(fvPlace).observe(btn, { attributes: true, childList: true });
+  fv.addEventListener('pointerdown', (e) => e.preventDefault()); // the box keeps its cursor
+  fv.addEventListener('click', () => { if (ta) findVersesFor(ta); });
   const panel = document.createElement('div');
   panel.className = 'wc-pop';
   panel.hidden = true;
@@ -22104,7 +22150,7 @@ const wcSure = (y) => !y.word && !y.guess;
   const keep = (e) => { if (e.target.closest('button')) e.preventDefault(); }; // the box keeps its cursor
   btn.addEventListener('pointerdown', keep);
   panel.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(panel); } };
+  const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(fv); document.body.appendChild(panel); } };
   // v8.24.3: make room (scroll the window) only on focus or typing, never while you scroll:
   // doing it on scroll fought your scrolling and made the page jitter.
   const place = (roomy) => {
@@ -22213,7 +22259,7 @@ const wcSure = (y) => !y.word && !y.guess;
   });
   document.addEventListener('focusin', (e) => {
     const t = e.target;
-    if (panel.contains(t) || t === btn) return;
+    if (panel.contains(t) || t === btn || t === fv) return;
     if (isBox(t)) {
       ready();
       if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; count = 0; skip.clear(); }
@@ -22226,7 +22272,7 @@ const wcSure = (y) => !y.word && !y.guess;
   // Leaving the box (and not for the button or the list): the button goes; an open list stays until closed.
   document.addEventListener('focusout', () => setTimeout(() => {
     const a = document.activeElement;
-    if (a === ta || a === btn || panel.contains(a)) return;
+    if (a === ta || a === btn || a === fv || panel.contains(a)) return;
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));

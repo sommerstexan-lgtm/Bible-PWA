@@ -1,3 +1,11 @@
+## New in 8.50.0 — Find verses for what you wrote
+
+- **🔎 Find verses** is at the corner of every writing box, and under a General note. Give it your own commentary: it finds verses for each thought in it, and lists where the rest of Scripture quotes or repeats the chapter you are studying.
+- **✍️ Reference** and **✍️ With the verse** put a verse where your cursor was. References go together in one pair of brackets.
+- **Type a reference** (Acts 10:43) there to put it in any writing box, from any chapter.
+- **📋 Copy to ask an AI** copies your writing and the chapter with what to look for. Paste the answer back, and each verse it names is shown as the KJV has it.
+- **Fixed: what you scrolled past showed above a window's title** (the Insert verses window, and every other window made the same way).
+
 ## New in 8.49.7 — The gold tab shows only when you have collected a verse
 
 - **No more “Insert verse” tab with nothing to insert.** The tab on the right edge appears when you tap **+ Collect** on a verse, and goes when the list is empty.

@@ -1,10 +1,10 @@
-/* KJV Study PWA - Service Worker  v8.49.7
+/* KJV Study PWA - Service Worker  v8.50.0
    Network-first for app shell so updates apply on the first reload.
    IndexedDB data is never cached by the SW.
    version.json is never written to Cache Storage.
    Large lexicon files are not in the install shell; they cache on first use.
 */
-const CACHE_NAME = "kjv-study-v8.49.7";
+const CACHE_NAME = "kjv-study-v8.50.0";
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,8 @@ const SHELL = [
   './writing-check.js',
   './whole-note.js',
   './quote-check.js',
+  './find-verses.js',
+  './find-verses-view.js',
   './check-mark.js',
   './verse-proof.js',
   './corrections.js',
