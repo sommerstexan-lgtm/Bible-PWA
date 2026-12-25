@@ -325,10 +325,11 @@ export const PAGES = [
       { t: 'Tap the gold tab. Choose how you want them, then tap **Insert ticked verses**. The tab shows only while you have verses collected.' }
     ], tips: ['**+ Collect** is also in search results, cross-references and the word card.', 'Collected verses wait for you, even after you close the app.'], see: ['verse-notes', 'general-notes', 'chains'] },
 
-  { id: 'find-verses', group: 'notes', icon: '🔎', title: 'Find scripture for what you wrote', one: 'Start from your own words and find the verses for them', k: 'find verses commentary support quoted new testament fulfilled reference insert proof ask ai',
-    what: 'You need not know what to search for. Give the app your own sentence, and it finds verses for each thought in it, and where the rest of Scripture quotes the chapter.', where: '**🔎 Find verses**, at the corner of the box you are writing in, and under a General note.',
+  { id: 'find-verses', group: 'notes', icon: '🔎', title: 'Find scripture on a subject, or for what you wrote', one: 'Ask in your own words and find the verses', act: 'find-verses', name: 'Find verses', k: 'find verses subject topic question commentary support quoted new testament fulfilled reference insert proof ask ai',
+    what: 'You need not know what to search for. Give the app your own sentence, and it finds verses for each thought in it, and where the rest of Scripture quotes the chapter. Or ask about a subject, like “prayer for those you don’t know”.', where: 'Sidebar → **Find verses**. Also **🔎 Find verses**, at the corner of the box you are writing in, and under a General note.',
     steps: [
-      { t: 'Write your sentence. Tap where the verses should go, then tap **🔎 Find verses**. To look for one part only, select it first.' },
+      { t: 'To look up a subject, open **Find verses** in the sidebar, type it in your own words and tap **🔎 Find**. Topics that fit come first, each with its verses, then the verses that have your words. **+ Collect** keeps a verse for a note; **Open** goes to it.', act: 'find-verses', go: 'Open Find verses' },
+      { t: 'For your own writing: write your sentence. Tap where the verses should go, then tap **🔎 Find verses**. To look for one part only, select it first.' },
       { t: 'Read what it found. The words that match are marked, and a line says where the verse comes from.' },
       { t: 'Tap **✍️ Reference** to put in the reference, or **✍️ With the verse** for its words too. References go together in one pair of brackets.' },
       { t: 'Know the verse already? Type it in the box at the top, like Acts 10:43, and tap **🔎 Find**.' },

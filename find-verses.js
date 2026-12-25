@@ -33,12 +33,21 @@ const ALIKE = [
   'holy holiness sanctified sanctify', 'humble humbled humility lowly', 'silent silence dumb opened mouth', 'innocent guiltless blameless guile', 'buried burial grave tomb sepulchre',
   'servant servants', 'lamb sheep flock', 'shepherd pastor', 'king kings', 'priest priests', 'peace', 'punish punished punishment chastisement', 'grief griefs sorrow sorrows'
 ];
+// Thoughts the KJV has in other words altogether: when yours are there, verses with these are looked for (v8.51.0).
+const WORDINGS = [
+  [/\b(?:(?:people|those|someone|somebody|anyone|others?|them|men|women|believers|christians)\s+(?:that |who |whom )?)?(?:you|we|i|they|he|she)(?:'ve|’ve| have)?\s+(?:don['’]?t|do not|didn['’]?t|did not|never|not|haven['’]?t|have not|hasn['’]?t)\s+(?:even |ever |yet )?(?:know|knew|known|met|meet|seen|see)\b|\bpeople unknown to \w+|\bstrangers?\b/gi,
+    ['all men', 'not seen my face', 'all saints', 'stranger', 'strangers', 'them also which']],
+  [/\b(?:for|of) (?:others|other people|everyone|everybody|someone(?: else)?|one another|each other)\b/gi, ['for all men', 'one for another', 'for all saints', 'for them', 'for you', 'for us']]
+];
+// “I pray thee” is “please”: no prayer is meant.
+const PLEASE = /\bpray (?:thee|you|ye|him|my|let|tell|and tell)\b/i;
 const root = (w) => {
   let x = w.toLowerCase().replace(/[’']s?$/, '').replace(/[’']/g, '');
   if (x.length > 4) x = x.replace(/ies$/, 'y').replace(/ied$/, 'y').replace(/(?:ings?|eth|est|edst|ed|es|s)$/, '');
   else if (x.length === 4) x = x.replace(/s$/, '');
   return x.length > 3 ? x.replace(/e$/, '').replace(/([^aeiouls])\1$/, '$1') : x;
 };
+const small = (w) => SMALL.has(w.toLowerCase()) || /^(?:do|does|did|ca|wo|is|are|was|were|has|have|had|could|would|should)n['’]?t$/i.test(w);
 const words = (t) => [...String(t || '').matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)*/g)].map((m) => ({ raw: m[0], a: m.index, b: m.index + m[0].length, r: root(m[0]) }));
 const alikeOf = new Map();
 ALIKE.forEach((line) => { const g = [...new Set(line.split(' ').map(root))]; g.forEach((r) => { const s = alikeOf.get(r) || new Set(); g.forEach((x) => { if (x !== r) s.add(x); }); alikeOf.set(r, s); }); });
@@ -53,11 +62,11 @@ export function thoughts(text) {
     if (words(s).length <= 16) { out.push(s); return; }
     let cur = '';
     s.split(/(?<=,)\s+|\s+(?=(?:as|but|yet|because|resulting|so that|and (?:he|they|how|who|did|was|those))\s)/i).forEach((p) => {
-      if (cur && words(cur).filter((w) => !SMALL.has(w.raw.toLowerCase())).length >= 3) { out.push(cur); cur = p; } else cur = cur ? cur + ' ' + p : p;
+      if (cur && words(cur).filter((w) => !small(w.raw)).length >= 3) { out.push(cur); cur = p; } else cur = cur ? cur + ' ' + p : p;
     });
-    if (cur) { if (out.length && words(cur).filter((w) => !SMALL.has(w.raw.toLowerCase())).length < 2) out[out.length - 1] += ' ' + cur; else out.push(cur); }
+    if (cur) { if (out.length && words(cur).filter((w) => !small(w.raw)).length < 2) out[out.length - 1] += ' ' + cur; else out.push(cur); }
   });
-  return out.map((s) => s.replace(/^[\s,;:.–—-]+|[\s,;:–—-]+$/g, '')).filter((s) => words(s).some((w) => !SMALL.has(w.raw.toLowerCase())));
+  return out.map((s) => s.replace(/^[\s,;:.–—-]+|[\s,;:–—-]+$/g, '')).filter((s) => words(s).some((w) => !small(w.raw)));
 }
 
 const NT = new Set('mat mrk luk jhn act rom 1co 2co gal eph php col 1th 2th 1ti 2ti tit phm heb jas 1pe 2pe 1jn 2jn 3jn jud rev'.split(' '));
@@ -73,6 +82,7 @@ export function verseFinder(verses) {
   const at = new Map(), all = [];
   for (const [key, text] of verses) {
     const ws = words(text), set = new Set(ws.map((w) => w.r));
+    if (set.has('pray') && PLEASE.test(text) && !/\bpray(?:ed|ing|er|ers)\b/i.test(text)) set.delete('pray');
     const i = all.push({ key, text: String(text), n: ws.length }) - 1;
     set.forEach((r) => { const l = at.get(r); if (l) l.push(i); else at.set(r, [i]); });
   }
@@ -80,14 +90,17 @@ export function verseFinder(verses) {
   const read = new Map();
   const wordsOf = (v) => { let w = read.get(v.key); if (!w) { if (read.size > 6000) read.clear(); read.set(v.key, w = words(v.text)); } return w; };
   const N = all.length || 1, byKey = new Map(all.map((v) => [v.key, v]));
+  const has = (text, k) => { const t = text.toLowerCase(), i = t.indexOf(k); return i >= 0 && !/[a-z]/.test((t[i - 1] || ' ') + (t[i + k.length] || ' ')); };
   const rare = (r) => { const l = at.get(r); return l ? Math.log(1 + N / l.length) : 0; };
 
   /** tied: Map of verse key → the verse of your chapter whose cross-references name it. here: Set of the chapter's own keys. */
-  function find(thought, { tied = new Map(), here = new Set(), limit = 5 } = {}) {
+  function find(asking, { tied = new Map(), here = new Set(), limit = 5 } = {}) {
     const asked = new Map(); // root → { w, why } : your word, or one that stands for it
-    const mine = [];
-    words(thought).forEach((w) => { if (!SMALL.has(w.raw.toLowerCase()) && w.r.length > 1 && !mine.includes(w.r)) mine.push(w.r); });
-    if (!mine.length) return [];
+    const mine = [], said = [];
+    let thought = asking; // what is left when a thought with its own wordings is taken out
+    WORDINGS.forEach(([re, say]) => { const t = thought.replace(re, ' '); if (t !== thought) { thought = t; said.push(say); } });
+    words(thought).forEach((w) => { if (!small(w.raw) && w.r.length > 1 && !mine.includes(w.r)) mine.push(w.r); });
+    if (!mine.length && !said.length) return [];
     const groups = mine.map((r) => {
       const g = new Map([[r, 1]]);
       (alikeOf.get(r) || []).forEach((x) => g.set(x, 0.7));
@@ -101,22 +114,33 @@ export function verseFinder(verses) {
       const v = Math.min(rare(r), 7) * f;
       (at.get(r) || []).forEach((i) => { let m = got.get(i); if (!m) got.set(i, m = new Map()); if (v > (m.get(gi) || 0)) m.set(gi, v); });
     }));
-    if (phrases.length) all.forEach((v, i) => phrases.forEach(([k, gi]) => { if (v.text.toLowerCase().includes(k)) { let m = got.get(i); if (!m) got.set(i, m = new Map()); m.set(gi, 8); } }));
-    const need = Math.min(2, groups.length);
+    said.forEach((say) => { groups.push(new Map()); say.forEach((k) => phrases.push([k, groups.length - 1])); });
+    if (phrases.length) all.forEach((v, i) => phrases.forEach(([k, gi]) => { if (has(v.text, k)) { let m = got.get(i); if (!m) got.set(i, m = new Map()); m.set(gi, 8); } }));
+    // a word the KJV has nowhere (treat) asks for nothing; with no verse for two of the words together, one is enough
+    const live = new Set(); got.forEach((m) => m.forEach((x, gi) => live.add(gi)));
+    let need = Math.min(2, live.size);
     const list = [];
-    got.forEach((m, i) => {
+    const gather = () => got.forEach((m, i) => {
       const v = all[i], own = here.has(v.key), tie = !own && tied.get(v.key);
       if (m.size < (tie || own ? 1 : need)) return;
       let s = 0;
       m.forEach((x) => { s += x; });
-      s *= (0.5 + 0.5 * m.size / groups.length) / (0.75 + 0.25 * v.n / 26);
+      s *= (0.5 + 0.5 * m.size / live.size) / (0.75 + 0.25 * v.n / 26);
       if (tie) s = s * 1.6 + 2; else if (own) s *= 1.5;
       list.push({ key: v.key, text: v.text, score: s, tie: tie || '', here: own, hits: m.size });
     });
+    gather();
+    if (!list.length && need > 1) { need = 1; gather(); }
     list.sort((a, b) => b.score - a.score);
     // The chapter's own verses first (two at most), then the rest of Scripture.
     const cut = (l, n) => l.filter((x) => x.score >= l[0].score * 0.45).slice(0, n);
-    return cut(list.filter((x) => x.here), 2).concat(cut(list.filter((x) => !x.here), limit)).map((x) => Object.assign(x, { spans: words(x.text).filter((w) => asked.has(w.r)).map((w) => [w.a, w.b]) }));
+    const spansOf = (t) => {
+      const s = words(t).filter((w) => asked.has(w.r)).map((w) => [w.a, w.b]);
+      phrases.forEach(([k]) => { const i = has(t, k) ? t.toLowerCase().indexOf(k) : -1; if (i >= 0) s.push([i, i + k.length]); });
+      s.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+      return s.filter((x, i) => !s.slice(0, i).some((y) => y[1] > x[0])); // none within another
+    };
+    return cut(list.filter((x) => x.here), 2).concat(cut(list.filter((x) => !x.here), limit)).map((x) => Object.assign(x, { spans: spansOf(x.text) }));
   }
   /** Where the rest of Scripture has a chapter's own words: runs of words the two verses share in the same order, enough of them, and rare
    *  enough. keys: the chapter's verses. → [{ key, text, from: chapter verse, spans, score }], the other Testament first, the surest first.
@@ -140,14 +164,14 @@ export function verseFinder(verses) {
         for (let a = 0; a < uw.length;) {
           let run = 0;
           for (let b = 0; b < vw.length; b++) { let L = 0; while (a + L < uw.length && b + L < vw.length && uw[a + L].r === vw[b + L].r) L++; if (L > run) run = L; }
-          const part = uw.slice(a, a + run), big = part.filter((w) => !SMALL.has(w.raw.toLowerCase()));
+          const part = uw.slice(a, a + run), big = part.filter((w) => !small(w.raw));
           if (run >= 3 && big.length) { len += run; big.forEach((w) => { score += Math.min(rare(w.r), 8); }); spans.push([part[0].a, part[run - 1].b]); a += run; } else a++;
         }
         const tie = tied.has(u.key), over = tie && isNT(u.key) !== isNT(k); // from one Testament to the other
         let kind = 'same';
         if (len < 4 || score * (tie ? 1.5 : 1) < (tie ? 17 : 22)) {
           // reworded: only a cross-reference to the other Testament, with two or more of the verse's rarer words
-          const big = over ? [...new Set(vw.filter((w) => !SMALL.has(w.raw.toLowerCase()) && rare(w.r) > 3.5).map((w) => w.r))].filter((r) => uw.some((w) => w.r === r)) : [];
+          const big = over ? [...new Set(vw.filter((w) => !small(w.raw) && rare(w.r) > 3.5).map((w) => w.r))].filter((r) => uw.some((w) => w.r === r)) : [];
           score = big.reduce((x, r) => x + rare(r), 0);
           if (big.length < 2 || score < 10.5) return;
           kind = 'near'; spans.length = 0;
@@ -168,8 +192,34 @@ export function verseFinder(verses) {
   return { find, quotedElsewhere };
 }
 
+// Topics of Torrey's whose name is not the word you would use.
+const TOPIC_ALSO = [[/\bpray|\bintercess/i, /\b(?:for|on behalf of) (?!me\b|myself\b|my\b)\w+/i, 'Prayer, Intercessory'], [/\b(?:worry|worried|anxious|anxiety)/i, null, 'Care, Overmuch'], [/\bstrangers?\b|\bguests?\b/i, null, 'Hospitality'],
+  [/\b(?:prophec|prophes|foretold)/i, /\b(?:jesus|christ|messiah)\b/i, 'Prophecies Respecting Christ'], [/\bgiving\b|\bgenerous|\bgave freely/i, null, 'Liberality'], [/\benem(?:y|ies)\b/i, null, 'Enemies'], [/\bforgiv/i, null, 'Forgiveness of Injuries'], [/\bforgiv/i, null, 'Pardon'], [/\bneighbou?rs?\b/i, null, 'Love to Man'], [/\blaz(?:y|iness)/i, null, 'Idleness and Sloth'], [/\bpatien/i, null, 'Patience'],
+  [/\bthank/i, null, 'Thanksgiving'], [/\bafter (?:we|you|i|they|people|someone) die|\bafterlife/i, null, 'Resurrection, the'], [/\b(?:death|die|dying)\b/i, null, 'Death, Natural']];
+/** The topics of a topic list (Torrey's: [{ name, refs }]) that a subject or a piece of writing is about: { name, refs }, the nearest first. */
+export function topicsFor(text, topics, limit = 3) {
+  const mine = new Set(words(String(text || '').replace(MARK, '')).filter((w) => !small(w.raw)).map((w) => w.r)), also = new Map();
+  TOPIC_ALSO.forEach(([a, b, name]) => { if (a.test(text) && (!b || b.test(text))) also.set(name, 3); });
+  const by = new Map();
+  (topics || []).forEach((t) => {
+    const ns = [...new Set(words(t.name).filter((w) => !small(w.raw)).map((w) => w.r))];
+    if (!ns.length || !t.refs || !t.refs.length) return;
+    let hit = 0;
+    ns.forEach((r, i) => { if (mine.has(r)) hit += i ? 0.8 : 1; });
+    const score = (hit ? hit / Math.sqrt(ns.length) + (hit >= ns.length - 0.3 ? 0.5 : 0) : 0) + (also.get(t.name) || 0);
+    if (score < 0.7) return;
+    const was = by.get(t.name);
+    if (was) was.refs = [...new Set(was.refs.concat(t.refs))]; else by.set(t.name, { name: t.name, refs: t.refs.slice(), score });
+  });
+  const list = [...by.values()].sort((a, b) => b.score - a.score);
+  return list.filter((x) => x.score >= list[0].score * 0.3).slice(0, limit);
+}
+
 /** What to ask an AI, when matching words is not enough. chapter: the chapter written out, or ''. */
-export function askPrompt({ writing, name, chapter }) {
+export function askPrompt({ writing, name, chapter, question }) {
+  if (question) return 'Use only the King James Bible. What does Scripture say about this?\n\n' + String(writing || '').trim() + '\n\n' +
+    '1. Give the verses that speak of it most directly, then those that come close, and say which is which. Write each reference in full (1 Timothy 2:1), one to a line, with a few words on why it fits.\n' +
+    '2. Look for the thought, not only the words: the KJV may say it another way.\n3. If no verse says it outright, tell me so. If you are not sure of a verse, leave it out.\n';
   return 'I am studying the King James Bible' + (name ? ', now ' + name : '') + '. Below is commentary I wrote. Use only the KJV.\n\n' +
     '1. For each thought in it, give the verses that say it, those in ' + (name || 'the passage') + ' first, then where the rest of Scripture quotes, fulfils or repeats it. Write each reference in full (Acts 8:32-35), one to a line, with a few words on why it fits.\n' +
     '2. Say which are direct quotations and which only share the idea.\n' +

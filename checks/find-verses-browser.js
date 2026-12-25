@@ -114,8 +114,23 @@ const server = http.createServer((req, res) => {
     await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800); await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tp-panel')); await p.waitForTimeout(600);
     const kept = await p.evaluate(() => { const o = document.querySelector('.tp-panel'); return o.innerText + [...o.querySelectorAll('textarea')].map((t) => t.value).join(' '); });
     check(before.length > 100 && kept.replace(/\s+/g, ' ').includes('(1 Peter 2:24; Acts 10:43).'), '3: what was put in is not saved: ' + kept.slice(0, 300));
+    // 4. From the sidebar, no note open: a subject in plain words, its topic first; + Collect and Open; there again when opened again.
+    await p.reload(); await ready(); await p.waitForTimeout(500);
+    const side = () => p.evaluate(() => document.querySelector('.sb-tool[data-sb="find-verses"]:not([hidden])').click());
+    await side(); await until(() => !!document.querySelector('.fv-pop')); await shot('side');
+    await find("prayer for those you don't know"); await shot('subject');
+    const sub = await p.locator('.fv-out').innerText();
+    check(/^Topic: Prayer, Intercessory/.test(sub) && /1 Timothy 2:1/.test(sub) && /John 17:20[\s\S]*The topic gives John 17:9–24/.test(sub) && !/quotes or repeats/.test(sub), '4: the subject is not found, topic first: ' + sub.slice(0, 200));
+    check(!(await p.locator('.fv-out button[data-fv="ref"]').count()), '4: offers to put a verse in a box when there is none');
+    await p.locator('.fv-out .collect-btn[data-ref="1 Timothy 2:1"]').first().click(); await p.waitForTimeout(500);
+    check((await p.evaluate(() => localStorage.getItem('kjv-collected-verses'))) === '["1ti.2.1"]', '4: + Collect does not keep the verse');
+    await p.locator('.fv-out button[data-fv="open"][data-k="1ti.2.1"]').first().click();
+    check(await until(() => /1 Timothy 2$/.test(document.getElementById('header-title').textContent.trim()) && !document.querySelector('.fv-pop')), '4: Open does not go to the verse');
+    check(await p.evaluate(() => { const b = document.getElementById('sb-back-top'); if (!b.getClientRects().length) return false; b.click(); return true; }) && await until(() => /Isaiah 53$/.test(document.getElementById('header-title').textContent.trim())), '4: Back does not lead to where you were');
+    await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelectorAll('body > .overlay').forEach((o) => { const x = o.querySelector('.close, .search-close'); if (x) x.click(); }); });
+    await side(); await done(); check(/1 Timothy 2:1/.test(await p.locator('.fv-out').innerText()), '4: what you looked for is not there again');
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Find verses:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
-  console.log('ok: Find verses works from your own words, a reference or an AI answer, and puts verses where the cursor was; nothing shows above a window title');
+  console.log('ok: Find verses works from your own words, a reference or an AI answer, and puts verses where the cursor was; a subject is found from the sidebar; nothing shows above a window title');
 })().catch((e) => { console.error(e); process.exit(1); });

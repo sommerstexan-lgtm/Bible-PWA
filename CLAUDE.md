@@ -162,7 +162,9 @@ Guarded by checks/collect-browser.js (4), which puts the cursor in every kind of
 
 find-verses.js looks (no page in it; checks/find-verses.mjs holds what it must find for real commentary), find-verses-view.js is the window.
 Its button is placed with ✓ Check writing (`fvPlace`), so it is on every writing box; a General note has its own. It matches words and
-cross-references: never word the screen as if it knew what a verse means. A new group of words in `ALIKE` is words only, never a doctrine.
+cross-references: never word the screen as if it knew what a verse means. Topics are Torrey's (`topicsFor`; `TOPIC_ALSO` for a
+topic you would call something else), thoughts the KJV words otherwise are in `WORDINGS`. With no box (sidebar) a verse is collected or opened.
+A new group of words in `ALIKE` is words only, never a doctrine.
 Guarded by checks/find-verses-browser.js, which also scrolls every kind of window and fails when anything shows above its title.
 
 ## The guide

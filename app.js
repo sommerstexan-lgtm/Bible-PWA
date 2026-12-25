@@ -44,7 +44,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.50.0';
+const APP_VERSION = '8.51.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1616,6 +1616,7 @@ const SHELL_ACTIONS = {
   },
   'chains': () => openSavedChainsList(),
   'search': () => openSearch(),
+  'find-verses': () => findVersesFor(null),
   'focused': async () => {
     if (!(await requireAnchorLeaveOk())) return;
     if (focusedSearchSession && focusedSearchSession.overlay && focusedSearchSession.overlay.parentNode) focusedSearchSession.restore();
@@ -1882,6 +1883,7 @@ const SB_GROUPS = [
   ] },
   { id: 'find', label: 'Find', tools: [
     { a: 'search', l: 'Search the Bible', t: 'Find words or a reference in the KJV', k: 'search find look up word phrase verse text kjv concordance where does it say' },
+    { a: 'find-verses', l: 'Find verses', t: 'Scripture on a subject, a question, or for your own words', k: 'find verses subject topic question about commentary theme what does the bible say scripture on support' },
     { a: 'focused', l: 'Focused search', t: 'Search within chosen books or passages', k: 'search narrow limit scope range books passage filter' },
     { a: 'study-index', l: 'Search my study (Study Index)', t: 'One search through your notes, summaries and structures', k: 'study index my notes what did i write search notes find my work everything' },
     { a: 'cs-search', l: 'Chapter study search', t: 'Search your Chapter study notes and summaries', k: 'search chapter study notes summaries answers find' }
@@ -2000,7 +2002,7 @@ function paintSidebarTop() {
 let sbNow = null; // { a, el }: the tool just opened and the window it opened
 const sbHops = []; // [{ a, at }]: look-up tools opened, to see moving around without writing
 let sbLastTyped = 0;
-const SB_LOOKUP = new Set(['search', 'focused', 'study-index', 'cs-search', 'interlinear', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
+const SB_LOOKUP = new Set(['search', 'find-verses', 'focused', 'study-index', 'cs-search', 'interlinear', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
 function sbNoteUse(name) {
   if (!SB_TOOLS.has(name) || SB_NO_RECENT.has(name)) return;
   sbRememberUse(name);
@@ -22022,11 +22024,21 @@ async function gnFixInStudy(bookId, chapter, pairs) {
     showAppStatus('Could not fix it in the ' + title + ' study. Fix it there by hand.', 'fail');
   }
 }
-// v8.50.0: 🔎 Find verses (find-verses-view.js) for the box you are writing in.
+// v8.50.0: 🔎 Find verses (find-verses-view.js) for the box you are writing in; v8.51.0: with no box, from the sidebar.
+let fvTopics = null;
 function findVersesFor(ta) {
   return openFindVerses(ta, {
     showOverlay, closeOverlay, esc: attrEsc, status: showAppStatus, copyText, ref: phRef, runs: verseRuns, label: runLabel, textOf: verseTextAny, allVerses: rcAllVerses,
     readRefs: async (t) => (await refsToVerseKeys(t)).keys,
+    open: (key) => {
+      const m = document.getElementById('main');
+      if (currentBookId) navPush({ bookId: currentBookId, chapter: currentChapter, verseKey: getNearestVerseKey() || null, scrollTop: m ? m.scrollTop : 0, label: narrBookName(currentBookId) + ' ' + currentChapter });
+      return jumpToRef(key);
+    },
+    topics: async () => {
+      if (!fvTopics) { try { const r = await fetch('./topics-torrey.json'); if (r.ok) fvTopics = (await r.json()).topics || null; } catch (_) {} } // offline: from the cache
+      return fvTopics || [];
+    },
     refsIn: (t) => { const re = gnRefRe(); re.lastIndex = 0; return [...new Set((t.match(re) || []).map((x) => x.replace(/\s+/g, ' ')))]; },
     tiedTo: async (key) => {
       const out = [];

@@ -1,6 +1,6 @@
 // Check: 🔎 Find verses finds the scripture for real commentary (find-verses.js, v8.50.0). Run: node checks/find-verses.mjs
 import fs from 'fs';
-import { thoughts, verseFinder } from '../find-verses.js';
+import { thoughts, verseFinder, topicsFor } from '../find-verses.js';
 import { parseRefs } from '../subject-lists.js';
 const R = new URL('../', import.meta.url), load = (f) => JSON.parse(fs.readFileSync(new URL(f, R)));
 const vs = [];
@@ -26,7 +26,15 @@ wants('2 isa.53', finds('isa.53', 'he was burdened with all of the sins of his p
   ['isa.53.3', 'isa.53.10', 'isa.53.11', '1pe.2.24', 'heb.9.28', 'rom.3.25', '1jn.2.2']);
 wants('2 ezr.1', finds('ezr.1', 'God moved the heart of a foreign king to send them home.'), ['ezr.7.27', 'pro.21.1']);
 wants('2 modern words', finds('psa.23', 'Do not worry about tomorrow because God will take care of you'), ['1pe.5.7']);
+// 2b. A subject asked in plain words: the verses near the top, and its topics. "I pray thee" is not prayer.
+const first = (q, n) => thoughts(q).flatMap((t) => F.find(t, { limit: n }).map((x) => x.key));
+for (const q of ["prayer for those you don't know", 'prayer for those you don’t know', 'prayer for strangers', 'pray for people we have never met']) wants('2b ' + q, first(q, 7), ['1ti.2.1', 'eph.6.18', 'jhn.17.20']);
+if (first('praying for others', 7).some((k) => ['act.8.34', '2ki.5.17'].includes(k))) bad.push('2b: “I pray thee” is taken for prayer');
+wants('2b worry', first('worry about money', 7).length ? ['ok'] : [], ['ok']);
+const topics = load('topics-torrey.json').topics;
+for (const [q, name] of [["prayer for those you don't know", 'Prayer, Intercessory'], ['kindness to strangers', 'Hospitality'], ['worry about money', 'Care, Overmuch'], ['helping the poor', 'Poor, the'], ['being thankful', 'Thanksgiving'], ['This is Isaiah’s prophecy about Jesus', 'Prophecies Respecting Christ']])
+  if ((topicsFor(q, topics)[0] || {}).name !== name) bad.push('2b: “' + q + '” is not under ' + name + ': ' + topicsFor(q, topics).map((t) => t.name));
 // 3. Nothing to go on: nothing found, and no error.
 for (const t of ['', '  ', '?!', 'and the of', '(Isaiah 53:5)']) if (finds('isa.53', t).length) bad.push('3: found something for “' + t + '”');
 if (bad.length) { console.log('Find verses:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
-console.log('ok: Find verses finds the known quotations of six chapters, and the verses for commentary in plain words');
+console.log('ok: Find verses finds the known quotations of six chapters, and the verses for commentary and for subjects in plain words');

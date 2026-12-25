@@ -1,3 +1,9 @@
+## New in 8.51.0 — Look up a subject in your own words
+
+- **Find verses is in the sidebar too**, with no note open: type a subject or a question, like “prayer for those you don't know”. **+ Collect** keeps a verse for a note, **Open** goes to it.
+- **Topics come first**: the topics of Torrey's list that fit, each with its verses, then the verses that have your words.
+- **It knows more of the KJV's own wordings**: “people you don't know” also looks for “all men” and “not seen my face”. “I pray thee” (please) no longer counts as prayer.
+
 ## New in 8.50.0 — Find verses for what you wrote
 
 - **🔎 Find verses** is at the corner of every writing box, and under a General note. Give it your own commentary: it finds verses for each thought in it, and lists where the rest of Scripture quotes or repeats the chapter you are studying.
