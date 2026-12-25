@@ -43,7 +43,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.49.6';
+const APP_VERSION = '8.49.7';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -40365,7 +40365,7 @@ function installCollectedVerses() {
   chip.addEventListener('pointerdown', (e) => e.preventDefault());
   chip.onclick = () => openCollectedVerses();
   document.body.appendChild(chip);
-  // Show or hide as note boxes open and close.
+  // Collected in another tab or window: the count here follows.
   setInterval(refreshCollectChip, 1500);
   refreshCollectChip();
 }
@@ -40373,19 +40373,11 @@ function refreshCollectChip() {
   const chip = document.getElementById('collect-chip');
   if (!chip) return;
   const n = collectedVerses().length;
-  const target = liveCollectTarget();
-  // v8.41.0: a box under another window (Wrap up, Shape, Still to write…) is not where a verse
-  // would go: no "Insert verse" tab floating over that window.
-  let covered = false;
-  try {
-    const ov = target && target.el && target.el.closest('.overlay');
-    const tops = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && !o.classList.contains('is-minimized') && getComputedStyle(o).display !== 'none');
-    const top = tops[tops.length - 1];
-    covered = !!(ov && top && top !== ov && !ov.contains(top));
-  } catch (_) {}
-  chip.hidden = (!n && (!target || covered)) || !!document.querySelector('.collect-panel');
-  chip.textContent = n ? '📋 ' + n + ' verse' + (n === 1 ? '' : 's') : '📋 Insert verse';
-  chip.title = n ? n + ' collected verse' + (n === 1 ? '' : 's') + ': tap to insert or copy them' : 'Insert a verse into this note';
+  // v8.49.7: the tab is only for verses you collected. With none it never shows, whatever box you are in
+  // (it used to say "Insert verse" over every note box, with nothing to insert).
+  chip.hidden = !n || !!document.querySelector('.collect-panel');
+  chip.textContent = n ? '📋 ' + n + ' verse' + (n === 1 ? '' : 's') : '';
+  chip.title = n ? n + ' collected verse' + (n === 1 ? '' : 's') + ': tap to insert or copy them' : '';
 }
 
 /** The Collected verses / Insert verses screen. */

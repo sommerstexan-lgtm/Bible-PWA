@@ -322,7 +322,7 @@ export const PAGES = [
     steps: [
       { t: 'Tap **+ Collect (1)** on each verse you want. A gold tab **(2)** at the edge of the screen counts them.', img: 'collect' },
       { t: 'Go to the note you are writing, and tap where the verses should go.' },
-      { t: 'Tap the gold tab. It now says **Insert verse**. Choose how you want them, and they go in with their references.' }
+      { t: 'Tap the gold tab. Choose how you want them, then tap **Insert ticked verses**. The tab shows only while you have verses collected.' }
     ], tips: ['**+ Collect** is also in search results, cross-references and the word card.', 'Collected verses wait for you, even after you close the app.'], see: ['verse-notes', 'general-notes', 'chains'] },
 
   { id: 'general-notes', group: 'notes', icon: '📓', title: 'General notes', one: 'Your notebook: finished studies and anything else', k: 'general notes notebook category coverage grid finished studies overview', act: 'general-notes', name: 'General notes',

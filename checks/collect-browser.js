@@ -1,5 +1,6 @@
 // Check: a verse you find is collected in one tap and goes into the note you were writing (v8.43.12).
 //  1. Every kind of box you write notes in is known to the gold tab (NOTE_BOXES in app.js).
+//  4. With nothing collected the gold tab never shows, in any writing box (v8.49.7).
 //  2. + Collect is on every verse without opening Tools. 3. Writing in Word study, the study set aside, a verse
 //     collected in the reader, back to the note: the gold tab can be tapped and puts it at the cursor.
 //
@@ -72,6 +73,22 @@ const server = http.createServer((req, res) => {
       await until(() => !!document.querySelector('.wsg-ed-body textarea.ws-ed-why'));
       return p.locator('.wsg-ed-body textarea.ws-ed-why').last();
     };
+    // 4: nothing collected, no gold tab: in the reader, and with the cursor in every kind of writing box
+    const TAB = () => { const c = document.getElementById('collect-chip'); return !!(c && c.getClientRects().length); };
+    const noTab = async (where) => { await p.waitForTimeout(1700); check(!(await p.evaluate(TAB)), '4: the gold tab shows with nothing collected: ' + where); };
+    await noTab('in the reader');
+    for (const cls of NOTES) {
+      await p.evaluate((cls) => { const t = document.createElement('textarea'); t.className = cls; t.id = 'chk-box'; t.style.cssText = 'position:fixed;top:80px;left:80px;width:300px;height:90px;z-index:99999'; document.body.appendChild(t); t.focus(); t.value = 'words'; t.dispatchEvent(new Event('input', { bubbles: true })); }, cls);
+      check(!(await p.evaluate(TAB)), '4: the gold tab shows with nothing collected: writing in .' + cls);
+      await p.evaluate(() => document.getElementById('chk-box').remove());
+    }
+    await tap('chapter-study'); await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800);
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click());
+    check(await until(() => !!document.querySelector('.tp-text, .tp-point')), '4: Teaching point did not open');
+    const tp = p.locator('.tp-text, .tp-point').first(); await tp.click(); await tp.type('A point');
+    await noTab('writing in Teaching point');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/tp.png' });
+    await start();
     // 2
     const v = await p.evaluate(() => { const rows = [...document.querySelectorAll('.verse-status-row')]; return { n: rows.length, ok: rows.filter((r) => { const b = r.querySelector('.collect-btn'); return b && b.getClientRects().length; }).length }; });
     check(v.n > 5 && v.ok === v.n, '2: + Collect is in sight on ' + v.ok + ' of ' + v.n + ' verses');
@@ -92,8 +109,15 @@ const server = http.createServer((req, res) => {
     await p.waitForTimeout(800);
     const got = await box.inputValue();
     check(/^Before\.\s+[\s\S]*Ezra 4:2[\s\S]*adversaries|^Before\.\s+[\s\S]*Ezra 4:2[\s\S]*After\.$/.test(got), '3: the verse is not at the cursor: ' + got);
+    // 4: the list emptied, the tab goes; one collected, it is back
+    await p.evaluate(() => document.getElementById('collect-chip').click());
+    await until(() => !!document.querySelector('.collect-del'));
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/panel.png' });
+    await p.locator('.collect-del').first().click(); await p.waitForTimeout(400);
+    await p.locator('.collect-panel .search-close').click();
+    await box.click(); await noTab('after the last verse was removed');
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Collecting a verse:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
-  console.log('ok: + Collect is on every verse, and the gold tab puts the verse at the cursor in a Word study note; every writing box is known to it');
+  console.log('ok: + Collect is on every verse, and the gold tab puts the verse at the cursor in a Word study note; every writing box is known to it; with nothing collected it never shows');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -1,3 +1,7 @@
+## New in 8.49.7 — The gold tab shows only when you have collected a verse
+
+- **No more “Insert verse” tab with nothing to insert.** The tab on the right edge appears when you tap **+ Collect** on a verse, and goes when the list is empty.
+
 ## New in 8.49.6 — Every quotation keeps its fix until it has a verse
 
 - **A quotation without a verse stays on the list until you give it one.** Naming the verse of the next quotation used to make the first one's fix disappear. Only two quotations joined by “and”, “or” or a comma still share one verse.

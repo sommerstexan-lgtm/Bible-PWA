@@ -153,6 +153,11 @@ row shows ✓ only while the writing is still those words and nothing at all is 
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
 
+## The gold tab (Collected verses)
+
+The gold tab (`refreshCollectChip`) shows only while verses are collected: never for an empty list, whatever box the cursor is in.
+Guarded by checks/collect-browser.js (4), which puts the cursor in every kind of writing box with nothing collected.
+
 ## The guide
 
 guide.js is the window, guide-pages.js the words, guide/*.webp the pictures (Psalm 1 with a study made up for it: never the
