@@ -1,3 +1,7 @@
+## New in 8.51.2 — Restoring puts back your notes on key words
+
+- **Restore from a backup** left out a key word's note when the word was already on the device. If the backup's words were saved later, their notes are now put in, as with outlines. Newer notes on the device are still never replaced.
+
 ## New in 8.51.1 — A quotation keeps its fix, whatever verse was written before it
 
 - **The fix no longer comes and goes as you close a quotation.** A verse named earlier for something else, like “(v2) forth (H5186 …)”, was taken for the verse of the next quotation, so its fix disappeared. A verse ahead of a quotation counts only in the same sentence, and one in brackets only right before it.

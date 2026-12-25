@@ -167,6 +167,12 @@ topic you would call something else), thoughts the KJV words otherwise are in `W
 A new group of words in `ALIKE` is words only, never a doctrine.
 Guarded by checks/find-verses-browser.js, which also scrolls every kind of window and fails when anything shows above its title.
 
+## Restore
+
+`importAllData` puts in only what is in the file, so a small file with a few chapters is a safe way to send the owner finished work (he asked for
+that instead of tapping corrections in chapter by chapter). Outlines and key words saved later than the device's win; newer ones on the device
+stay. Guarded by checks/restore-browser.js.
+
 ## The guide
 
 guide.js is the window, guide-pages.js the words, guide/*.webp the pictures (Psalm 1 with a study made up for it: never the

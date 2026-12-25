@@ -910,10 +910,17 @@ export async function importAllData(data, { replace = true } = {}) {
   if (Array.isArray(data.keyWords)) {
     for (const rec of data.keyWords) {
       if (!rec || !rec.key || !Array.isArray(rec.items)) continue;
-      const local = await getKeyWords(rec.key);
+      let local = await getKeyWords(rec.key);
       // v7.58.0: word-study entries (kind 'ws') are merged by id, so the same word kept for two
       // different pairs stays two entries; older key words by their text, as before.
       const sameKey = (k) => (k && k.kind === 'ws' ? 'ws:' + k.id : 'kw:' + String((k && k.text) || '').toLowerCase());
+      // v8.51.2: saved later than the words on this device, the backup's notes on them are the ones to keep (as with outlines);
+      // before, a word already here kept its old note and the restored one was left out without a word.
+      const mine = (await getAllKeyWords()).find((r) => r && r.key === rec.key);
+      if (mine && String(rec.savedAt || '') > String(mine.savedAt || '')) {
+        const theirs = new Map(rec.items.filter((k) => k && k.id && k.text).map((k) => [sameKey(k), k]));
+        local = local.map((k) => theirs.get(sameKey(k)) || k);
+      }
       const have = new Set(local.map(sameKey));
       const merged = local.concat(rec.items.filter((k) => k && k.text && !have.has(sameKey(k))));
       await setKeyWords(rec.key, merged);
