@@ -7658,3 +7658,10 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .daily-text .daily-v sup { color: var(--accent, #4fc3f7); font-weight: 700; }
 .daily-text .daily-now { border-left-color: #f4c430; background: rgba(244,196,48,0.17); }
 .daily-tip { margin-top: 1.4rem; color: var(--text-dim); }
+/* v8.53.2: a middling width, or the page zoomed in: Chapter study's buttons take a second row rather than cut off their counts. */
+@media (min-width: 761px) and (max-width: 1300px) {
+  .sd { flex-wrap: wrap; }
+  .study-steps .sd .sd-shape, .study-steps .sd .sd-ws, .study-steps .sd .sd-tp, .study-steps .sd .sd-wrap, .study-steps .sd .sd-fix, .study-steps .sd .sd-stw, .study-steps .sd #cs-check-btn { flex: 1 1 158px; }
+}
+/* The window is no wider on a big screen, so its icons took the room of the counts there. */
+.sd-shape .sd-ico, .sd-ws .sd-ico, .sd-tp .sd-ico, .sd-stw .sd-ico, #cs-check-btn .sd-ico { display: none; }

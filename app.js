@@ -33,6 +33,7 @@ import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { backPill } from './back-pill.js';
 import { openDaily } from './daily-listen.js';
+import { pairToWrite, shapeSub, wordsSub } from './study-counts.js';
 import { cover } from './busy-cover.js';
 import * as welcome from './welcome.js';
 import { openGuide } from './guide.js';
@@ -46,7 +47,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.53.1';
+const APP_VERSION = '8.53.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2106,7 +2107,7 @@ function sbSuggestions() {
     else {
       // v8.35.0: from what you have written: the next pair to finish, then the teaching point.
       const pr = sbProgress();
-      const next = pr && pr.units.find((u) => u.done < u.total);
+      const next = pr && pairToWrite(pr.units);
       const pairs = pr ? pr.units.filter((u) => u.pair) : [];
       const pDone = pairs.filter((u) => u.done === u.total).length;
       if (pr && next) {
@@ -10693,8 +10694,9 @@ async function openShapeFromChapterStudy(overlay) {
       const us = studyStepUnits(sx).filter((u) => u.groupIdx >= 0);
       const ws = us.map((u) => studyUnitWriting(sx, u));
       const hereI = us.findIndex((u) => u.els.some((e) => e.label === label));
-      const nextI = ws.findIndex((w) => w.done < w.total);
-      const hereDone = hereI < 0 || ws[hereI].done === ws[hereI].total;
+      const nextI = ws.indexOf(pairToWrite(ws, label)); // the pair the Shape button names
+      // done, or only where your verse happens to be and nothing written there: the pair the button names (a letter you tapped is kept)
+      const hereDone = hereI < 0 || ws[hereI].done === ws[hereI].total || (!on && !ws[hereI].done);
       if (nextI >= 0 && nextI !== hereI && hereDone && !part) { label = us[nextI].els[0].label; toNext = ws[nextI].name; }
     }
   } catch (_) {}
@@ -32106,31 +32108,25 @@ function renderStudySteps(overlay) {
     const hasStructure = (overlay._csStructCount || 0) > 0;
     const all = [];
     (m.groups || []).forEach((g) => (g.items || []).forEach((it) => { all.push(it); (it.subs || []).forEach((x) => all.push(x)); }));
-    const tally = (test) => { const xs = all.filter((it) => !it.optional && !/^step:/.test(String(it.id || '')) && test(String(it.id || ''))); return { done: xs.filter((it) => it.done).length, total: xs.length }; };
-    const isWords = (id) => /^words:|^step:words:/.test(id) || id === 'wsg' || id === 'sort' || id === 'lean-words';
     // v8.23.0: Guided is gone. The row: Shape · Word study · Teaching point · Check · Wrap up (· 📝 Fixes
     // when a fixes list has come in), then Study time apart. No step counter, no "next" glow.
-    const sub = (t, word) => (t.total ? (t.done === t.total ? '✓ ' + t.total + ' of ' + t.total + ' done' : t.done + ' of ' + t.total + ' ' + word) : '');
     const sx = liveStructDraft() || overlay._csStruct;
     const pt = sx ? String(tpData(sx).point || '').trim() : '';
     const ic = (k) => '<span class="sd-ico" aria-hidden="true">' + SD_ICON[k] + '</span>';
     const tile = (k, id, lab, subTxt, title) => '<button type="button" class="sd-tile sd-' + k + '" id="' + id + '" title="' + attrEsc(title) + '">' + ic(k) +
       '<span class="sd-txt"><span class="sd-lab">' + escapeHtml(lab) + '</span><span class="sd-sub">' + escapeHtml(subTxt) + '</span></span></button>';
-    const wsT = tally(isWords);
-    const sides = all.filter((it) => /^side:/.test(String(it.id || '')));
     // v8.35.1: the tile counts what Shape's "Your writing here" counts: each pair's boxes (both Main
     // points and In one sentence), pair by pair, and names the next pair to write.
     const wUnits = sx ? studyStepUnits(sx).filter((u) => u.groupIdx >= 0).map((u) => studyUnitWriting(sx, u)) : [];
     const wDone = wUnits.filter((w) => w.total && w.done === w.total);
-    const wNext = wUnits.find((w) => w.done < w.total);
-    const shSub = !wUnits.length ? 'Pairs side by side'
-      : !wNext ? '✓ all ' + wUnits.length + ' pairs written'
-      : wDone.length + ' of ' + wUnits.length + ' · next ' + wNext.name; // short, so it is not cut off
+    const onS = overlay.querySelector('#cs-section-bar .cs-sect.cs-sect-on'), wHere = onS && onS.dataset.label ? onS.dataset.label.split('/')[0].trim().replace(/\.\d+$/, '') : '';
+    const wNext = pairToWrite(wUnits, wHere);
+    const shSub = shapeSub(wUnits, wHere);
     const shTitle = wDone.length + ' of ' + wUnits.length + ' pairs written. Tap to open Shape on ' + (wNext ? 'the next pair to write, ' + wNext.name : 'your place') + '.\nEach pair: both Main points and In one sentence\n' + wUnits.map((w) => (w.done === w.total ? '✓ ' : '○ ') + w.name + ' — ' + w.done + ' of ' + w.total + ' written').join('\n');
     const nFix = studyHasFixes();
     let html = '<div class="sd">' +
       (hasStructure ? tile('shape', 'cs-shape-btn', 'Shape', shSub, 'See a section beside its partner, with shared and repeated words' + (shTitle ? '\n' + shTitle : '')) : '') +
-      tile('ws', 'cs-ws-btn', 'Word study', sub(wsT, 'done') || 'Your words, kept and noted', 'Your word study for this chapter: shared words, finding key words, your notes') +
+      tile('ws', 'cs-ws-btn', 'Word study', overlay._wsSub && overlay._wsSub.key === chapterStudyUserKey() ? overlay._wsSub.t : 'Your words, kept and noted', 'Your word study for this chapter: shared words, finding key words, your notes') +
       tile('stw', 'cs-stw-btn', 'Still to write', 'What is not written yet', 'Everything not written yet (word notes, Main points, In one sentence, the teaching point), most important first; Go takes you to its box') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
       // v8.45.0: Check, the last thing before the General Note.
@@ -32156,7 +32152,14 @@ function renderStudySteps(overlay) {
     const csShape = box.querySelector('#cs-shape-btn');
     if (csShape) csShape.onclick = () => openShapeFromChapterStudy(overlay);
     const csWs = box.querySelector('#cs-ws-btn');
-    if (csWs) csWs.onclick = () => openWordStudyGuide(overlay);
+    if (csWs) {
+      csWs.onclick = () => openWordStudyGuide(overlay);
+      wsgContext(overlay).then((c) => { // the words, as Word study counts them at its top
+        if (!c || overlay._gdcTok !== tok || c.key !== chapterStudyUserKey()) return;
+        overlay._wsSub = { key: c.key, t: wordsSub(wsgModel(c)) };
+        csWs.querySelector('.sd-sub').textContent = overlay._wsSub.t;
+      }).catch(() => {});
+    }
     // v8.31.0: Still to write, with its count.
     const csStw = box.querySelector('#cs-stw-btn');
     if (csStw) {

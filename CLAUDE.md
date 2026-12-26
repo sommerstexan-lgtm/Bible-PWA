@@ -166,6 +166,12 @@ row shows ✓ only while the writing is still those words and nothing at all is 
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
 
+## Numbers on buttons
+
+A button that shows a count must show the one its own screen shows when it opens, taken from the same function (study-counts.js), and name
+what it counts: "0 of 3" pairs beside Shape's "2 of 3" boxes looked to the owner like lost work. Work done never shows as "0 of".
+A new count on a button must be added to checks/tile-counts-browser.js, which opens every screen after every box written and compares.
+
 ## The gold tab (Collected verses)
 
 The gold tab (`refreshCollectChip`) shows only while verses are collected: never for an empty list, whatever box the cursor is in.

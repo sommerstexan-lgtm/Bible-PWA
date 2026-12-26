@@ -1,3 +1,8 @@
+## New in 8.53.2 — The buttons in Chapter study count what their screens count
+
+- **Shape** said “0 of 3” (finished pairs) while Shape itself said “2 of 3” (the boxes of A / A′). The button now names the pair and its boxes: “A / A′ · 2 of 3”, then “1 of 3 pairs done”.
+- **Word study** counted a step of a checklist. It now counts your words, as Word study does at its top: “5 of 8 words”.
+
 ## New in 8.53.1 — Structure order in Daily listening
 
 - **Order: Structure / Text** in ☀ Daily, as on the narrator bar: a whole chapter that has an outline is read section by section (the center last) or straight through. The words on the screen are laid out in the order they are read, under their sections, and it can be changed while it reads.

@@ -29,6 +29,7 @@ run node checks/restore-browser.js
 run node checks/check-writing-browser.js
 run node checks/whole-note-browser.js
 run node checks/check-mark-browser.js
+run node checks/tile-counts-browser.js
 run node checks/corrections-browser.js
 run node checks/first-visit-browser.js
 run node checks/guide-browser.js
