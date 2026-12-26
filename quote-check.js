@@ -228,9 +228,12 @@ export function unsupported(text, { verses = [], nums = null, chapter = 0, ref =
   let sec = null;
   const out = [];
   let base = 0;
+  let head = false; // v8.53.4: "Matthew 6:18" on a line by itself: the next line is that verse, written out
   t.split('\n').forEach((line) => {
-    const at0 = base;
+    const at0 = base, under = head;
     base += line.length + 1;
+    if (line.trim()) head = /^\s*[(“"]?(?:[1-3] )?[A-Z][A-Za-z]+(?: [A-Za-z]+){0,2} \d+:\d+(?:\s?[–,-]\s?\d+)*[)”":.]*(?: \(?KJV\)?)?\s*$/.test(line);
+    if (under && line.trim() && !head) return;
     if (!sec || /^## /.test(line)) secs.push(sec = { quoted: false, found: [] });
     if (quoteMarks(line).pairs.some(([a, b]) => tokens(line.slice(a, b)).length >= 3)) sec.quoted = true;
     if (NO_PROOF.test(line) || (doc && /^\s*•/.test(line))) return;

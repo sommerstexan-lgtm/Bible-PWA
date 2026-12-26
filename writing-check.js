@@ -66,6 +66,8 @@ export function writingCheck(text, opts) {
     if (/^(that|had)$/i.test(mm[1])) continue;
     add(mm.index, mm.index + mm[0].length, mm[1], 'Word twice');
   }
+  // v8.53.4: the same verse named twice in a row: (Ezra 8:36) (Ezra 8:36).
+  for (mm of t.matchAll(/(\((?:[1-3] )?[A-Z][A-Za-z ]*\d+:[\d, –-]+[a-d]?\))(?:[ \t]*\1)+/g)) add(mm.index, mm.index + mm[0].length, mm[1], 'The same verse named twice');
   // i on its own is I.
   for (mm of t.matchAll(/(?<![A-Za-z0-9’'.])i(?=[\s’',.!?;:]|$)/g)) add(mm.index, mm.index + 1, 'I', 'Capital I');
   // A sentence starts with a capital (not after v. vv. ch. e.g. i.e. cf. etc.).

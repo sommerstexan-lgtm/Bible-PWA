@@ -1,3 +1,11 @@
+## New in 8.53.4 — Check your writing: clearer about what is really wrong
+
+- A quotation that is one word off is told so: which word, and what the KJV has, with **Use the KJV’s words**.
+- Your own words in quotation marks beside a verse: **My own words: take the marks off**.
+- The same verse named twice in a row, (Ezra 8:36) (Ezra 8:36), is found, with a fix.
+- No longer called wrong: names of the Bible dictionaries (Babylonia, Phoenicia), and a verse written out under its reference.
+- What you settled with “It is right” stays settled, also when a warning is worded better.
+
 ## New in 8.53.3 — Check your writing stops calling right quotations wrong
 
 - Quotations one after another, each with its verse (“…” (Ezra 8:35) “…” (Ezra 8:36)): the second was read against the verse of the first and called wrong. Each is now read against its own.

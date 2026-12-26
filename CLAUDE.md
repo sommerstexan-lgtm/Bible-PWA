@@ -148,6 +148,9 @@ checks/writing-check.mjs (part 5) and checks/check-mark-browser.js (2).
 With a verse on both sides of a quotation, `beside` (ref-check.js) takes the one after it, unless the sentence begins verse first. The owner writes
 "A" (Ezra 8:35) "B" (Ezra 8:36): it read B against 8:35. writing-check.mjs (part 6) tries hundreds, right and wrong. A verse quoted in two boxes is no copy (`ownWords`).
 
+"It is right" is saved under the words of the warning (`rcRightKey`): when you reword one, give it `of`, the old words, or everything the owner settled comes back.
+Too many false alarms made him settle a real typo: every false alarm costs a true one.
+
 ## Before the public
 
 A false alarm is a bug: run the writing checks over whole real studies before changing their rules, and add the case to

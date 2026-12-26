@@ -143,6 +143,8 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     const doc = '## How Ezra 4 was studied\nEzra 4 was first listened to and read through several times. Then it was divided.\n\nThe shape of Ezra 4: A B C X C′ B′ A′. The sections lead in to the center, X, and back out.\n\n## A\n' + own + '\n' + own + '\n\n## B\n' + own + '\n"the people of the land weakened the hands" (Ezra 4:4).\n\n## Key words\n• land (Ezra 4:4) — ' + own;
     const u = unsupported(doc, at(4));
     if (u.length !== 1 || doc.slice(0, u[0].start).split('## ').length !== 3) { bad++; console.log('QUOTES: a document is asked once in a section with nothing quoted: ' + JSON.stringify(u)); }
+    const out4 = 'Matthew 6:18\nThat thou appear not unto men to fast, but unto thy Father which is in secret: and thy Father shall reward thee openly.\n\nEsther 4:3\nAnd in every province there was great mourning among the Jews, and fasting, and weeping, and wailing.';
+    if (unsupported(out4, at(4)).length) { bad++; console.log('QUOTES: a verse written out under its reference is asked for scripture'); }
     if (unsupported(own, at(4)).length !== 1) { bad++; console.log('QUOTES, MISSED: a box with nothing quoted'); }
     if (unsupported('Still open — When will the people of the land leave them alone to build this house?', at(4)).length) { bad++; console.log('QUOTES, FALSE ALARM: a question left open'); }
   }
@@ -285,6 +287,18 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   const x = (await rc.checkText(num, c7)).issues;
   if (x.length !== 1 || !/verse number/.test(x[0].msg) || rc.applyFix(num, x[0].fixes[0]) !== num.replace('2 Unto', 'Unto')) say('a verse number inside a quotation: ' + JSON.stringify(x));
   if ((await rc.checkText('“workmen” (Ezra 3:9) is a Hebrew word, `asah (H6213), “to do”.', Object.assign({}, ctx, { chapter: 3 }))).issues.some((i) => i.severity === 'error')) say('a Hebrew word’s meaning read as a quotation');
+  // v8.53.4 (examples made up): a name of the dictionaries, a verse written out under its reference, the same verse named three times, your own words in marks
+  const c8b = (tx) => rc.checkAll(tx, Object.assign({}, c8, { english: new Set(fs.readFileSync(path.join(dir, 'english-words.txt'), 'utf8').split('\n').filter(Boolean)), ok: new Set() })).then((r) => r.issues);
+  if ((await c8b('The road ran through Babylonia and north.')).length) say('Babylonia called no name');
+  if (!(await c8b('It was read to Nebuchadnezer that day.')).some((i) => i.kind === 'name')) say('a misspelled name is no longer found');
+  const three = 'They "delivered the king\'s commissions unto the king\'s lieutenants" (Ezra 8:36) (Ezra 8:36) (Ezra 8:36), and went.', t3 = (await c8b(three)).filter((i) => /named twice/.test(i.msg));
+  if (t3.length !== 1 || rc.applyFix(three, t3[0].fixes[0]) !== three.replace(' (Ezra 8:36) (Ezra 8:36)', '')) say('the same verse named three times: ' + JSON.stringify(t3));
+  const vto = 'They left "Thenn we departed from the river of Ahava," (Ezra 8:31).', v1 = (await c8b(vto)).filter((i) => i.kind === 'quote');
+  if (v1.length !== 1 || !/“Thenn” is “Then”/.test(v1[0].msg) || rc.applyFix(vto, v1[0].fixes[0]) !== vto.replace('Thenn', 'Then')) say('one word off: ' + JSON.stringify(v1));
+  // "It is right", said before v8.53.4, is kept: the key the answer was saved under
+  if (v1[0].of !== '“Thenn we departed from the river of…” is not in Ezra 8:31. These words are not in the KJV as written: check the quote.') say('a warning settled before comes back: ' + v1[0].of);
+  const mine = 'The rulers "were glad to see them come home at last." (Ezra 8:36)', m1 = (await c8b(mine)).filter((i) => i.kind === 'quote');
+  if (m1.length !== 1 || !/take the marks off/.test(m1[0].fixes[0].label) || rc.applyFix(mine, m1[0].fixes[0]).includes('"')) say('your own words in quotation marks: ' + JSON.stringify(m1));
   if (rc.ownWords('"In the first year of Cyrus the king" (Ezra 6:3).') > 4 || rc.ownWords('God moved the king to help his people build "the house" (Ezra 6:3).') < 5) say('your own words miscounted');
 }
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }

@@ -193,6 +193,24 @@ export function quotesIn(text, from, to) {
   return out;
 }
 
+/** v8.53.4: a quotation that is the verse but for a word: "Thenn we departed" → { was: 'Thenn', is: 'Then', text: the KJV's words }, or null. */
+export function wordOff(quote, texts) {
+  const tk = (s) => [...String(s).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)*/g)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), raw: m[0], a: m.index, b: m.index + m[0].length }));
+  const q = tk(quote);
+  if (q.length < 4) return null;
+  const most = q.length >= 9 ? 2 : 1;
+  let best = null;
+  for (const tx of texts) {
+    const v = tk(tx);
+    for (let k = 0; k + q.length <= v.length; k++) {
+      const off = [];
+      for (let i = 0; i < q.length && off.length <= most; i++) if (q[i].w !== v[k + i].w) off.push(i);
+      if (off.length && off.length <= most && (!best || off.length < best.n)) best = { n: off.length, was: q[off[0]].raw, is: v[k + off[0]].raw, text: tx.slice(v[k].a, v[k + q.length - 1].b) + String(quote).slice(q[q.length - 1].b) };
+    }
+  }
+  return best;
+}
+
 /** How many words of a sentence are your own: not in a quotation, not a verse's name. The same verse quoted in two boxes is no copy (v8.53.3). */
 export function ownWords(s) {
   return (String(s || '').replace(/["“][^"“”\n]*["”]?/g, ' ').replace(/(?:[1-3] )?(?:[A-Z][a-z]+\.? )?\(?\d+:\d+[\d:, –-]*[a-d]?\)?/g, ' ').match(/[A-Za-z][A-Za-z'’]*/g) || []).length;
@@ -331,9 +349,18 @@ export async function checkText(text, ctx) {
       const own = besideAfter(t.slice(q.end, r.start)) && r.start >= q.end;
       const taken = !own && quotesIn(t, sn.start, sn.end).some((x) => x.start !== q.start && r.start >= x.end && besideAfter(t.slice(x.end, r.start)));
       const add = taken || against.length > 1;
-      issues.push({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r), at: q.start, keys, find: q.parts, named: [...new Set(against.flatMap((x) => x.keys))], span: add ? [q.start, q.end] : null,
-        msg: '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote.'),
-        fixes: !add ? fixesFor(r, keys) : keys.slice(0, 4).map((k) => ({ label: 'Add ' + vref(k) + ' after it', start: q.end, end: q.end, raw: '', with: ' (' + vref(k) + ')', key: k })) });
+      // `of`: what "It is right" was said of before v8.53.4: a warning settled then stays settled, however it is worded now.
+      const was = '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote.');
+      const off = keys.length ? null : wordOff(q.text, vs.filter((x) => against.some((y) => inRef(y, x.k))).map((x) => x.tx));
+      if (off) {
+        const raw = t.slice(q.start, q.end);
+        issues.push({ kind: 'quote', severity: 'error', of: was, refIdx: refs.indexOf(r), at: q.start, keys: [], find: [], named: [...new Set(against.flatMap((x) => x.keys))], span: [q.start, q.end],
+          msg: 'One word of this quotation is not as the KJV has it: “' + off.was + '” is “' + off.is + '” in ' + r.label + '.', fixes: [{ label: 'Use the KJV’s words', start: q.start, end: q.end, raw, with: raw[0] + off.text + raw.slice(-1) }] });
+        continue;
+      }
+      issues.push({ kind: 'quote', severity: 'error', of: was, refIdx: refs.indexOf(r), at: q.start, keys, find: q.parts, named: [...new Set(against.flatMap((x) => x.keys))], span: add ? [q.start, q.end] : null,
+        msg: '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote. If they are your own words, take the quotation marks off.'),
+        fixes: !keys.length ? [{ label: 'My own words: take the marks off', start: q.start, end: q.end, raw: t.slice(q.start, q.end), with: t.slice(q.start + 1, q.end - 1) }] : !add ? fixesFor(r, keys) : keys.slice(0, 4).map((k) => ({ label: 'Add ' + vref(k) + ' after it', start: q.end, end: q.end, raw: '', with: ' (' + vref(k) + ')', key: k })) });
     }
     // A number written right beside a verse (5,400 (Ezra 1:11)), as the KJV writes it in words
     if (typeof ctx.numberHits === 'function') {
@@ -495,6 +522,10 @@ const SUFFIX_FORM = /(ian|ians|ite|ites|ish|ic|an|ans|ese|ism)$/;
  * or a letter or two from one (Nebuchadnezer → Nebuchadnezzar).
  * index: kjvWordIndex(...). ok: words you said are fine. Returns [{ start, end, from, to: [names], msg }].
  */
+// v8.53.4: names every Bible dictionary uses that the KJV itself does not (Babylonia): right as they are.
+const KNOWN = new Set(('babylonia phoenicia septuagint syriac mishna mishnah talmud targum masoretic thebes susa shephelah chaldee anakim asherah harran colossae ' +
+  'simeonite simeonites kohathite nazirite nazirites arimathea stoics philo josephus hallel hillel shechinah shekinah cushites clopas kinnereth akabah aqaba amarna anatolia ' +
+  'canaanites tigris damascene elephantine persepolis achaemenid seleucid ptolemy hellenistic maccabees maccabean sadducee transjordan levant tiglath').split(' '));
 export function nameSlips(text, index, ok, bookNames, english) {
   const t = String(text || '');
   if (!index || !index.words || !index.words.size) return [];
@@ -505,7 +536,7 @@ export function nameSlips(text, index, ok, bookNames, english) {
   const seen = new Set();
   for (const m of t.matchAll(/(?<![A-Za-z'’])([A-Z][a-z]{3,})(?:['’]s)?(?![A-Za-z])/g)) {
     const w = m[1], k = w.toLowerCase();
-    if (seen.has(k) || index.words.has(k) || (ok && ok.has(k)) || (english && english.has(k))) continue;
+    if (seen.has(k) || KNOWN.has(k) || index.words.has(k) || (ok && ok.has(k)) || (english && english.has(k))) continue;
     if (quoted.some(([s, e]) => m.index >= s && m.index < e)) continue;
     // the first word of a sentence, a line, or after "—", "•" or ":" has a capital anyway
     // (a long name is still checked there: Nebuchadnezer is no English word)
