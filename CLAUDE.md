@@ -118,6 +118,12 @@ open, or when you are already there (`bp.atTop`, `navTidy`); a step keeps the bo
 Make every one with `backPill` (back-pill.js), never by hand: it has the way back and a ✕ (the owner asked: "when I don't plan to return").
 ✕ only removes the button. They stand above the narrator bar (`body.narr-on`). Guarded by checks/back-pill-browser.js.
 
+## ☀ Daily listening
+
+daily-listen.js: the owner's morning readings (`kjv-daily-listen`, in every backup), opened from the clock row, verse Tools and the sidebar. It shows
+the words in its own window, so the reader's chapter, Back steps and study clock never move. Its verses are numbered as the narrator's units
+(`data-u` = `seg.unit`), so it reads in text order (`textOrder`), whatever the Order setting. Guarded by checks/daily-browser.js.
+
 ## The whole document
 
 whole-note.js is the one-page editor for a chapter's General Note, opened from Wrap up (`openWholeDocument`).

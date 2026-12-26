@@ -32,6 +32,7 @@ import { openFindVerses } from './find-verses-view.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { backPill } from './back-pill.js';
+import { openDaily } from './daily-listen.js';
 import { cover } from './busy-cover.js';
 import * as welcome from './welcome.js';
 import { openGuide } from './guide.js';
@@ -45,7 +46,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.52.0';
+const APP_VERSION = '8.53.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1530,6 +1531,7 @@ const SHELL_ACTIONS = {
   },
   'listen': () => narrListenHere(),
   'listen-to': () => openListenTo(),
+  'daily': () => openDailyListening(),
   'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
   'cs-narrator': () => openChapterStudyNarrator(),
   'narr-settings': () => openNarratorSettings(),
@@ -1890,6 +1892,7 @@ const SB_GROUPS = [
     { a: 'cs-search', l: 'Chapter study search', t: 'Search your Chapter study notes and summaries', k: 'search chapter study notes summaries answers find' }
   ] },
   { id: 'listen', label: 'Listen', tools: [
+    { a: 'daily', l: '☀ Daily listening', t: 'The chapters and verses you like to hear each day, in one tap', k: 'daily morning wake up devotion routine favorites playlist my list readings listen every day hear play' },
     { a: 'listen', l: '▶ Listen to this chapter', t: 'Read this chapter aloud', k: 'listen read aloud audio speak voice narrator hear play chapter' },
     { a: 'listen-book', l: '▶ This book', t: 'Read the whole book aloud', k: 'listen read aloud audio book narrator hear play' },
     { a: 'listen-to', l: '▶ Listen to…', t: 'Type books, chapters or verses to hear', k: 'listen choose passages verses audio hear play' },
@@ -2600,7 +2603,7 @@ function installTimeBar() {
   const act = (k, cls) => '<button type="button" class="tb-act ' + (cls || '') + '" data-tb="' + k + '"><span class="tb-sym" aria-hidden="true"></span><span class="tb-txt"></span></button>';
   // v8.37.1: the sidebar icon beside the clock: set stacked windows aside / bring them back.
   bar.innerHTML = '<span class="tb-left"><span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
-    '<button type="button" class="tb-sb" id="tb-sb" hidden aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="5" width="6" height="14" rx="1" fill="currentColor" opacity="0.85"/></svg><span class="tb-sb-txt"></span></button></span>' +
+    '<button type="button" class="tb-sb" id="tb-sb" hidden aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="5" width="6" height="14" rx="1" fill="currentColor" opacity="0.85"/></svg><span class="tb-sb-txt"></span></button><button type="button" class="tb-daily" data-tb="daily" title="Daily listening: the chapters and verses you hear each day" aria-label="Daily listening">☀<span class="tb-daily-t"> Daily</span></button></span>' +
     group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
     group('timer', 'Timer', act('timer-go', 'tb-go') + act('timer-stop', 'tb-stop')) +
     group('alarm', 'Alarm', '') +
@@ -2657,6 +2660,7 @@ function timeBarPaintFs() {
 }
 async function timeBarDo(what, btn) {
   if (what === 'close') return timeBarClose();
+  if (what === 'daily') { timeBarClose(); runShellAction('daily'); return; }
   if (what === 'fullscreen') { timeBarClose(); await toggleFullscreen(); timeBarPaintFs(); return; }
   if (what === 'study-go') { timeBarClose(); await sbStudyToggle(); }
   else if (what === 'study-stop') { timeBarClose(); await sbStudyEnd(); }
@@ -12658,6 +12662,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
           <select class="nav-verse-select" aria-label="Select verse">${verseOptionsHtml}</select>
         </div>
         ${listenGroupHtml(key, v.number, sects)}
+        <button type="button" data-act="daily" data-key="${key}" title="Add this verse, or verses from here, to what you hear each day">☀ + Daily</button>
         <button type="button" data-act="analyze" data-key="${key}">Analyze</button>
         <button type="button" data-act="anchor" data-key="${key}">Set Anchor</button>
         <button type="button" data-act="color" data-key="${key}">Color</button>
@@ -12919,6 +12924,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     else if (act === 'analyze') openAnalyze(key);
     else if (act === 'listen-verse') narrListenVerse(key, false);
     else if (act === 'listen-from') narrListenVerse(key, true);
+    else if (act === 'daily') { const k = bible.parseKey(key); openDailyListening({ book: k.bookId, chapter: Number(k.chapter), verse: Number(k.verse) }); }
     else if (act === 'listen-section') narrListenSection(key, Number(btn.dataset.sectIdx), btn.dataset.sectLabel || '');
     else if (act === 'anchor') setAnchorFromVerse(key);
     else if (act === 'color') openColorSession(key);
@@ -33281,7 +33287,7 @@ async function narrStart(req, how) {
   req.notes = [];
   let segs = [];
   if (req.kind === 'pieces') {
-    const useStructure = narrGet('order') === 'structure';
+    const useStructure = !req.textOrder && narrGet('order') === 'structure'; // ☀ Daily follows the words on its screen
     let unit = 0;
     req.structureCapable = false;
     for (const p of req.pieces) {
@@ -33292,7 +33298,8 @@ async function narrStart(req, how) {
       if (r.fromSaved) req.usedSaved = true;
       req.notes = req.notes.concat(r.notes);
     }
-    if (!req.structureCapable) {
+    if (req.textOrder) req.structureCapable = false;
+    else if (!req.structureCapable) {
       // The Order switch shows only when a whole chapter in this request has a structure.
       for (const p of req.pieces) {
         const chObj = narrChapterObj(p.bookId, p.c);
@@ -33300,7 +33307,7 @@ async function narrStart(req, how) {
       }
     }
     const lastP = req.pieces[req.pieces.length - 1];
-    req.continueTo = lastP ? narrNextAfter(lastP) : null;
+    req.continueTo = lastP && !req.daily ? narrNextAfter(lastP) : null;
     if (req.missing && req.missing.length) req.notes.unshift('Not loaded, so skipped: ' + req.missing.join(', ') + '.');
   } else if (req.kind === 'say') {
     // v8.7.1: exactly the words given (a word hit's line in Guided).
@@ -33353,6 +33360,7 @@ async function narrStart(req, how) {
     return;
   }
   let startIdx = 0;
+  if (how.startUnit) startIdx = Math.max(0, segs.findIndex((s) => s.unit === how.startUnit));
   if (how.resumeKey) {
     const i = segs.findIndex((s) => s.verseKey === how.resumeKey);
     if (i >= 0) {
@@ -34738,7 +34746,7 @@ function narrUnmark() {
 }
 function narrMark(seg, scroll) {
   narrUnmark();
-  if (!seg) return;
+  if (!seg || (narrReq && narrReq.daily)) return; // ☀ Daily lights its own words: the page you study stays where it is
   if (seg.verseKey) {
     let el = document.getElementById('v-' + seg.verseKey.replace(/\./g, '-'));
     // v7.44.0: a verse being read is never hidden; the page moves to its section.
@@ -35220,6 +35228,16 @@ function narrSetupPronounce(overlay) {
   render();
 }
 
+// ☀ Daily (v8.53.0, daily-listen.js): your list of readings, read to you with the words on the screen.
+function openDailyListening(at) {
+  return openDaily({
+    esc: attrEsc, showOverlay, closeOverlay, narr, parseRefs: subj.parseRefs, formatRange: subj.formatRange, bookName: narrBookName,
+    pieces: narrPiecesFromRanges, rate: () => parseFloat(narrGet('rate')) || 1, request: () => narrReq,
+    verses: (p) => { const c = narrChapterObj(p.bookId, p.c); return ((c && c.verses) || []).filter((v) => Number(v.number) >= p.from && Number(v.number) <= p.to); },
+    here: () => (currentBookId ? { book: currentBookId, chapter: Number(currentChapter) } : null),
+    play: (req, unit) => narrStart(req, { startUnit: unit })
+  }, at);
+}
 // ----- "Listen to…": type any references -----
 function openListenTo() {
   const here = currentBookId && currentChapter ? narrBookName(currentBookId) + ' ' + currentChapter : '';

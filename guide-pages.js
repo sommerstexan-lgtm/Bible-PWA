@@ -88,6 +88,15 @@ export const PAGES = [
     ],
     tips: ['Is the bar in the way? Tap **▼ Hide**. It goes on reading, and **▲ Narrator** beside the clock brings the bar back.', '**▶ This book** in the sidebar reads the whole book.', 'If a name is said wrong, open **⚙ → Pronunciation**, type the name, and give it a better spelling.', 'If the voice stops and starts, choose a plain **Natural** voice instead of **Natural HD**.', 'Your own notes can be read in a second voice, so you always know which words are yours.'], see: ['commentary', 'chains', 'read'] },
 
+  { id: 'daily', group: 'read', icon: '☀', title: 'Hear your daily readings', one: 'The chapters and verses you like to hear each morning, in one tap', k: 'daily morning wake up devotion every day playlist favorites routine my readings list read along follow', act: 'daily', name: 'Daily listening',
+    what: 'Keep a list of the chapters and verses you like to hear each day. One tap reads them to you, one after another, with the words on the screen.', when: 'when you wake up, before you sleep, or any time you want the same passages again.', where: '**☀ Daily** in the clock row at the top, on every screen.',
+    steps: [
+      { t: 'Tap **☀ Daily**. Type a chapter, a verse or some verses, like **Ps 91** or **John 3:16-21 (3)**. To hear only a part of a chapter, choose the verses under it. Then tap **＋ Add**.', img: 'daily-list', act: 'daily', go: 'Open Daily listening' },
+      { t: 'Tap **▶ Listen (1)**. It reads everything that is ticked, in order. Take a tick away **(2)** to leave one out today; it stays in your list. **↑ ↓** change the order, and **✕** takes one off.' },
+      { t: 'Read along. The verse being read is lit up **(1)**, and the page moves with it. Tap any verse to read from there.', img: 'daily-read' }
+    ],
+    tips: ['Reading a verse you want each day? Tap **Tools** under it, then **☀ + Daily**.', 'Your place in your study does not move.', 'You can close the window and it goes on reading. Tap **☀ Daily** to see the words again.', 'Your list goes along in every backup.'], see: ['listen', 'verse-tools', 'backups'] },
+
   { id: 'verse-tools', group: 'read', icon: '🛠', title: 'The buttons on a verse', one: 'Tools, + Collect, and what tapping a word or a number does', k: 'tools verse collect tap number buttons analyze then-now',
     what: 'Each verse has two buttons under it. **Tools** opens everything you can do with that verse. **+ Collect** picks the verse up, to put into a note.',
     steps: [

@@ -1,3 +1,9 @@
+## New in 8.53.0 — Daily listening
+
+- **☀ Daily**, in the clock row on every screen: keep the chapters, verses and ranges you like to hear each day, tick the ones for today, and one tap reads them in order.
+- **The words are on the screen as it reads**: the verse being read is lit up and the page moves with it. Tap a verse to read from there. Your place in your study does not move.
+- **☀ + Daily** under **Tools** on a verse adds it, or a range from it. The list is in every backup, and there is a page on it in the Guide.
+
 ## New in 8.52.0 — Close a floating “Back to …” button
 
 - **✕ on every floating “Back to …” button**, for when you do not plan to go back: back to a General note, to Chapter study after reading, to the screen that sent you to a box, and to Teaching point. It only puts the button away; nothing else closes or changes.

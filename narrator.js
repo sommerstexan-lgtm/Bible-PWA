@@ -435,6 +435,9 @@ export function createNarrator() {
     }
   }
 
+  /** Go to a unit by its number (a verse tapped in ☀ Daily). */
+  E.goUnit = (u) => { const i = E.list.findIndex((s) => s.unit === u); if (i >= 0) jumpTo(i); };
+
   /** ▶▶ next unit (verse, or chain hop). */
   E.next = () => {
     if (!E.list.length) return;
