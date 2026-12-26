@@ -159,6 +159,8 @@ export function sentences(text) {
   while ((m = re.exec(t))) {
     const before = t.slice(Math.max(0, m.index - 4), m.index + 1);
     if (m[0][0] === '.' && /(?:^|[^A-Za-z])(?:vv?|cf|ch|e\.g|i\.e|ver)\.$/i.test(before)) continue;
+    // v8.53.3: "… river of Ahava." (Ezra 8:31): the verse belongs to the quotation it closes, not to a new sentence.
+    if (/["”]/.test(m[0]) && /^\((?:[1-3] )?[A-Z]?[A-Za-z ]*\.? ?\d+:\d+/.test(t.slice(m.index + m[0].length))) continue;
     out.push({ start: s, end: m.index + 1 });
     s = m.index + m[0].length;
   }
@@ -189,6 +191,11 @@ export function quotesIn(text, from, to) {
     if (parts.length) out.push({ start: from + m.index, end: from + m.index + m[0].length, text: m[1], parts, words: parts.join(' ').split(' ').length });
   }
   return out;
+}
+
+/** How many words of a sentence are your own: not in a quotation, not a verse's name. The same verse quoted in two boxes is no copy (v8.53.3). */
+export function ownWords(s) {
+  return (String(s || '').replace(/["“][^"“”\n]*["”]?/g, ' ').replace(/(?:[1-3] )?(?:[A-Z][a-z]+\.? )?\(?\d+:\d+[\d:, –-]*[a-d]?\)?/g, ' ').match(/[A-Za-z][A-Za-z'’]*/g) || []).length;
 }
 
 const NORM_CACHE = new WeakMap(); // the whole KJV, read once for finding words
@@ -266,28 +273,50 @@ export async function checkText(text, ctx) {
     const w = r.form === 'short' && b === r.bookId ? c + ':' + v : vref(k);
     return { label: 'Use ' + vref(k), start: r.start, end: r.end, raw: r.raw, with: w, key: k };
   });
-  const beside = (from, to, list) => list.find((r) => (r.start >= to && besideAfter(t.slice(to, r.start))) || (r.end <= from && besideBefore(t.slice(r.end, from))));
+  // v8.53.3: a verse on both sides, "A" (Ezra 8:35) "B" (Ezra 8:36): the one after B is B's. It took the first of the two, and every
+  // right quotation after the first was called wrong. A sentence that begins with the verse, Ezra 8:35 "A" Ezra 8:36 "B", goes the
+  // other way: the one before. { by: the verse, or: the other, when it may be meant }
+  const beside = (from, to, list, first) => {
+    const after = list.find((r) => r.start >= to && besideAfter(t.slice(to, r.start)));
+    const before = [...list].reverse().find((r) => r.end <= from && besideBefore(t.slice(r.end, from)));
+    if (!after || !before) return { by: after || before };
+    if (first) return { by: before, or: after };
+    const closes = /["”][\s,;:(]{0,4}$/.test(t.slice(Math.max(0, before.start - 6), before.start));
+    return { by: after, or: closes ? null : before };
+  };
+  const verseFirst = (qs, list) => !!qs.length && list.some((r) => r.end <= qs[0].start && besideBefore(t.slice(r.end, qs[0].start)));
   const has = (rs, p) => rs.some((r) => r.texts.some((tx) => (' ' + normWords(tx) + ' ').includes(' ' + p + ' '))) ||
     (' ' + normWords(rs.map((r) => r.texts.join(' ')).join(' ')) + ' ').includes(' ' + p + ' ');
   for (const sn of sentences(t)) {
     const here = refs.filter((r) => r.start >= sn.start && r.start < sn.end && !r.missing);
     if (!here.length) continue;
     // "Quoted words"
-    for (const q of quotesIn(t, sn.start, sn.end)) {
+    const qs = quotesIn(t, sn.start, sn.end), first = verseFirst(qs, here);
+    for (const q of qs) {
       if (inEaston(t, q.start) || /^\s.*\s$/.test(q.text)) continue; // words between two quotations, when a mark is missing before them
       // v8.43.2: a meaning written after a Strong's number (Strong's H1124), “to build”) is a meaning,
       // not words quoted from the verse.
-      if (/Strong['’]s [HG]\d+[a-z]?\),?\s*$/.test(t.slice(Math.max(0, q.start - 40), q.start))) continue;
+      if (/\b[HG]\d{1,4}[a-z]?\),?\s*$/.test(t.slice(Math.max(0, q.start - 40), q.start))) continue;
       if (/\([^()]*\b[HG]\d{1,4}[a-z]?\b[^()]*$/.test(t.slice(Math.max(0, q.start - 60), q.start))) continue; // (H104 'iggerah, “an epistle”)
       // The app's own label for a Hebrew word kept in Word study: “light / day (yowm)”.
       if (/^[^"“”/]+(?: \/ [^"“”/]+)+ \([^()\s]+\)$/.test(q.text) || (/^[a-z' -]+ \([^()\s]+\)$/i.test(q.text) && /(^|\n)•\s*$/.test(t.slice(0, q.start)))) continue;
-      const by = beside(q.start, q.end, here);
+      const { by, or } = beside(q.start, q.end, here, first);
+      if (or && q.parts.every((p) => has([or], p))) continue;
       if (!by && q.words < 2) continue; // "willingly": your emphasis, unless a verse is written right beside it
       const inside = refs.filter((r) => r.start > q.start && r.end < q.end && !r.missing);
       const against = (by ? [by] : here).concat(by ? inside.filter((r) => r !== by) : []);
       if (q.parts.every((p) => has(against, p))) continue;
       // "cities and city": a few single words of these verses, set side by side.
       if (q.words <= 5 && / (?:and|or) /.test(' ' + q.parts[0] + ' ') && q.parts.join(' ').split(' ').every((w) => /^(and|or|the|a)$/.test(w) || has(against, w))) continue;
+      // v8.53.3: "2 Unto an hundred talents" (Ezra 7:22): a verse's number came along with its words.
+      const bare = q.text.replace(/(^|\s)\d{1,3}\s+(?=[A-Za-z])/g, '$1');
+      if (bare !== q.text && quotesIn('"' + bare + '"', 0).some((x) => x.parts.every((p) => has(against, p)))) {
+        const raw = t.slice(q.start, q.end), r = by || here[0];
+        issues.push({ kind: 'quote', severity: 'error', refIdx: refs.indexOf(r), at: q.start, keys: [], find: [], named: [...new Set(against.flatMap((x) => x.keys))], span: [q.start, q.end],
+          msg: 'A verse number came along inside this quotation: “' + (q.text.match(/\d{1,3}\s+\S+(?:\s+\S+)?/) || [''])[0] + '…”. The words themselves are right.',
+          fixes: [{ label: 'Take the number out', start: q.start, end: q.end, raw, with: raw[0] + bare + raw.slice(-1) }] });
+        continue;
+      }
       const vs = await verses();
       // v8.43.11: "“the temple of the Lord” is not in 1 Samuel 1:9. It is in … 1 Samuel 1:9". The verse named is
       // also read from the same text that says where the words are, so the two can never disagree.
@@ -312,7 +341,7 @@ export async function checkText(text, ctx) {
       for (const m of sText.matchAll(/(?<![\d:.,])(\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d:]|,\d)/g)) {
         const at = sn.start + m.index, end = at + m[0].length;
         if (inEaston(t, at) || refs.some((r) => at < r.end && end > r.start)) continue;
-        const by = beside(at, end, here);
+        const { by } = beside(at, end, here);
         if (!by || !(Number(m[1].replace(/,/g, '')) >= 10)) continue;
         const hit = ctx.numberHits(m[1]);
         if (!hit || by.texts.some((tx) => hit(tx).length || tx.includes(m[1]))) continue;

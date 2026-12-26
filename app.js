@@ -47,7 +47,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.53.2';
+const APP_VERSION = '8.53.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -31530,7 +31530,7 @@ function studyDuplicates(boxes) {
       const k = studyNorm(raw);
       if (!k) return;
       counts[i]++;
-      if (k.split(' ').length < 8 || (ch && ch.includes(k)) || ok.has(k)) return;
+      if (k.split(' ').length < 8 || (ch && ch.includes(k)) || ok.has(k) || rc.ownWords(raw) < 5) return; // a verse quoted, with its reference: no copy
       const arr = seen.get(k) || [];
       if (!arr.some((x) => x.i === i)) arr.push({ i, at: sn.start, raw: raw.trim() });
       seen.set(k, arr);

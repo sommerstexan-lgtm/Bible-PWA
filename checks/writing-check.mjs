@@ -262,5 +262,30 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   }
   if (!/alone" \(Ezra 6:7\), "expenses be given" \(Ezra 6:8\), .*fail" \(Ezra 6:9\)\.$/.test(t)) { bad++; console.log('VERSES: one fix undid another: ' + t); }
 }
+// 6. v8.53.3: quotations one after another, each with its own verse, in every way of writing them: a right one is never called wrong,
+//    a wrong one always is. The owner's Ezra 8:35–36: the second was read against the verse of the first.
+{
+  const c8 = Object.assign({}, ctx, { chapter: 8 });
+  const wrong = async (t) => (await rc.checkText(t, c8)).issues.filter((x) => x.kind === 'quote').map((x) => x.msg);
+  const say = (m) => { bad++; console.log('IN A ROW: ' + m); };
+  const own = '"come out of the captivity, offered burnt offerings unto the God of Israel, twelve bullocks for all Israel," (Ezra 8:35) "they delivered the king\'s commissions unto the king\'s lieutenants" (Ezra 8:36), and "to the governors on this side the river:", "they furthered the people, and the house of God" (Ezra 8:36)';
+  if ((await wrong(own)).length) say('a right quotation called wrong: ' + await wrong(own));
+  const vs = all.filter(([k]) => k.startsWith('ezr.8.')).map(([k, tx]) => ['Ezra ' + k.split('.').slice(1).join(':'), tx.split(' ').slice(0, 9).join(' ').replace(/[,;:.]$/, '')]);
+  const gaps = [' ', ', ', '; ', ' and ', '. ', ' because God heard them ', '\n'], ways = [(q, r) => '"' + q + '" (' + r + ')', (q, r) => '"' + q + '," (' + r + ')', (q, r) => '"' + q + '." (' + r + ')', (q, r) => '“' + q + '” (' + r + ')', (q, r) => '"' + q + '", ' + r, (q, r) => r + ' "' + q + '"', (q, r) => '(' + r + ') "' + q + '"'];
+  let n = 0;
+  for (const [w, way] of ways.entries()) for (const g of gaps) for (let i = 0; i + 2 < vs.length; i += 3) {
+    const [a, b, c] = vs.slice(i, i + 3), text = (r) => 'He wrote ' + way(a[1], a[0]) + g + way(b[1], r) + g + way(c[1], c[0]) + '.';
+    let m = await wrong(text(b[0])); n++;
+    if (m.length) say('way ' + w + ', “' + g + '”: a right quotation called wrong: ' + m[0] + '\n    ' + text(b[0]).slice(0, 220));
+    if (w < 4) { m = await wrong(text('Ezra 8:33')); if (!m.some((x) => x.includes(b[1].slice(0, 12))) && !vs.slice(i, i + 3).some((x) => x[0] === 'Ezra 8:33')) say('way ' + w + ', “' + g + '”: a wrong verse not found: ' + text('Ezra 8:33').slice(0, 220)); }
+  }
+  if (n < 300) say('too few tried: ' + n);
+  // a verse number copied along, with its fix; the meaning of a Hebrew word; the same verse quoted in two boxes
+  const c7 = Object.assign({}, ctx, { chapter: 7 }), num = 'I give you "2 Unto an hundred talents of silver, and to an hundred measures of wheat" (Ezra 7:22).';
+  const x = (await rc.checkText(num, c7)).issues;
+  if (x.length !== 1 || !/verse number/.test(x[0].msg) || rc.applyFix(num, x[0].fixes[0]) !== num.replace('2 Unto', 'Unto')) say('a verse number inside a quotation: ' + JSON.stringify(x));
+  if ((await rc.checkText('“workmen” (Ezra 3:9) is a Hebrew word, `asah (H6213), “to do”.', Object.assign({}, ctx, { chapter: 3 }))).issues.some((i) => i.severity === 'error')) say('a Hebrew word’s meaning read as a quotation');
+  if (rc.ownWords('"In the first year of Cyrus the king" (Ezra 6:3).') > 4 || rc.ownWords('God moved the king to help his people build "the house" (Ezra 6:3).') < 5) say('your own words miscounted');
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

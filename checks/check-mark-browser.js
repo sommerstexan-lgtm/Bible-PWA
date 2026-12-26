@@ -138,6 +138,13 @@ const server = http.createServer((req, res) => {
     if (process.env.SHOTS) for (const [n, w] of [['phone', 390], ['pc', 1366]]) { await p.setViewportSize({ width: w, height: 768 }); await p.evaluate(() => document.querySelector('.rc-box').scrollIntoView()); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/proof-' + n + '.png' }); }
     await p.evaluate(() => document.querySelector('.vp-row.is-there .rc-fix-here').click());
     check(await until(() => !document.querySelector('.rc-overlay .vp'), 15000), '7: Use Ezra 4:7 did not settle it');
+    // 1b (v8.53.3): right writing is not listed under "To look at": quotations in a row, each with its verse, and the same verse quoted in two boxes; a real copy is
+    const orange = async () => { await start(); await tap('chapter-study'); await until(() => !!document.getElementById('cs-check-btn'), 10000); await tap('check-writing'); await ready(); return p.evaluate(() => [...document.querySelectorAll('.rc-overlay .rc-err-t')].map((e) => e.textContent)); };
+    const twice = '"Then the prophets, Haggai the prophet, and Zechariah the son of Iddo, prophesied unto the Jews" (Ezra 5:1).';
+    await write('They came back "come out of the captivity, offered burnt offerings unto the God of Israel, twelve bullocks for all Israel," (Ezra 8:35) "they delivered the king\'s commissions unto the king\'s lieutenants" (Ezra 8:36), and "to the governors on this side the river:" (Ezra 8:36).\n' + twice, 'God sent them help. ' + twice);
+    let o1 = await orange(); check(!o1.length, '1b: right writing called wrong: ' + o1.join(' | '));
+    await write('God moved the heart of the king to help his people finish the house. They were glad.', 'God moved the heart of the king to help his people finish the house. It took years.');
+    o1 = await orange(); check(o1.some((x) => /also in/.test(x)), '1b: your own sentence in two boxes is no longer found: ' + o1.join(' | '));
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The ✓ on Check:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

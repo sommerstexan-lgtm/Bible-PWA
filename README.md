@@ -1,3 +1,10 @@
+## New in 8.53.3 — Check your writing stops calling right quotations wrong
+
+- Quotations one after another, each with its verse (“…” (Ezra 8:35) “…” (Ezra 8:36)): the second was read against the verse of the first and called wrong. Each is now read against its own.
+- A quotation ending in a full stop, “… river of Ahava.” (Ezra 8:31), was not read at all: a wrong verse there is now found.
+- The same verse quoted in two boxes is no longer called a copy. Your own sentence in two boxes still is.
+- A verse number copied into a quotation (“2 Unto an hundred talents”) is named, with **Take the number out**.
+
 ## New in 8.53.2 — The buttons in Chapter study count what their screens count
 
 - **Shape** said “0 of 3” (finished pairs) while Shape itself said “2 of 3” (the boxes of A / A′). The button now names the pair and its boxes: “A / A′ · 2 of 3”, then “1 of 3 pairs done”.
