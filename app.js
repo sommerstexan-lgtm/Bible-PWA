@@ -44,7 +44,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.51.2';
+const APP_VERSION = '8.51.3';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -32017,6 +32017,8 @@ function gdcRefreshSoon(delay) {
 }
 window.addEventListener('ws-changed', () => gdcRefreshSoon(200));
 window.addEventListener('lens-changed', () => gdcRefreshSoon(200));
+// v8.51.3: back at the app: corrections sent meanwhile show without a restart.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { corr.lookAgain(); gdcRefreshSoon(200); } });
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t && t.matches && t.matches('textarea.cs-struct-answer, textarea.cs-answer')) gdcRefreshSoon();

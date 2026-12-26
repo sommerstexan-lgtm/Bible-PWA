@@ -1,6 +1,7 @@
 // Check: corrections sent for a chapter (v8.46.0, corrections.js).
 //  1. Offered in Chapter study, every one found in the writing. 2. One tap: all in their boxes, nothing else
 //     changed, the General Note up to date. 3. Not offered again. 4. A whole document is corrected in place; Undo.
+//  5. Sent while the app is open: offered on coming back to it, with no restart.
 //
 // Needs Playwright with Chromium. Run:  node checks/corrections-browser.js   (exit code 1 when wrong)
 const http = require('http');
@@ -110,6 +111,21 @@ const server = http.createServer((req, res) => {
     let x = await saved(); check(x.notes[0].includes(inBox[0].text) && /My whole document\.[\s\S]*The end of it\./.test(x.notes[0]), '4: the whole document is not corrected in place: ' + x.notes[0].slice(0, 300));
     await p.evaluate(() => document.querySelector('.corr-undo').click()); check(await until(() => !!document.querySelector('.corr-go'), 60000), '4: Undo did not finish');
     x = await saved(); check(x.boxes === was.boxes && x.notes[0].includes(inBox[0].find), '4: Undo did not put it all back');
+    // 5: sent while the app is open (v8.51.3): it shows when you come back to the app, with no restart, also when a list grows; no connection takes nothing away
+    let sent = 0;
+    const open5 = Math.min(12, inBox.length); // those in the boxes; the word's note kept its corrections from 2
+    const idx = JSON.parse(fs.readFileSync(path.join(root, 'studies', 'fixes', 'index.json'), 'utf8'));
+    await p.route('**/studies/fixes/*.json', (r) => {
+      if (sent === 3) return r.abort();
+      if (/index\.json/.test(r.request().url())) { const j = Object.assign({}, idx); if (!sent) delete j['ezr.6']; return r.fulfill({ json: j }); }
+      return r.fulfill({ json: Object.assign({}, L, { fixes: sent === 1 ? inBox.slice(0, 3) : L.fixes }) });
+    });
+    const back = async () => { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(2500); };
+    await start(); await tap('chapter-study'); await until(() => !!document.getElementById('cs-check-btn'), 10000); await p.waitForTimeout(2500);
+    check(!(await bar()), '5: offered before anything was sent: ' + await bar());
+    sent = 1; await back(); check(/^📝 3 corrections/.test(await bar()), '5: sent while the app was open, and not offered on coming back to it: ' + await bar());
+    sent = 2; await back(); check(new RegExp('^📝 ' + open5 + ' corrections').test(await bar()), '5: more were sent, and only the first are offered: ' + await bar());
+    sent = 3; await back(); check(new RegExp('^📝 ' + open5 + ' corrections').test(await bar()), '5: with no connection the offer went away: ' + await bar());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Corrections:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

@@ -1,3 +1,7 @@
+## New in 8.51.3 — Corrections show up while the app is open
+
+- **✓ Put them all in** did not appear when a chapter's corrections were sent while the app was already open: it had asked once, and kept “none” until it was reloaded. It now asks again whenever you come back to the app, and every minute while you study.
+
 ## New in 8.51.2 — Restoring puts back your notes on key words
 
 - **Restore from a backup** left out a key word's note when the word was already on the device. If the backup's words were saved later, their notes are now put in, as with outlines. Newer notes on the device are still never replaced.

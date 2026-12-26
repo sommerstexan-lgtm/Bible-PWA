@@ -43,16 +43,26 @@ export function plan(boxes, fixes, label) {
   return { changes, used, missing };
 }
 
-let index = null;
-const lists = new Map();
-const read = (f) => fetch('studies/fixes/' + f, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// What was read is kept for a minute (Chapter study is drawn at every pause in typing), then asked for again: a list sent
+// while the app is open shows without a restart (v8.51.3). With no connection, what was read before still stands.
+const KEEP = 60000;
+const kept = new Map(); // file: { at, data }
+let asked = new Map(); // one question at a time for each file
+function read(f) {
+  const k = kept.get(f);
+  if (k && Date.now() - k.at < KEEP) return Promise.resolve(k.data);
+  if (!asked.has(f)) {
+    const mine = asked;
+    mine.set(f, fetch('studies/fixes/' + f, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => { kept.set(f, { at: mine === asked ? Date.now() : 0, data }); return data; }, () => (k ? k.data : null)).finally(() => mine.delete(f)));
+  }
+  return asked.get(f);
+}
+// Back at the app (from another tab, say): ask again the next time.
+export function lookAgain() { kept.forEach((k) => { k.at = 0; }); asked = new Map(); }
 // The list for a chapter ("ezr.6"), or null: none, or no connection.
 export async function listFor(key) {
-  if (lists.has(key)) return lists.get(key);
-  if (!index) index = await read('index.json');
-  if (!index) return null;
-  const l = index[key] ? await read(index[key] + '.json') : null;
-  const ok = l && l.key === key && Array.isArray(l.fixes) && l.fixes.every((f) => f && f.find && typeof f.text === 'string') ? l : null;
-  if (ok || !index[key]) lists.set(key, ok);
-  return ok;
+  const index = await read('index.json');
+  const l = index && index[key] ? await read(index[key] + '.json') : null;
+  return l && l.key === key && Array.isArray(l.fixes) && l.fixes.every((f) => f && f.find && typeof f.text === 'string') ? l : null;
 }

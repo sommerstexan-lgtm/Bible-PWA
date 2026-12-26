@@ -144,7 +144,8 @@ The owner's backup and private notes never go in this repository, not even as a 
 Never send the owner a list of things to copy, paste or change by hand. Put corrections in studies/fixes/<name>.json
 ({ key, label, fixes: [{ find, text, note? }] }) and name it in studies/fixes/index.json: Chapter study offers them in one
 tap (corrections.js; `corrPutIn`), boxes and General Note together, with Undo. Check first that every `find` is in the
-owner's text, and that running the list twice changes nothing. Guarded by checks/corrections-browser.js.
+owner's text, and that running the list twice changes nothing. The app asks for the list
+again on coming back to it and every minute (`lookAgain`): never keep "none" for as long as it is open (the owner's never showed). Guarded by checks/corrections-browser.js.
 
 ## The ✓ on Check
 
