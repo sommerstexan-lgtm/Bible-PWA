@@ -122,7 +122,8 @@ Make every one with `backPill` (back-pill.js), never by hand: it has the way bac
 
 daily-listen.js: the owner's morning readings (`kjv-daily-listen`, in every backup), opened from the clock row, verse Tools and the sidebar. It shows
 the words in its own window, so the reader's chapter, Back steps and study clock never move. Its verses are numbered as the narrator's units
-(`data-u` = `seg.unit`), so it reads in text order (`textOrder`), whatever the Order setting. Guarded by checks/daily-browser.js.
+(`data-u` = `seg.unit`) and laid out in the order they are read (`layout`, `req.orderRead`): the narrator's one Order setting, Structure or Text
+(the owner asked for it), changed in the window or on the bar, also in the middle of a verse. Guarded by checks/daily-browser.js.
 
 ## The whole document
 

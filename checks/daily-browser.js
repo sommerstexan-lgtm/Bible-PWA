@@ -1,6 +1,6 @@
 // Check: ☀ Daily listening (daily-listen.js, v8.53.0).
 //  1. From the clock row: chapters, a verse and a range are added, a wrong or double one is not. 2. One tap reads the ticked ones in
-//     their order, in text order whatever the Order setting; the verse read is lit and on the screen; your chapter never moves.
+//     their order, a chapter with an outline in structure or text order as chosen, laid out as it is read; the verse read is lit and on the screen; your chapter never moves.
 //  3. A verse tapped is read from there; closing goes on reading, and Daily shows the words again. 4. Order, ticks, taking off with Undo;
 //     all kept after a restart and in a backup. 5. From a verse's Tools. 6. On any screen size nothing runs off, buttons can be tapped.
 //
@@ -93,11 +93,23 @@ const server = http.createServer((req, res) => {
     check(seen.join(' ') === 'psa.23.2 psa.23.3 psa.23.4 jhn.3.16 pro.3.5 pro.3.6' || seen.length === 6 && /23\.2 .*23\.3 .*23\.4 .*3\.16 .*3\.5 .*3\.6$/.test(seen.join(' ')), '2: not lit one after another: ' + seen); check(!off, '2: two verses lit at once');
     const heard = await q(() => window._heard.join(' ¦ ')); check(/green pastures/.test(heard) && /God so loved the world/.test(heard) && /Trust in the Lord/i.test(heard) && !/secret place/.test(heard), '2: what was read: ' + heard.slice(0, 300));
     check(await q(() => document.getElementById('narr-continue').hidden), '2: it offers to go on into another chapter'); check(await where() === home, '2: your place moved: ' + home + ' then ' + await where());
-    // a chapter with an outline of yours, in structure order everywhere else
-    await p.locator('.daily-edit').click(); await put('Ezra 4'); await q(() => { window._heard = []; window._ms = 40; }); await row(4, 'one'); const nums = []; let lost = 0;
-    for (let i = 0; i < 200; i++) { const n = await now(); if (n.n === 1) { const v = Number(n.key.split('.')[2]); if (nums[nums.length - 1] !== v) nums.push(v); } if (await q(() => /Hear it again/.test(document.querySelector('.daily-pp').textContent))) break; await p.waitForTimeout(25); }
-    check(nums.length > 12 && nums.every((x, i) => !i || x > nums[i - 1]), '2: not in the order of the text: ' + nums);
-    check(await q(() => { const t = window._heard.filter((x) => !/^Ezra/.test(x)); const v = [...document.querySelectorAll('.daily-v')].map((e) => e.textContent.replace(/^\s*\d+\s*/, '').slice(0, 12)); return t.length === v.length; }), '2: the verses heard are not the verses shown');
+    // a chapter with an outline (Ezra 4: A 1-3 … C 6-11a, X 11b-16, the center last): in the order chosen, the words laid out as they are read
+    const run = async () => { const k = []; for (let i = 0; i < 260; i++) { const n = await now(); if (n.n > 1) check(false, '2: two verses lit at once'); if (n.n === 1) { const u = await q(() => { const e = document.querySelector('.daily-now'); return e ? e.dataset.u + ':' + e.querySelector('sup').textContent : ''; }); if (u && k[k.length - 1] !== u) k.push(u); } if (await q(() => /Hear it again/.test((document.querySelector('.daily-pp') || {}).textContent || ''))) break; await p.waitForTimeout(20); } return k; };
+    const page = () => q(() => [...document.querySelectorAll('.daily-v')].map((e) => e.dataset.u + ':' + e.querySelector('sup').textContent));
+    const heads = () => q(() => [...document.querySelectorAll('.daily-text h4')].map((e) => e.textContent));
+    const order = () => q(() => { const b = document.querySelector('.daily-order'); return b && !b.hidden ? b.textContent : ''; });
+    await p.locator('.daily-edit').click(); check(!(await order()), '2: an order is offered with no outline in the list'); await put('Ezra 4'); await p.waitForTimeout(300); check(await order() === 'Order: Structure', '2: no Order button in the list: ' + await order());
+    await q(() => { window._heard = []; window._ms = 60; }); await row(4, 'one'); let got = await run(), pg = await page();
+    check(got.length > 20 && got.join(' ') === pg.join(' '), '2: structure order: lit ' + got + ' but laid out ' + pg);
+    check((await heads()).map((x) => x.split(' ')[1]).join(' ') === 'A A′ B B′ C C′ X', '2: the sections are not shown in their order: ' + await heads()); check(/:11a/.test(pg.join()) && /:16$/.test(pg[pg.length - 1]), '2: structure order laid out wrong: ' + pg); await shot('structure');
+    check(await q(() => /structure order|saved order/.test(document.getElementById('narr-title').textContent)), '2: the bar names another order');
+    // Text, chosen in the window; then on the bar, in the middle of the reading: the verse goes on, the words are laid out again
+    await p.locator('.daily-order').click(); await p.waitForTimeout(500); check(await order() === 'Order: Text' && !(await heads()).length, '2: Text does not lay the words out straight through: ' + await order());
+    await p.locator('.daily-pp').click(); got = await run(); pg = await page(); check(got.join(' ') === pg.join(' ') && pg.map((x) => x.split(':')[1]).join(' ') === Array.from({ length: 24 }, (_, i) => i + 1).join(' '), '2: text order: lit ' + got);
+    await q(() => { window._ms = 1500; }); await p.locator('.daily-v').nth(18).click(); await p.waitForTimeout(500); let was = (await now()).key; await q(() => document.getElementById('narr-order').click()); await p.waitForTimeout(600);
+    let nn = await now(); check(nn.key === was && nn.on && /\.4\.19$/.test(was) && (await heads()).length === 7 && await order() === 'Order: Structure', '2: the bar’s Order button, while it reads: ' + was + ' then ' + JSON.stringify(nn) + ' ' + await order());
+    check(await q(() => { const e = document.querySelector('.daily-now'); return !!e && e.previousElementSibling.querySelector('sup').textContent === '18'; }), '2: lit in the wrong place after the change');
+    await p.locator('.daily-order').click(); await p.waitForTimeout(500); check(await order() === 'Order: Text' && (await now()).key === was, '2: the window’s Order button, while it reads: ' + JSON.stringify(await now())); await q(() => { window._ms = 40; }); await run();
     // 3
     await q(() => { window._ms = 700; }); await p.locator('.daily-v').nth(14).click(); await p.waitForTimeout(500); let n = await now(); for (let i = 0; i < 12 && !n.on; i++) { await p.waitForTimeout(60); n = await now(); } check(n.n === 1 && /\.(15|16)$/.test(n.key) && n.on, '3: a verse tapped after the end: ' + JSON.stringify(n));
     await p.locator('.daily-v[data-u="19"]').click(); await p.waitForTimeout(900); n = await now(); check(n.n === 1 && /\.(20|21)$/.test(n.key) && n.on, '3: a verse tapped while reading: ' + JSON.stringify(n));

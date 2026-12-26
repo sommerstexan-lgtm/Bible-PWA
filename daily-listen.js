@@ -48,8 +48,25 @@ export function openDaily(d, at) {
   const play = (rows, from) => {
     const ps = piecesOf(rows), pieces = [].concat(...ps.map((p) => p.pieces)), missing = [...new Set([].concat(...ps.map((p) => p.missing)))];
     if (!pieces.length) { said = missing.length ? 'Not on this device yet: ' + missing.join(', ') + '. Load it from Books.' : 'Tick what you want to hear.'; showList(); return; }
-    showText(rows);
-    d.play({ kind: 'pieces', pieces, missing, title: '☀ Daily · ' + (rows.length === 1 ? nameOf(rows[0]) : rows.length + ' readings'), textOrder: true, daily: rows.map((r) => Object.assign({}, r)) }, from);
+    if (from == null || shown !== d.order()) showText(rows, d.order());
+    started(d.play({ kind: 'pieces', pieces, missing, title: '☀ Daily · ' + (rows.length === 1 ? nameOf(rows[0]) : rows.length + ' readings'), daily: rows.map((r) => Object.assign({}, r)) }, shown === d.order() ? from : 0));
+  };
+
+  // Order: Structure or Text, the narrator's own setting (one for the whole app), offered when a whole chapter here has an outline.
+  let shown = '', waiting = 0;
+  const started = (p) => { waiting++; Promise.resolve(p).catch(() => {}).then(() => { waiting--; if (ov.isConnected) follow(); }); };
+  const offerOrder = async (rows) => {
+    const b = document.createElement('button'), at = view;
+    b.type = 'button'; b.className = 'daily-order'; b.hidden = true;
+    b.title = 'Structure: section by section, A then A′, the center last. Text: straight through.';
+    top.appendChild(b);
+    const say = () => { b.textContent = 'Order: ' + ((view === 'text' ? shown : d.order()) === 'structure' ? 'Structure' : 'Text'); };
+    say();
+    b.onclick = () => {
+      if (mine()) started(d.flip()); else d.setOrder(d.order() === 'structure' ? 'text' : 'structure');
+      if (at === 'text' && !mine()) showText(playing, d.order()); else say();
+    };
+    for (const p of [].concat(...piecesOf(rows).map((x) => x.pieces))) if (await d.hasOutline(p)) { b.hidden = false; return; }
   };
 
   // ----- the list -----
@@ -68,6 +85,7 @@ export function openDaily(d, at) {
       '<div class="daily-add"><label for="daily-in">Add a chapter, a verse or some verses</label>' +
       '<div class="daily-row"><input type="text" id="daily-in" class="search-box" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-nospell placeholder="Ps 91, or John 3:16-21"><button type="button" class="daily-put" disabled>＋ Add</button></div>' +
       '<div class="daily-pick" hidden>Verses <select class="daily-f" aria-label="From verse"></select> to <select class="daily-t" aria-label="To verse"></select></div><p class="daily-see" aria-live="polite"></p></div>';
+    if (on.length) offerOrder(on);
     said = ''; const undo = gone; gone = null;
     const inp = $('#daily-in'), put = $('.daily-put'), see = $('.daily-see'), pick = $('.daily-pick'), f = $('.daily-f'), t = $('.daily-t');
     let found = [];
@@ -109,19 +127,34 @@ export function openDaily(d, at) {
   };
 
   // ----- the words, following the voice -----
-  const showText = (rows) => {
-    view = 'text'; playing = rows;
-    let u = 0;
+  let drawing = 0;
+  const showText = async (rows, order) => {
+    const tok = ++drawing, q = mine();
+    view = 'text'; playing = rows; shown = order || (q && q.orderRead) || d.order();
     top.innerHTML = '<button type="button" class="daily-go daily-pp"></button><button type="button" class="daily-edit">☰ My list</button>';
-    body.innerHTML = '<div class="daily-text">' + rows.map((r) => { const ps = d.pieces([r]).pieces;
-      return ps.map((p, k) => '<h3>' + esc(ps.length > 1 ? d.bookName(p.bookId) + ' ' + p.c : nameOf(r)) + '</h3>' + d.verses(p).map((v) => '<p class="daily-v" data-u="' + (u++) + '" data-vkey="' + esc(p.bookId + '.' + p.c + '.' + v.number) + '"><sup>' + v.number + '</sup> ' + esc(v.text) + '</p>').join('')).join(''); }).join('') +
-      '<p class="daily-tip">Tap a verse to read from there.</p></div>';
-    body.scrollTop = 0; last = -1;
     $('.daily-pp').onclick = () => { if (mine()) narr.toggle(); else play(playing); };
     $('.daily-edit').onclick = showList;
+    offerOrder(rows);
+    let u = 0, h = '';
+    for (const r of rows) {
+      const ps = d.pieces([r]).pieces;
+      for (const p of ps) {
+        const l = await d.layout(p, u, shown), words = new Map(d.verses(p).map((v) => [Number(v.number), v.text]));
+        u = l.unit; let sect = '';
+        h += '<h3>' + esc(ps.length > 1 ? d.bookName(p.bookId) + ' ' + p.c : nameOf(r)) + (l.saved ? ' <small>in your saved order</small>' : '') + '</h3>';
+        l.items.forEach((x) => {
+          if (x.sect && x.sect !== sect) h += '<h4>' + esc(x.sect.charAt(0).toUpperCase() + x.sect.slice(1)) + '</h4>';
+          sect = x.sect || '';
+          h += '<p class="daily-v" data-u="' + x.u + '" data-vkey="' + esc(x.key) + '"><sup>' + x.n + (x.half || '') + '</sup> ' + esc(words.get(x.n) || '') + '</p>';
+        });
+      }
+    }
+    if (tok !== drawing || view !== 'text' || !ov.isConnected) return; // the list, or another order, was asked for meanwhile
+    body.innerHTML = '<div class="daily-text">' + h + '<p class="daily-tip">Tap a verse to read from there.</p></div>';
+    body.scrollTop = 0; last = -1; drawn = tok;
     follow();
   };
-  let last = -1;
+  let last = -1, drawn = 0;
   body.addEventListener('click', (e) => {
     const v = e.target.closest('.daily-v');
     if (!v || String(window.getSelection() || '').trim()) return; // words being selected are left alone
@@ -132,6 +165,8 @@ export function openDaily(d, at) {
     if (view === 'list') { if (!!q !== !!$('.daily-back') && !(document.activeElement && document.activeElement.id === 'daily-in')) showList(); return; }
     const st = q ? narr.state : 'idle', pp = $('.daily-pp');
     if (pp) pp.textContent = st === 'playing' ? '❚❚ Pause' : st === 'paused' ? '▶ Go on' : st === 'done' ? '▶ Hear it again' : '▶ Listen';
+    if (q && !waiting && q.orderRead && q.orderRead !== shown) { showText(playing, q.orderRead); return; } // changed on the bar below
+    if (waiting || drawn !== drawing) return; // its words are not on the screen yet
     const seg = q && st !== 'done' ? narr.current() : null, u = seg ? seg.unit : -1;
     if (u === last) return;
     last = u;

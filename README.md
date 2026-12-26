@@ -1,3 +1,7 @@
+## New in 8.53.1 — Structure order in Daily listening
+
+- **Order: Structure / Text** in ☀ Daily, as on the narrator bar: a whole chapter that has an outline is read section by section (the center last) or straight through. The words on the screen are laid out in the order they are read, under their sections, and it can be changed while it reads.
+
 ## New in 8.53.0 — Daily listening
 
 - **☀ Daily**, in the clock row on every screen: keep the chapters, verses and ranges you like to hear each day, tick the ones for today, and one tap reads them in order.

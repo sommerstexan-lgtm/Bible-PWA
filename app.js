@@ -46,7 +46,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.53.0';
+const APP_VERSION = '8.53.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -33129,7 +33129,8 @@ async function narrPieceSegments(piece, unit, useStructure) {
       const v = chObj.verses.find((y) => Number(y.number) === x.n);
       if (!v) return;
       const seg = narrVerseSeg(book, piece.c, v, x.slice, out.unit++);
-      if (tag) seg.label += ' · ' + tag;
+      if (tag) { seg.label += ' · ' + tag; seg.sect = tag; }
+      if (x.slice === 'a' || x.slice === 'b') seg.half = x.slice;
       const halves = (x.slice === 'a' || x.slice === 'b') ? splitVerseHalves(v.text, book.id + '.' + piece.c, Number(v.number)) : null;
       narrPushWithContext(out.segs, seg, halves, x.slice);
     });
@@ -33285,9 +33286,9 @@ async function narrStart(req, how) {
   ensureNarrBar();
   narrReq = req;
   req.notes = [];
-  let segs = [];
+  let segs = [], order = '';
   if (req.kind === 'pieces') {
-    const useStructure = !req.textOrder && narrGet('order') === 'structure'; // ☀ Daily follows the words on its screen
+    const useStructure = narrGet('order') === 'structure';
     let unit = 0;
     req.structureCapable = false;
     for (const p of req.pieces) {
@@ -33298,8 +33299,8 @@ async function narrStart(req, how) {
       if (r.fromSaved) req.usedSaved = true;
       req.notes = req.notes.concat(r.notes);
     }
-    if (req.textOrder) req.structureCapable = false;
-    else if (!req.structureCapable) {
+    order = useStructure ? 'structure' : 'text';
+    if (!req.structureCapable) {
       // The Order switch shows only when a whole chapter in this request has a structure.
       for (const p of req.pieces) {
         const chObj = narrChapterObj(p.bookId, p.c);
@@ -33369,6 +33370,7 @@ async function narrStart(req, how) {
     }
   }
   narrBarOpen = true; narrHid = null;
+  req.orderRead = order; // the order these verses are in: ☀ Daily shows them in the same one
   const problem = narr.play(segs, {
     source: req.kind,
     startIdx,
@@ -34841,14 +34843,7 @@ function ensureNarrBar() {
     if (csOpen) { showAppStatus('This is the Chapter study order. Its verse is outlined in Chapter study.', 'info'); return; }
     jumpToRef(target).then(() => narrRemark());
   };
-  $('#narr-order', bar).onclick = () => {
-    if (!narrReq || narrReq.kind !== 'pieces') return;
-    const next = narrGet('order') === 'structure' ? 'text' : 'structure';
-    narrSet('order', next);
-    const seg = narr.state === 'done' ? null : narr.current();
-    const playing = narr.state === 'playing';
-    narrStart(narrReq, { resumeKey: seg && seg.verseKey, paused: !playing });
-  };
+  $('#narr-order', bar).onclick = narrFlipOrder;
   $('#narr-continue', bar).onclick = () => {
     const c = narrReq && narrReq.continueTo;
     if (!c) return;
@@ -34858,6 +34853,14 @@ function ensureNarrBar() {
   narr.onChange(() => narrRenderBar());
   if (window.ResizeObserver) new ResizeObserver(() => narrSyncBodyPad()).observe(bar);
   return bar;
+}
+/** Order: Structure or Text (the bar, and ☀ Daily): the same verse goes on in the other order. */
+function narrFlipOrder() {
+  if (!narrReq || narrReq.kind !== 'pieces') return;
+  narrSet('order', narrGet('order') === 'structure' ? 'text' : 'structure');
+  const seg = narr.state === 'done' ? null : narr.current();
+  const playing = narr.state === 'playing';
+  return narrStart(narrReq, { resumeKey: seg && seg.verseKey, paused: !playing });
 }
 function narrSyncBodyPad() {
   const h = narrBarHeight();
@@ -35235,7 +35238,15 @@ function openDailyListening(at) {
     pieces: narrPiecesFromRanges, rate: () => parseFloat(narrGet('rate')) || 1, request: () => narrReq,
     verses: (p) => { const c = narrChapterObj(p.bookId, p.c); return ((c && c.verses) || []).filter((v) => Number(v.number) >= p.from && Number(v.number) <= p.to); },
     here: () => (currentBookId ? { book: currentBookId, chapter: Number(currentChapter) } : null),
-    play: (req, unit) => narrStart(req, { startUnit: unit })
+    play: (req, unit) => narrStart(req, { startUnit: unit }),
+    order: () => (narrGet('order') === 'structure' ? 'structure' : 'text'), flip: narrFlipOrder, setOrder: (o) => narrSet('order', o),
+    hasOutline: async (p) => p.from <= 1 && p.to >= narrLastVerse(narrChapterObj(p.bookId, p.c)) && !!(await resolveChapterStructure(p.bookId, p.c).catch(() => null)),
+    // the verses as the narrator will read them: { u, key, n, half, sect }, numbered from `unit`
+    layout: async (p, unit, order) => {
+      const r = await narrPieceSegments(p, unit, order === 'structure'), items = [];
+      r.segs.forEach((x) => { if (!x.verseKey) return; let i = items.find((y) => y.u === x.unit); if (!i) items.push(i = { u: x.unit, key: x.verseKey, n: x.meta.n }); if (x.sect) i.sect = x.sect; if (x.half) i.half = x.half; });
+      return { items, unit: r.unit, saved: r.fromSaved };
+    }
   }, at);
 }
 // ----- "Listen to…": type any references -----

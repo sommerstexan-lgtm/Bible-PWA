@@ -7652,6 +7652,8 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .daily-pick select { width: auto; min-width: 5rem; min-height: 44px; margin: 0 0.3rem; font-size: 1.05rem; }
 .daily-see { margin: 0.5rem 0 0; min-height: 1.4em; color: var(--text-dim); }
 .daily-text h3 { margin: 1.2rem 0 0.5rem; color: #f4c430; font-size: 1.25rem; }
+.daily-text h3 small { font-weight: 500; color: var(--text-dim); }
+.daily-text h4 { margin: 0.9rem 0 0.2rem; color: var(--accent, #4fc3f7); font-size: 1.05rem; }
 .daily-text .daily-v { margin: 0; padding: 0.4rem 0.7rem; border-left: 5px solid transparent; border-radius: 6px; font-size: calc(var(--font-size, 1.35rem) * 1.1); line-height: 1.6; cursor: pointer; }
 .daily-text .daily-v sup { color: var(--accent, #4fc3f7); font-weight: 700; }
 .daily-text .daily-now { border-left-color: #f4c430; background: rgba(244,196,48,0.17); }

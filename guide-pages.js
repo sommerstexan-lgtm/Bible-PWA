@@ -95,7 +95,7 @@ export const PAGES = [
       { t: 'Tap **▶ Listen (1)**. It reads everything that is ticked, in order. Take a tick away **(2)** to leave one out today; it stays in your list. **↑ ↓** change the order, and **✕** takes one off.' },
       { t: 'Read along. The verse being read is lit up **(1)**, and the page moves with it. Tap any verse to read from there.', img: 'daily-read' }
     ],
-    tips: ['Reading a verse you want each day? Tap **Tools** under it, then **☀ + Daily**.', 'Your place in your study does not move.', 'You can close the window and it goes on reading. Tap **☀ Daily** to see the words again.', 'Your list goes along in every backup.'], see: ['listen', 'verse-tools', 'backups'] },
+    tips: ['Has a chapter in your list an outline? **Order** reads it section by section (**Structure**: A, then A′, the center last) or straight through (**Text**). The words on the screen follow the order you choose.', 'Reading a verse you want each day? Tap **Tools** under it, then **☀ + Daily**.', 'Your place in your study does not move.', 'You can close the window and it goes on reading. Tap **☀ Daily** to see the words again.', 'Your list goes along in every backup.'], see: ['listen', 'verse-tools', 'backups'] },
 
   { id: 'verse-tools', group: 'read', icon: '🛠', title: 'The buttons on a verse', one: 'Tools, + Collect, and what tapping a word or a number does', k: 'tools verse collect tap number buttons analyze then-now',
     what: 'Each verse has two buttons under it. **Tools** opens everything you can do with that verse. **+ Collect** picks the verse up, to put into a note.',
