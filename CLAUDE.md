@@ -113,6 +113,11 @@ This has broken for the owner before. Rules: a step comes off `navStack` only in
 open, or when you are already there (`bp.atTop`, `navTidy`); a step keeps the box, cursor and unsaved words (`bp.boxOf`, `bp.toBox`); what earlier versions saved under
 `kjv-back` must always be readable (the check holds their exact words: never edit them to make it pass).
 
+## Floating "Back to …" buttons
+
+Make every one with `backPill` (back-pill.js), never by hand: it has the way back and a ✕ (the owner asked: "when I don't plan to return").
+✕ only removes the button. They stand above the narrator bar (`body.narr-on`). Guarded by checks/back-pill-browser.js.
+
 ## The whole document
 
 whole-note.js is the one-page editor for a chapter's General Note, opened from Wrap up (`openWholeDocument`).

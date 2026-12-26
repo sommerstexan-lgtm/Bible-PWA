@@ -31,6 +31,7 @@ import * as checkMark from './check-mark.js';
 import { openFindVerses } from './find-verses-view.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
+import { backPill } from './back-pill.js';
 import { cover } from './busy-cover.js';
 import * as welcome from './welcome.js';
 import { openGuide } from './guide.js';
@@ -44,7 +45,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.51.3';
+const APP_VERSION = '8.52.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22565,12 +22566,7 @@ function gnCategoryMatches(note, cat) {
 function gnReaderBackButton(label, back) {
   document.querySelectorAll('.gn-reader-back').forEach((x) => x.remove());
   if (!back) return;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'gdc-read-back gn-reader-back';
-  b.textContent = label;
-  b.onclick = async () => { b.remove(); try { await back(); } catch (err) { console.error('Back to General notes:', err); showAppStatus('Could not go back: ' + (err && err.message || err), 'fail'); } };
-  document.body.appendChild(b);
+  const b = backPill({ label, cls: 'gdc-read-back gn-reader-back', go: async () => { b.remove(); try { await back(); } catch (err) { console.error('Back to General notes:', err); showAppStatus('Could not go back: ' + (err && err.message || err), 'fail'); } } });
   // Gone once you go back to General notes another way.
   const t = setInterval(() => { if (!b.isConnected) return clearInterval(t); if (document.querySelector('.gn-list-panel, .gn-split-panel')) { clearInterval(t); b.remove(); } }, 1000);
 }
@@ -28435,21 +28431,13 @@ async function openChapterPoints() {
 let tpOv = null;
 // v7.81.0: the way back. Shown while the Teaching point steps aside so you can write something.
 function tpShowReturn(overlay) {
-  let b = document.getElementById('tp-return');
-  if (!b) {
-    b = document.createElement('button');
-    b.type = 'button';
-    b.id = 'tp-return';
-    b.className = 'tp-return';
-    b.textContent = '↩ Back to Teaching point';
-    document.body.appendChild(b);
-  }
-  b.onclick = async () => {
+  tpHideReturn();
+  backPill({ label: '↩ Back to Teaching point', cls: 'tp-return', id: 'tp-return', go: async () => {
     const cs = chapterStudyOverlayEl() || overlay;
     if (minimizedChapterStudyOverlay) { try { restoreChapterStudy(); } catch (_) {} }
     if (chapterStudy && chapterStudy.view === 'summary' && cs) { try { await saveChapterStudySummary(cs); } catch (_) {} }
     openTeachingPoint(chapterStudyOverlayEl() || overlay);
-  };
+  } });
 }
 function tpHideReturn() {
   const b = document.getElementById('tp-return');
@@ -30446,13 +30434,8 @@ function gdcLandBack(overlay, ta, back, label) {
 }
 function gdcBackPill(overlay, back, label) {
   document.querySelectorAll('.gdc-land-back').forEach((x) => x.remove());
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'gdc-read-back gdc-land-back';
-  b.textContent = label || '← Back';
-  b.onmousedown = (e) => e.preventDefault();
-  b.onclick = async () => { b.remove(); try { await flushStructureAnalysis(overlay); } catch (_) {} csFocusClear(overlay); back(); };
-  document.body.appendChild(b);
+  const b = backPill({ label: label || '← Back', cls: 'gdc-read-back gdc-land-back', keepFocus: true,
+    go: async () => { b.remove(); try { await flushStructureAnalysis(overlay); } catch (_) {} csFocusClear(overlay); back(); } });
   // Gone when Chapter study closes, or after a while once you are writing.
   const t = setInterval(() => { if (!b.isConnected || !overlay.isConnected) { clearInterval(t); b.remove(); } }, 1000);
 }
@@ -30604,12 +30587,7 @@ document.addEventListener('click', (ev) => {
 // Reading a section in the reader: one button brings Chapter study back.
 function gdcReadBackButton(overlay) {
   document.querySelectorAll('.gdc-read-back').forEach((x) => x.remove());
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'gdc-read-back';
-  b.textContent = '← Done reading — back to Chapter study';
-  b.onclick = () => { b.remove(); restoreChapterStudy(); };
-  document.body.appendChild(b);
+  backPill({ label: '← Done reading — back to Chapter study', cls: 'gdc-read-back', go: (b) => { b.remove(); restoreChapterStudy(); } });
 }
 async function gdcGo(overlay, it) {
   if (it && it.id) overlay._gdcLast = it.id;

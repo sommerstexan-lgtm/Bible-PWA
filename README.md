@@ -1,3 +1,8 @@
+## New in 8.52.0 — Close a floating “Back to …” button
+
+- **✕ on every floating “Back to …” button**, for when you do not plan to go back: back to a General note, to Chapter study after reading, to the screen that sent you to a box, and to Teaching point. It only puts the button away; nothing else closes or changes.
+- **They stay above the reading controls**: the button lay over play and Continue at the bottom of the screen.
+
 ## New in 8.51.3 — Corrections show up while the app is open
 
 - **✓ Put them all in** did not appear when a chapter's corrections were sent while the app was already open: it had asked once, and kept “none” until it was reloaded. It now asks again whenever you come back to the app, and every minute while you study.
