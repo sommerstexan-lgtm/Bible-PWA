@@ -588,10 +588,20 @@ export async function checkAll(text, ctx) {
   const names = nameSlips(t, kjvIx, ok, (ctx.books || []).map((b) => b.name), english);
   names.filter((x) => !inLex(x.start)).forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, word: x.from.toLowerCase(),
     fixes: x.to.map((n) => ({ label: 'Use ' + n, start: x.start, end: x.end, raw: x.from, with: n })).concat([{ label: 'It is right', ok: x.from.toLowerCase() }]) }));
+  // v8.54.0: an English word where a name you use was meant: "Era tells the Hebrews" in a note about Ezra.
+  const used = [ctx.bookName, ...(t.match(/(?<=[a-z,;] )[A-Z][a-z]{2,}\b/g) || []).filter((w, i, l) => kjvIx.names.some((n) => n.w === w) && l.indexOf(w) !== i)].filter((w) => w && /^[A-Z][a-z]{3,}$/.test(w));
+  for (const m of t.matchAll(/(?<![A-Za-z'’"“])([A-Z][a-z]{2,})(?![A-Za-z'’])/g)) {
+    const k = m[1].toLowerCase();
+    if (kjvIx.words.has(k) || ok.has(k) || !english.has(k) || names.some((n) => n.start === m.index)) continue;
+    const to = used.find((u) => { const l = u.toLowerCase(); return l.length === k.length + 1 && [...l].some((c, i) => l.slice(0, i) + l.slice(i + 1) === k); });
+    if (to && !inLex(m.index)) add.push({ kind: 'name', severity: 'error', refIdx: -1, at: m.index, msg: '“' + m[1] + '”: did you mean ' + to + '?', word: k,
+      fixes: [{ label: 'Use ' + to, start: m.index, end: m.index + m[1].length, raw: m[1], with: to }, { label: 'It is right', ok: k }] });
+  }
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
     if (inLex(x.start)) return;
     const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
+    if (x.to == null) { add.push({ kind: 'writing', severity: 'error', refIdx: -1, at: x.start, msg: x.why + ' “' + x.from.trim() + ' …”', fixes: [], span: [x.start, x.end] }); return; }
     // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
     const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
     const spaces = !String(x.from).trim() && !String(x.to).trim();
@@ -635,7 +645,7 @@ export async function checkAll(text, ctx) {
  * not "unfinished", and the word you are still typing is not "cut off" (Nebu… on the way to
  * Nebuchadnezzar): those wait until you go on. Guided's Check your writing reads them all.
  */
-export function liveIssues(res, text) {
+export function liveIssues(res, text, settled) {
   const t = String(text || '');
   const end = t.replace(/\s+$/, '').length;
   const lastLine = t.slice(0, end).lastIndexOf('\n') + 1;
@@ -643,6 +653,8 @@ export function liveIssues(res, text) {
   const lastWord = typing ? end - (t.slice(0, end).match(/\S+$/) || [''])[0].length : end + 1;
   return Object.assign({}, res, { issues: res.issues.filter((x) => {
     if (x.kind === 'unfinished' && x.at >= lastLine) return false;
+    // v8.54.0: the small things too, once the sentence they are in is finished: later on, or when you have stopped after it.
+    if (x.severity !== 'error' && x.at >= lastLine && !settled) return false;
     if (typing && x.at >= lastWord && x.kind !== 'missing') return false;
     return true;
   }) });

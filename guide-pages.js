@@ -263,7 +263,7 @@ export const PAGES = [
       { t: '**✓ Fix it here** puts it right in one tap, when the app is sure. **Fix it in its box** takes you there to change it yourself.' },
       { t: 'If you are right and the app is wrong, say so with **It is right** or **Leave it as it is**. You have the last word.' },
       { t: 'When nothing is left, the button in Chapter study shows a green **✓ Checked**. It goes away when you change your writing.' }
-    ], tips: ['While you write, **✓ Check writing** at the corner of a box checks just that box.', '**Spelling help** in the sidebar, under **Display**, turns the spelling suggestions on or off.', 'It cannot tell whether your thought is true to the passage. Read it over yourself, too.'], see: ['wrap-up', 'chapter-study'] },
+    ], tips: ['While you write, mistakes show under the box once the sentence is finished, each with its fix. **✓ Check writing** at the corner lists all of them for that box.', 'Under **✓ Check writing**, **Does it say more than the verses do?** copies the box and its verses with a question, and opens Claude to paste it into.', '**Spelling help** in the sidebar, under **Display**, turns the spelling suggestions on or off.', 'It cannot tell whether your thought is true to the passage. Read it over yourself, too.'], see: ['wrap-up', 'chapter-study'] },
 
   { id: 'wrap-up', group: 'study', icon: '🏁', title: 'Wrap up: finish a chapter', one: 'Turn all you wrote into one finished note', k: 'wrap up finish save general note whole document complete', act: 'chapter-study', name: 'Chapter study',
     what: 'Wrap up gathers your boxes into one document, ready to keep, print or share.', where: '**✅ Wrap up**, at the end of the row in Chapter study.',

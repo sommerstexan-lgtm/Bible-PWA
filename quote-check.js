@@ -41,6 +41,11 @@ function named(line, pairs, i, ns) {
   });
 }
 
+// A verse's name with its brackets: (Ezra 8:25, 30), (8:25), and Ezra 8:25 without them.
+const REF_IN = /\s*(?:\((?:[1-3] )?(?:[A-Z][A-Za-z]+(?: of [A-Z][a-z]+)? )?\d+:\d+[\d:, –-]*[a-d]?\)|(?:[1-3] )?[A-Z][A-Za-z]+ \d+:\d+(?:\s?[–,-]\s?\d+)*)/g;
+// Words that name where a quotation is from.
+const SOURCE = /\b[HG]\d{1,4}\b|Strong|Easton|Smith|Brown|Thayer|Clarke|Jamieson|Henry|Josephus|dictionary|commentar|encyclop|lexicon|according to|scholar|author|writes|wrote|\bsays?\b|\bsaid\b|\bcalls?\b|\bcalled\b|\bask(?:s|ed)?\b|\bmeans?\b|meaning|https?:|\bp\. ?\d/i;
+
 /** The marks of one line in order: { pairs: [[start, end]], open: [index], close: [index] } (left without a partner),
  *  loose: [index] of opening marks with a space after them (" in the beginning"). */
 export function quoteMarks(line) {
@@ -119,7 +124,7 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
   };
   const whereOf = (text, qt) => {
     const r = runAt(qt, 0), ws = qt.map((x) => x.w), many = qt.length > 3 ? 6 : 1;
-    if (r.len === qt.length) return qt.length === 3 && elsewhere && elsewhere(ws).length > 3 ? null : pick(r.ns, many); // “house of God”: a phrase used all through the Bible
+    if (r.len === qt.length) return qt.length === 3 && !(r.ns.length === 1 && qt.some((x, i) => i !== 1 && /^[A-Z][a-z]{4,}$/.test(x.raw) && !/^(God|Lord|House|Israel|Jerusalem|Levites)$/.test(x.raw)) && /[.,;:]["”]$/.test(text)) && elsewhere && elsewhere(ws).length > 3 ? null : pick(r.ns, many); // “house of God”: a phrase used all through the Bible
     if (qt.length < 4) return null;
     const two = [];
     for (let k = 0; k + ws.length <= run.length; k++) if (run[k].w === ws[0] && ws.every((w, j) => run[k + j].w === w)) two.push([run[k].n, run[k + ws.length - 1].n]);
@@ -134,6 +139,17 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
     if (qt.length < 6) return null;
     const alike = vt.map((v) => ({ n: v.n, s: inOrder(ws, v.ws) / ws.length })).filter((x) => x.s >= 0.8).sort((x, y) => y.s - x.s);
     return alike.length && (!alike[1] || alike[1].s < alike[0].s) ? { refs: [ref(alike[0].n)], ns: [alike[0].n], close: true } : null;
+  };
+  // v8.54.0: six words or more in marks that stand nowhere in the KJV, with no book or writer named beside them. A verse named right
+  // beside them is asked about by ref-check.js.
+  const notKjv = (line, a, b, text, qt) => {
+    if (qt.length < 6 || /^["“]?[^A-Za-z]*$/.test(text)) return false;
+    const by = line.slice(Math.max(0, a - 90), a) + ' ' + line.slice(b, b + 70);
+    if (SOURCE.test(by) || /^[\s,;:(]{0,4}(?:[1-3] )?(?:[A-Z][A-Za-z]+ )?\d+:\d/.test(line.slice(b)) || /\d[a-d]?[\s)]*[—–:-]?\s*$/.test(line.slice(Math.max(0, a - 8), a))) return false;
+    const ws = qt.map((x) => x.w);
+    // any five of its words together in the KJV: a quotation, though not an exact one
+    for (let k = 0; k + 5 <= ws.length; k++) if (runAt(qt, k).len >= 5 || elsewhere(ws.slice(k, k + 5)).length) return false;
+    return true;
   };
   const out = [];
   let base = 0;
@@ -177,7 +193,25 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
     q.pairs.forEach(([a, b], i) => {
       const text = line.slice(a, b), qt = tokens(text);
       if (qt.length < 3) return;
+      // v8.54.0: a verse's name that got inside the marks: "the vessels (Ezra 8:25, 30) weighed in the house".
+      const ins = [...text.matchAll(REF_IN)];
+      if (ins.length) {
+        const bare = text.replace(REF_IN, ' ').replace(/ {2,}/g, ' ').replace(/ (?=[,.;:!?"”])/g, '').replace(/^(["“]) /, '$1');
+        const w = tokens(bare).length >= 3 && whereOf(bare, tokens(bare));
+        if (w) {
+          const m = ins[ins.length - 1], own = w.ns.some((n) => names((m[0].match(/:\s*([\d, –-]+)/) || ['', ''])[1], n));
+          const after = /^[\s,;:.]*\(?(?:[1-3] )?[A-Z]?[A-Za-z]* ?\d+:\d/.test(line.slice(b));
+          add(a, b, bare + (after ? '' : own ? ' ' + m[0].trim() : ' (' + w.refs[0] + ')'), 'A verse’s name is inside this quotation, among the KJV’s words');
+          out[out.length - 1].bad = true;
+          return;
+        }
+      }
       const w = whereOf(text, qt);
+      if (!w && elsewhere && notKjv(line, a, b, text, qt)) {
+        add(a, b, line.slice(a + 1, b - 1), 'In quotation marks, but not the KJV’s words. If they are from a book, say which; if they are your own, take the marks off');
+        out[out.length - 1].label = 'Take the marks off';
+        return;
+      }
       if (!w || named(line, q.pairs, i, w.ns)) return;
       const to = (r) => text + ' (' + r + ')';
       add(a, b, to(w.refs[0]), w.close ? 'Quoted, but no verse is named. The words are close to this verse, not the same' : 'Quoted, but no verse is named');

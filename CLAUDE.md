@@ -221,3 +221,11 @@ Each quotation needs its own verse; a finding never goes away because of what is
 comma joining it to the next (`named`, `JOINED`). The owner lost fixes to looser rules four times. checks/writing-check.mjs types hundreds of
 quotations letter by letter to hold this, with other verses written after them and before them (v8.51.1: a verse ahead counts only in the same
 sentence, one in brackets only right before; the fifth time the owner lost a fix). verse-offer-browser.js types his note in Shape's word tray. A new false alarm is answered in `whereOf`, not by loosening `named`.
+
+## Mistakes show while he writes
+The owner found his mistakes hours later, in Check: never again. The strip under a box (`rcAttach`, `rcPaintStrip`) shows everything Check your writing would say of that
+box, mistakes first, three small things at most (`view.all` for the rest); `liveIssues(…, settled)` holds back only the sentence he is still in. A new rule goes in
+writing-check.js, quote-check.js or ref-check.js, so all three places have it, never in Check alone. Rules are tried on whole real studies first: none of these may
+speak up over right writing. Meaning cannot be checked by rules: meaning-check.js writes the question for an AI; never say the app checked it.
+Anything that changes words in many boxes goes through `replaceSafe` (replace-safe.js): it never puts a verse's name inside a quotation.
+Guarded by checks/writing-check.mjs (part 7) and checks/live-slips-browser.js.

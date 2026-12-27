@@ -53,13 +53,13 @@ const server = http.createServer((req, res) => {
           await p.evaluate(() => { localStorage.removeItem('kjv-welcome'); }); await p.reload(); await ready(p); check(!(await see(p)).welcome, '3: someone who has been here before is welcomed as new');
           await p.evaluate(() => document.getElementById('btn-menu').click()); await p.waitForTimeout(400); await p.evaluate(() => document.getElementById('menu-about').click()); await p.waitForSelector('.about');
           const t = await p.evaluate(() => document.querySelector('.about').innerText);
-          for (const w of ['Terms', 'Backups', 'bible.helloao.org', 'Esri', 'OpenStreetMap', 'Hugging Face', 'CC BY-SA', 'Kokoro', 'Leaflet']) check(t.includes(w), '5: About does not name ' + w);
+          for (const w of ['Terms', 'Backups', 'bible.helloao.org', 'Esri', 'OpenStreetMap', 'Hugging Face', 'claude.ai', 'CC BY-SA', 'Kokoro', 'Leaflet']) check(t.includes(w), '5: About does not name ' + w);
           if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/visit-about.png' });
         }
         check(!p.errs.length, n + ': page errors: ' + p.errs.join(' | ')); await p.context().close(); } })(),
       (async () => { const p = await open({}, (q) => q.route(/kjv-(ot|nt)\.json/, (r) => r.abort())); const s = await see(p); check(s.banner && /In the beginning/.test(await p.evaluate(() => document.querySelector('.verse').innerText.replace(/\s+/g, ' '))), '4: without the Bible files the sample and its button are not there: ' + JSON.stringify(s)); await p.context().close(); })()
     ]);
-    const known = ['server.arcgisonline.com', 'www.openstreetmap.org', 'bible.helloao.org', 'www.openbible.info', 'www.wineofcana.com', 'html2canvas.hertzen.com', 'hertzen.com', 'leafletjs.com', 'www.w3.org', 'github.com'];
+    const known = ['server.arcgisonline.com', 'www.openstreetmap.org', 'bible.helloao.org', 'www.openbible.info', 'www.wineofcana.com', 'html2canvas.hertzen.com', 'hertzen.com', 'leafletjs.com', 'www.w3.org', 'github.com', 'claude.ai'];
     fs.readdirSync(root).filter((f) => /\.js$|^index\.html$/.test(f)).forEach((f) => { for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/g)) if (!known.includes(m[1])) bad.push('5: ' + f + ' has an address About may not name: ' + m[1]); });
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('First visit:'); [...new Set(bad)].forEach((b) => console.log('  ' + b)); process.exit(1); }

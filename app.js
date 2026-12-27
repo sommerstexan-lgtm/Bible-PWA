@@ -26,6 +26,8 @@ import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
+import { meaningPrompt, worthAsking } from './meaning-check.js';
+import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import { openFindVerses } from './find-verses-view.js';
@@ -47,7 +49,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.53.5';
+const APP_VERSION = '8.54.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -21990,7 +21992,7 @@ function wordChangePairsIn(oldT, newT, wholeNew) {
   }).filter((x) => /[A-Za-z]/.test(x.from) && x.to && x.from !== x.to && x.from.length <= 120 && !wcWholeRe(x.from).test(String(wholeNew || '')));
 }
 function wcDeepReplace(o, re, to, cnt) {
-  if (typeof o === 'string') return o.replace(re, () => { cnt.n++; return to; });
+  if (typeof o === 'string') { const r = replaceSafe(o, re, () => to); cnt.n += r.n; return r.text; }
   if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) o[i] = wcDeepReplace(o[i], re, to, cnt); return o; }
   if (o && typeof o === 'object') { for (const k of Object.keys(o)) o[k] = wcDeepReplace(o[k], re, to, cnt); return o; }
   return o;
@@ -22090,8 +22092,15 @@ function loadEnglishWords() {
 function writingCheck(text, at) {
   loadEnglishWords();
   const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
-  return at ? list.concat(quoteFind(text, at)).sort((a, b) => a.start - b.start) : list;
+  if (!at) return list;
+  const right = rcRight(); // v8.54.0: "It is right" under the box takes it off this count too
+  return list.concat(quoteFind(text, at).filter((x) => !right.has('marks|' + marksOf(text, x)) && !right.has('marks|' + marksWas(text, x)))).sort((a, b) => a.start - b.start);
 }
+// What "It is right" was said of. v8.54.0: the quotation itself (for a point with no scripture, how its line begins), so it stays settled
+// while you write on in the same line; answers given before were for the whole line (marksWas) and still hold.
+const marksLine = (text, x) => text.slice(text.lastIndexOf('\n', x.start - 1) + 1).split('\n')[0].trim();
+const marksWas = (text, x) => checkMark.print(marksLine(text, x));
+const marksOf = (text, x) => 'q' + checkMark.print(x.support ? 'point: ' + marksLine(text, x).split(/\s+/).slice(0, 10).join(' ') : x.why.split('.')[0] + ': ' + x.from);
 // v8.49.6: a quotation from another book gets its verse too. Built once, in a quiet moment after you begin to write.
 let quoteFar = null; // { n, find }
 function quoteElsewhere(ws) {
@@ -22114,12 +22123,12 @@ function quoteFind(text, { bookId, chapter, scope, near }) {
 // "→ the fix" and its Fix button; a finding only you can settle has neither.
 // v8.49.3: words that stand in several verses: a button for each verse.
 const wcFixBtns = (x, n) => (x.to == null ? '' : x.or ? x.or.map((o, k) => '<button type="button" data-gc="fix" data-n="' + n + '" data-or="' + k + '">' + escapeHtml(o.label) + '</button>').join('')
-  : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : 'Fix') + '</button>');
+  : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : x.label || 'Fix') + '</button>');
 const wcPicked = (x, b) => (x.or && b.dataset.or ? Object.assign({}, x, { to: x.or[Number(b.dataset.or)].to }) : x);
 const wcToHtml = (x) => (x.to == null || x.or ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
 // Spaces that are the slip itself (two in a row, one at the end) are kept; the others let a long line wrap (v8.46.4).
 const wcShown = (t) => escapeHtml(t).replace(/^ | $| {2,}/g, (x) => '&nbsp;'.repeat(x.length));
-const wcSure = (y) => !y.word && !y.guess;
+const wcSure = (y) => !y.word && !y.guess && y.to != null;
 // v8.20.0: ✓ Check writing for every box you write in, the same check as the General Note editor's:
 // a button at the bottom right of the box you are in; it lists what it finds under the box, each with
 // Fix, Show, Skip (and Always OK for a word), and Fix all but spelling.
@@ -22256,6 +22265,7 @@ const wcSure = (y) => !y.word && !y.guess;
         '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
         (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading it aloud catches the rest.</p>');
+    if (worthAsking(val) && meaningOf(ta)) panel.insertAdjacentHTML('beforeend', '<p class="gn-check-note wc-mean">These checks read the words, not the meaning. <button type="button" data-gc="mean" title="Copies this box and its verses with a question, and opens Claude to paste it into">Does it say more than the verses do?</button></p>');
     panel._list = list;
     count = list.length;
     panel.hidden = false;
@@ -22271,6 +22281,13 @@ const wcSure = (y) => !y.word && !y.guess;
     const x = list[Number(b.dataset.n)];
     const act = b.dataset.gc;
     if (act === 'close') { panel.hidden = true; panel.innerHTML = ''; return; }
+    if (act === 'mean') {
+      const q = meaningOf(ta);
+      if (!q) return;
+      // Copied first: once the new page is in front, this one may not copy.
+      copyText(q).then((ok) => { if (ok) window.open('https://claude.ai/new', '_blank', 'noopener'); showAppStatus(ok ? 'Copied: your words and their verses. Paste into Claude (Ctrl+V) and send.' : 'Could not copy on this device.', ok ? 'ok' : 'fail'); });
+      return;
+    }
     if (act === 'all') apply(list.filter(wcSure));
     else if (act === 'fix' && x) apply([wcPicked(x, b)]);
     else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
@@ -27779,11 +27796,11 @@ async function rcCheckAll(text, ctx) {
     const res = await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
     const right = rcRight(); // v8.43.11: what you said is right is not brought up again
     const c = ctx || rcCtx();
-    quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: 'tip', refIdx: -1, at: x.start,
-      of: checkMark.print(text.slice(text.lastIndexOf('\n', x.start - 1) + 1).split('\n')[0].trim()), // the line it is about
+    quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: x.bad ? 'error' : 'tip', refIdx: -1, at: x.start, support: x.support,
+      of: marksOf(text, x), was: marksWas(text, x),
       msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
-      fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }] }));
-    res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)));
+      fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: x.label || (x.to.startsWith(x.from + ' (') ? 'Add ' + x.to.slice(x.from.length + 2, -1) : 'Fix'), start: x.start, end: x.end, raw: x.from, with: x.to }] }));
+    res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)) && !(x.was && right.has(x.kind + '|' + x.was)));
     return res;
   }
   catch (err) { console.error('Check writing:', err); return { refs: [], issues: [], failed: true }; }
@@ -27791,7 +27808,7 @@ async function rcCheckAll(text, ctx) {
 // v8.43.11: every warning can be answered "It is right". You have the last word: that warning (the same
 // words, about the same verse) is not shown again, here or in Check your writing, which can bring them back.
 const RC_RIGHT_KEY = 'kjv-rc-right';
-// v8.45.0: about quotation marks and scripture, the answer is for that line only: change it and it is looked at again.
+// About quotation marks and scripture, the answer is for that quotation: change its words and it is looked at again (marksOf).
 const rcRightKey = (iss) => iss.kind + '|' + (iss.of || iss.msg);
 function rcRight() { return new Set(sbGet(RC_RIGHT_KEY, [])); }
 function rcSayRight(iss) { const s = rcRight(); s.add(rcRightKey(iss)); sbSet(RC_RIGHT_KEY, [...s].slice(-500)); showAppStatus('Kept as you wrote it. This will not be asked again.', 'ok'); }
@@ -27816,46 +27833,71 @@ function rcCtxFor(ta) {
   if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return Object.assign(at(chapterStudyBook().id, chapterStudy.chapter), { scope: csBoxScope(null, ta) });
   return currentBookId ? at(currentBookId, currentChapter) : base;
 }
+// v8.54.0: the question for "Does it say more than the verses do?" (meaning-check.js), or '' when the box has no verses of its own.
+function meaningOf(ta) {
+  const c = rcCtxFor(ta), b = c.bookId && c.chapter ? books.find((x) => x.id === c.bookId) : null;
+  if (!b || bible.isOtherText(b)) return '';
+  const nums = c.scope && c.scope.nums && c.scope.nums.size ? c.scope.nums : null;
+  const vs = chapterVerses(b, c.chapter).filter((v) => !nums || nums.has(Number(v.number)));
+  return vs.length ? meaningPrompt({ text: ta.value, where: (nums ? (c.scope.short ? c.scope.short + ' of ' : '') : '') + b.name + ' ' + c.chapter, verses: vs.map((v) => ({ ref: c.chapter + ':' + v.number, text: v.text })) }) : '';
+}
 function rcAttach(ta) {
   if (!ta || ta._rc || ta.matches(RC_SKIP)) return;
   // the one-box writer has its own line of checks
   if (ta.nextElementSibling && ta.nextElementSibling.classList.contains('gfx-refs')) return;
   ta._rc = true;
   let strip = null, t = 0, seq = 0;
-  const run = async () => {
+  // v8.54.0: everything a reader would trip on is shown here, as it happens: he was told hours later, by Check. The sentence you are
+  // still in waits until you have stopped after it (settled); how many are shown at once is kept small.
+  const view = { all: false };
+  const run = async (settled) => {
     if (!ta.isConnected) return;
     const n = ++seq;
-    const res = rc.liveIssues(await rcCheckAll(ta.value, rcCtxFor(ta)), ta.value);
+    const was = ta.value;
+    const res = rc.liveIssues(await rcCheckAll(was, rcCtxFor(ta)), was, settled === true);
     if (n !== seq || !ta.isConnected) return;
-    if (!res.issues.some((x) => x.severity === 'error')) { if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
+    res.text = was;
+    if (!res.issues.length) { view.all = false; if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
     if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
     await rcPaintStrip(strip, res, (fix) => {
       if (fix && taPutRcFix(ta, fix)) showAppStatus('Fixed in your text.', 'ok');
       else ta.focus({ preventScroll: true });
       clearTimeout(t);
-      run();
-    });
+      run(true);
+    }, view);
   };
-  ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 700); });
-  run();
+  let t2 = 0;
+  ta.addEventListener('input', () => { clearTimeout(t); clearTimeout(t2); t = setTimeout(run, 700); t2 = setTimeout(() => run(true), 2500); });
+  run(true);
 }
 document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') rcAttach(e.target); }, true);
 // v8.13.2: the strip under a box says nothing unless something is wrong: one line per mistake,
 // with its fix to tap. No list of verses, no ✓ marks. Small tidy-ups (short references, spacing)
 // are only in Guided's Check your writing.
-async function rcPaintStrip(box, res, onFix) {
-  const errs = res.issues.filter((x) => x.severity === 'error');
+async function rcPaintStrip(box, res, onFix, view = { all: false }) {
+  // Mistakes first, then the small things: three at most until you ask for the rest.
+  const every = res.issues.filter((x) => x.severity === 'error').concat(res.issues.filter((x) => x.severity !== 'error'));
+  const most = Math.max(3, every.filter((x) => x.severity === 'error').length);
+  const errs = view.all ? every : every.slice(0, most);
   if (!errs.length) { box.hidden = true; box.innerHTML = ''; return; }
   const fixText = {};
   for (const iss of errs) { const f = iss.fixes[0]; if (f && f.key && !(f.key in fixText)) fixText[f.key] = await verseTextAny(f.key).catch(() => ''); }
   box.hidden = false;
   // v8.20.1: tapping a fix does not take the cursor out of the box (see taPutFixes).
   box.onpointerdown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
-  box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue rc-err"><p>⚠ ' + escapeHtml(iss.msg) + '</p>' +
+  // A capital or a space: the words it stands in, so you see which one.
+  const near = (iss) => {
+    if (iss.severity === 'error' || iss.kind !== 'writing' || !res.text) return '';
+    const a = res.text.slice(0, iss.at).split(/\s+/).slice(-3).join(' '), b = res.text.slice(iss.at).split(/\s+/).slice(0, 4).join(' ');
+    return ' <span class="rc-near">…' + escapeHtml(a + (/\s$/.test(res.text.slice(0, iss.at)) && !/\s$/.test(a) ? ' ' : '') + b) + '…</span>';
+  };
+  box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err"><p>⚠ ' : 'rc-small"><p>💡 ') + escapeHtml(iss.msg) + near(iss) + '</p>' +
       '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') +
       (rcCanSayRight(iss) ? '<button type="button" class="rc-right" data-i="' + ii + '" title="Keep it as you wrote it, and do not ask again">✓ It is right</button>' : '') + '</div>' +
       (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
-      '</div>').join('');
+      '</div>').join('') + (every.length > errs.length ? '<button type="button" class="rc-all">Show ' + (every.length - errs.length) + ' more</button>' : '');
+  const more = $('.rc-all', box);
+  if (more) more.onclick = () => { view.all = true; rcPaintStrip(box, res, onFix, view); };
   $$('.rc-right', box).forEach((b) => { b.onclick = () => { rcSayRight(errs[Number(b.dataset.i)]); onFix(null); }; });
   $$('.rc-fix', box).forEach((b) => {
     b.onclick = () => {
@@ -31616,8 +31658,10 @@ async function studyReplaceAll(overlay, from, to) {
   const book = chapterStudyBook();
   if (!book || !chapterStudy || !String(from || '').trim()) return 0;
   const re = () => wcWholeRe(from, 'gi');
-  const repl = (t) => String(t).replace(re(), (m) => (/^[A-Z]/.test(m) && /^[a-z]/.test(to) ? to[0].toUpperCase() + to.slice(1) : to));
-  const count = (t) => (String(t || '').match(re()) || []).length;
+  const safe = (t) => replaceSafe(t || '', re(), (m) => (/^[A-Z]/.test(m) && /^[a-z]/.test(to) ? to[0].toUpperCase() + to.slice(1) : to));
+  const repl = (t) => { const r = safe(t); studyReplaceAll.left += r.left; return r.text; };
+  const count = (t) => { const r = safe(t); if (!r.n) studyReplaceAll.left += r.left; return r.n; };
+  studyReplaceAll.left = 0; // places inside a quotation, left as they were (replace-safe.js)
   let n = 0;
   // Chapter study answers (sections, parts, pairs) and the teaching point
   const sd = studyEnsureDraft(overlay);
@@ -31754,7 +31798,9 @@ function attachStudyFind(ov, overlay, onGo, opts) {
     const names = where.map((b) => '• ' + b.where);
     if (!confirm('Replace “' + from + '” with “' + to + '” in ' + where.length + ' box' + (where.length === 1 ? '' : 'es') + '?\n\n' + names.slice(0, 15).join('\n') + (names.length > 15 ? '\n…and ' + (names.length - 15) + ' more' : ''))) return;
     const n = await studyReplaceAll(overlay, from, to);
-    showAppStatus(n ? 'Replaced ' + n + ' time' + (n === 1 ? '' : 's') + '. Tap ✅ Update note when you are ready.' : 'Nothing was replaced.', n ? 'ok' : 'todo');
+    const left = studyReplaceAll.left;
+    showAppStatus((n ? 'Replaced ' + n + ' time' + (n === 1 ? '' : 's') + '. Tap ✅ Update note when you are ready.' : 'Nothing was replaced.') +
+      (left ? ' Left alone where it is inside a longer quotation, so no verse’s name is put among the KJV’s words: ' + left + (left === 1 ? ' place.' : ' places.') : ''), n ? 'ok' : 'todo');
     fin.value = to.trim(); rin.value = ''; rrow.hidden = true; rt.setAttribute('aria-expanded', 'false');
     run();
     if (ov._afterReplace) ov._afterReplace();
@@ -39933,7 +39979,7 @@ function openAbout() {
       <h2>About, privacy and terms</h2>` +
     h('What this is', 'The King James Bible, with tools to study it one chapter at a time. It is free, with no account and no advertising.') +
     h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>.') +
-    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with one exception that is yours to choose: if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
+    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with two exceptions that are yours to choose: under ✓ Check writing, “Does it say more than the verses do?” copies a box and its verses and opens Claude (claude.ai), where nothing is sent until you paste it and send it yourself; and if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
     h('Terms', 'Use it freely for your own study, teaching and church. It is given as it is, with no promise that it is free of mistakes or will always be here. The dictionaries, commentaries and checks are helps: test everything by the Scripture itself (Acts 17:11). What you write is yours, and so is the choice to share it.') +
     h('Whose texts these are', 'King James Version, Strong’s, Brown-Driver-Briggs, Thayer, Easton (1897), Torrey, the Treasury of Scripture Knowledge, the commentaries of Adam Clarke and Jamieson-Fausset-Brown, and 1 Enoch (R.H. Charles, 1917): public domain. Easton’s file, people and places: Theographic Bible Metadata, CC BY-SA 4.0. Some Hebrew word tags checked against STEPBible TAHOT, CC BY. Tyndale Open Study Notes, CC BY-SA 4.0, through bible.helloao.org. Place locations: OpenBible.info. Maps: Leaflet, Esri, © OpenStreetMap contributors. Natural voices: Kokoro, Apache 2.0. English word list: pyspellchecker, MIT.') +
     `<p class="about-v">Version ${APP_VERSION}</p></div>`);

@@ -1,3 +1,10 @@
+## New in 8.54.0 — Mistakes show while you write
+
+- What used to wait for Check your writing now shows **under the box you are writing in**, as soon as the sentence is finished: a quotation with no verse, a quotation mark not closed, the KJV’s words with no marks, a missing capital, a point with no scripture. Each has its fix to tap, and “It is right”. Three at most at a time; **Show more** has the rest.
+- Newly found: a verse’s name that got **inside** a quotation (“the vessels (Ezra 8:25) weighed in the house”); words in quotation marks that are not the KJV’s and name no source; a word left out (“do what has asked of you”, “when we the words”); “a large of amount”; “more then”; “their is”; an English word where a name was meant (Era for Ezra); the same sentence twice in one box.
+- **Replace**, and “Fix it there too”, no longer put a verse’s name into the middle of a quotation in your other boxes.
+- **✓ Check writing → Does it say more than the verses do?** The app compares words; it cannot weigh meaning. This copies the box and its own verses with a question for Claude, and opens Claude to paste it into.
+
 ## New in 8.53.5 — Teaching point: change it where you read it
 
 - A written Teaching point opened with no sign that it could be changed: **✏️ Edit** was below the words, off the screen. It is now at the top.

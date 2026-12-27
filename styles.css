@@ -6973,6 +6973,14 @@ body.narr-on .tp-return { bottom: max(150px, calc(var(--narr-h, 0px) + 0.6rem));
 .rc-wrap-go { margin-left: 0.4rem; }
 .rc-more { padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.9rem; min-height: 0; color: #7bd88f; }
 .rc-strip { margin-top: 0.35rem; text-align: left; }
+.rc-strip { padding-top: 2.1rem; } /* room for the box's own buttons, which hang at its corner */
+.rc-small { border: 1px dashed var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
+.rc-small p { margin: 0; flex: 1 1 18rem; }
+.rc-small .rc-sugg { flex-basis: 100%; }
+.rc-strip .rc-fix, .rc-strip .rc-right { min-height: 0; padding: 0.35rem 0.7rem; }
+.rc-near { color: var(--text-dim); font-style: italic; }
+.rc-all { padding: 0.25rem 0.7rem; font-size: 0.9rem; margin-top: 0.3rem; }
+.wc-mean button { margin-left: 0.3rem; }
 .gdc-rc { padding: 0 1rem; }
 .gdc-find { padding: 0.3rem 1rem 0.2rem; }
 .gdc-find-in { width: 100%; font-size: 16px; padding: 0.55rem 0.75rem; border-radius: 8px; }

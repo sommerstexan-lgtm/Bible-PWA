@@ -114,6 +114,28 @@ export function writingCheck(text, opts) {
   for (mm of t.matchAll(/\b(should|could|would|must|might)\s+of\b/gi)) add(mm.index, mm.index + mm[0].length, mm[1] + ' have', '“' + mm[1].toLowerCase() + ' have”');
   for (mm of t.matchAll(/\balot\b/gi)) add(mm.index, mm.index + 4, mm[0][0] === 'A' ? 'A lot' : 'a lot', '“a lot” is two words');
   for (mm of t.matchAll(/\b(Gods)\s+(house|word|words|people|law|will|name|spirit|hand|glory|plan|work|kingdom|temple|love|grace|promise|servant|servants)\b/g)) add(mm.index, mm.index + 4, 'God’s', 'God’s (belonging to God)');
+  // v8.54.0: words left out or changed about, that a reader stops at. Each is nearly always wrong wherever it stands. to: null: only you know the word.
+  const gap = (mm, to, why) => { add(mm.index, mm.index + mm[0].length, to, why); out[out.length - 1].guess = true; };
+  for (mm of t.matchAll(/\b(?:do|does|did|doing|obey|obeys|obeyed|keep|keeps|follow|followed|finish|finished) what (?:has|had|have) (?:demanded|commanded|asked|instructed|ordered|required|promised|told|said|spoken)\b/gi)) gap(mm, null, 'A word is missing after “what”: who?');
+  for (mm of t.matchAll(/\b(?:when|where|if|because|while|until) (?:we|they|he|she) (?:the|a|an)\b(?! (?:people|chosen|lord|king|faithful|redeemed)\b)/gi)) gap(mm, null, 'A word is missing: what is done here?');
+  for (mm of t.matchAll(/\b(large|great|small|huge|vast|good) of (amount|number|quantity|deal|sum|portion)s?\b/gi)) gap(mm, mm[0].replace(/ of /i, ' '), 'An “of” too many');
+  for (mm of t.matchAll(/\b(more|less|better|greater|rather|other|larger|smaller|stronger|higher|fewer) then (?=(?:the|a|an|any|all|his|her|their|our|my|your|him|them|us|he|we|they|God)\b)/gi)) { const at = mm.index + mm[1].length + 1; add(at, at + 4, 'than', '“' + mm[1].toLowerCase() + ' than”'); out[out.length - 1].guess = true; }
+  for (mm of t.matchAll(/\btheir (?=(?:is|are|was|were)\b)/gi)) { add(mm.index, mm.index + 5, mm[0][0] === 'T' ? 'There' : 'there', '“there”, not “their”'); out[out.length - 1].guess = true; }
+  for (mm of t.matchAll(/\b(we|they) was\b/gi)) gap(mm, mm[1] + ' were', '“' + mm[1].toLowerCase() + ' were”');
+  // A sentence that begins after a quotation and its verse: … (Ezra 8:36). and improved
+  for (mm of t.matchAll(/\d[a-d]?\)[.!?]([ \t]+)([a-z])/g)) {
+    const at = mm.index + mm[0].length - 1;
+    if (!/^vv?\.?\s?\d/.test(t.slice(at, at + 6))) add(at, at + 1, mm[2].toUpperCase(), 'Capital to start a sentence');
+  }
+  // The same sentence of your own twice in one box. A whole document repeats its boxes, and is not asked.
+  if (!/^## /m.test(t)) {
+    const had = new Set();
+    for (mm of t.matchAll(/[^.!?\n]+[.!?]+["”’)]*/g)) {
+      const s = mm[0].trim(), k = s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (/["“”]/.test(s) || k.split(' ').length < 7) continue;
+      if (had.has(k)) gap(mm, '', 'The same sentence twice'); else had.add(k);
+    }
+  }
   // One finding per place, in note order.
   out.sort((a, b) => a.start - b.start || b.end - a.end);
   const kept = [];

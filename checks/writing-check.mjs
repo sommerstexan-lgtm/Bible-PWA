@@ -301,5 +301,45 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   if (m1.length !== 1 || !/take the marks off/.test(m1[0].fixes[0].label) || rc.applyFix(mine, m1[0].fixes[0]).includes('"')) say('your own words in quotation marks: ' + JSON.stringify(m1));
   if (rc.ownWords('"In the first year of Cyrus the king" (Ezra 6:3).') > 4 || rc.ownWords('God moved the king to help his people build "the house" (Ezra 6:3).') < 5) say('your own words miscounted');
 }
+// 7. v8.54.0: what must be found while writing (examples made up), each with its near neighbour that is right and must raise nothing.
+{
+  const { quoteSlips, bibleFinder } = await import(path.join(dir, 'quote-check.js'));
+  const { replaceSafe } = await import(path.join(dir, 'replace-safe.js'));
+  const say = (m) => { bad++; console.log('WHILE WRITING: ' + m); };
+  const byBook = new Map();
+  all.forEach(([k, tx]) => { const [b, c, v] = k.split('.'); const B = byBook.get(b) || byBook.set(b, new Map()).get(b); (B.get(c) || B.set(c, []).get(c)).push({ number: +v, text: tx }); });
+  const far = bibleFinder([...byBook].map(([id, cs]) => ({ id, name: bible.CANONICAL_BOOKS.find((b) => b.id === id).name, chapters: [...cs].map(([n, verses]) => ({ number: +n, verses })) })));
+  const c8 = Object.assign({}, ctx, { chapter: 8, ok: new Set(), english: new Set(fs.readFileSync(path.join(dir, 'english-words.txt'), 'utf8').split('\n').filter(Boolean)) });
+  const o = { verses: byBook.get('ezr').get('8'), ref: (n) => 'Ezra 8:' + n, chapter: 8, elsewhere: far };
+  const look = async (t) => (await rc.checkAll(t, c8)).issues.map((x) => ({ why: x.msg, to: x.fixes[0] ? rc.applyFix(t, x.fixes[0]) : null }))
+    .concat(quoteSlips(t, o).map((x) => ({ why: x.why, to: x.to == null ? null : t.slice(0, x.start) + x.to + t.slice(x.end) })));
+  const CASES = [ // [wrong, what is said, the text after the fix (null: his to write), right]
+    ['They saw "the gold and the vessels (Ezra 8:25) weighed in the house of our God" (Ezra 8:33).', /inside this quotation/, 'They saw "the gold and the vessels weighed in the house of our God" (Ezra 8:33).', 'They saw "the gold and the vessels" (Ezra 8:33), "weighed in the house of our God" (Ezra 8:33).'],
+    ['They saw "the gold and the vessels (Ezra 8:33) weighed in the house of our God".', /inside this quotation/, 'They saw "the gold and the vessels weighed in the house of our God" (Ezra 8:33).', null],
+    ['He was known because "his courage in the camp turned many hearts that day" and they kept his name.', /not the KJV’s words/, 'He was known because his courage in the camp turned many hearts that day and they kept his name.', 'Easton says "his courage in the camp turned many hearts that day" and they kept his name.'],
+    ['Seek him and do what has asked of you.', /word is missing/, null, 'Seek him and do what he has asked of you, and see what has happened.'],
+    ['Look again when we the words of the king.', /word is missing/, null, 'Look again when we read the words of the king, that he the king wrote.'],
+    ['They carried a large of amount of silver.', /too many/, 'They carried a large amount of silver.', 'They carried a large amount of silver, the greatest of numbers.'],
+    ['God gave them more then the king gave.', /more than/, 'God gave them more than the king gave.', 'God gave them more, then the king gave.'],
+    ['He wrote that their is no other road.', /not “their”/, 'He wrote that there is no other road.', 'He wrote that their road is long.'],
+    ['We hear that Era told the people to fast.', /did you mean Ezra/, 'We hear that Ezra told the people to fast.', 'We hear that Ezra told the people to fast in that era.'],
+    ['He came to the river "that runneth to Ahava" (Ezra 8:15). and rested there.', /Capital/, 'He came to the river "that runneth to Ahava" (Ezra 8:15). And rested there.', 'He came to the river "that runneth to Ahava" (Ezra 8:15) and rested there.'],
+    ['The people kept a fast beside the river. They went on. The people kept a fast beside the river.', /same sentence twice/i, null, 'The people kept a fast beside the river. They went on. The people kept watch beside the river.'],
+    ['We read of the reign of "Artaxerxes the king."', /no verse is named/, 'We read of the reign of "Artaxerxes the king." (Ezra 8:1)', 'We read of the reign of "Artaxerxes the king." (Ezra 8:1)']
+  ];
+  for (const [wrong, why, after, right] of CASES) {
+    const f = (await look(wrong)).filter((x) => why.test(x.why));
+    if (f.length !== 1) say('found ' + f.length + ' times, not once: ' + wrong + ' | ' + (await look(wrong)).map((x) => x.why).join(' / '));
+    else if (after && f[0].to !== after) say('the fix makes: ' + f[0].to);
+    if (right) { const n = await look(right); if (n.length) say('right, but called wrong: ' + right + ' | ' + n.map((x) => x.why).join(' / ')); }
+  }
+  // the sentence still being written waits; once finished, or you have stopped, it is said
+  const res = { issues: [{ severity: 'tip', kind: 'marks', at: 0 }, { severity: 'tip', kind: 'marks', at: 33 }] }, tx = '"a quotation of the first line"\n"and one more" ';
+  if (rc.liveIssues(res, tx).issues.length !== 1 || rc.liveIssues(res, tx, true).issues.length !== 2) say('the sentence still being written is not told from the finished ones');
+  // Replace never puts a verse's name among the KJV's words
+  const r = replaceSafe('He said "the gold and the vessels weighed in the house" and "the vessels" here: the vessels.', /the vessels/g, () => 'the vessels (Ezra 8:25)');
+  if (r.left !== 1 && r.left !== 2 || /vessels \(Ezra 8:25\) weighed/.test(r.text) || !/here: the vessels \(Ezra 8:25\)/.test(r.text)) say('Replace: ' + JSON.stringify(r));
+  if (replaceSafe('"the river of Ahavah"', /Ahavah/g, () => 'Ahava').text !== '"the river of Ahava"') say('Replace no longer changes a word in a quotation');
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');
