@@ -47,7 +47,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.53.4';
+const APP_VERSION = '8.53.5';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -28857,12 +28857,33 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       const chain = m.pairs.map((p) => { const a = p.answers.find((y) => y.i === 3); return a && a.text ? '<li><b>' + escapeHtml(p.label) + '</b> — ' + escapeHtml(a.text) + '</li>' : ''; }).join('') +
         m.centers.map((x) => { const t = ((x.answers.find((y) => y.i === 0) || {}).text || ''); return t ? '<li class="tp-chain-x"><b>' + escapeHtml(x.label) + ' (center)</b> — ' + escapeHtml(t) + '</li>' : ''; }).join('');
       const para = (t) => escapeHtml(t.trim()).replace(/\n/g, '<br>');
-      body.innerHTML = '<div class="tp-done"><p class="tp-done-ok">✓ Written</p>' +
-        (tp.text.trim() ? '<p class="tp-sub">What the writer teaches through this chapter</p><p class="tp-done-t">' + para(tp.text) + '</p>' : '') +
-        (tp.point.trim() ? '<p class="tp-sub">📌 The chapter’s point, in 2 sentences</p><p class="tp-done-p">' + para(tp.point) + '</p>' : '<p class="tp-note">📌 The chapter’s point in 2 sentences is not written (optional).</p>') +
-        '<div class="tp-done-row"><button type="button" class="tp-edit">✏️ Edit</button></div>' +
+      body.innerHTML = '<div class="tp-done"><div class="tp-done-row"><span class="tp-done-ok">✓ Written</span> <button type="button" class="tp-edit" data-t="' + (tp.text.trim() ? 'text' : 'point') + '">✏️ Edit</button> <span class="tp-note">or tap the words to change them there</span></div>' +
+        (tp.text.trim() ? '<p class="tp-sub">What the writer teaches through this chapter</p><p class="tp-done-t" data-t="text" title="Tap to change it">' + para(tp.text) + '</p>' : '') +
+        (tp.point.trim() ? '<p class="tp-sub">📌 The chapter’s point, in 2 sentences</p><p class="tp-done-p" data-t="point" title="Tap to change it">' + para(tp.point) + '</p>' : '<p class="tp-note">📌 The chapter’s point in 2 sentences is not written (optional). <button type="button" class="tp-edit" data-t="point">✏️ Write it</button></p>') +
         (chain ? '<div class="tp-chain"><p class="tp-sub">Built from your chain, outside in</p><ol>' + chain + '</ol></div>' : '') + '</div>';
-      $('.tp-edit', body).onclick = async () => { ov._editing = true; await paint(); const t = $('.tp-text', body); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'center' }); } };
+// v8.53.5: Edit is at the top (below the words it was off the screen, and nothing said this could be changed), and a tap
+      // on the words opens their box with the cursor at that word.
+      const edit = async (which, at) => {
+        const lead = (tp[which].match(/^\s*/) || [''])[0].length;
+        ov._editing = true;
+        await paint();
+        const t = $(which === 'point' ? 'textarea.tp-point' : '.tp-text', body);
+        if (!t) return;
+        t.focus({ preventScroll: true });
+        const c = at == null ? t.value.length : Math.min(t.value.length, lead + at);
+        t.setSelectionRange(c, c);
+        t.scrollIntoView({ block: 'center' });
+      };
+      $$('.tp-edit', body).forEach((b) => { b.onclick = () => edit(b.dataset.t); });
+      $$('.tp-done-t, .tp-done-p', body).forEach((p) => { p.onclick = (e) => {
+        if (String(window.getSelection() || '').trim()) return; // words being marked to copy
+        let at = null;
+        try {
+          const g = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+          if (g && p.contains(g.startContainer)) { g.setStart(p, 0); const f = g.cloneContents(); f.querySelectorAll('br').forEach((b) => b.replaceWith('\n')); at = f.textContent.length; }
+        } catch (_) {}
+        edit(p.dataset.t, at);
+      }; });
       return;
     }
     const kept = await wsLoad(book.id, chapter);

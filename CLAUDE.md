@@ -172,6 +172,12 @@ row shows ✓ only while the writing is still those words and nothing at all is 
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
 
+## What you wrote can be changed where it is shown
+
+A screen that shows the owner's writing read only must show at once how to change it: Edit at the top, in sight on every screen size however long
+the writing, and a tap on the words opens their box at that word (Teaching point). His did neither and cost him his time.
+Guarded by checks/edit-browser.js; add a new read-only view of his writing to it.
+
 ## Numbers on buttons
 
 A button that shows a count must show the one its own screen shows when it opens, taken from the same function (study-counts.js), and name

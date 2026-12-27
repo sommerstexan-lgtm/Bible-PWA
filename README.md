@@ -1,3 +1,8 @@
+## New in 8.53.5 — Teaching point: change it where you read it
+
+- A written Teaching point opened with no sign that it could be changed: **✏️ Edit** was below the words, off the screen. It is now at the top.
+- **Tap the words** themselves, of the teaching point or the chapter’s point, and their box opens with the cursor at that word.
+
 ## New in 8.53.4 — Check your writing: clearer about what is really wrong
 
 - A quotation that is one word off is told so: which word, and what the KJV has, with **Use the KJV’s words**.
