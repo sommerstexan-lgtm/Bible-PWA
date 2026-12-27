@@ -6675,6 +6675,15 @@ details.wsr-card[open] .wsr-open-hint { display: none; }
 .busy-s { min-height: 1.6em; font-size: 1.2rem; }
 /* v8.46.0: corrections waiting for this chapter: one line, one large button */
 .corr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.55rem; padding: 0.55rem 0.8rem; border: 2px solid #ffb300; border-radius: 10px; background: color-mix(in srgb, #ffb300 12%, var(--bg)); font-size: 1.15rem; }
+.corr-old { border: 0; background: none; padding: 0; }
+.study-steps .corr .corr-see { background: transparent; border: 1px solid var(--border); font-weight: 600; font-size: 1rem; min-height: 44px; }
+.corr-panel { max-width: 50rem; }
+.corr-why { margin: 0.6rem 0; padding-left: 2rem; line-height: 1.5; font-size: 1.05rem; }
+.corr-why li { margin: 0 0 1rem; padding: 0 0 1rem 0.3rem; border-bottom: 1px solid var(--border); }
+.corr-why p { margin: 0.25rem 0; }
+.corr-why b { display: inline-block; min-width: 5.5rem; color: var(--text-dim); font-size: 0.85em; }
+.corr-why del { color: #ff9e80; text-decoration-thickness: 1px; }
+.corr-why ins { color: #7bd88f; text-decoration: none; font-weight: 600; }
 .corr-done { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 18%, var(--bg)); }
 .corr-t { flex: 1 1 14rem; }
 .corr button { order: -1; } /* on the left: the 📋 tab lies over the right edge */

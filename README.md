@@ -1,3 +1,9 @@
+## New in 8.54.1 — Corrections say why
+
+- Corrections sent for a chapter can give the reason for each. **📖 What changes, and why**, beside the button that puts them in, shows what you wrote, what it becomes, and the verse that shows it. It stays there afterwards, to learn from.
+- Ezra 8 has its corrections.
+- **Wrap up put a wrong verse inside a quotation.** Adding the verses to a note, it took part of a quotation for another verse with the same words, and wrote that verse’s name in the middle: “the vessels (Ezra 8:25, 30) weighed in the house”. It no longer does: nothing is ever put inside quotation marks.
+
 ## New in 8.54.0 — Mistakes show while you write
 
 - What used to wait for Check your writing now shows **under the box you are writing in**, as soon as the sentence is finished: a quotation with no verse, a quotation mark not closed, the KJV’s words with no marks, a missing capital, a point with no scripture. Each has its fix to tap, and “It is right”. Three at most at a time; **Show more** has the rest.

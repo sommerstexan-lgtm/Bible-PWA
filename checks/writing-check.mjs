@@ -341,5 +341,27 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   if (r.left !== 1 && r.left !== 2 || /vessels \(Ezra 8:25\) weighed/.test(r.text) || !/here: the vessels \(Ezra 8:25\)/.test(r.text)) say('Replace: ' + JSON.stringify(r));
   if (replaceSafe('"the river of Ahavah"', /Ahavah/g, () => 'Ahava').text !== '"the river of Ahava"') say('Replace no longer changes a word in a quotation');
 }
+// 8. v8.54.1: what Wrap up adds to a note is never put inside a quotation, and is the right verse. Every quotation of 9 to 30 words that a
+//    writer could take from Ezra 1–10, with its verse and without. It had put (Ezra 8:25, 30) in the middle of the owner's words from 8:33.
+{
+  const { citeQuotes } = await import(path.join(dir, 'wrap-cite.js'));
+  const say = (m) => { if (++bad < 12) console.log('WRAP UP: ' + m); };
+  let n = 0;
+  for (let ch = 1; ch <= 10; ch++) {
+    const vs = all.filter(([k]) => k.startsWith('ezr.' + ch + '.')).map(([k, text]) => ({ number: +k.split('.')[2], text }));
+    for (const v of vs) {
+      const w = v.text.split(' ');
+      for (const L of [9, 14, 22, 30]) for (let i = 0; i + L <= w.length; i += 4) {
+        const q = w.slice(i, i + L).join(' ').replace(/[,;:.]$/, ''), ref = 'Ezra ' + ch + ':' + v.number;
+        const told = 'Here is what they did "' + q + '" (' + ref + '). So it was.', bare = 'Here is what they did "' + q + '" and so it was.';
+        n++;
+        if (citeQuotes(told, 'Ezra', ch, vs) !== told) say('changed a quotation that has its verse: ' + citeQuotes(told, 'Ezra', ch, vs).slice(0, 260));
+        const out = citeQuotes(bare, 'Ezra', ch, vs), m = out.match(/^Here is what they did "([^"]*)" \(Ezra \d+:([\d, ]+)\) and so it was\.$/);
+        if (!m || m[1] !== q || !m[2].split(', ').includes(String(v.number))) say('without its verse, ' + ref + ' becomes: ' + out.slice(0, 260));
+      }
+    }
+  }
+  if (n < 1000) say('too few tried: ' + n);
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

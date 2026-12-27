@@ -33,6 +33,8 @@ import * as checkMark from './check-mark.js';
 import { openFindVerses } from './find-verses-view.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
+import { hasWhy, whyHtml } from './corr-why.js';
+import { citeQuotes } from './wrap-cite.js';
 import { backPill } from './back-pill.js';
 import { openDaily } from './daily-listen.js';
 import { pairToWrite, shapeSub, wordsSub } from './study-counts.js';
@@ -49,7 +51,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.54.0';
+const APP_VERSION = '8.54.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27439,34 +27441,6 @@ function wrapStats(s, kept) {
 // v8.11.4: the General Note is written for a reader with a Bible open beside it: every heading names
 // its verses (Ezra 1:2–3), Bible words pasted into a note get their reference, a sentence already
 // said higher up is not said again, and the word notes are one short Key words list.
-const wrapRefRe = /\b\d+\s*:\s*\d+|\bvv?\.\s*\d+/i;
-function wrapCiteQuotes(text, book, chapter, verses) {
-  const t = String(text || '');
-  const toks = [...t.matchAll(/[A-Za-z]+/g)].map((x) => ({ w: x[0].toLowerCase(), a: x.index, b: x.index + x[0].length }));
-  if (toks.length < 7) return t;
-  const runs = [];
-  verses.forEach((v) => {
-    const vs = ' ' + (String(v.text || '').toLowerCase().match(/[a-z]+/g) || []).join(' ') + ' ';
-    let i = 0;
-    while (i < toks.length) {
-      let L = 0;
-      while (i + L < toks.length && vs.includes(' ' + toks.slice(i, i + L + 1).map((x) => x.w).join(' ') + ' ')) L++;
-      if (L >= 8) { runs.push({ a: toks[i].a, b: toks[i + L - 1].b, n: Number(v.number) }); i += L; } else i++;
-    }
-  });
-  if (!runs.length) return t;
-  const by = new Map();
-  runs.forEach((r) => { const k = r.a + ':' + r.b; const x = by.get(k) || Object.assign({}, r, { ns: [] }); x.ns.push(r.n); by.set(k, x); });
-  let out = t;
-  [...by.values()].sort((x, y) => y.b - x.b).forEach((r) => {
-    if (wrapRefRe.test(t.slice(Math.max(0, r.a - 50), Math.min(t.length, r.b + 30)))) return;
-    let end = r.b;
-    while (end < out.length && /["”’')]/.test(out[end]) && end - r.b < 3) end++;
-    const ns = [...new Set(r.ns)].sort((a, b) => a - b);
-    out = out.slice(0, end) + ' (' + book.name + ' ' + chapter + ':' + ns.join(', ') + ')' + out.slice(end);
-  });
-  return out;
-}
 function wrapDedupe(blocks) {
   const seen = new Set();
   const norm = (x) => String(x).toLowerCase().replace(/^\s*[a-z][a-z’' ]{0,30} — /, '').replace(/\b(?:[1-3]\s)?[a-z]+\s\d+\s*:\s*\d+[a-d]?\b/g, ' ').replace(/[^a-z]+/g, ' ').trim();
@@ -27498,7 +27472,7 @@ async function wrapNoteText(book, chapter, opts = {}) {
   const verses = chapterVerses(book, Number(chapter));
   // "v. 5b" in a note means this chapter: the reader is told which (Ezra 1:5b).
   const fullRefs = (t) => String(t || '').replace(/\b(vv?)\.\s?(\d+[a-d]?(?:\s?[–-]\s?\d+[a-d]?)?)/g, (x, v, r) => book.name + ' ' + chapter + ':' + r.replace(/\s/g, '').replace('-', '–'));
-  const cite = (t) => fullRefs(wrapCiteQuotes(t, book, chapter, verses));
+  const cite = (t) => fullRefs(citeQuotes(t, book.name, chapter, verses));
   const fixAns = (list) => (list || []).map((a) => Object.assign({}, a, { text: cite(a.text) }));
   const lean = gdLean();
   const kept = lean ? await wsLoad(book.id, chapter).catch(() => []) : [];
@@ -32079,18 +32053,33 @@ document.addEventListener('input', (e) => {
 // v8.46.0: corrections sent for this chapter (corrections.js): a bar under the tiles, only while your own
 // writing still has words they correct. One tap puts them in every box and brings the General Note up to
 // date; Undo puts everything back. Nothing is changed before the tap.
+function corrShowWhy(list) {
+  const ov = showOverlay('<div class="panel corr-panel"><button class="close" type="button" aria-label="Close">×</button><h2>' + escapeHtml(list.label) + ': what changes, and why</h2>' + whyHtml(list, escapeHtml) + '</div>');
+  $('.close', ov).onclick = () => closeOverlay(ov);
+}
 async function corrPaint(overlay, box, boxes, key, tok) {
   const done = overlay._corrDone && overlay._corrDone.key === key ? overlay._corrDone : null;
-  const data = done ? null : await corr.listFor(key);
+  const list = await corr.listFor(key), data = done ? null : list;
   if (overlay._gdcTok !== tok || !box.isConnected || !chapterStudy || chapterStudyUserKey() !== key) return;
   const p = data ? corr.plan(boxes, data.fixes, data.label) : null;
-  if (!done && !(p && p.changes.length)) return;
   const bar = document.createElement('div');
+  // v8.54.1: the reason for each, before the tap, after it, and from then on: he asked to see what he had missed.
+  const why = hasWhy(list) ? '<button type="button" class="corr-see">📖 What changes, and why</button>' : '';
+  const seeWhy = () => { const b = bar.querySelector('.corr-see'); if (b) b.onclick = () => corrShowWhy(list); };
+  if (!done && !(p && p.changes.length)) {
+    if (!why || !boxes.some((b) => list.fixes.some((f) => corr.finder(f.text, list.label).test(b.text)))) return;
+    bar.className = 'corr corr-old';
+    bar.innerHTML = why.replace('What changes, and why', 'What was corrected in ' + escapeHtml(list.label) + ', and why');
+    box.appendChild(bar);
+    seeWhy();
+    return;
+  }
   bar.className = 'corr' + (done ? ' corr-done' : '');
   const n = p ? p.used.size : 0, s = (x) => x + ' correction' + (x === 1 ? '' : 's');
-  bar.innerHTML = done ? '<span class="corr-t">' + escapeHtml(done.say) + '</span><button type="button" class="corr-undo">↶ Undo</button>'
-    : '<span class="corr-t">📝 <b>' + s(n) + '</b> for ' + escapeHtml(data.label) + ' ' + (n === 1 ? 'is' : 'are') + ' ready.</span><button type="button" class="corr-go">✓ Put ' + (n === 1 ? 'it' : 'them all') + ' in</button>';
+  bar.innerHTML = done ? '<span class="corr-t">' + escapeHtml(done.say) + '</span><button type="button" class="corr-undo">↶ Undo</button>' + why
+    : '<span class="corr-t">📝 <b>' + s(n) + '</b> for ' + escapeHtml(data.label) + ' ' + (n === 1 ? 'is' : 'are') + ' ready.</span><button type="button" class="corr-go">✓ Put ' + (n === 1 ? 'it' : 'them all') + ' in</button>' + why;
   box.appendChild(bar);
+  seeWhy();
   const go = bar.querySelector('.corr-go'), un = bar.querySelector('.corr-undo');
   if (go) go.onclick = () => { go.disabled = true; go.textContent = 'Putting them in…'; corrPutIn(overlay, key, data).catch((err) => { console.error(err); showAppStatus('Not everything could be put in. Nothing else was changed.', 'fail'); renderStudySteps(overlay); }); };
   if (un) un.onclick = () => { un.disabled = true; corrUndo(overlay, key).catch((err) => { console.error(err); showAppStatus('Could not put it all back.', 'fail'); renderStudySteps(overlay); }); };

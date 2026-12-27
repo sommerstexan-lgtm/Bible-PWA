@@ -126,6 +126,16 @@ const server = http.createServer((req, res) => {
     sent = 1; await back(); check(/^📝 3 corrections/.test(await bar()), '5: sent while the app was open, and not offered on coming back to it: ' + await bar());
     sent = 2; await back(); check(new RegExp('^📝 ' + open5 + ' corrections').test(await bar()), '5: more were sent, and only the first are offered: ' + await bar());
     sent = 3; await back(); check(new RegExp('^📝 ' + open5 + ' corrections').test(await bar()), '5: with no connection the offer went away: ' + await bar());
+    // 6: the reason for each (v8.54.1): shown before they are put in, and still there after a restart with nothing left to put in
+    await p.unroute('**/studies/fixes/*.json');
+    const whys = inBox.map((f, k) => Object.assign({}, f, { why: 'Reason ' + k + ' (Ezra 6:3).' }));
+    await p.route('**/studies/fixes/ezra-6.json', (r) => r.fulfill({ json: Object.assign({}, L, { fixes: whys }) }));
+    const see = async (when) => { check(await until(() => !!document.querySelector('.corr-see'), 20000), '6: no reasons to see ' + when); await p.evaluate(() => { const b = document.querySelector('.corr-see'); if (b) b.click(); }); await p.waitForTimeout(500);
+      const g = await p.evaluate(() => { const o = document.querySelector('.corr-panel'), r = { n: o ? o.querySelectorAll('li').length : 0, t: o ? o.innerText : '' }; if (o) o.querySelector('.close').click(); return r; });
+      check(g.n === whys.length && /Reason 0 \(Ezra 6:3\)/.test(g.t) && /You wrote/.test(g.t), '6: ' + when + ' the reasons are ' + g.n + ' of ' + whys.length); };
+    await start(); await tap('chapter-study'); await see('before'); check(/^📝/.test(await bar()), '6: seeing them took the offer away: ' + await bar());
+    await p.evaluate(() => document.querySelector('.corr-go').click()); check(await until(() => !!document.querySelector('.corr-done'), 60000), '6: it did not finish'); await until(() => !document.querySelector('.busy-cover'), 10000); await see('just after');
+    await start(); await tap('chapter-study'); await see('after a restart'); check(!/📝/.test(await bar()), '6: offered again: ' + await bar());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Corrections:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
