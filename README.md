@@ -1,3 +1,10 @@
+## New in 8.56.0 — Read the whole chapter for meaning, in one copy and one paste
+
+- The app’s checks compare words. A chapter could pass them and still say what the Bible does not say. **Check → 💬 Read it all for meaning, with Claude** copies the chapter and **everything you wrote for it, the key word notes too**, and opens Claude. Paste, send, copy the answer, and paste it back.
+- Each correction then shows **what you wrote, what it becomes, why, and the verse**, from the app’s own King James text. **✓ Put it in** or **✕ Leave mine**: nothing changes without your tap, and each can be undone.
+- The app looks at every correction too, and says so when a quotation or a verse in it is wrong.
+- Leave whenever you like: Chapter study shows how many are still to decide. The General Note is brought up to date when you leave the list.
+
 ## New in 8.55.1 — Wrap up no longer takes a sentence out of its box
 
 - A sentence used in **the teaching point** was left out of its own section or pair in the General Note: a section could begin in the middle (“He then asks …”), and a pair’s one sentence became “Ezra 9:12 (quoted above)”. Every section and pair now keeps its own words. Wrap up a chapter again to put them back.

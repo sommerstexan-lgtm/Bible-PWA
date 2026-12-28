@@ -7686,3 +7686,23 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 }
 /* The window is no wider on a big screen, so its icons took the room of the counts there. */
 .sd-shape .sd-ico, .sd-ws .sd-ico, .sd-tp .sd-ico, .sd-stw .sd-ico, #cs-check-btn .sd-ico { display: none; }
+
+/* v8.56.0: 💬 Read for meaning */
+.rc-meaning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--accent, #4fc3f7); border-radius: 10px; }
+.rc-meaning p { flex: 1 1 16rem; margin: 0; line-height: 1.45; }
+.gdc-panel .rc-meaning button, .rm-panel .rm-body button { width: auto; min-width: 0; min-height: 48px; margin: 0; padding: 0.4rem 1.1rem; border-radius: 10px; font-size: 1.05rem; font-weight: 700; }
+.gdc-panel .rc-meaning button, .rm-panel .rm-body button.rm-main { background: #f4c430; color: #111; }
+.rm-body { line-height: 1.5; }
+.rm-lead { font-size: 1.1rem; margin: 0.6rem 0; }
+.rm-steps { padding-left: 1.6rem; } .rm-steps li { margin: 0 0 1rem; font-size: 1.05rem; }
+.rm-in { display: block; width: 100%; box-sizing: border-box; margin: 0.5rem 0; padding: 0.6rem; font: inherit; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: #111; }
+.rm-said, .rm-no { color: #ffb74d; } .rm-said:empty { display: none; }
+.rm-note { color: var(--text-dim); }
+.rm-panel .rm-list { list-style: none; padding: 0; }
+.rm-panel .rm-card { padding: 0.8rem; border: 1px solid var(--border); border-radius: 10px; }
+.rm-where { font-size: 1.05rem; } .corr-why .rm-where { display: inline; color: inherit; font-size: 1.05rem; }
+.rm-verses { margin: 0.5rem 0; } .rm-verses .rm-v { margin: 0.25rem 0; padding: 0.35rem 0.6rem; border-left: 3px solid var(--accent, #4fc3f7); background: rgba(79, 195, 247, 0.08); }
+.rm-btns { display: flex; flex-wrap: wrap; gap: 0.5rem; } .rm-panel .rm-body .rm-yes { background: #2f8f4e; color: #fff; }
+.rm-card.rm-is-in, .rm-card.rm-is-left { opacity: 0.85; } .rm-panel .rm-card .rm-undo { min-height: 40px; margin-left: 0.6rem; font-size: 0.95rem; padding: 0.2rem 0.8rem; }
+.rm-card .rm-was { color: var(--text-dim); margin: 0.3rem 0 0; }
+.rm-is { font-weight: 700; margin-left: 0.5rem; } .rm-card.rm-is-in .rm-is { color: #7bd88f; }

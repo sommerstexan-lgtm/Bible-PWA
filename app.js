@@ -29,6 +29,7 @@ import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
 import { wrapDedupe } from './wrap-dedupe.js';
+import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
@@ -53,7 +54,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.55.1';
+const APP_VERSION = '8.56.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1775,7 +1776,7 @@ function closeStudyWindowsOf(oldKey) {
   document.querySelectorAll('body > .overlay').forEach((o) => {
     if (o.matches('.wsg-overlay, .tp-overlay')) { if (o._key === oldKey) { const x = o.querySelector('.gdc-close'); if (x) x.click(); else o.remove(); } return; }
     if (o.matches('.wd-overlay')) { o._wdClose(); return; } // what is typed there is kept
-    if (o.matches('.stw-overlay, .rc-overlay, .wrap-overlay, .wsr-overlay, .vsc-overlay, .gdc-overlay')) { o.remove(); return; }
+    if (o.matches('.stw-overlay, .rc-overlay, .rm-overlay, .wrap-overlay, .wsr-overlay, .vsc-overlay, .gdc-overlay')) { o.remove(); return; }
     if (o.dataset.glKey === oldKey && !o.querySelector('.cs-panel')) {
       if (minimizedShape && minimizedShape.ov === o) minimizedShape = null;
       closeOverlay(o);
@@ -28157,6 +28158,10 @@ async function rcOpenCheck(overlay, opts = {}) {
       again();
     };
   }
+  // v8.56.0: what no rule can see: the whole chapter read for meaning, in one copy and one paste.
+  const nRead = readLeft(chapterStudyUserKey());
+  bodyEl.insertAdjacentHTML('afterbegin', '<div class="rc-meaning"><p>This check compares words. It cannot tell whether what you wrote is what the chapter says.</p><button type="button" class="rc-read">💬 ' + (nRead ? nRead + ' correction' + (nRead === 1 ? '' : 's') + ' from Claude to decide' : 'Read it all for meaning, with Claude') + '</button></div>');
+  $('.rc-read', ov).onclick = () => { leftAt = placeNow(null); close(); readChapterOpen(overlay, toCheck); };
   if (at) {
     const tipsEl = $('.rc-tips', ov);
     if (tipsEl && at.tips) tipsEl.open = true;
@@ -28226,6 +28231,39 @@ async function rcOpenCheck(overlay, opts = {}) {
     };
   });
   try { renderStudySteps(overlay); } catch (_) {}
+}
+// v8.56.0: 💬 Read for meaning (read-chapter-view.js) for the chapter in Chapter study. from: { back, backLabel }.
+async function readChapterOpen(overlay, from = {}) {
+  const book = chapterStudyBook();
+  if (!book || !chapterStudy) return;
+  const chapter = Number(chapterStudy.chapter), key = chapterStudyUserKey(), name = book.name + ' ' + chapter;
+  if (bible.isOtherText(book)) { showAppStatus('Read for meaning is for the King James Bible.', 'todo'); return; }
+  const here = () => !!chapterStudy && chapterStudyUserKey() === key && overlay.isConnected;
+  const scopeOf = (it) => (it && it.go && typeof it.go === 'object' ? csBoxScope(it.go) : null);
+  try { if (chapterStudy.view === 'summary') { captureChapterStudySummary(overlay); await saveChapterStudySummary(overlay); } } catch (_) {}
+  await flushStructureAnalysis(overlay);
+  const again = { back: () => readChapterOpen(overlay, from), backLabel: '← Back to Read for meaning' };
+  return openReadChapter({
+    key, name, esc: attrEsc, say: showAppStatus, here, back: from.back, backLabel: from.backLabel,
+    verses: chapterVerses(book, chapter).map((v) => ({ ref: name + ':' + v.number, text: v.text })),
+    boxes: async () => (await rcStudyBoxes(overlay, { words: true })).map((b) => Object.assign(b, { about: (scopeOf(b.it) || {}).label || '' })),
+    set: async (b, text) => { const ok = here() && await studySetBox(overlay, b, text); if (ok) gdcRefreshSoon(200); return ok; },
+    check: async (text, it) => (await rcCheckAll(text, Object.assign(rcCtx(), { scope: scopeOf(it) }))).issues.filter((x) => x.severity === 'error').map((x) => x.msg),
+    versesOf: async (t) => { const out = []; for (const k of [...new Set((await refsToVerseKeys(t)).keys)].slice(0, 8)) out.push({ key: k, ref: phRef(k), text: await verseTextAny(k) }); return out; },
+    copy: (q) => copyForClaude(q, 'the chapter and everything you wrote for it'),
+    note: (change) => corrNote(key, change),
+    openBox: async (b, span) => { await gdcGo(overlay, Object.assign({}, b.it, again)); if (span) rcSelectInBox(b, { span }); }
+  });
+}
+// The way back to corrections not yet decided: a line in Chapter study, for as long as there are any.
+function readPaint(overlay, box, key) {
+  const n = readLeft(key);
+  if (!n) return;
+  const bar = document.createElement('div');
+  bar.className = 'corr read-wait';
+  bar.innerHTML = '<span class="corr-t">💬 <b>' + n + ' correction' + (n === 1 ? '' : 's') + '</b> from Claude to decide.</span><button type="button" class="corr-go">Look at ' + (n === 1 ? 'it' : 'them') + '</button>';
+  box.appendChild(bar);
+  bar.querySelector('button').onclick = () => readChapterOpen(overlay, { back: () => {}, backLabel: '← Back to Chapter study' });
 }
 // v8.38.0: Wrap up is the last step, in the order a finished study goes:
 //   1. Ready? everything written (Still to write), Check your writing clean, the 📌 chapter's point;
@@ -32305,6 +32343,7 @@ function renderStudySteps(overlay) {
         if (overlay._gdcTok !== tok || !chapterStudy || chapterStudyUserKey() !== key) return;
         overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes));
         show(overlay._chkLook);
+        readPaint(overlay, box, key);
         corrPaint(overlay, box, boxes, key, tok).catch((err) => console.error('Corrections:', err));
       }).catch(() => {});
     }
@@ -40029,7 +40068,7 @@ function openAbout() {
       <h2>About, privacy and terms</h2>` +
     h('What this is', 'The King James Bible, with tools to study it one chapter at a time. It is free, with no account and no advertising.') +
     h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>.') +
-    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with two exceptions that are yours to choose: 💬 Ask Claude, and under ✓ Check writing “Does it say more than the verses do?”, copy a box and its verses and open Claude (claude.ai), where nothing is sent until you paste it and send it yourself; and if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
+    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with two exceptions that are yours to choose: 💬 Ask Claude, “Does it say more than the verses do?” under ✓ Check writing, and Read for meaning, copy a box, or all you wrote for a chapter, with its verses, and open Claude (claude.ai), where nothing is sent until you paste it and send it yourself; and if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
     h('Terms', 'Use it freely for your own study, teaching and church. It is given as it is, with no promise that it is free of mistakes or will always be here. The dictionaries, commentaries and checks are helps: test everything by the Scripture itself (Acts 17:11). What you write is yours, and so is the choice to share it.') +
     h('Whose texts these are', 'King James Version, Strong’s, Brown-Driver-Briggs, Thayer, Easton (1897), Torrey, the Treasury of Scripture Knowledge, the commentaries of Adam Clarke and Jamieson-Fausset-Brown, and 1 Enoch (R.H. Charles, 1917): public domain. Easton’s file, people and places: Theographic Bible Metadata, CC BY-SA 4.0. Some Hebrew word tags checked against STEPBible TAHOT, CC BY. Tyndale Open Study Notes, CC BY-SA 4.0, through bible.helloao.org. Place locations: OpenBible.info. Maps: Leaflet, Esri, © OpenStreetMap contributors. Natural voices: Kokoro, Apache 2.0. English word list: pyspellchecker, MIT.') +
     `<p class="about-v">Version ${APP_VERSION}</p></div>`);

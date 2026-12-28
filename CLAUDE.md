@@ -236,3 +236,9 @@ ask-claude.js writes the question for a box (what it asks, its verses by section
 and `ASK_BOXES` in app.js say which boxes have it and which verses are theirs. He got stuck on "How they correspond" and the box offered no help: a new
 kind of commentary box must be added to `ASK_BOXES`. It must show on an empty box, without opening ✓ Check writing first. The address opened never
 holds his words. Guarded by checks/ask-claude-browser.js.
+
+## 💬 Read for meaning
+read-chapter.js writes the question for a whole chapter and reads the answer (`parseAnswer`, `placeOf`: only where the words stand in exactly one place);
+read-chapter-view.js is the window; `readChapterOpen` in app.js gives it the boxes. Ezra 9 passed Check with 20 mistakes in it, 16 of them in word notes:
+every box must go out, also a new kind (`rcStudyBoxes`). The owner decides each correction by itself: never a button that puts them all in, and never
+say a chapter is right because it was read. Verses shown are the app's own KJV. Guarded by checks/read-chapter.mjs and checks/read-chapter-browser.js.
