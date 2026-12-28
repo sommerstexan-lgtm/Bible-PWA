@@ -230,3 +230,9 @@ writing-check.js, quote-check.js or ref-check.js, so all three places have it, n
 speak up over right writing. Meaning cannot be checked by rules: meaning-check.js writes the question for an AI; never say the app checked it.
 Anything that changes words in many boxes goes through `replaceSafe` (replace-safe.js): it never puts a verse's name inside a quotation.
 Guarded by checks/writing-check.mjs (part 7) and checks/live-slips-browser.js.
+
+## 💬 Ask Claude
+ask-claude.js writes the question for a box (what it asks, its verses by section, his words, or a request for a draft when it is empty); `askPlaceOf`
+and `ASK_BOXES` in app.js say which boxes have it and which verses are theirs. He got stuck on "How they correspond" and the box offered no help: a new
+kind of commentary box must be added to `ASK_BOXES`. It must show on an empty box, without opening ✓ Check writing first. The address opened never
+holds his words. Guarded by checks/ask-claude-browser.js.

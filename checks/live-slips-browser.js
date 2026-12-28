@@ -96,7 +96,7 @@ const server = http.createServer((req, res) => {
     await clear(); await box.fill('i saw it. i heard it. i knew it. i wrote it. i kept it. '); await p.waitForTimeout(3200);
     check((await warn()).length === 3, 'not three small things but ' + (await warn()).length);
     await p.locator('.rc-strip .rc-fix:visible').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
-    const over = await p.evaluate(() => { const b = [...document.querySelectorAll('.rc-strip button')].filter((x) => x.getClientRects().length); return b.filter((x) => { const r = x.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return h && (h.closest('.wc-float') || h.closest('.fv-float')); }).map((x) => x.textContent); });
+    const over = await p.evaluate(() => { const b = [...document.querySelectorAll('.rc-strip button')].filter((x) => x.getClientRects().length); return b.filter((x) => { const r = x.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return h && (h.closest('.wc-float') || h.closest('.fv-float') || h.closest('.ask-float')); }).map((x) => x.textContent); });
     check(!over.length, 'a button of the box lies over: ' + over.join(', '));
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/live-three.png' });
     await p.locator('.rc-strip .rc-all:visible').click(); await p.waitForTimeout(400);

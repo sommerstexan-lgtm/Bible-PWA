@@ -23,6 +23,7 @@ run node checks/back-pill-browser.js
 run node checks/back-update-browser.js
 run node checks/warning-browser.js
 run node checks/live-slips-browser.js
+run node checks/ask-claude-browser.js
 run node checks/collect-browser.js
 run node checks/find-verses.mjs
 run node checks/find-verses-browser.js

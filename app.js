@@ -27,6 +27,7 @@ import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
+import { askClaudePrompt, looksBeyond } from './ask-claude.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
@@ -51,7 +52,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.54.1';
+const APP_VERSION = '8.55.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -20143,6 +20144,7 @@ function openGeneralNoteEditor(existing, opts = {}) {
           <div class="gn-check" id="gn-check" hidden></div>
           <button type="button" class="insert-verses-btn" data-for="gn-text">📋 Insert verses</button>
           <button type="button" class="find-verses-btn" data-for="gn-text">🔎 Find verses</button>
+          <button type="button" class="ask-claude-btn" data-for="gn-text" title="Copies this note and its chapter’s verses with a question, and opens Claude to paste it into">💬 Ask Claude</button>
           ${noteImagesMarkup()}
         </div>
         <div class="gn-ref" id="gn-ref">
@@ -22067,11 +22069,11 @@ function findVersesFor(ta) {
     }
   });
 }
-document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.find-verses-btn')) e.preventDefault(); }, true);
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.find-verses-btn, .ask-claude-btn')) e.preventDefault(); }, true);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('.find-verses-btn');
+  const b = e.target.closest && e.target.closest('.find-verses-btn, .ask-claude-btn');
   const box = b && (b.closest('.overlay') || document).querySelector('#' + b.dataset.for);
-  if (box) { e.preventDefault(); findVersesFor(box); }
+  if (box) { e.preventDefault(); if (b.matches('.ask-claude-btn')) askClaudeAbout(box); else findVersesFor(box); }
 });
 // ✓ Check writing: slips a reader would trip on. Not every grammar rule, only ones that are nearly
 // always right, each shown in its sentence with a one-tap fix.
@@ -22147,18 +22149,39 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   fv.className = 'fv-float';
   fv.title = 'Find scripture for what you wrote here, or put in a verse by its reference';
   fv.hidden = true;
+  // v8.55.0: 💬 Ask Claude, beside them: help with this box, written or not (ask-claude.js).
+  const ask = document.createElement('button');
+  ask.type = 'button';
+  ask.className = 'ask-float';
+  ask.title = 'Get help with this box: copies its question, its verses and what you wrote, and opens Claude to paste it into';
+  ask.setAttribute('aria-label', 'Ask Claude about this box');
+  ask.hidden = true;
   const fvPlace = () => {
     fv.hidden = btn.hidden || btn.style.display === 'none';
-    if (fv.hidden) return;
-    const mini = btn.classList.contains('wc-mini'), label = mini ? '🔎' : window.innerWidth < 600 ? '🔎 Verses' : '🔎 Find verses'; // a phone has no room for more
-    fv.classList.toggle('wc-mini', mini);
+    if (fv.hidden) { ask.hidden = true; return; }
+    if (ask._ta !== ta) { ask._ta = ta; ask._ok = !!ta && canAskClaude(ta); } // looked at once for each box you go into, not on every scroll
+    // 💬 Ask Claude keeps its name longest: where there is not room for both, 🔎 is the icon (a phone).
+    const mini = btn.classList.contains('wc-mini'), phone = window.innerWidth < 600, left = parseFloat(btn.style.left) || 0;
+    const free = left - (ta ? Math.max(4, ta.getBoundingClientRect().left - 8) : 4), wide = phone ? 118 : 160;
+    const fvMini = mini || (ask._ok && phone && free < wide * 2 + 12), label = fvMini ? '🔎' : phone ? '🔎 Verses' : '🔎 Find verses'; // a phone has no room for more
+    fv.classList.toggle('wc-mini', fvMini);
     if (fv.textContent !== label) fv.textContent = label;
     fv.style.top = btn.style.top;
-    fv.style.left = Math.max(4, (parseFloat(btn.style.left) || 0) - (fv.offsetWidth || 120) - 6) + 'px';
+    fv.style.left = Math.max(4, left - (fv.offsetWidth || 120) - 6) + 'px';
+    // Left of it, 💬 Ask Claude: only on a box that has verses of its own to ask about.
+    ask.hidden = !ask._ok;
+    if (ask.hidden) return;
+    const small = mini || free - (fv.offsetWidth || 120) - 12 < wide, name = small ? '💬' : phone ? '💬 Claude' : '💬 Ask Claude';
+    ask.classList.toggle('wc-mini', small);
+    if (ask.textContent !== name) ask.textContent = name;
+    ask.style.top = btn.style.top;
+    ask.style.left = Math.max(4, parseFloat(fv.style.left) - (ask.offsetWidth || 110) - 6) + 'px';
   };
   new MutationObserver(fvPlace).observe(btn, { attributes: true, childList: true });
   fv.addEventListener('pointerdown', (e) => e.preventDefault()); // the box keeps its cursor
   fv.addEventListener('click', () => { if (ta) findVersesFor(ta); });
+  ask.addEventListener('pointerdown', (e) => e.preventDefault());
+  ask.addEventListener('click', () => { if (ta) askClaudeAbout(ta); });
   const panel = document.createElement('div');
   panel.className = 'wc-pop';
   panel.hidden = true;
@@ -22182,7 +22205,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   const keep = (e) => { if (e.target.closest('button')) e.preventDefault(); }; // the box keeps its cursor
   btn.addEventListener('pointerdown', keep);
   panel.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(fv); document.body.appendChild(panel); } };
+  const ready = () => { if (!btn.isConnected) { document.body.appendChild(btn); document.body.appendChild(fv); document.body.appendChild(ask); document.body.appendChild(panel); } };
   // v8.24.3: make room (scroll the window) only on focus or typing, never while you scroll:
   // doing it on scroll fought your scrolling and made the page jitter.
   const place = (roomy) => {
@@ -22286,8 +22309,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     if (act === 'mean') {
       const q = meaningOf(ta);
       if (!q) return;
-      // Copied first: once the new page is in front, this one may not copy.
-      copyText(q).then((ok) => { if (ok) window.open('https://claude.ai/new', '_blank', 'noopener'); showAppStatus(ok ? 'Copied: your words and their verses. Paste into Claude (Ctrl+V) and send.' : 'Could not copy on this device.', ok ? 'ok' : 'fail'); });
+      copyForClaude(q, 'your words and their verses');
       return;
     }
     if (act === 'all') apply(list.filter(wcSure));
@@ -22299,11 +22321,12 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   });
   document.addEventListener('focusin', (e) => {
     const t = e.target;
-    if (panel.contains(t) || t === btn || t === fv) return;
+    if (panel.contains(t) || t === btn || t === fv || t === ask) return;
     if (isBox(t)) {
       ready();
       if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; count = 0; skip.clear(); }
       ta = t;
+      ask._ta = null;
       recount(400);
       btn.hidden = false;
       requestAnimationFrame(() => place(true));
@@ -22312,7 +22335,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   // Leaving the box (and not for the button or the list): the button goes; an open list stays until closed.
   document.addEventListener('focusout', () => setTimeout(() => {
     const a = document.activeElement;
-    if (a === ta || a === btn || a === fv || panel.contains(a)) return;
+    if (a === ta || a === btn || a === fv || a === ask || panel.contains(a)) return;
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
@@ -27814,6 +27837,67 @@ function meaningOf(ta) {
   const nums = c.scope && c.scope.nums && c.scope.nums.size ? c.scope.nums : null;
   const vs = chapterVerses(b, c.chapter).filter((v) => !nums || nums.has(Number(v.number)));
   return vs.length ? meaningPrompt({ text: ta.value, where: (nums ? (c.scope.short ? c.scope.short + ' of ' : '') : '') + b.name + ' ' + c.chapter, verses: vs.map((v) => ({ ref: c.chapter + ':' + v.number, text: v.text })) }) : '';
+}
+// v8.55.0: 💬 Ask Claude (ask-claude.js). The boxes of a study that ask for your commentary; not outlines, searches, or notes with no passage.
+const ASK_BOXES = '.cs-struct-answer, .cs-answer, .cs-note, .sn-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .wd-text, #gn-text, #note-text';
+// What the box asks, in its own words on the screen.
+function askQuestionOf(ta) {
+  const near = (sel) => { const h = ta.closest('.overlay'), before = h ? [...h.querySelectorAll(sel)].filter((x) => x.compareDocumentPosition(ta) & Node.DOCUMENT_POSITION_FOLLOWING) : []; return before.length ? before[before.length - 1].textContent.trim() : ''; };
+  if (ta.matches('.wd-text, #gn-text')) return '';
+  if (ta.matches('.gfx-text')) return near('.gfx-q');
+  if (ta.matches('.study-cmp-ta')) { const f = ta.closest('.study-cmp-field'); return gdcNoCenterQ((f && f.dataset.q) || ''); }
+  if (ta.matches('.tp-text')) return 'In one sentence: what does the writer teach through this chapter?';
+  if (ta.matches('.tp-point')) return 'The chapter’s point, in 2 sentences. 1. What the writer is showing. 2. Where the chapter shows it.';
+  if (ta.matches('.ws-ed-why')) {
+    const w = ta.closest('[data-word]') || ta.closest('.wsg-word'), name = w ? (w.dataset.word || ((w.querySelector('.wsg-w, .wsg-head b') || {}).textContent || '')).trim() : '';
+    return 'My note on the word' + (name ? ' “' + name.replace(/^["“]|["”]$/g, '') + '”' : '') + ': ' + (ta.placeholder || 'what the writer shows by it');
+  }
+  if (ta.matches('.cs-note, #note-text')) return 'A note on this verse: what it says and what it shows';
+  return gdcNoCenterQ(gdcFocusQuestion(ta));
+}
+// The passage of a box: { c: its chapter, scope: { label: 'A' … } the sections it is about, or null for the whole chapter }.
+function askPlaceOf(ta) {
+  if (!ta || !ta.matches || !ta.matches(ASK_BOXES)) return null;
+  const c = rcCtxFor(ta), b = c.bookId && c.chapter ? books.find((x) => x.id === c.bookId) : null;
+  if (!b || bible.isOtherText(b)) return null;
+  // A whole book's summary has no chapter to send.
+  if (ta.matches('.note-input.sn-answer') && !gdcFocusQuestion(ta).startsWith(b.name + ' ' + c.chapter)) return null;
+  let d = null;
+  if (ta.matches('.study-cmp-ta, .cs-struct-answer')) d = ta.dataset;
+  else if (ta.matches('.ws-ed-why') && ta.dataset.f) d = { kind: 'wsg', label: ta.dataset.f };
+  else if (ta.matches('.gfx-text') && ta.dataset.box) d = { kind: 'wsg', label: ta.dataset.box.split('|').pop() };
+  return { b, c, d, scope: d && csBoxScope(d, null) };
+}
+const canAskClaude = (ta) => !!askPlaceOf(ta);
+function askClaudeOf(ta) {
+  const at = askPlaceOf(ta);
+  if (!at) return '';
+  const { b, c, d, scope } = at, ch = c.chapter, all = chapterVerses(b, ch), name = b.name + ' ' + ch;
+  const row = (v) => ({ ref: name + ':' + v.number, text: v.text });
+  const question = askQuestionOf(ta), whole = ta.matches('.wd-text, #gn-text');
+  let parts, rest = [], where = name;
+  if (ta.matches('.cs-note') && ta.dataset.key) {
+    const n = Number(ta.dataset.key.split('.')[2]), v = all.filter((x) => Number(x.number) === n);
+    if (v.length) { parts = [{ verses: v.map(row) }]; where = name + ':' + n; rest = all.filter((x) => Number(x.number) !== n).map(row); }
+  } else if (scope) {
+    // each section under its letter: a pair is asked how its two sides answer each other.
+    const ov = chapterStudyOverlayEl(), sx = (ov && ov._csStruct) || (chapterStudy && chapterStudy.structDraft) || liveStructDraft();
+    parts = scope.short.split(' / ').map((l) => ({ label: l, verses: sectionVersesExact(b, ch, csRangeOfLabel(ov, sx, l), sx).map(row) })).filter((p) => p.verses.length);
+    where = scope.short + ' of ' + name;
+    if (looksBeyond(question)) rest = all.filter((v) => !scope.nums.has(Number(v.number))).map(row);
+  }
+  if (!parts || !parts.length) parts = [{ verses: all.map(row) }];
+  if (!parts[0].verses.length) return '';
+  return askClaudePrompt({ text: ta.value, where, question, parts, rest, whole });
+}
+// Copied first: once the new page is in front, this one may not copy.
+function copyForClaude(q, what) {
+  return copyText(q).then((ok) => { if (ok) window.open('https://claude.ai/new', '_blank', 'noopener'); showAppStatus(ok ? 'Copied: ' + what + '. Paste into Claude (Ctrl+V) and send.' : 'Could not copy on this device.', ok ? 'ok' : 'fail'); });
+}
+function askClaudeAbout(ta) {
+  const q = askClaudeOf(ta);
+  if (!q) { showAppStatus(ta.id === 'gn-text' ? 'Start the title with a book and chapter (Ezra 9 …), so Claude can be given its verses.' : 'This box has no Bible passage to ask about.', 'todo'); return; }
+  copyForClaude(q, (ta.value.trim() ? 'the question, its verses and what you wrote' : 'the question and its verses, to have a first draft written'));
 }
 function rcAttach(ta) {
   if (!ta || ta._rc || ta.matches(RC_SKIP)) return;
@@ -39968,7 +40052,7 @@ function openAbout() {
       <h2>About, privacy and terms</h2>` +
     h('What this is', 'The King James Bible, with tools to study it one chapter at a time. It is free, with no account and no advertising.') +
     h('Your writing stays with you', 'Your notes, colors and studies are kept in this browser, on this device. They are not sent anywhere. Someone else using this device could open them, though, and nobody can get them back for you: clearing the browser’s data, or losing the device, loses them. Make a backup now and then: <b>Save &amp; share → Backups</b>.') +
-    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with two exceptions that are yours to choose: under ✓ Check writing, “Does it say more than the verses do?” copies a box and its verses and opens Claude (claude.ai), where nothing is sent until you paste it and send it yourself; and if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
+    h('What does use the internet', 'The app’s own files, from GitHub Pages. If you open them: commentaries, people and places (bible.helloao.org), map pictures (Esri, OpenStreetMap), and the natural voices (Hugging Face, once). Those sites see that a device asked, as with any web page, and which chapter or map you asked for. Never your notes, with two exceptions that are yours to choose: 💬 Ask Claude, and under ✓ Check writing “Does it say more than the verses do?”, copy a box and its verses and open Claude (claude.ai), where nothing is sent until you paste it and send it yourself; and if you have your notes read aloud by one of the browser’s own online voices, the browser’s maker turns those words into speech.') +
     h('Terms', 'Use it freely for your own study, teaching and church. It is given as it is, with no promise that it is free of mistakes or will always be here. The dictionaries, commentaries and checks are helps: test everything by the Scripture itself (Acts 17:11). What you write is yours, and so is the choice to share it.') +
     h('Whose texts these are', 'King James Version, Strong’s, Brown-Driver-Briggs, Thayer, Easton (1897), Torrey, the Treasury of Scripture Knowledge, the commentaries of Adam Clarke and Jamieson-Fausset-Brown, and 1 Enoch (R.H. Charles, 1917): public domain. Easton’s file, people and places: Theographic Bible Metadata, CC BY-SA 4.0. Some Hebrew word tags checked against STEPBible TAHOT, CC BY. Tyndale Open Study Notes, CC BY-SA 4.0, through bible.helloao.org. Place locations: OpenBible.info. Maps: Leaflet, Esri, © OpenStreetMap contributors. Natural voices: Kokoro, Apache 2.0. English word list: pyspellchecker, MIT.') +
     `<p class="about-v">Version ${APP_VERSION}</p></div>`);

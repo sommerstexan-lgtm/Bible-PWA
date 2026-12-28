@@ -1,3 +1,10 @@
+## New in 8.55.0 — 💬 Ask Claude on every study box
+
+- **💬 Ask Claude** stands beside 🔎 Find verses and ✓ Check writing on every box that asks for your commentary: sections, parts, pairs, word notes, Key verse, the teaching point, the chapter’s point, verse notes, and the whole document. The General Note editor has it under the note.
+- It copies **what the box asks, the box’s own verses under their section letters, and what you wrote**, and opens Claude. Paste and send. You get your note back corrected and ready to paste, with what was changed and the verse for each.
+- **An empty box works too:** it asks for a first draft that says no more than the verses say.
+- Nothing is sent until you paste it and send it yourself.
+
 ## New in 8.54.1 — Corrections say why
 
 - Corrections sent for a chapter can give the reason for each. **📖 What changes, and why**, beside the button that puts them in, shows what you wrote, what it becomes, and the verse that shows it. It stays there afterwards, to learn from.
