@@ -1,3 +1,7 @@
+## New in 8.57.1 — An old ✓ does not outlive the rules it was earned under
+
+- When the app’s checks learn to find something new, a chapter checked before says **Check · new rules: tap** instead of keeping its ✓. What was read for meaning stays read.
+
 ## New in 8.57.0 — Check has two marks, and finds more by itself
 
 - **✓ Checked now needs both: spelling and meaning.** Before, it meant only that spelling, verses and quotations were looked at. With that alone the button now says **✓ Spelling · meaning not read**, also for chapters you finished before.

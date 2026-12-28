@@ -171,7 +171,7 @@ again on coming back to it and every minute (`lookAgain`): never keep "none" for
 check-mark.js remembers each chapter's last check with a print of the words it read; the Check button in Chapter study's
 row shows ✓ only while the writing is still those words, nothing at all is listed (errors and small things), and every box was read for meaning
 (v8.57.0: `meaning`, `markRead`, box by box; a box changed by hand is to be read again, one mended by the app or by an accepted correction is not). Ezra 9
-had its ✓ with 20 mistakes in it: never let one mark stand for both. Never show
+had its ✓ with 20 mistakes in it: never let one mark stand for both. A new rule in the checks: raise RULES in check-mark.js, or old ✓s stand for what was never looked at. Never show
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
 

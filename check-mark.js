@@ -16,10 +16,15 @@ export function print(text) {
 }
 export const printOf = (boxes) => print(boxes.map((b) => b.where + '\u0001' + b.text.trim()).sort().join('\u0002'));
 
+// v8.57.1: a ✓ belongs to the rules it was earned under. Ezra 9 still said ✓ Spelling when the rules that found B, C and Ezzra had just come.
+// Raise RULES whenever the checks learn to find something new: every chapter then asks to be checked again (what was read for meaning stays).
+const RULES = 2, SINCE = Date.UTC(2026, 11, 28, 19, 0); // marks of 8.57.0 have no number, only their time
+const stillGood = (r) => r.v === RULES || (RULES === 2 && !r.v && r.at >= SINCE);
+
 // left: how many things the check still lists. Nothing written is never marked as checked.
 export function remember(key, boxes, left) {
   const m = load();
-  if (boxes.length) m[key] = Object.assign({}, m[key], { p: printOf(boxes), left, at: Date.now() });
+  if (boxes.length) m[key] = Object.assign({}, m[key], { p: printOf(boxes), left, v: RULES, at: Date.now() });
   else delete m[key];
   save(m);
 }
@@ -48,6 +53,7 @@ export function look(key, boxes, waiting = 0) {
   if (!boxes.length) return { is: 'start', label: '✏️ Start writing', sub: 'tap to begin' };
   const r = load()[key];
   if (!r || !r.p) return { is: '', label: 'Check', sub: 'not checked yet' };
+  if (!stillGood(r)) return { is: '', label: 'Check', sub: 'new rules: tap' };
   if (r.p !== printOf(boxes)) return { is: '', label: 'Check', sub: 'changed: check again' };
   if (r.left) return { is: 'todo', label: 'Check · ' + r.left + ' to fix', sub: 'tap to see ' + (r.left === 1 ? 'it' : 'them') };
   const m = meaning(key, boxes, waiting);

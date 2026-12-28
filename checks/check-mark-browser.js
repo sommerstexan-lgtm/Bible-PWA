@@ -130,6 +130,12 @@ const server = http.createServer((req, res) => {
     const type = (from, to) => p.evaluate(([from, to]) => { const t = [...document.querySelectorAll('textarea.cs-struct-answer')].find((x) => x.value.includes(from)); t.value = t.value.replace(from, to); t.dispatchEvent(new Event('input', { bubbles: true })); }, [from, to]);
     await type('wrote against', 'spoke against'); await says(/^Check \| changed: check again/, '4: ✓ on writing changed since');
     await type('spoke against', 'wrote against'); await says(/^✓ Checked/, '4: the same words again have no ✓');
+    // 4a (v8.57.1): checked under older rules, no ✓; the reading for meaning is kept, and one check brings the ✓ back. A mark of 8.57.0 holds.
+    const mark = (f) => p.evaluate((f) => { const m = JSON.parse(localStorage.getItem('kjv-check-marks')); Object.assign(m['ezr.4'], f); if (f.v === null) delete m['ezr.4'].v; localStorage.setItem('kjv-check-marks', JSON.stringify(m)); }, f);
+    const showBox = async () => { await p.evaluate(() => { const v = document.getElementById('cs-view-select'); v.value = 'structure'; v.dispatchEvent(new Event('change', { bubbles: true })); }); await until(() => [...document.querySelectorAll('textarea.cs-struct-answer')].some((t) => /Artaxerxes/.test(t.value)), 10000); };
+    await p.waitForTimeout(1500); await mark({ v: null, at: Date.UTC(2026, 11, 28, 19, 7) }); await start(); await tap('chapter-study'); await says(/^✓ Checked/, '4a: a mark of 8.57.0 is lost');
+    await mark({ v: null, at: Date.UTC(2026, 11, 28, 17, 0) }); await start(); await tap('chapter-study'); await says(/^Check \| new rules: tap/, '4a: ✓ from older rules');
+    await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready(); await says(/^✓ Checked/, '4a: checked again, and no ✓'); await p.evaluate(() => document.querySelector('.rc-back').click()); await showBox();
     // 4b: another word: that box alone is to be read again, and alone it is sent
     await type('wrote against', 'then wrote against'); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
     await says(/^✓ Spelling \| 1 to read again/, '4b: the box changed since');
