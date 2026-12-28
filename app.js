@@ -28,6 +28,7 @@ import * as il from './interlinear.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
+import { wrapDedupe } from './wrap-dedupe.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
@@ -52,7 +53,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.55.0';
+const APP_VERSION = '8.55.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -27464,31 +27465,7 @@ function wrapStats(s, kept) {
 // v8.11.4: the General Note is written for a reader with a Bible open beside it: every heading names
 // its verses (Ezra 1:2–3), Bible words pasted into a note get their reference, a sentence already
 // said higher up is not said again, and the word notes are one short Key words list.
-function wrapDedupe(blocks) {
-  const seen = new Set();
-  const norm = (x) => String(x).toLowerCase().replace(/^\s*[a-z][a-z’' ]{0,30} — /, '').replace(/\b(?:[1-3]\s)?[a-z]+\s\d+\s*:\s*\d+[a-d]?\b/g, ' ').replace(/[^a-z]+/g, ' ').trim();
-  return blocks.map((bl) => {
-    if (/^Back to the center/.test(String(bl.heading || ''))) return bl; // v8.46.0: the center keeps its verse, not "(quoted above)"
-    const lines = String(bl.body || '').split('\n').map((line) => {
-      if (!line.trim()) return line;
-      const sents = line.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [line];
-      const kept = sents.filter((x) => {
-        const n = norm(x);
-        if (n.split(' ').length < 6) return true;
-        if (seen.has(n)) return false;
-        seen.add(n);
-        return true;
-      });
-      if (!kept.length) {
-        const ref = (line.match(/(?:[1-3]\s)?[A-Z][a-z]+\s\d+\s*:\s*\d+[a-d]?/) || [])[0];
-        const lab = (line.match(/^\s*([A-Z][A-Za-z’' ]{0,30}) — /) || [])[1];
-        return ref ? (lab ? lab + ' — ' : '') + ref + ' (quoted above)' : null;
-      }
-      return kept.join('').trim();
-    }).filter((x) => x !== null);
-    return Object.assign({}, bl, { body: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() });
-  }).filter((bl) => bl.heading || bl.body);
-}
+// (wrap-dedupe.js)
 async function wrapNoteText(book, chapter, opts = {}) {
   const m = await commentaryModel(book.id, chapter, liveStructDraft());
   if (!m || !m.s) return '';

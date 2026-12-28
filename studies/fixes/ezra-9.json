@@ -1,0 +1,106 @@
+{
+ "key": "ezr.9",
+ "label": "Ezra 9",
+ "fixes": [
+  {
+   "find": "The princes tell Ezra that \"the people of Israel, and the priests, and the Levites, have not separated themselves from the people of the lands\" (Ezra 9:1). They have taken the daughters of these peoples \"for themselves, and for their sons,\" (Ezra 9:2) so that \"the holy seed have mingled themselves with the people of those lands\" (Ezra 9:2). When Ezra hears this, he tears",
+   "text": "When Ezra hears what Israel has done, he tears",
+   "why": "This box is B, Ezra 9:3–5. The princes’ report is Ezra 9:1–2, and you already have it in A."
+  },
+  {
+   "find": "gather to him, and he sits \"astonied until the evening sacrifice\" (Ezra 9:4).",
+   "text": "gather to him while he sits \"astonied until the evening sacrifice\" (Ezra 9:4). Then he rises, falls on his knees and spreads out his hands \"unto the Lord my God\" (Ezra 9:5).",
+   "why": "Ezra 9:5 belongs to B, and B said nothing of it. It had been put in C."
+  },
+  {
+   "find": "At the evening sacrifice Ezra falls on his knees and spreads out his hands to the Lord (Ezra 9:5). He prays that he is ashamed and blushes",
+   "text": "Ezra says in his prayer that he is ashamed and blushes",
+   "why": "C is Ezra 9:6–7. Kneeling is Ezra 9:5, which is now in B."
+  },
+  {
+   "find": "He then asks, \"Should we again break thy commandments, and join in affinity with the people of these abominations?\" (Ezra 9:14). If they did, he asks, would God not be angry until he had consumed them, \"so that there should be no remnant nor escaping?\" (Ezra 9:14).",
+   "text": "God gave them less punishment than they deserved (Ezra 9:13), and the question Ezra asks next rests on that mercy (Ezra 9:14).",
+   "why": "C′ is Ezra 9:13. The question and the warning are Ezra 9:14, and you already have them in D′."
+  },
+  {
+   "find": "are identified by \"with their abominations,\" (Ezra 9:11).",
+   "text": "are identified by \"their abominations\" (Ezra 9:11).",
+   "why": "The quotation did not fit the sentence: “by with”."
+  },
+  {
+   "find": "The people of the lands and the people of Israel are distinguished because of abominations committed by the people of the lands.",
+   "text": "The people of Israel were to be separate from the people of the lands because of the abominations of those peoples (Ezra 9:1, 11).",
+   "why": "They should have been distinct, but Ezra 9:1 says Israel had “not separated themselves” and was “doing according to their abominations”."
+  },
+  {
+   "find": "Then we learn that the people of Israel didn't heed the warnings of their prophets to kill the peoples of the lands identified by name so later they wouldn't be tempted to intermarry.",
+   "text": "Then we learn that the people of Israel didn't heed God's commandment, given by his servants the prophets (Ezra 9:11), not to intermarry with them (Ezra 9:12).",
+   "why": "Nothing in Ezra 9 speaks of killing them. What the prophets commanded here is in Ezra 9:12: do not give or take daughters."
+  },
+  {
+   "find": "because of the abominations by \"the people of the lands,\"",
+   "text": "because of the abominations of \"the people of the lands,\"",
+   "why": "“Of”, not “by”."
+  },
+  {
+   "find": "or take their daughters for wives for those children will not inherit the land only yours will when you do good,",
+   "text": "or take their daughters for wives, so that you may be strong",
+   "why": "Ezra 9:12 says nothing of what the children of those marriages would inherit. It says why to obey: “that ye may be strong”. And “eat the good of the land” is not “do good”."
+  },
+  {
+   "find": "have not separated themselves\" (Ezra 9:1) participate in these abominations.",
+   "text": "have not separated themselves\" (Ezra 9:1) but take part, \"doing according to their abominations\" (Ezra 9:1).",
+   "why": "The sentence did not join, and Ezra 9:1 has the words that show it."
+  },
+  {
+   "find": "none should be taken of wives from either.",
+   "text": "none should be given or taken as wives.",
+   "why": "“Of wives” should be “as wives”; and Ezra 9:12 forbids both giving and taking."
+  },
+  {
+   "find": "This behavior has caused \"the holy seed\" (Ezra 9:2) to be \"mingled themselves with the people of those lands\" (Ezra 9:2) and are risking \"leave it for an inheritance to your children for ever.\" (Ezra 9:12)",
+   "text": "By this behavior \"the holy seed have mingled themselves with the people of those lands\" (Ezra 9:2), and they risk losing the land that was to be \"for an inheritance to your children for ever\" (Ezra 9:12).",
+   "why": "The quotations did not fit the sentence. The first is one unbroken quotation in Ezra 9:2."
+  },
+  {
+   "find": "is repeated twice in this section to bring our attention to what Ezzra does, he tears to pieces his garment and mantle and sat like that",
+   "text": "is used twice in this section (Ezra 9:3, 5) to bring our attention to what Ezra does: he tore his garment and mantle and sat like that",
+   "why": "Ezra’s name was misspelled. The words stand there two times (Ezra 9:3 and 9:5); “repeated twice” would be three."
+  },
+  {
+   "find": "continue today to where it becomes \"we been in a great trespass unto this day\" (Ezra 9:7).",
+   "text": "continue today, \"in a great trespass unto this day\" (Ezra 9:7).",
+   "why": "The quotation did not fit the sentence: “becomes we been”."
+  },
+  {
+   "find": "God could have punished us so much more than he does but in spite of all our iniquities he \"hast given us such deliverance as this;\" (Ezra 9:13)",
+   "text": "God punished us less than we deserved, and in spite of all our iniquities he has given us \"such deliverance as this\" (Ezra 9:13).",
+   "why": "Ezra 9:13 says “less than our iniquities deserve”, and both the punishment and the deliverance are already past."
+  },
+  {
+   "find": "We learn that all of our trespasses are one trespass, \"in a great trespass\" (Ezra 9:7), we received punishment but less punishment than we deserve and God has delivered us. (Ezra 9:13).",
+   "text": "Ezra speaks of all our trespasses together as \"a great trespass\" (Ezra 9:7). We received punishment, but less than we deserve, and God has delivered us (Ezra 9:13).",
+   "why": "He gathers them into one great trespass, but he also counts them: “our trespasses” (Ezra 9:15). Two sentences had also run together."
+  },
+  {
+   "find": "used twice a for significance Psalms 141:2",
+   "text": "is used twice for significance (Ezra 9:4, 5). The Psalms speak of it too:",
+   "why": "A stray “a”, and the psalm’s name stood in the middle of the sentence."
+  },
+  {
+   "find": "Let my prayer be set forth before thee as incense; and the lifting up of my hands as the evening sacrifice.",
+   "text": "\"Let my prayer be set forth before thee as incense; and the lifting up of my hands as the evening sacrifice\" (Psalm 141:2).",
+   "why": "The KJV’s words need quotation marks, with their verse after them."
+  },
+  {
+   "find": "God tells us there is a way to escape to escape bondage because he may bring light to our eyes and it will come as \"a nail in his holy place\" (Ezra 9:8) but only if we don't break his commandments by joining with people who commit abominations \"Should we again",
+   "text": "Ezra says that God, by his grace, has already left \"us a remnant to escape\" (Ezra 9:8) and given \"us a nail in his holy place, that our God may lighten our eyes\" (Ezra 9:8). To break his commandments again, by joining with people who commit abominations, would put that remnant at risk: \"Should we again",
+   "why": "Ezra is speaking, to God. The remnant and the nail are already given (Ezra 9:8), not promised on a condition. What breaking the commandments again would cost them is Ezra 9:14."
+  },
+  {
+   "find": "God explains that there will be a way to escape and what it will be, yet even though you continue to break my commandments, take part in abominations because God is righteous \"thou art righteous\" Ezra 9:15",
+   "text": "Ezra says that they have already escaped, though they trespassed: \"thou art righteous: for we remain yet escaped\" (Ezra 9:15). But if they broke God's commandments again, there might be \"no remnant nor escaping\" (Ezra 9:14). Daniel prayed the same way:",
+   "why": "This said they would escape even if they kept on breaking the commandments. Ezra 9:14 says the opposite: God might consume them till there was “no remnant nor escaping”. And Ezra is speaking, not God."
+  }
+ ]
+}

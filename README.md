@@ -1,3 +1,8 @@
+## New in 8.55.1 — Wrap up no longer takes a sentence out of its box
+
+- A sentence used in **the teaching point** was left out of its own section or pair in the General Note: a section could begin in the middle (“He then asks …”), and a pair’s one sentence became “Ezra 9:12 (quoted above)”. Every section and pair now keeps its own words. Wrap up a chapter again to put them back.
+- Ezra 9 has its corrections, each with its reason.
+
 ## New in 8.55.0 — 💬 Ask Claude on every study box
 
 - **💬 Ask Claude** stands beside 🔎 Find verses and ✓ Check writing on every box that asks for your commentary: sections, parts, pairs, word notes, Key verse, the teaching point, the chapter’s point, verse notes, and the whole document. The General Note editor has it under the note.

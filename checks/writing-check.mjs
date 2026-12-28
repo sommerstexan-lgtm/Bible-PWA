@@ -363,5 +363,13 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   }
   if (n < 1000) say('too few tried: ' + n);
 }
+// 9. v8.55.1: a sentence the teaching point uses stays in its own section and pair too; one said twice among the boxes is said once.
+{
+  const { wrapDedupe } = await import(path.join(dir, 'wrap-dedupe.js'));
+  const one = 'The builders laid the foundation and the people praised God together (Ezra 3:10).', two = 'He then tells how the old men wept with a loud voice (Ezra 3:12).';
+  const out = wrapDedupe([{ heading: 'The teaching point', body: one }, { heading: 'C · Ezra 3:10', body: one + ' ' + two }, { heading: 'C / C′ together', body: 'In one sentence — ' + two }]);
+  if (out[1].body !== one + ' ' + two) { bad++; console.log('WRAP UP: the teaching point took a sentence out of its section: ' + out[1].body); }
+  if (!/quoted above/.test(out[2].body)) { bad++; console.log('WRAP UP: a sentence of two boxes is said twice: ' + out[2].body); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');
