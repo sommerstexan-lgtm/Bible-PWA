@@ -1,3 +1,11 @@
+## New in 8.57.0 — Check has two marks, and finds more by itself
+
+- **✓ Checked now needs both: spelling and meaning.** Before, it meant only that spelling, verses and quotations were looked at. With that alone the button now says **✓ Spelling · meaning not read**, also for chapters you finished before.
+- Change a box, and only that box is to be read again: **Copy only that box** sends just what you wrote or changed since.
+- **Wrap up** says when a chapter was not read for meaning, with a button to do it. It does not stop you.
+- Newly found while you write: a **Main point that tells the section beside it** (“This box is B, Ezra 9:3–5. It begins with Ezra 9:1–2, which is A, and never names Ezra 9:5”); a short name with a letter doubled (Ezzra); a stray “a” (“twice a for”); the same words twice (“to escape to escape”); “repeated twice”; and verses of **another chapter** written without quotation marks.
+- These were tried on the ten finished studies first: nothing in them is flagged.
+
 ## New in 8.56.0 — Read the whole chapter for meaning, in one copy and one paste
 
 - The app’s checks compare words. A chapter could pass them and still say what the Bible does not say. **Check → 💬 Read it all for meaning, with Claude** copies the chapter and **everything you wrote for it, the key word notes too**, and opens Claude. Paste, send, copy the answer, and paste it back.

@@ -7706,3 +7706,8 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .rm-card.rm-is-in, .rm-card.rm-is-left { opacity: 0.85; } .rm-panel .rm-card .rm-undo { min-height: 40px; margin-left: 0.6rem; font-size: 0.95rem; padding: 0.2rem 0.8rem; }
 .rm-card .rm-was { color: var(--text-dim); margin: 0.3rem 0 0; }
 .rm-is { font-weight: 700; margin-left: 0.5rem; } .rm-card.rm-is-in .rm-is { color: #7bd88f; }
+
+/* v8.57.0: two marks on Check: spelling, and meaning */
+.study-steps .sd .sd-chk.chk-half { --sd-c: #ffb300; border-color: var(--sd-c); }
+.sd-chk.chk-half .sd-sub { color: var(--text); }
+.rm-ok { color: #7bd88f; } .rm-ok b { color: var(--text); }

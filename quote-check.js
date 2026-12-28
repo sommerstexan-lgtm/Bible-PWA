@@ -190,6 +190,20 @@ export function quoteSlips(text, { verses = [], ref = (n) => 'v. ' + n, nums = n
         i += len;
       } else i++;
     }
+    // v8.57.0: 12 words or more of another chapter with no marks (Psalm 141:2 in a note on Ezra 9). A verse written out under its own name
+    // is marked by that. Every fourth word is looked up, so a run that long is always met; a whole document is not asked.
+    if (elsewhere && t.length < 4000 && !/^\s*[(“"]?(?:[1-3] )?[A-Z][A-Za-z]+(?: [A-Za-z]+){0,2} \d+:\d+[^A-Za-z]*(?:KJV)?[^A-Za-z]*$/.test(t.slice(0, at0).trimEnd().split('\n').pop()) && !/^\s*(?:[1-3] )?[A-Z][A-Za-z]+(?: [A-Za-z]+){0,2} \d+:\d+[\d,– -]*[)”":—–-]*\s*[A-Z]/.test(line)) {
+      const free = (i, j) => !used.some(([a, b]) => toks[j].b > a && toks[i].a < b) && !out.some((x) => toks[j].b > x.start - at0 && toks[i].a < x.end - at0);
+      for (let i = 0; i + 8 <= toks.length; i += 4) {
+        const at = (x, y) => elsewhere(toks.slice(x, y).map((w) => w.w));
+        if (!free(i, i + 7) || !at(i, i + 8).length) continue;
+        let x = i, y = i + 8;
+        while (x > 0 && free(x - 1, y - 1) && at(x - 1, y).length) x--;
+        while (y < toks.length && free(x, y) && at(x, y + 1).length) y++;
+        if (y - x >= 12) { const a = toks[x].a, b = toks[y - 1].b, curly = /[“”]/.test(t); add(a, b, (curly ? '“' : '"') + line.slice(a, b) + (curly ? '”' : '"'), 'The KJV’s words without quotation marks, from ' + at(x, y)[0].ref); }
+        i = y - 4;
+      }
+    }
     q.pairs.forEach(([a, b], i) => {
       const text = line.slice(a, b), qt = tokens(text);
       if (qt.length < 3) return;

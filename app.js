@@ -30,6 +30,7 @@ import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
 import { wrapDedupe } from './wrap-dedupe.js';
 import { openReadChapter, readLeft } from './read-chapter-view.js';
+import { sectionSlip } from './section-check.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
@@ -54,7 +55,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.56.0';
+const APP_VERSION = '8.57.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22100,6 +22101,8 @@ function writingCheck(text, at) {
   const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
   if (!at) return list;
   const right = rcRight(); // v8.54.0: "It is right" under the box takes it off this count too
+  const sec = at.scope && at.scope.main ? sectionSlip(text, at.scope.main) : null; // v8.57.0
+  if (sec && !right.has('section|' + sec.msg)) { const from = (text.slice(sec.at).match(/^\S+/) || [''])[0]; list.push({ start: sec.at, end: sec.at + from.length, from, to: null, why: sec.msg, word: '', guess: true }); }
   return list.concat(quoteFind(text, at).filter((x) => !right.has('marks|' + marksOf(text, x)) && !right.has('marks|' + marksWas(text, x)))).sort((a, b) => a.start - b.start);
 }
 // What "It is right" was said of. v8.54.0: the quotation itself (for a point with no scripture, how its line begins), so it stays settled
@@ -27775,6 +27778,9 @@ async function rcCheckAll(text, ctx) {
       of: marksOf(text, x), was: marksWas(text, x),
       msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
       fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: x.label || (x.to.startsWith(x.from + ' (') ? 'Add ' + x.to.slice(x.from.length + 2, -1) : 'Fix'), start: x.start, end: x.end, raw: x.from, with: x.to }] }));
+    // v8.57.0: a Main point that tells the section beside it (section-check.js).
+    const sec = c.scope && c.scope.main ? sectionSlip(text, c.scope.main) : null;
+    if (sec) res.issues.push({ kind: 'section', severity: 'error', refIdx: -1, at: sec.at, msg: sec.msg, fixes: [] });
     res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)) && !(x.was && right.has(x.kind + '|' + x.was)));
     return res;
   }
@@ -28159,8 +28165,8 @@ async function rcOpenCheck(overlay, opts = {}) {
     };
   }
   // v8.56.0: what no rule can see: the whole chapter read for meaning, in one copy and one paste.
-  const nRead = readLeft(chapterStudyUserKey());
-  bodyEl.insertAdjacentHTML('afterbegin', '<div class="rc-meaning"><p>This check compares words. It cannot tell whether what you wrote is what the chapter says.</p><button type="button" class="rc-read">💬 ' + (nRead ? nRead + ' correction' + (nRead === 1 ? '' : 's') + ' from Claude to decide' : 'Read it all for meaning, with Claude') + '</button></div>');
+  const nRead = readLeft(chapterStudyUserKey()), mean = checkMark.meaning(chapterStudyUserKey(), allBoxes, nRead);
+  bodyEl.insertAdjacentHTML('afterbegin', '<div class="rc-meaning"><p>' + (mean.ok ? '<b class="rm-ok">✓ Read for meaning</b>, and nothing has changed since.' : mean.n && mean.n < allBoxes.length ? '<b>' + mean.n + ' box' + (mean.n === 1 ? '' : 'es') + '</b> written or changed since the last reading for meaning.' : nRead ? 'Claude’s corrections are waiting for you.' : 'This check compares words. It cannot tell whether what you wrote is what the chapter says: that has <b>not been read for meaning</b> yet.') + '</p><button type="button" class="rc-read">💬 ' + (nRead ? nRead + ' correction' + (nRead === 1 ? '' : 's') + ' from Claude to decide' : mean.ok ? 'Read it again' : 'Read it all for meaning, with Claude') + '</button></div>');
   $('.rc-read', ov).onclick = () => { leftAt = placeNow(null); close(); readChapterOpen(overlay, toCheck); };
   if (at) {
     const tipsEl = $('.rc-tips', ov);
@@ -28182,7 +28188,7 @@ async function rcOpenCheck(overlay, opts = {}) {
       const fx = sureOf(b).sort((x, y) => y.start - x.start); // from the end, so the places before stay right
       let now = b.text, k = 0, from = Infinity;
       fx.forEach((f) => { if (f.end <= from && now.slice(f.start, f.end) === f.raw) { now = now.slice(0, f.start) + f.with + now.slice(f.end); from = f.start; k++; } });
-      if (k && await studySetBox(overlay, b, now)) { n += k; boxes.push({ b, was: b.text, now }); }
+      if (k && await studySetBox(overlay, b, now)) { checkMark.moveRead(chapterStudyUserKey(), b.where, b.text, now); n += k; boxes.push({ b, was: b.text, now }); }
     }
     if (n) ov._undo = { n, boxes };
     showAppStatus(n ? 'Fixed ' + n + ' small things.' : 'Those could not be fixed here.', n ? 'ok' : 'todo');
@@ -28214,7 +28220,7 @@ async function rcOpenCheck(overlay, opts = {}) {
       if (!fix) return;
       btn.disabled = true;
       const now = rc.applyFix(b.text, fix);
-      if (now !== b.text && await studySetBox(overlay, b, now)) { showAppStatus('Fixed in ' + b.where + '.', 'ok'); again(b); }
+      if (now !== b.text && await studySetBox(overlay, b, now)) { checkMark.moveRead(chapterStudyUserKey(), b.where, b.text, now); showAppStatus('Fixed in ' + b.where + '.', 'ok'); again(b); }
       else { btn.disabled = false; showAppStatus('That could not be fixed here: tap Fix it in its box.', 'todo'); }
     };
   });
@@ -28252,6 +28258,8 @@ async function readChapterOpen(overlay, from = {}) {
     versesOf: async (t) => { const out = []; for (const k of [...new Set((await refsToVerseKeys(t)).keys)].slice(0, 8)) out.push({ key: k, ref: phRef(k), text: await verseTextAny(k) }); return out; },
     copy: (q) => copyForClaude(q, 'the chapter and everything you wrote for it'),
     note: (change) => corrNote(key, change),
+    print: (b) => checkMark.boxPrint(b.where, b.text), unread: (l) => checkMark.unread(key, l),
+    markRead: (ps) => { checkMark.markRead(key, ps); gdcRefreshSoon(200); }, moveRead: (w, a, b) => checkMark.moveRead(key, w, a, b),
     openBox: async (b, span) => { await gdcGo(overlay, Object.assign({}, b.it, again)); if (span) rcSelectInBox(b, { span }); }
   });
 }
@@ -28375,11 +28383,14 @@ async function openWrapUp(overlay) {
   const tp = tpData(studyEnsureDraft(overlay) || s);
   const point = tp.point.trim() && !wrapIsRefOnly(tp.point) ? tp.point.trim() : '';
   const left = list ? list.rows.length : 0;
+  const wBoxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []), mean = checkMark.meaning(chapterStudyUserKey(), wBoxes, readLeft(chapterStudyUserKey()));
+  if (!ov.isConnected) return;
   const row = (ok, opt, label, sub, btn) => '<li class="wrap-ck ' + (ok ? 'is-ok' : opt ? 'is-opt' : 'is-todo') + '"><span class="wrap-ck-i">' + (ok ? '✓' : opt ? '○' : '!') + '</span><span class="wrap-ck-t"><b>' + label + '</b>' + (sub ? '<span class="wrap-ck-s">' + sub + '</span>' : '') + '</span>' + (btn || '') + '</li>';
   const ready = !left && !errs;
   let html = '<h3 class="wrap-h"><span class="tp-n">1</span> Ready?</h3><ul class="wrap-cks">' +
     row(!left, false, left ? left + ' still to write' : 'Everything written', list ? list.done + ' of ' + list.total + ' written' : '', left ? '<button type="button" class="wrap-ck-go" data-go="stw">Still to write ›</button>' : '') +
-    row(!errs, false, errs ? errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing' : 'Writing checked', errs ? 'a verse, a name, an unfinished sentence or a typing slip' : 'verses, names, sentences and spelling: nothing found', errs ? '<button type="button" class="wrap-ck-go" data-go="check">Check them ›</button>' : '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="check">Look again</button>') +
+    row(!errs, false, errs ? errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing' : 'Writing checked', errs ? 'a verse, a name, an unfinished sentence or a typing slip' : 'spelling, names, verses and quotations: nothing found', errs ? '<button type="button" class="wrap-ck-go" data-go="check">Check them ›</button>' : '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="check">Look again</button>') +
+    (wBoxes.length ? row(mean.ok, false, mean.ok ? 'Read for meaning' : 'Not read for meaning' + (mean.n && mean.n < wBoxes.length ? ' since you changed it' : ' yet'), mean.ok ? 'and nothing has changed since' : 'whether what you wrote is what the chapter says: no check in the app can tell', '<button type="button" class="wrap-ck-go' + (mean.ok ? ' wrap-ck-soft' : '') + '" data-go="mean">' + (mean.ok ? 'Look again' : 'Read it ›') + '</button>') : '') +
     row(!!point, true, point ? '📌 The chapter’s point' : '📌 The chapter’s point is not written (optional)', point ? escapeHtml(point.length > 160 ? point.slice(0, 158) + '…' : point) : 'two sentences, for General Notes and Chapter points', '<button type="button" class="wrap-ck-go' + (point ? ' wrap-ck-soft' : '') + '" data-go="point">' + (point ? 'Edit' : 'Write it ›') + '</button>') +
     '</ul>';
   if (!ready) html += '<p class="wrap-notready">' + (left && errs ? 'Finish the writing and look at what the check found' : left ? 'Finish the writing' : 'Look at what the check found') + ', then come back: the note is shown here to read over before it is saved. Or <button type="button" class="wrap-anyway">read it over now anyway</button>.</p>';
@@ -28401,6 +28412,7 @@ async function openWrapUp(overlay) {
       const g = b.dataset.go;
       if (g === 'stw') leaveTo(() => openStillToWrite(overlay, back));
       else if (g === 'check') leaveTo(() => rcOpenCheck(overlay, back));
+      else if (g === 'mean') leaveTo(() => readChapterOpen(overlay, back));
       else if (g === 'point') leaveTo(() => openTeachingPoint(overlay, Object.assign({ focus: 'point' }, back)));
     };
   });
@@ -30957,7 +30969,19 @@ function csBoxScope(d, ta) {
     labs.forEach((l) => sectionVersesExact(book, ch, csRangeOfLabel(overlay, sx, l), sx).forEach((v) => nums.add(Number(v.number))));
     if (!nums.size) return null;
     const keys = new Set([...nums].map((n) => book.id + '.' + ch + '.' + n));
-    return { short: labs.join(' / '), label: labs.join(' / ') + ' (' + phCompact([...keys].sort((a, b) => +a.split('.')[2] - +b.split('.')[2])) + ')', nums, keys };
+    // v8.57.0: a section's (or part's) own Main point: the sections beside it, and those it may speak of (its partner; a part, its whole section).
+    let main = null;
+    if (d && (d.kind === 'el' || d.kind === 'sub') && Number(d.pi != null ? d.pi : (d.pis || [])[0]) === 0) {
+      const numsOf = (e) => new Set(sectionVersesExact(book, ch, e.range, sx).map((v) => Number(v.number)));
+      const els = sx.elements, root = labs[0].split('.')[0], k = d.kind === 'el' ? Number(d.ei) : els.findIndex((e) => e.label === root);
+      if (els[k]) {
+        const mates = new Set((sx.groups || []).filter((g) => (g.labels || []).includes(els[k].label)).flatMap((g) => g.labels));
+        const partner = new Set(els.filter((e) => e.label !== els[k].label && mates.has(e.label)).flatMap((e) => [...numsOf(e)]));
+        if (d.kind === 'sub') numsOf(els[k]).forEach((n) => partner.add(n));
+        main = { book: book.name, chapter: ch, label: labs[0], nums, partner, beside: [els[k - 1], els[k + 1]].filter(Boolean).map((e) => ({ label: e.label, nums: numsOf(e) })) };
+      }
+    }
+    return { main, short: labs.join(' / '), label: labs.join(' / ') + ' (' + phCompact([...keys].sort((a, b) => +a.split('.')[2] - +b.split('.')[2])) + ')', nums, keys };
   } catch (_) { return null; }
 }
 function gdcFocusVersesHtml(overlay, r) {
@@ -32285,7 +32309,7 @@ function renderStudySteps(overlay) {
       tile('stw', 'cs-stw-btn', 'Still to write', 'What is not written yet', 'Everything not written yet (word notes, Main points, In one sentence, the teaching point), most important first; Go takes you to its box') +
       (hasStructure ? tile('tp', 'cs-tp-btn', 'Teaching point', pt ? '📌 ' + pt : ((all.find((it) => it.id === 'teach') || {}).status || 'Not written yet'), pt ? 'Your point: ' + pt : 'Your notes arranged toward the one point the writer teaches') : '') +
       // v8.45.0: Check, the last thing before the General Note.
-      tile('chk', 'cs-check-btn', 'Check', '', 'Reads everything you wrote for this chapter: verses, quotations, names, sentences and spelling') +
+      tile('chk', 'cs-check-btn', 'Check', '', 'Two checks of everything you wrote for this chapter: spelling, verses and quotations; and, with Claude, its meaning') +
       '<button type="button" class="sd-tile sd-wrap gdc-bar-wrap" title="' + (wrapped ? 'Save again to General Notes' : 'Save what you have written to General Notes and move on') + '">' +
         '<span class="sd-txt"><span class="sd-lab">' + (wrapped ? '✅ Update note' : '✅ Wrap up') + '</span><span class="sd-sub">' + (wrapped ? 'wrapped up ' + new Date(wrapped).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · save again' : 'save to General Notes') + '</span></span></button>' +
       (nFix ? '<button type="button" class="sd-tile sd-fix" id="cs-fixes-btn" title="The fixes list sent for this chapter"><span class="sd-txt"><span class="sd-lab">📝 Fixes</span><span class="sd-sub">' + nFix + ' in the list</span></span></button>' : '') +
@@ -32336,12 +32360,12 @@ function renderStudySteps(overlay) {
       const show = (v) => {
         csChk.querySelector('.sd-lab').textContent = v.label;
         csChk.querySelector('.sd-sub').textContent = v.sub;
-        ['ok', 'todo', 'start'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
+        ['ok', 'half', 'todo', 'start'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
       };
       if (overlay._chkLook && overlay._chkLook.key === key) show(overlay._chkLook); // no flicker while you type
       rcStudyBoxes(overlay, { words: true }).then((boxes) => {
         if (overlay._gdcTok !== tok || !chapterStudy || chapterStudyUserKey() !== key) return;
-        overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes));
+        overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes, readLeft(key)));
         show(overlay._chkLook);
         readPaint(overlay, box, key);
         corrPaint(overlay, box, boxes, key, tok).catch((err) => console.error('Corrections:', err));

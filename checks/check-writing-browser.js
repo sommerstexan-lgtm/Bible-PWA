@@ -63,7 +63,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(async (N) => { const st = await import('/storage.js');
       const r = await st.getLiteraryStructureUser('ezr.4'); const s = r.structure;
       const W = ['bread', 'water', 'stone', 'timber', 'silver', 'gold', 'wheat', 'salt', 'wine', 'oil', 'peace', 'joy']; // no two boxes alike
-      let n = 0; s.elements.forEach((e, i) => { e.answers = (e.answers || []).slice(); while (e.answers.length < 5) e.answers.push(''); for (let k = 0; k < 2 && n < N; k++) { n++; e.answers[k] = 'The writer of part ' + (i + 1) + ' in place ' + (k + 1) + ' says it here (v' + (i + 1) + '). Then ' + W[n - 1] + ' is said once more there (v' + (i + 2) + '), “in the days of Artaxerxes” (Ezra 4:7).'; } });
+      let n = 0; s.elements.forEach((e, i) => { e.answers = (e.answers || []).slice(); while (e.answers.length < 5) e.answers.push(''); for (let k = 0; k < 2 && n < N; k++) { n++; e.answers[k + 1] = 'The writer of part ' + (i + 1) + ' in place ' + (k + 1) + ' says it here (v' + (i + 1) + '). Then ' + W[n - 1] + ' is said once more there (v' + (i + 2) + '), “in the days of Artaxerxes” (Ezra 4:7).'; } });
       await st.saveLiteraryStructure('ezr.4', r.outlineText, s); }, N);
     await start();
     await tap('check-writing');

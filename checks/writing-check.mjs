@@ -371,5 +371,43 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   if (out[1].body !== one + ' ' + two) { bad++; console.log('WRAP UP: the teaching point took a sentence out of its section: ' + out[1].body); }
   if (!/quoted above/.test(out[2].body)) { bad++; console.log('WRAP UP: a sentence of two boxes is said twice: ' + out[2].body); }
 }
+// 10. v8.57.0: what Ezra 9 got past every check. Each is found; and in the ten finished studies nothing new is said, line by line.
+{
+  const { sectionSlip } = await import(path.join(dir, 'section-check.js'));
+  const { quoteSlips, bibleFinder } = await import(path.join(dir, 'quote-check.js'));
+  const miss = (m) => { bad++; console.log('SECTION: ' + m); };
+  const nine = { ...ctx, chapter: 9 };
+  for (const [t, re] of [['We see here what Ezzra does in the evening.', /Ezzra.*Ezra/], ['The words are used twice a for significance here.', /stray “a”/], ['There is a way to escape to escape bondage.', /same words twice/i], ['The phrase is repeated twice in this section.', /Repeated twice/]])
+    if (!(await rc.checkAll(t, nine)).issues.some((x) => re.test(x.msg))) miss('not found: ' + t);
+  const books = ['kjv-ot.json', 'kjv-nt.json'].flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f))).books), elsewhere = bibleFinder(books);
+  const qs = (t) => quoteSlips(t, { verses: all.filter(([k]) => k.startsWith('ezr.9.')).map(([k, text]) => ({ number: +k.split('.')[2], text })), ref: (n) => 'Ezra 9:' + n, elsewhere }).filter((x) => /from Psalms 141:2/.test(x.why));
+  const P = 'Let my prayer be set forth before thee as incense; and the lifting up of my hands as the evening sacrifice.';
+  if (qs('He prays at evening. ' + P).length !== 1) miss('a psalm with no quotation marks');
+  if (qs('He prays: "' + P + '" (Psalms 141:2)').length || qs('Psalms 141:2\n' + P).length || qs('Psalms 141:2 ' + P).length) miss('a psalm with its marks, or under its name, is flagged');
+  const S = (a, b) => new Set(Array.from({ length: b - a + 1 }, (_, i) => a + i));
+  const B = { book: 'Ezra', chapter: 9, label: 'B', nums: S(3, 5), partner: new Set(), beside: [{ label: 'A', nums: S(1, 2) }, { label: 'C', nums: S(6, 7) }] };
+  const C1 = { book: 'Ezra', chapter: 9, label: 'C′', nums: S(13, 13), partner: S(6, 7), beside: [{ label: 'A′', nums: S(10, 12) }, { label: 'D′', nums: S(14, 15) }] };
+  const say = (t, o) => (sectionSlip(t, o) || {}).msg || '';
+  if (!/begins with Ezra 9:1–2, which is A, and never names Ezra 9:5\.$/.test(say('The princes tell him (Ezra 9:1). They took wives (Ezra 9:2). He tears his garment (Ezra 9:3) and sits (Ezra 9:4).', B))) miss('B that tells A: ' + say('The princes tell him (Ezra 9:1). They took wives (Ezra 9:2). He tears his garment (Ezra 9:3) and sits (Ezra 9:4).', B));
+  if (!/names none of its own/.test(say('He asks, should we again? (Ezra 9:14)', C1))) miss('C′ that speaks only of D′');
+  for (const [t, o] of [['Less than they deserved (Ezra 9:13), and what he asks next rests on it (Ezra 9:14).', C1], ['As in the confession (Ezra 9:6-7), so here (Ezra 9:13).', C1], ['He tears his garment. No verse is named.', B], ['David says so (Psalm 9:1), and Ezra sits (Ezra 9:3).', B], ['Moses wrote it (Deuteronomy 9:1). Ezra sits (Ezra 9:3).', B]]) if (say(t, o)) miss('right writing is flagged: ' + t + ' → ' + say(t, o));
+  // the finished studies: their sections, by their own headings
+  const NEW = /stray “|same words twice|Repeated twice|from [1-3A-Z][A-Za-z ]+ \d+:\d+$/i;
+  for (const f of fs.readdirSync(path.join(dir, 'studies/notes'))) {
+    const [, bk, chs] = /^([a-z]+)-(\d+)/.exec(f), name = bk[0].toUpperCase() + bk.slice(1), ch = Number(chs), id = books.find((b) => b.name === name).id, t = fs.readFileSync(path.join(dir, 'studies/notes', f), 'utf8');
+    const vs = all.filter(([k]) => k.startsWith(id + '.' + ch + '.')).map(([k, text]) => ({ number: +k.split('.')[2], text }));
+    for (const l of t.split('\n')) {
+      for (const x of quoteSlips(l, { verses: vs, ref: (n) => name + ' ' + ch + ':' + n, elsewhere })) if (NEW.test(x.why)) miss(f + ': ' + x.why + ': ' + l.slice(0, 90));
+      for (const x of (await rc.checkAll(l, { ...ctx, bookId: id, bookName: name, chapter: ch })).issues) if (NEW.test(x.msg)) miss(f + ': ' + x.msg);
+    }
+    const secs = [...t.matchAll(/^## ([A-GX][′″]?) · [A-Za-z]+ \d+:([\d–,a-d -]+?)(?: —.*)?$/gm)].map((m) => ({ label: m[1], nums: new Set(m[2].split(',').flatMap((x) => { const [a, b] = x.split('–').map((y) => parseInt(y, 10)); return [...S(a, b || a)]; })), body: t.slice(m.index + m[0].length).split('\n## ')[0] }));
+    if (secs.length < 5) miss(f + ': its sections could not be read');
+    secs.forEach((s, i) => s.body.split('\n').forEach((l) => {
+      if (/^(Words|Connects|Still open|What it shows|Shows) — /.test(l)) return;
+      const m = say(l, { book: name, chapter: ch, label: s.label, nums: s.nums, partner: new Set(secs.filter((x) => x !== s && x.label[0] === s.label[0]).flatMap((x) => [...x.nums])), beside: [secs[i - 1], secs[i + 1]].filter(Boolean) });
+      if (m) miss(f + ': ' + m);
+    }));
+  }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

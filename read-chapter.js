@@ -4,9 +4,9 @@
 // No page in here (read-chapter-view.js is the window). Guarded by checks/read-chapter.mjs and checks/read-chapter-browser.js.
 import { finder } from './corrections.js';
 
-/** name: "Ezra 9"; verses: [{ ref, text }], the chapter; boxes: [{ where, text, about }], about: "A (Ezra 9:1–2)" or ''. */
-export function readPrompt({ name, verses, boxes }) {
-  return 'I am studying ' + name + ' in the King James Bible. Below are the chapter and everything I wrote about it, box by box. Read every box for meaning, the key word notes as carefully as the rest, and find what is wrong. Use only the KJV.\n\n' +
+/** some: only the boxes not read yet are sent. name: "Ezra 9"; verses: [{ ref, text }], the chapter; boxes: [{ where, text, about }], about: "A (Ezra 9:1–2)" or ''. */
+export function readPrompt({ name, verses, boxes, some }) {
+  return 'I am studying ' + name + ' in the King James Bible. Below are the chapter and ' + (some ? 'the boxes I wrote or changed since you last read it' : 'everything I wrote about it, box by box') + '. Read every box for meaning, the key word notes as carefully as the rest, and find what is wrong. Use only the KJV.\n\n' +
     'WHAT IS WRONG\n' +
     '1. It says what the verses do not say, says the opposite, or goes further than they do.\n' +
     '2. A wrong person, number, place, time or order of events; the wrong one speaking.\n' +

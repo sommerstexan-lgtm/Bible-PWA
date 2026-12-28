@@ -120,6 +120,10 @@ export function writingCheck(text, opts) {
   for (mm of t.matchAll(/\b(?:when|where|if|because|while|until) (?:we|they|he|she) (?:the|a|an)\b(?! (?:people|chosen|lord|king|faithful|redeemed)\b)/gi)) gap(mm, null, 'A word is missing: what is done here?');
   for (mm of t.matchAll(/\b(large|great|small|huge|vast|good) of (amount|number|quantity|deal|sum|portion)s?\b/gi)) gap(mm, mm[0].replace(/ of /i, ' '), 'An “of” too many');
   for (mm of t.matchAll(/\b(more|less|better|greater|rather|other|larger|smaller|stronger|higher|fewer) then (?=(?:the|a|an|any|all|his|her|their|our|my|your|him|them|us|he|we|they|God)\b)/gi)) { const at = mm.index + mm[1].length + 1; add(at, at + 4, 'than', '“' + mm[1].toLowerCase() + ' than”'); out[out.length - 1].guess = true; }
+  // v8.57.0: "used twice a for significance"; "a way to escape to escape bondage"; "repeated twice" for a thing that stands there two times.
+  for (mm of t.matchAll(/(?<=[a-z,] )an? (?=(?:for|of|to|with|from|by|and|or|is|was|are|were|the|because|than)\b)/g)) gap(mm, '', 'A stray “' + mm[0].trim() + '”');
+  for (mm of t.matchAll(/\b([a-z]+ [a-z]+(?: [a-z]+)?) \1\b/gi)) if (!/^(?:and|by|for|upon|over|on|day|again)\b/i.test(mm[1])) gap(mm, mm[1], 'The same words twice');
+  for (mm of t.matchAll(/\brepeated (twice|two times)\b/gi)) gap(mm, 'used ' + mm[1], 'Repeated twice is three times in all. If it stands there two times');
   for (mm of t.matchAll(/\btheir (?=(?:is|are|was|were)\b)/gi)) { add(mm.index, mm.index + 5, mm[0][0] === 'T' ? 'There' : 'there', '“there”, not “their”'); out[out.length - 1].guess = true; }
   for (mm of t.matchAll(/\b(we|they) was\b/gi)) gap(mm, mm[1] + ' were', '“' + mm[1].toLowerCase() + ' were”');
   // A sentence that begins after a quotation and its verse: … (Ezra 8:36). and improved

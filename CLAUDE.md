@@ -169,7 +169,9 @@ again on coming back to it and every minute (`lookAgain`): never keep "none" for
 ## The ✓ on Check
 
 check-mark.js remembers each chapter's last check with a print of the words it read; the Check button in Chapter study's
-row shows ✓ only while the writing is still those words and nothing at all is listed (errors and small things). Never show
+row shows ✓ only while the writing is still those words, nothing at all is listed (errors and small things), and every box was read for meaning
+(v8.57.0: `meaning`, `markRead`, box by box; a box changed by hand is to be read again, one mended by the app or by an accepted correction is not). Ezra 9
+had its ✓ with 20 mistakes in it: never let one mark stand for both. Never show
 it from a check that failed or read nothing. Everything Check your writing lists must have a way to settle it (a fix, or
 "It is right" / "Leave it as it is"), or a chapter could never get its ✓. Guarded by checks/check-mark-browser.js.
 
@@ -242,3 +244,7 @@ read-chapter.js writes the question for a whole chapter and reads the answer (`p
 read-chapter-view.js is the window; `readChapterOpen` in app.js gives it the boxes. Ezra 9 passed Check with 20 mistakes in it, 16 of them in word notes:
 every box must go out, also a new kind (`rcStudyBoxes`). The owner decides each correction by itself: never a button that puts them all in, and never
 say a chapter is right because it was read. Verses shown are the app's own KJV. Guarded by checks/read-chapter.mjs and checks/read-chapter-browser.js.
+
+## A section's own verses
+section-check.js: a Main point that begins with the verses of the section beside it. Verses of its partner (A and A′), or further off, are right writing.
+`csBoxScope(...).main` gives it the sections. Before changing it, run it over every study in studies/notes (writing-check.mjs, part 10): none may be flagged.

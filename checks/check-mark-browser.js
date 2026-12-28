@@ -32,7 +32,8 @@ const server = http.createServer((req, res) => {
   const U = 'http://127.0.0.1:' + server.address().port + '/index.html';
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+    await ctx.route('https://claude.ai/**', (r) => r.fulfill({ body: 'stand-in' }));
     await ctx.addInitScript(() => { try { localStorage.setItem('kjv-backup-kvcheck', 'off'); } catch (_) {} }); // its own check: keyverse-browser.js
     const p = await ctx.newPage();
     const errs = [];
@@ -97,13 +98,27 @@ const server = http.createServer((req, res) => {
     for (let i = 0; i < listed + 2 && await p.evaluate(() => !!document.querySelector('.rc-overlay .rc-right')); i++) {
       await p.evaluate(() => document.querySelector('.rc-overlay .rc-right').click()); await p.waitForTimeout(300); await ready();
     }
-    await says(/^✓ Checked \| nothing to fix/, '3: no ✓ when everything is settled');
+    // v8.57.0: spelling alone is not Checked: the meaning is read too, by itself, and each has its mark
+    await says(/^✓ Spelling \| meaning not read/, '3: spelling settled, and the meaning not read'); check(!(await tile()).ok, '3: ✓ Checked without the meaning read');
+    for (const [n, w, h] of [['pc', 1366, 768], ['phone', 390, 800]]) { // both lines whole; on a phone the name alone says it
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500);
+      const cut = await p.evaluate(() => [...document.querySelectorAll('#cs-check-btn .sd-lab, #cs-check-btn .sd-sub')].filter((x) => x.getClientRects().length && x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)); check(!cut.length, '3: cut off (' + n + '): ' + cut.join());
+      if (process.env.SHOTS) { await p.evaluate(() => { document.querySelector('.rc-overlay').style.visibility = 'hidden'; }); await p.screenshot({ path: process.env.SHOTS + '/mark-half-' + n + '.png' }); await p.evaluate(() => { document.querySelector('.rc-overlay').style.visibility = ''; }); }
+    }
+    await p.setViewportSize({ width: 1366, height: 768 });
+    const readIt = async (btn, answer) => { await until(() => !!document.querySelector('.rc-read')); await p.evaluate(() => document.querySelector('.rc-read').click()); await until(() => !!document.querySelector('.rm-copy'));
+      const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), p.locator(btn).click()]); if (pop) await pop.close(); await p.bringToFront(); await p.waitForTimeout(600);
+      const q = await p.evaluate(() => navigator.clipboard.readText()); await p.locator('.rm-in').fill(answer); await p.locator('.rm-read').click(); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('.rm-back').click()); await ready(); return q; };
+    await readIt('.rm-copy', 'READ: Ezra 4\nBOX: 1\nWRONG: x'); await says(/^✓ Spelling \| meaning not read/, '3: an answer cut short counts as read');
+    await readIt('.rm-copy', 'READ: Ezra 4\n\nCORRECTIONS: 0');
+    await says(/^✓ Checked \| and for meaning/, '3: no ✓ when everything is settled');
     check((await tile()).ok, '3: the ✓ is not green');
     await p.evaluate(() => document.querySelector('.rc-back').click()); await p.waitForTimeout(400);
     check(await p.evaluate(() => !document.querySelector('.rc-overlay') && !!document.getElementById('cs-check-btn').getClientRects().length), '3: ← Back does not end in Chapter study');
     for (const [n, w, h] of [['pc', 1366, 768], ['tablet', 1000, 700], ['narrow', 740, 900], ['phone', 390, 800]]) { // its name whole, at any width
       await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
       const over = await p.evaluate(() => { const b = document.getElementById('cs-check-btn').getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(document.querySelector('#cs-check-btn .sd-lab')); const t = r.getBoundingClientRect(); return t.left < b.left || t.right > b.right || t.top < b.top || t.bottom > b.bottom; });
+      check(await p.evaluate(() => { const x = document.querySelector('#cs-check-btn .sd-sub'); return !x.getClientRects().length || x.scrollWidth <= x.clientWidth + 1 || innerWidth < 1200; }), '3: the line under ✓ Checked is cut off (' + n + ')');
       check(!over, '3: “✓ Checked” does not fit its button (' + n + ')');
       if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/mark-ok-' + n + '.png' });
     }
@@ -115,6 +130,11 @@ const server = http.createServer((req, res) => {
     const type = (from, to) => p.evaluate(([from, to]) => { const t = [...document.querySelectorAll('textarea.cs-struct-answer')].find((x) => x.value.includes(from)); t.value = t.value.replace(from, to); t.dispatchEvent(new Event('input', { bubbles: true })); }, [from, to]);
     await type('wrote against', 'spoke against'); await says(/^Check \| changed: check again/, '4: ✓ on writing changed since');
     await type('spoke against', 'wrote against'); await says(/^✓ Checked/, '4: the same words again have no ✓');
+    // 4b: another word: that box alone is to be read again, and alone it is sent
+    await type('wrote against', 'then wrote against'); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
+    await says(/^✓ Spelling \| 1 to read again/, '4b: the box changed since');
+    const part = await readIt('.rm-some', 'READ: Ezra 4\n\nCORRECTIONS: 0'); check(/then wrote against/.test(part) && !/still for years/.test(part) && /\[BOX 1\]/.test(part) && !/\[BOX 2\]/.test(part), '4b: not that box alone: ' + part.slice(-500)); await says(/^✓ Checked/, '4b: read again, and no ✓');
+    await p.evaluate(() => document.querySelector('.rc-back').click());
     // 5: another chapter has its own
     await p.evaluate(() => document.getElementById('cs-close').click()); await p.waitForTimeout(800);
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 5 }); });
@@ -145,6 +165,10 @@ const server = http.createServer((req, res) => {
     let o1 = await orange(); check(!o1.length, '1b: right writing called wrong: ' + o1.join(' | '));
     await write('God moved the heart of the king to help his people finish the house. They were glad.', 'God moved the heart of the king to help his people finish the house. It took years.');
     o1 = await orange(); check(o1.some((x) => /also in/.test(x)), '1b: your own sentence in two boxes is no longer found: ' + o1.join(' | '));
+    // 8 (v8.57.0): a Main point that begins with the section beside it, in the app's own outline; "It is right" settles it
+    await write('The people of the land "weakened the hands of the people of Judah" (Ezra 4:4). They had asked, "Let us build with you" (Ezra 4:2).', '');
+    o1 = await orange(); check(o1.length === 1 && /This box is A, Ezra 4:1–3\. It begins with Ezra 4:4, which is B, and never names Ezra 4:1, 3/.test(o1[0]), '8: ' + JSON.stringify(o1));
+    await p.evaluate(() => document.querySelector('.rc-overlay .rc-right').click()); await p.waitForTimeout(400); await ready(); check(!(await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t').length)), '8: “It is right” does not settle it');
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The ✓ on Check:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

@@ -99,6 +99,8 @@ const server = http.createServer((req, res) => {
     await click('.read-wait button'); await until(() => document.querySelectorAll('.rm-card').length === 4); await card(2, '.rm-yes'); await settled(2, true); await p.evaluate(() => { document.querySelector('.rm-done').click(); });
     await until(async () => { const st = await import('/storage.js'); return !(await st.getAllGeneralNotes()).some((x) => /old text/.test(x.text)); }, 20000); s = await saved();
     check(/My own line stays\./.test(s.n) && /Zerubbabel and Jeshua refused them/.test(s.n) && !/Haggai/.test(s.n), '5: the General Note is not up to date: ' + s.n.slice(0, 500));
+    // 5b. All decided: read for meaning, the accepted words too. One of the answers was missing nothing but its count, so it was whole.
+    const meant = () => p.evaluate(async () => { const m = JSON.parse(localStorage.getItem('kjv-check-marks') || '{}')['ezr.4'] || {}; return (m.read || []).length; }); check(await meant() >= 4, '5b: the boxes are not marked as read: ' + await meant());
     // 6. Open its box, and the way back
     await start(); await tap('chapter-study'); await until(() => !!document.querySelector('.read-wait button')); await click('.read-wait button'); await until(() => document.querySelectorAll('.rm-card').length === 4); await card(1, '.rm-undo'); await settled(1, false); await card(1, '.rm-open');
     check(await until(() => { const a = document.activeElement; return a && a.tagName === 'TEXTAREA' && /stopped for ever/.test(a.value) && a.value.slice(a.selectionStart, a.selectionEnd) === 'was stopped for ever'; }, 15000), '6: the box did not open at the words');

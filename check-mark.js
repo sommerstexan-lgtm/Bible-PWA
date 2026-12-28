@@ -1,3 +1,5 @@
+// v8.57.0: two marks, not one. ✓ Checked used to mean only that spelling, verses and quotations were looked at; Ezra 9 had it with 20
+// mistakes in it. Now each box also remembers that its very words were read for meaning (read-chapter-view.js), and ✓ Checked needs both.
 // The ✓ on Chapter study's Check button (v8.45.0). Each chapter's last check is remembered with a print of
 // the very words it read, so the ✓ is shown only while your writing is still what was checked.
 const KEY = 'kjv-check-marks'; // kept in backups with the other kjv- settings
@@ -17,17 +19,38 @@ export const printOf = (boxes) => print(boxes.map((b) => b.where + '\u0001' + b.
 // left: how many things the check still lists. Nothing written is never marked as checked.
 export function remember(key, boxes, left) {
   const m = load();
-  if (boxes.length) m[key] = { p: printOf(boxes), left, at: Date.now() };
+  if (boxes.length) m[key] = Object.assign({}, m[key], { p: printOf(boxes), left, at: Date.now() });
   else delete m[key];
-  try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (_) {}
+  save(m);
+}
+const save = (m) => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (_) {} };
+
+// Read for meaning, box by box: another word in a box, and that box is to be read again; the others keep theirs.
+export const boxPrint = (where, text) => print(where + '\u0001' + String(text).trim());
+export function markRead(key, prints) {
+  const m = load(), r = m[key] = m[key] || {};
+  r.read = [...new Set((r.read || []).concat(prints))].slice(-600);
+  save(m);
+}
+/** A correction put in (or taken back), or a slip the app itself mended: the box was read, and stays so with its new words. */
+export function moveRead(key, where, was, now) {
+  if (((load()[key] || {}).read || []).includes(boxPrint(where, was))) markRead(key, [boxPrint(where, now)]);
+}
+export function unread(key, boxes) { const had = new Set((load()[key] || {}).read || []); return boxes.filter((b) => !had.has(boxPrint(b.where, b.text))); }
+/** Where the meaning stands: { ok, say }. waiting: corrections not decided yet. */
+export function meaning(key, boxes, waiting = 0) {
+  const n = unread(key, boxes).length;
+  return waiting ? { ok: false, n, say: waiting + ' to decide' } : !n ? { ok: true, n, say: '' } : n === boxes.length ? { ok: false, n, say: 'meaning not read' } : { ok: false, n, say: n + ' to read again' };
 }
 
-// What the button says for a chapter: its name, the line under it, and is: 'ok' | 'todo' | 'start' | ''.
-export function look(key, boxes) {
+// What the button says for a chapter: its name, the line under it, and is: 'ok' | 'half' | 'todo' | 'start' | ''.
+export function look(key, boxes, waiting = 0) {
   if (!boxes.length) return { is: 'start', label: '✏️ Start writing', sub: 'tap to begin' };
   const r = load()[key];
-  if (!r) return { is: '', label: 'Check', sub: 'not checked yet' };
+  if (!r || !r.p) return { is: '', label: 'Check', sub: 'not checked yet' };
   if (r.p !== printOf(boxes)) return { is: '', label: 'Check', sub: 'changed: check again' };
   if (r.left) return { is: 'todo', label: 'Check · ' + r.left + ' to fix', sub: 'tap to see ' + (r.left === 1 ? 'it' : 'them') };
-  return { is: 'ok', label: '✓ Checked', sub: 'nothing to fix' };
+  const m = meaning(key, boxes, waiting);
+  // A phone shows only the name: it must say by itself that one mark is missing.
+  return m.ok ? { is: 'ok', label: '✓ Checked', sub: 'and for meaning' } : { is: 'half', label: '✓ Spelling', sub: m.say };
 }

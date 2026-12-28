@@ -563,6 +563,12 @@ export function nameSlips(text, index, ok, bookNames, english) {
       to = close.slice(0, 3);
       why = 'spelled';
     }
+    // v8.57.0: a letter doubled in a short name: Ezzra → Ezra.
+    if (!to.length && k.length === 5) {
+      const one = [...k].map((c, i) => (c === k[i + 1] ? k.slice(0, i) + k.slice(i + 1) : '')).filter(Boolean);
+      to = index.names.filter((n) => one.includes(n.l)).slice(0, 3).map((n) => n.w);
+      why = 'spelled';
+    }
     if (!to.length) continue;
     out.push({ start: m.index, end: m.index + w.length, from: w, to,
       msg: why === 'cut off' ? '“' + w + '” is not a name in the KJV. Did you mean ' + to.join(' or ') + '?' : '“' + w + '” is not how the KJV spells it: ' + to.join(' or ') + '?' });
@@ -600,7 +606,7 @@ export async function checkAll(text, ctx) {
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
     if (inLex(x.start)) return;
-    const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : 'a space');
+    const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : w ? 'a space' : 'take it out');
     if (x.to == null) { add.push({ kind: 'writing', severity: 'error', refIdx: -1, at: x.start, msg: x.why + ' “' + x.from.trim() + ' …”', fixes: [], span: [x.start, x.end] }); return; }
     // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
     const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
@@ -653,6 +659,7 @@ export function liveIssues(res, text, settled) {
   const lastWord = typing ? end - (t.slice(0, end).match(/\S+$/) || [''])[0].length : end + 1;
   return Object.assign({}, res, { issues: res.issues.filter((x) => {
     if (x.kind === 'unfinished' && x.at >= lastLine) return false;
+    if (x.kind === 'section' && !settled) return false; // its own verse may still be coming
     // v8.54.0: the small things too, once the sentence they are in is finished: later on, or when you have stopped after it.
     if (x.severity !== 'error' && x.at >= lastLine && !settled) return false;
     if (typing && x.at >= lastWord && x.kind !== 'missing') return false;

@@ -11,7 +11,7 @@ function readSave(key, r) { mem.set(key, r); try { if (r) localStorage.setItem(K
 export function readLeft(key) { const r = readLoad(key); return r && r.fixes ? r.fixes.filter((f, k) => !r.st[k]).length : 0; }
 
 /** d: { key, name, verses, boxes() → [{ where, text, it, about }], set(b, text), here(), check(text, it) → [messages], versesOf(text) → [{ ref, text }],
- *       copy(text), note(change) → true | false, openBox(b), esc, say, back, backLabel } */
+ *       print(b), unread(boxes), markRead(prints), moveRead(where, was, now): check-mark.js, copy(text), note(change) → true | false, openBox(b), esc, say, back, backLabel } */
 export function openReadChapter(d) {
   document.querySelectorAll('.rm-overlay').forEach((o) => o.remove());
   const { esc, key, name } = d;
@@ -42,22 +42,26 @@ export function openReadChapter(d) {
   const start = async (said) => {
     const boxes = await d.boxes();
     if (!ov.isConnected) return;
-    const sent = r && r.at;
+    const sent = r && r.at, un = d.unread(boxes), some = un.length > 0 && un.length < boxes.length;
+    const them = un.length + ' box' + (un.length === 1 ? '' : 'es');
     body.innerHTML = '<p class="rm-lead">The app’s own checks compare words. They cannot tell whether what you wrote is what the chapter says. Claude can read it for that: every box of ' + esc(name) + ', your word notes too, in one copy and one paste.</p>' +
+      (!un.length && boxes.length ? '<p class="rm-ok">✓ All of it was read, and nothing has changed since. You can still have it read again.</p>' : some ? '<p class="rm-ok">✓ ' + (boxes.length - un.length) + ' boxes were read and have not changed. <b>' + them + '</b> ' + (un.length === 1 ? 'was' : 'were') + ' written or changed since.</p>' : '') +
       '<ol class="rm-steps"><li><b>Copy everything.</b> ' + boxes.length + ' written box' + (boxes.length === 1 ? '' : 'es') + ' and the chapter are copied, and Claude opens. Paste, and send.' +
-        '<p><button type="button" class="rm-copy' + (sent ? '' : ' rm-main') + '">💬 ' + (sent ? 'Copy it again' : 'Copy and open Claude') + '</button></p></li>' +
+        '<p class="rm-btns">' + (some ? '<button type="button" class="rm-some' + (sent ? '' : ' rm-main') + '">💬 Copy only ' + (un.length === 1 ? 'that box' : 'those ' + un.length) + '</button>' : '') + '<button type="button" class="rm-copy' + (sent || some ? '' : ' rm-main') + '">💬 ' + (some ? 'Copy everything' : sent ? 'Copy it again' : 'Copy and open Claude') + '</button></p></li>' +
       '<li><b>Copy Claude’s whole answer</b>, come back here, and paste it into this box.' +
         '<textarea class="rm-in" rows="6" data-nospell data-nodraft data-rc="off" aria-label="Claude’s answer" placeholder="Paste Claude’s answer here"></textarea>' +
         '<p class="rm-said" role="alert">' + esc(said || '') + '</p><p><button type="button" class="rm-read' + (sent ? ' rm-main' : '') + '">Show the corrections</button></p></li>' +
       '<li><b>Decide each one.</b> You see your words, the correction, the reason and the verse. Nothing is changed until you tap.</li></ol>' +
       '<p class="rm-note">Claude can be wrong, and it can miss things. The verse decides, and so do you.</p>';
-    $('.rm-copy').onclick = async () => {
-      const now = await d.boxes();
+    const send = async (part) => {
+      const has = await d.boxes(), now = part ? d.unread(has) : has;
       if (!now.length) { d.say('Nothing is written for ' + name + ' yet.', 'todo'); return; }
-      r = { at: Date.now(), boxes: now.map((b) => b.where) }; keep();
-      await d.copy(readPrompt({ name, verses: d.verses, boxes: now }));
+      r = { at: Date.now(), boxes: now.map((b) => b.where), prints: now.map(d.print) }; keep();
+      await d.copy(readPrompt({ name, verses: d.verses, boxes: now, some: part }));
       start();
     };
+    $('.rm-copy').onclick = () => send(false);
+    if ($('.rm-some')) $('.rm-some').onclick = () => send(true);
     const inp = $('.rm-in'), say = (t) => { $('.rm-said').textContent = t; };
     const read = async () => {
       if (!inp.value.trim()) { say('Paste Claude’s answer first.'); inp.focus(); return; }
@@ -66,10 +70,14 @@ export function openReadChapter(d) {
       const flat = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (a.name && flat(a.name) !== flat(name)) { say('That answer is about ' + a.name + ', and this is ' + name + '.'); return; }
       if (!a.fixes.length && a.said !== 0) { say('No corrections could be read in that. Copy the whole answer, from READ to CORRECTIONS. If Claude answered in another form, ask it to use the form you sent.'); return; }
-      if (!a.fixes.length) { r = null; keep(); body.innerHTML = '<p class="rm-lead">✓ Claude found nothing to correct in ' + esc(name) + '.</p><p class="rm-note">That it was read is no promise that nothing is wrong.</p>'; return; }
+      // Read: only when the whole answer came, for the words that were sent. A box changed meanwhile is to be read again.
+      const whole = a.said != null && !a.broken, had = r && r.prints;
+      if (whole && had) d.markRead(had);
+      if (!a.fixes.length) { r = null; keep(); body.innerHTML = '<p class="rm-lead">✓ Claude found nothing to correct in ' + esc(name) + '.</p><p class="rm-note">That it was read is no promise that nothing is wrong.</p>' + (had ? '' : '<p class="rm-no">⚠ This device did not send the question, so the app cannot tell which words were read. Copy and read it from here for the mark.</p>'); return; }
       const names = (r && r.boxes) || (await d.boxes()).map((b) => b.where);
       const short = a.said == null ? 'The end of the answer is missing, so some corrections may be too: copy the whole of it.' : a.fixes.length < a.said ? 'Claude gave ' + a.said + ' corrections, and ' + a.fixes.length + ' could be read.' : '';
-      r = { at: (r && r.at) || Date.now(), boxes: names, fixes: a.fixes.map((f) => Object.assign(f, { where: names[f.box - 1] || '' })), st: {}, note: [], short }; keep();
+      const unmarked = whole ? '' : ' So the chapter is not marked as read for meaning.';
+      r = { at: (r && r.at) || Date.now(), boxes: names, fixes: a.fixes.map((f) => Object.assign(f, { where: names[f.box - 1] || '' })), st: {}, note: [], short: (short || (whole ? '' : 'A part of the answer could not be read.')) + unmarked }; keep();
       await list(true);
     };
     $('.rm-read').onclick = read;
@@ -109,6 +117,7 @@ export function openReadChapter(d) {
       if (!p.span) return;
       const raw = p.b.text.slice(p.span[0], p.span[1]), now = putAt(p.b.text, p.span, p.text);
       if (!(await d.set(p.b, now))) throw new Error('not saved: ' + p.b.where);
+      d.moveRead(p.b.where, p.b.text, now);
       r.st[k] = { s: 'in', where: p.b.where, raw, put: p.text, was: p.b.text, now }; r.note.push([raw, p.text]); keep();
     }));
     on('.rm-leave', act(async (k) => { r.st[k] = { s: 'left', where: r.fixes[k].where }; keep(); }));
@@ -119,6 +128,7 @@ export function openReadChapter(d) {
         const back = !b ? null : b.text === s.now ? s.was : sp.length === 1 ? putAt(b.text, sp[0], s.raw) : null;
         if (back == null) { d.say('That box has changed since, so it was left as it is. Open the box to change it.', 'todo'); return; }
         if (!(await d.set(b, back))) throw new Error('not saved: ' + s.where);
+        d.moveRead(s.where, b.text, back);
         r.note.push([s.put, s.raw]);
       }
       delete r.st[k]; keep();
