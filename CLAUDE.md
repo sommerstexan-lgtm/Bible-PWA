@@ -205,7 +205,13 @@ Guarded by checks/find-verses-browser.js, which also scrolls every kind of windo
 
 `importAllData` puts in only what is in the file, so a small file with a few chapters is a safe way to send the owner finished work (he asked for
 that instead of tapping corrections in chapter by chapter). Outlines and key words saved later than the device's win; newer ones on the device
-stay. Guarded by checks/restore-browser.js.
+stay, and `importAllData` returns them (`kept`) for the window to name. A record with `patch` fills single boxes and leaves all else he wrote: use that to
+send the owner lines for a chapter he is still writing in. The window closes Chapter study before and reloads after: its copy in memory (`structDraft`) once
+went over three restored lines. Guarded by checks/restore-browser.js.
+
+## Wrap up
+It shows its progress beside the button (`say`), never blocks saving once the check is done, and never asks for what a chapter can be finished without
+(more key words, the optional point). Guarded by checks/wrap-browser.js.
 
 ## The guide
 

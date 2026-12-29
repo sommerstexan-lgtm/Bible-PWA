@@ -792,11 +792,29 @@ export async function exportAllData() {
   };
 }
 
+/** Puts each patch in its box when that is empty or holds a text of `was`; how many were left as they are (a box that has it already is not one). */
+export function patchAnswers(rec, patch) {
+  const s = rec && rec.structure, norm = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+  let left = 0;
+  patch.forEach((p) => {
+    const g = s && Array.isArray(s[p.in]) ? s[p.in].find((x) => (p.in === 'groups' ? (x.labels || []).join(' / ') : x.label) === p.label) : null;
+    if (!g) { left++; return; }
+    const a = g.answers = Array.isArray(g.answers) ? g.answers : [];
+    while (a.length <= p.i) a.push('');
+    const now = norm(a[p.i]);
+    if (now === norm(p.text)) return;
+    if (!now || (p.was || []).some((w) => norm(w) === now)) a[p.i] = p.text; else left++;
+  });
+  return left;
+}
+
 export async function importAllData(data, { replace = true } = {}) {
   if (!data || (data.format !== 'kjv-study-backup' && data.format !== 'nasb-study-backup')) {
     throw new Error('Not a valid KJV Study backup file');
   }
   await openDB();
+  // v8.60.0: what was left as it is, because this device's copy is newer; the window says so instead of leaving it out without a word.
+  const kept = [];
 
   // Books
   if (Array.isArray(data.books)) {
@@ -901,7 +919,10 @@ export async function importAllData(data, { replace = true } = {}) {
       if (!rec || !rec.key) continue;
       let local = null;
       try { local = await getLiteraryStructureUser(rec.key); } catch (_) {}
-      if (local && String(local.savedAt || '') > String(rec.savedAt || '')) continue;
+      // v8.60.0: { key, patch: [{ in: 'elements' | 'groups', label, i, text, was: [] }] } fills single boxes of the outline that is here:
+      // an empty box, or one that still holds a text named in `was`. All else he wrote stays.
+      if (Array.isArray(rec.patch)) { if (local) { const left = patchAnswers(local, rec.patch); await putLiteraryStructureRecord(Object.assign(local, { savedAt: new Date().toISOString() })); if (left) kept.push({ key: rec.key, boxes: left }); } else kept.push({ key: rec.key, boxes: rec.patch.length }); continue; }
+      if (local && String(local.savedAt || '') > String(rec.savedAt || '')) { kept.push({ key: rec.key }); continue; }
       await putLiteraryStructureRecord(rec);
     }
   }
@@ -921,6 +942,11 @@ export async function importAllData(data, { replace = true } = {}) {
         const theirs = new Map(rec.items.filter((k) => k && k.id && k.text).map((k) => [sameKey(k), k]));
         local = local.map((k) => theirs.get(sameKey(k)) || k);
       }
+      else if (mine) {
+        // v8.60.0: an older note on a word that is written differently here is left out; say so.
+        const here = new Map(local.map((k) => [sameKey(k), k])), w = (k) => JSON.stringify([k.why || '', k.whyBy || {}]);
+        if (rec.items.some((k) => k && k.text && here.has(sameKey(k)) && w(here.get(sameKey(k))) !== w(k)) && !kept.some((x) => x.key === rec.key)) kept.push({ key: rec.key });
+      }
       const have = new Set(local.map(sameKey));
       const merged = local.concat(rec.items.filter((k) => k && k.text && !have.has(sameKey(k))));
       await setKeyWords(rec.key, merged);
@@ -932,6 +958,7 @@ export async function importAllData(data, { replace = true } = {}) {
       if (img && img.id) await importNoteImage(img);
     }
   }
+  return { kept };
 }
 
 /* ----- Topical pack (Torrey refs only) ----- */

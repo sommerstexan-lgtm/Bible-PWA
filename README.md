@@ -1,3 +1,9 @@
+## New in 8.60.0 — Wrap up says when you are finished, and a restored file stays in
+
+- **Wrap up shows what it is doing**: “Checking your writing: 31 of 76 boxes”, with a bar, beside the button that waits for it. Then it says **✓ Finished. Ready to save**, or what is not written yet. **Save and finish** works as soon as the check is done; nothing has to be found by scrolling first. The title comes before the note.
+- **Still to write** no longer asks for more key words once you have studied some. A finished chapter now looks finished.
+- **Restore from a backup**: Chapter study, left open, could save its old copy over what was just put in. It is now saved and closed first, and the app opens again by itself. If something in the file was left out because this device’s copy is newer, it says which chapter.
+
 ## New in 8.59.1 — Check no longer warns about the app’s own Hebrew line
 
 - The line the app writes for a word’s meaning (*“taken” (Hebrew yashab, H3427) means here: …*) belongs in the note of every section where the word is. **Check** took it for a copied sentence and listed every one of those notes. It no longer does. A sentence of your own in two boxes is still shown.

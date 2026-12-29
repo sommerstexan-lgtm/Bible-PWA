@@ -57,7 +57,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.59.1';
+const APP_VERSION = '8.60.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -26837,8 +26837,11 @@ async function stwList(ctx) {
       title: it.e.text, place: placeOf(g.unit), need: stwNeedText(it) + (secs ? ' · in ' + secs + (secs === 1 ? ' section' : ' sections') : '') + (hits > 1 ? ', ' + hits + '×' : '') });
   }));
   // 2. A pair or the center with no key words kept yet.
+  // v8.60.0: only while no word at all is studied. With 14 words done it asked for more in four places, and a finished chapter
+  // never looked finished (the owner: "shouldn't the app only surface what matters?").
+  const anyWord = m.groups.some((g) => g.items.some((x) => !wsCounted(x.e)));
   m.groups.forEach((g) => {
-    if (!g.unit || g.items.some((x) => !wsCounted(x.e))) return;
+    if (!g.unit || anyWord) return;
     const t = tierOf(g.unit);
     total++;
     rows.push({ kind: 'keep', id: 'keep:' + g.unit.key, unit: g.unit, tier: t.tier, rank: t.rank, step: STW_STEP.keep, secs: 0, hits: 0,
@@ -28057,13 +28060,13 @@ async function rcStudyBoxes(overlay, opts) {
   return out;
 }
 let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
-async function rcCheckStudy(overlay) {
+async function rcCheckStudy(overlay, onAt) {
   // v8.14.0: key-word notes are read too, and the same words pasted into two boxes are found.
   const key = chapterStudyUserKey(); // taken first: you may go to another chapter while it reads
   const boxes = await rcStudyBoxes(overlay, { words: true });
   const found = [];
   const res = [];
-  for (const b of boxes) res.push(await rcCheckAll(b.text, Object.assign(rcCtx(), { scope: b.it && b.it.go && typeof b.it.go === 'object' ? csBoxScope(b.it.go) : null })));
+  for (const b of boxes) { if (onAt) { onAt(res.length, boxes.length); if (res.length % 4 === 0) await new Promise((r) => setTimeout(r, 0)); } res.push(await rcCheckAll(b.text, Object.assign(rcCtx(), { scope: b.it && b.it.go && typeof b.it.go === 'object' ? csBoxScope(b.it.go) : null }))); }
   studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
     msg: dupMsg(d) }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
@@ -28435,21 +28438,28 @@ async function openWrapUp(overlay) {
   const ov = document.createElement('div');
   ov.className = 'overlay center wrap-overlay';
   ov.innerHTML = '<div class="panel gdc-panel wrap-panel"><div class="gdc-head"><h2 class="gdc-title">✅ Wrap up ' + escapeHtml(name) + '</h2>' +
-    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body wrap-body"><p class="rc-busy">Getting ' + escapeHtml(name) + ' ready…</p></div>' +
-    '<div class="wrap-foot"><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go" disabled>✅ Save and finish</button></div></div>';
+    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body wrap-body"></div>' +
+    '<div class="wrap-foot"><div class="wrap-status" role="status" aria-live="polite"></div><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go" disabled>✅ Save and finish</button></div></div>';
   document.body.appendChild(ov);
   const close = () => ov.remove();
   $('.gdc-close', ov).onclick = close;
   $('.wrap-cancel', ov).onclick = close;
   ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
   const body = $('.wrap-body', ov);
+  // v8.60.0: what it is doing and how far it is, beside the button that waits for it; then whether it can be saved.
+  const say = (html, at) => { const el = $('.wrap-status', ov); if (el) el.innerHTML = '<span>' + html + '</span>' + (at == null ? '' : '<progress max="100" value="' + Math.round(at) + '"></progress>'); };
+  const goBtn = $('.wrap-go', ov);
+  goBtn.textContent = 'Checking…';
+  say('Looking at what is written…', 5);
+  body.innerHTML = '<p class="rc-busy">Checking ' + escapeHtml(name) + '. You can save as soon as this is done.</p>';
   const back = { back: () => openWrapUp(overlay), backLabel: '← Back to Wrap up' };
   const leaveTo = (fn) => { close(); fn(); };
   // 1. Ready?
   const ctx = await wsgContext(overlay).catch(() => null);
   const list = ctx ? await stwList(ctx).catch(() => null) : null;
-  const found = await rcCheckStudy(overlay).catch(() => []);
+  const found = await rcCheckStudy(overlay, (n, of) => say('Checking your writing: ' + n + ' of ' + of + ' boxes', 10 + 75 * n / Math.max(1, of))).catch(() => []);
   if (!ov.isConnected) return;
+  say('Making your note…', 90);
   const errs = found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0);
   const tp = tpData(studyEnsureDraft(overlay) || s);
   const point = tp.point.trim() && !wrapIsRefOnly(tp.point) ? tp.point.trim() : '';
@@ -28457,14 +28467,12 @@ async function openWrapUp(overlay) {
   const wBoxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []), mean = checkMark.meaning(chapterStudyUserKey(), wBoxes, readLeft(chapterStudyUserKey()));
   if (!ov.isConnected) return;
   const row = (ok, opt, label, sub, btn) => '<li class="wrap-ck ' + (ok ? 'is-ok' : opt ? 'is-opt' : 'is-todo') + '"><span class="wrap-ck-i">' + (ok ? '✓' : opt ? '○' : '!') + '</span><span class="wrap-ck-t"><b>' + label + '</b>' + (sub ? '<span class="wrap-ck-s">' + sub + '</span>' : '') + '</span>' + (btn || '') + '</li>';
-  const ready = !left && !errs;
   let html = '<h3 class="wrap-h"><span class="tp-n">1</span> Ready?</h3><ul class="wrap-cks">' +
     row(!left, false, left ? left + ' still to write' : 'Everything written', list ? list.done + ' of ' + list.total + ' written' : '', left ? '<button type="button" class="wrap-ck-go" data-go="stw">Still to write ›</button>' : '') +
     row(!errs, false, errs ? errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing' : 'Writing checked', errs ? 'a verse, a name, an unfinished sentence or a typing slip' : 'spelling, names, verses and quotations: nothing found', errs ? '<button type="button" class="wrap-ck-go" data-go="check">Check them ›</button>' : '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="check">Look again</button>') +
-    (wBoxes.length ? row(mean.ok, false, mean.ok ? 'Read for meaning' : 'Not read for meaning' + (mean.n && mean.n < wBoxes.length ? ' since you changed it' : ' yet'), mean.ok ? 'and nothing has changed since' : 'whether what you wrote is what the chapter says: no check in the app can tell', '<button type="button" class="wrap-ck-go' + (mean.ok ? ' wrap-ck-soft' : '') + '" data-go="mean">' + (mean.ok ? 'Look again' : 'Read it ›') + '</button>') : '') +
-    row(!!point, true, point ? '📌 The chapter’s point' : '📌 The chapter’s point is not written (optional)', point ? escapeHtml(point.length > 160 ? point.slice(0, 158) + '…' : point) : 'two sentences, for General Notes and Chapter points', '<button type="button" class="wrap-ck-go' + (point ? ' wrap-ck-soft' : '') + '" data-go="point">' + (point ? 'Edit' : 'Write it ›') + '</button>') +
+    (wBoxes.length ? row(mean.ok, true, mean.ok ? 'Read for meaning' : 'Not read for meaning here' + (mean.n && mean.n < wBoxes.length ? ' since you changed it' : ' yet') + ' (optional)', mean.ok ? 'and nothing has changed since' : 'whether what you wrote is what the chapter says: no check in the app can tell', '<button type="button" class="wrap-ck-go' + (mean.ok ? ' wrap-ck-soft' : '') + '" data-go="mean">' + (mean.ok ? 'Look again' : 'Read it ›') + '</button>') : '') +
+    (point ? row(true, true, '📌 The chapter’s point', escapeHtml(point.length > 160 ? point.slice(0, 158) + '…' : point), '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="point">Edit</button>') : '') +
     '</ul>';
-  if (!ready) html += '<p class="wrap-notready">' + (left && errs ? 'Finish the writing and look at what the check found' : left ? 'Finish the writing' : 'Look at what the check found') + ', then come back: the note is shown here to read over before it is saved. Or <button type="button" class="wrap-anyway">read it over now anyway</button>.</p>';
   const existing = await wrapExistingNote(book, chapter);
   if (!ov.isConnected) return;
   const own = !!(existing && existing.wholeDoc), draft = wd.readDraft(book.id + '.' + chapter);
@@ -28518,13 +28526,13 @@ async function openWrapUp(overlay) {
       return '<p class="wrap-np">' + escapeHtml(t) + editFor(t) + '</p>';
     }).join('');
     const sub0 = wrapTitleDraft.has(name) ? wrapTitleDraft.get(name) : existing ? wrapSubtitleOf(existing.title, book, chapter) : '';
-    rest.innerHTML = '<h3 class="wrap-h"><span class="tp-n">2</span> Read it over</h3>' +
-      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing && !own ? ' (your own writing already in that note stays above it)' : '') + '. Read it as a reader would. ' + (own ? 'To change it, <b>Open the whole document</b> above.' : '<b>✏️ Edit</b> opens that box; <b>← Back to Wrap up</b> brings you here.') + '</p>' +
-      '<div class="wrap-note-prev">' + paras + '</div>' +
-      '<h3 class="wrap-h"><span class="tp-n">3</span> Its title</h3>' +
+    rest.innerHTML = '<h3 class="wrap-h"><span class="tp-n">2</span> Its title</h3>' +
       '<p class="tp-note">A few words after the chapter, so it stands out in your General Notes list.</p>' +
       '<div class="wrap-title-row"><span class="wrap-title-ref">' + escapeHtml(name) + ' —</span><input type="text" class="wrap-title" maxlength="80" placeholder="e.g. The work ceased" value="' + attrEsc(sub0) + '"></div>' +
-      '<p class="wrap-title-show"></p>';
+      '<p class="wrap-title-show"></p>' +
+      '<h3 class="wrap-h"><span class="tp-n">3</span> Read it over</h3>' +
+      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing && !own ? ' (your own writing already in that note stays above it)' : '') + '. Read it as a reader would. ' + (own ? 'To change it, <b>Open the whole document</b> above.' : '<b>✏️ Edit</b> opens that box; <b>← Back to Wrap up</b> brings you here.') + '</p>' +
+      '<div class="wrap-note-prev">' + paras + '</div>';
     const ti = $('.wrap-title', rest), show = $('.wrap-title-show', rest);
     const upd = () => {
       const t = wrapTitleFor(book, chapter, ti.value);
@@ -28542,14 +28550,13 @@ async function openWrapUp(overlay) {
         if (bx) leaveTo(() => gdcGo(overlay, Object.assign({}, bx.it, back)));
       };
     });
-    $('.wrap-go', ov).disabled = false;
+    goBtn.disabled = false;
+    goBtn.textContent = '✅ Save and finish';
     upd();
+    const open = [left ? left + ' still to write' : '', errs ? errs + ' to look at' : ''].filter(Boolean).join(', ');
+    say(open ? '<b>' + open + '.</b> You can still save now, and add it later.' : '<b class="wrap-ready">✓ Finished. Ready to save.</b>');
   };
-  if (ready || own) { const nr = $('.wrap-notready', body); if (nr) nr.remove(); showRest(); }
-  else {
-    const any = $('.wrap-anyway', body);
-    if (any) any.onclick = () => { any.closest('p').remove(); showRest(); };
-  }
+  showRest(); // v8.60.0: always, so nothing has to be found by scrolling before it can be saved
   // 4. Save and finish.
   $('.wrap-go', ov).onclick = async () => {
     const btn = $('.wrap-go', ov);
@@ -37174,25 +37181,15 @@ function openImportData() {
     try {
       const text = await file.text();
       const json = JSON.parse(text);
-      await storage.importAllData(json);
-      books = await storage.getAllBooks();
-      settings = await storage.getSettings();
-      applySettings();
-      closeOverlay(overlay);
-      alert('Import complete.');
-      if (books.length) {
-        const last = await storage.getLastPosition();
-        if (last && books.find(b => b.id === last.bookId)) {
-          currentBookId = last.bookId;
-          currentChapter = last.chapter || 1;
-        } else {
-          currentBookId = (books.find((b) => b.id === 'gen') || bible.kjvOnly(books)[0] || books[0]).id;
-          currentChapter = 1;
-        }
-        await renderChapter(currentBookId, currentChapter);
-      } else {
-        showEmptyState();
-      }
+      // v8.60.0: Chapter study keeps the chapter it shows in memory. Left open, it saved its old copy over what was put in (the owner lost
+      // three pair lines so). What is unsaved is saved first, it is closed, and the app opens again on what is now stored.
+      const csOpen = chapterStudyOverlayEl();
+      if (csOpen) await leaveChapterStudy(csOpen);
+      const rep = await storage.importAllData(json);
+      const keptOf = ((rep && rep.kept) || []).map((k) => formatNoteRefLabel(k.key + '.1').replace(/:1$/, ''));
+      alert('Import complete.' + (keptOf.length ? '\n\nLeft as you have it here, because this device’s copy is newer: ' + keptOf.slice(0, 8).join(', ') + (keptOf.length > 8 ? ' and ' + (keptOf.length - 8) + ' more' : '') + '.' : '') + '\n\nThe app opens again now, so every screen shows what was put in.');
+      location.reload();
+      return;
     } catch (err) {
       alert('Import failed: ' + (err.message || err));
     }
