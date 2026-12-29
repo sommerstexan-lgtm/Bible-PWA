@@ -6,7 +6,7 @@
 // app.js says what is open (backStudyNow) and opens it again (goNavBack). Guarded by checks/back-browser.js.
 const KEY = 'kjv-back';
 const MAX = 30;
-const NAMES = { words: 'Word study', shape: 'Shape', study: 'Chapter study' };
+const NAMES = { words: 'Word study', shape: 'Shape', study: 'Chapter study', sections: 'Sections' };
 
 const valid = (x) => !!(x && typeof x === 'object' && x.bookId && Number(x.chapter) > 0);
 /** The same study screen, on the same chapter: only the newest is kept. */

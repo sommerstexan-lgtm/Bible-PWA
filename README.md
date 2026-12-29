@@ -1,3 +1,12 @@
+## New in 8.62.0 — Sections: your key points beside one box, then A beside A′
+
+- **Step by step → Sections** is a screen of its own. On the left, **your key points** for that section, or its verses with 🔊 Listen. On the right, **one box**: what happened in this section?
+- **Start from my key points** puts them in the box for you, each with its verse, to join and smooth.
+- **Once both sides of a pair are written you see them side by side, in your own words**, with one question: *What changed from B to B′?* No clear link? Leave it empty and go on.
+- The letters along the bottom show what is written and take you anywhere. Tap a key point, or a side of a pair, to change it. Tap a word in the verses for its meaning.
+- It writes in the same boxes as Chapter study (**Main point** and **In one sentence**), so nothing is kept twice. What you wrote in the other boxes is still there, named under the section, one tap away.
+- A pair’s sentence is no longer asked for a quotation of its own: the verses are with its two sides.
+
 ## New in 8.61.0 — Step by step: one window says where you are and what comes next
 
 - **📋 Step by step**, over the chapter and at the top of the sidebar: Outline, Listen, Verses, Sections, Key words, Check, Teaching point, Wrap up. One yellow button opens the next thing to do, and you can tap any step in any order. When the chapter is wrapped up it says **finished**, and asks for nothing more.

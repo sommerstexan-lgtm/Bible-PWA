@@ -33,6 +33,7 @@ import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { sectionSlip } from './section-check.js';
 import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import * as plan from './study-plan.js';
+import * as ss from './section-view.js';
 import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
@@ -58,7 +59,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.61.0';
+const APP_VERSION = '8.62.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1780,6 +1781,7 @@ function closeStudyWindowsOf(oldKey) {
   if (a && a.closest && a.closest('.overlay') && a.blur) a.blur(); // the box you were in keeps its text
   document.querySelectorAll('body > .overlay').forEach((o) => {
     if (o.matches('.wsg-overlay, .tp-overlay')) { if (o._key === oldKey) { const x = o.querySelector('.gdc-close'); if (x) x.click(); else o.remove(); } return; }
+    if (o._ssClose) { o._ssClose(true); return; } // Sections (v8.62.0)
     if (o.matches('.wd-overlay')) { o._wdClose(); return; } // what is typed there is kept
     if (o.matches('.sp-overlay, .stw-overlay, .rc-overlay, .rm-overlay, .wrap-overlay, .wsr-overlay, .vsc-overlay, .gdc-overlay')) { o.remove(); return; }
     if (o.dataset.glKey === oldKey && !o.querySelector('.cs-panel')) {
@@ -3703,7 +3705,7 @@ let backReady = false; // nothing is written before what was kept has been read
 function backStudyNow() {
   const seen = [];
   document.querySelectorAll('body > .overlay').forEach((o) => {
-    const kind = o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
+    const kind = o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
     if (kind) seen.push({ o, kind, shown: o.getClientRects().length > 0 && !o.classList.contains('is-minimized') });
   });
   const it = seen.filter((x) => x.shown).pop() || seen.pop();
@@ -3722,6 +3724,7 @@ function backStudyNow() {
     }
   }
   if (it.kind === 'shape') study.word = backWord(it.o);
+  if (it.kind === 'sections') study.stop = it.o._ssStop();
   study.box = bp.boxOf(it.o, glLastBox);
   return bp.studyStep(bookId, chapter, study);
 }
@@ -3733,9 +3736,9 @@ function backWord(ov) {
 /** The open window of a step, with the same word or view on it, or null. */
 function backWindow(step) {
   const s = step.study;
-  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
+  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
   if (!ov) return null;
-  const same = () => (s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
+  const same = () => (s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
   return { ov, same };
 }
 // v8.49.4: the study screen you were on last, with its word and box: a tap outside closes it, and going to another chapter
@@ -3795,9 +3798,10 @@ async function backToStudy(step) {
   const ch = Number(step.chapter);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
-  const cs = await ensureChapterStudyFor(step.bookId, ch);
+  if (s.kind === 'sections') await openSections(step.bookId, ch, s.stop);
+  const cs = s.kind === 'sections' ? chapterStudyOverlayEl() : await ensureChapterStudyFor(step.bookId, ch);
   if (!cs) return false;
-  if (s.kind === 'words') {
+  if (s.kind === 'sections') { /* open */ } else if (s.kind === 'words') {
     await openWordStudyGuide(cs, s.id ? { id: s.id, label: s.field || '', why: s.field === '' } : {});
   } else if (s.kind === 'shape') {
     if (s.place) setShapePlace(step.bookId + '.' + ch, s.place);
@@ -7435,6 +7439,7 @@ function glBoxName(ta) {
     const card = ta.closest('.struct-sub') ? ta.closest('.struct-sub').querySelector('summary b') : ta.closest('.struct-el, .struct-group') ? ta.closest('.struct-el, .struct-group').querySelector('h3') : null;
     const c = card ? card.textContent.split(/\s*\(/)[0].trim() : '';
     if (ta.id === 'note-text') return 'my key point';
+    if (ta.matches('.ss-text')) return ta.dataset.name;
     const mine = ta.closest('.overlay');
     const zOf = (o) => parseInt(getComputedStyle(o).zIndex, 10) || 0;
     const vis = [...document.querySelectorAll('.overlay')].filter((o) => o.isConnected && o.style.display !== 'none' && !o.classList.contains('gl-heb-pop'));
@@ -15223,20 +15228,124 @@ async function planGo(id, bookId, chapter) {
       await planOutline(book, chapter);
       return;
     }
+    if (id === 'sections') { await openSections(bookId, Number(chapter)); return; }
     const cs = await ensureChapterStudyFor(bookId, chapter);
     if (!cs) return;
     const back = { back: () => openStudyPlan(bookId, chapter), backLabel: '← Back to the steps' };
-    if (id === 'sections') {
-      const ei = n.s.elements.findIndex((e) => !String((e.answers || [])[0] || '').trim());
-      const u = ei < 0 && studyStepUnits(n.s).find((x) => x.groupIdx >= 0 && !String(((n.s.groups[x.groupIdx] || {}).answers || [])[3] || '').trim());
-      if (ei >= 0) await gdcGo(cs, Object.assign({ go: { kind: 'el', ei, pis: [0] } }, back));
-      else if (u) await gdcGo(cs, Object.assign({ go: { kind: 'group', gi: u.groupIdx, pis: [3] } }, back));
-      else await openStillToWrite(cs, Object.assign({ tab: 'written' }, back));
-    } else if (id === 'words') await openWordStudyGuide(cs, back);
+    if (id === 'words') await openWordStudyGuide(cs, back);
     else if (id === 'check') await rcOpenCheck(cs);
     else if (id === 'teaching') await openTeachingPoint(cs, back);
     else if (id === 'wrap') await openWrapUp(cs);
   } catch (err) { console.error('Step by step:', err); showAppStatus('Could not open that step.', 'fail'); }
+}
+/** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
+ *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
+async function openSections(bookId, chapter, stopId) {
+  const csWas = chapterStudyOverlayEl(), shown = !!(csWas && csWas.getClientRects().length);
+  const cs = await ensureChapterStudyFor(bookId, chapter);
+  const book = books.find((b) => b.id === bookId);
+  if (!cs || !book) return null;
+  // Chapter study may still be reading its outline.
+  for (let i = 0; i < 100 && chapterStudyIsOn(bookId, chapter) && !studyEnsureDraft(cs); i++) await new Promise((r) => setTimeout(r, 60));
+  if (!chapterStudyIsOn(bookId, chapter) || !studyEnsureDraft(cs)) { showAppStatus('The outline of this chapter could not be read. Open it once, then try again.', 'fail'); return null; }
+  document.querySelectorAll('.ss-overlay').forEach((o) => o._ssClose(true));
+  const key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
+  const S = () => studyEnsureDraft(cs);
+  const indexOf = (l) => S().elements.indexOf(findElByLabel(S(), l));
+  const ov = showOverlay('');
+  ov.classList.add('ss-overlay');
+  ov._key = ov.dataset.glKey = key;
+  let stops = ss.stopsOf(S(), indexOf), at = stops.find((x) => x.id === stopId) || ss.startOf(S(), stops), verses = false, t = 0;
+  const box = () => $('.ss-text', ov);
+  const saveNow = () => { clearTimeout(t); t = 0; return flushStructureAnalysis(cs).then(() => { const e = $('.ss-say', ov); if (e && chapterStudy && !chapterStudy.structDirty) e.textContent = 'Saved ✓'; }).catch(() => {}); };
+  const keep = () => {
+    const ta = box(), s = chapterStudyIsOn(bookId, chapter) ? S() : null;
+    if (!ta || !s) return;
+    const holder = at.kind === 'el' ? s.elements[at.ei] : s.groups[at.gi], pi = at.kind === 'el' ? 0 : 3;
+    if (!Array.isArray(holder.answers)) holder.answers = [];
+    while (holder.answers.length <= pi) holder.answers.push('');
+    if (holder.answers[pi] === ta.value) return;
+    holder.answers[pi] = ta.value;
+    chapterStudy.structDirty = true;
+    // The same box in Chapter study, drawn under this one, shows the same words.
+    const twin = cs.querySelector('textarea.cs-struct-answer[data-kind="' + at.kind + '"][data-' + (at.kind === 'el' ? 'ei="' + at.ei : 'gi="' + at.gi) + '"][data-pi="' + pi + '"]');
+    if (twin) twin.value = ta.value;
+    $('.ss-say', ov).textContent = 'Saving…';
+    const j = $('.ss-join', ov); if (j) j.hidden = !!ta.value.trim();
+    const chip = $('.ss-stops [data-stop="' + at.id + '"]', ov); if (chip) chip.classList.toggle('is-done', !!ta.value.trim());
+    clearTimeout(t); t = setTimeout(saveNow, 900);
+  };
+  ov._ssStop = () => at.id;
+  ov._ssClose = (quiet) => {
+    keep();
+    saveNow();
+    ov.remove();
+    // Opened from the steps over the reader: you are back in the reader, not in Chapter study.
+    if (!quiet && !shown && cs.isConnected) minimizeChapterStudy(cs);
+  };
+  // A tap outside this window does nothing: it is a place to write.
+  ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true);
+  const write = (go) => { keep(); const id = at.id; ov._ssClose(true); gdcGo(cs, { go, back: () => openSections(bookId, chapter, id), backLabel: '← Back to Sections' }); };
+  const paint = async (focus) => {
+    const s = S(), el = at.kind === 'el' ? s.elements[at.ei] : null, my = at.id;
+    const nums = await planNumbers(bookId, chapter);
+    let left, points = [];
+    if (el) {
+      const vs = sectionVersesExact(book, chapter, el.range, s), notes = await loadVersePoints(bookId, chapter);
+      points = vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), ref: name + ':' + v.number, text: notes.get(Number(v.number)) || '' })).filter((p) => p.text.trim());
+      const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
+      const parts = Object.keys(s.partAnswers || {}).filter((l) => l.startsWith(el.label + '.') && String((s.partAnswers[l] || [])[0] || '').trim()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((label) => ({ label, text: s.partAnswers[label][0] }));
+      left = ss.sideHtml({ points, verses: verses || !points.length, listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: half(v) })), parts }, escapeHtml);
+    } else left = ss.pairHtml(at.eis.map((ei) => ({ id: 'e' + ei, title: s.elements[ei].label + ', ' + fullRangeLabel(bookId, chapter, s.elements[ei].range), text: ss.mainOf(s.elements[ei]) })), escapeHtml);
+    if (!ov.isConnected || at.id !== my) return;
+    const k = stops.findIndex((x) => x.id === at.id), prev = stops[k - 1], next = stops[k + 1], label = (x) => (x.kind === 'el' ? 'Section ' + x.name : x.name.replace(/ \/ /g, ' and '));
+    const names = el ? [] : at.name.split(' / ');
+    ov.innerHTML = ss.sectionsHtml({
+      title: el ? 'Section ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range) : names[0] + ' beside ' + names[names.length - 1] + ', ' + name,
+      sub: el ? (structIsCenter(s, el) ? 'The center of the chapter. ' : '') + String(el.note || '').replace(/^center:\s*/i, '') : '',
+      row: plan.rowHtml(plan.stand(nums), 'sections', escapeHtml), stop: at, stops: stops.map((x) => ({ id: x.id, name: x.name, done: ss.doneOf(s, x), here: x.id === at.id })),
+      q: el ? (points.length ? 'Join them: what happened in this section?' : 'What happened in this section?') : 'What changed from ' + names[0] + ' to ' + names[names.length - 1] + '?',
+      hint: el ? 'Who, where and why, as far as these verses say' : 'No clear link? Leave it empty and go on', join: points.length > 0,
+      value: el ? ss.mainOf(el) : ss.pairOf(s.groups[at.gi]), left, also: ss.alsoOf(s, at), say: 'Saves by itself',
+      prev: prev ? label(prev) : '', next: next ? label(next) : 'Sections done'
+    }, escapeHtml);
+    const ta = box();
+    ta.dataset.kind = at.kind; ta.dataset[el ? 'ei' : 'gi'] = el ? at.ei : at.gi; ta.dataset.pi = el ? '0' : '3';
+    ta.dataset.name = at.name + ' · ' + (el ? 'Main point' : 'In one sentence');
+    ta.addEventListener('input', keep);
+    ta.addEventListener('blur', () => { keep(); if (t) saveNow(); });
+    attachChapterStudyKeyboardFix(ta);
+    $('.close', ov).onclick = () => ov._ssClose();
+    const goTo = (x) => { keep(); at = x; verses = false; paint(true); };
+    $('.ss-prev', ov).onclick = () => { if (prev) goTo(prev); };
+    $('.ss-next', ov).onclick = async () => { if (next) { goTo(next); return; } keep(); await saveNow(); ov._ssClose(); openStudyPlan(bookId, chapter); };
+    $$('[data-stop]', ov).forEach((b) => { b.onclick = () => goTo(stops.find((x) => x.id === b.dataset.stop)); });
+    $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { keep(); await saveNow(); if (['all', 'sections'].includes(b.dataset.sp)) openStudyPlan(bookId, chapter); else { ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); } }; });
+    const sw = $('.ss-swap', ov);
+    if (sw) sw.onclick = () => { keep(); verses = !verses; paint(); };
+    const j = $('.ss-join', ov);
+    if (j) j.onclick = () => { if (ta.value.trim()) return; ta.value = ss.joinPoints(points); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); };
+    $$('.ss-point[data-key]', ov).forEach((b) => { b.onclick = async () => {
+      keep();
+      await openNote(b.dataset.key);
+      // Drawn again once the note (and any it led to) is closed.
+      const look = new MutationObserver(() => setTimeout(() => { if (document.querySelector('.vn-panel')) return; look.disconnect(); if (ov.isConnected) setTimeout(() => { if (ov.isConnected) { keep(); paint(); } }, 250); }, 150));
+      look.observe(document.body, { childList: true });
+    }; });
+    $$('.ss-part', ov).forEach((b) => { b.onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
+    $$('.ss-also [data-pi]', ov).forEach((b) => { b.onclick = () => write(el ? { kind: 'el', ei: at.ei, pis: [Number(b.dataset.pi)], any: true } : { kind: 'group', gi: at.gi, pis: [Number(b.dataset.pi)], any: true }); });
+    if (focus && !(el && sidebarIsOverlay())) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  };
+  await paint(true);
+  return ov;
+}
+const structIsCenter = (s, el) => !!(s.center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(s.center)));
+/** The key point of each verse of a chapter: verse number → words. A note shared by verses, or with a range, stands at its first verse here. */
+async function loadVersePoints(bookId, chapter) {
+  const out = new Map(), pre = bookId + '.' + chapter + '.';
+  (await storage.getNotesForChapter(bookId, chapter).catch(() => [])).forEach((n) => { if (String(n.text || '').trim()) out.set(Number(n.key.slice(pre.length)), String(n.text).trim()); });
+  (await storage.getAllSharedNotes().catch(() => [])).forEach((n) => { const vs = ((n && n.verseKeys) || []).filter((k) => k.startsWith(pre)).map((k) => Number(k.slice(pre.length))).sort((a, b) => a - b); if (vs.length && String(n.text || '').trim()) out.set(vs[0], String(n.text).trim()); });
+  return out;
 }
 /** 📋 Steps beside the clock, from the first step you open until you close it: the way to the plan from any screen. */
 function planChip(bookId, chapter) {
@@ -22374,7 +22483,7 @@ function quoteFind(text, { bookId, chapter, scope, near }) {
   try {
     const book = books.find((b) => b.id === bookId);
     const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null, near, elsewhere: quoteElsewhere };
-    return quoteSlips(text, o).concat(unsupported(text, o));
+    return quoteSlips(text, o).concat(scope && scope.pairLine ? [] : unsupported(text, o));
   } catch (err) { console.error('Quotation marks:', err); return []; }
 }
 // "→ the fix" and its Fix button; a finding only you can settle has neither.
@@ -28074,12 +28183,13 @@ function meaningOf(ta) {
   return vs.length ? meaningPrompt({ text: ta.value, where: (nums ? (c.scope.short ? c.scope.short + ' of ' : '') : '') + b.name + ' ' + c.chapter, verses: vs.map((v) => ({ ref: c.chapter + ':' + v.number, text: v.text })) }) : '';
 }
 // v8.55.0: 💬 Ask Claude (ask-claude.js). The boxes of a study that ask for your commentary; not outlines, searches, or notes with no passage.
-const ASK_BOXES = '.cs-struct-answer, .cs-answer, .cs-note, .sn-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .wd-text, #gn-text, #note-text';
+const ASK_BOXES = '.ss-text, .cs-struct-answer, .cs-answer, .cs-note, .sn-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .wd-text, #gn-text, #note-text';
 // What the box asks, in its own words on the screen.
 function askQuestionOf(ta) {
   const near = (sel) => { const h = ta.closest('.overlay'), before = h ? [...h.querySelectorAll(sel)].filter((x) => x.compareDocumentPosition(ta) & Node.DOCUMENT_POSITION_FOLLOWING) : []; return before.length ? before[before.length - 1].textContent.trim() : ''; };
   if (ta.matches('.wd-text, #gn-text')) return '';
   if (ta.matches('.gfx-text')) return near('.gfx-q');
+  if (ta.matches('.ss-text')) return ta.dataset.kind === 'el' ? 'What happened in this section? Who, where and why, as far as these verses say.' : near('.ss-q') + ' Answer in one or two sentences.';
   if (ta.matches('.study-cmp-ta')) { const f = ta.closest('.study-cmp-field'); return gdcNoCenterQ((f && f.dataset.q) || ''); }
   if (ta.matches('.tp-text')) return 'In one sentence: what does the writer teach through this chapter?';
   if (ta.matches('.tp-point')) return 'The chapter’s point, in 2 sentences. 1. What the writer is showing. 2. Where the chapter shows it.';
@@ -28098,7 +28208,7 @@ function askPlaceOf(ta) {
   // A whole book's summary has no chapter to send.
   if (ta.matches('.note-input.sn-answer') && !gdcFocusQuestion(ta).startsWith(b.name + ' ' + c.chapter)) return null;
   let d = null;
-  if (ta.matches('.study-cmp-ta, .cs-struct-answer')) d = ta.dataset;
+  if (ta.matches('.study-cmp-ta, .cs-struct-answer, .ss-text')) d = ta.dataset;
   else if (ta.matches('.ws-ed-why') && ta.dataset.f) d = { kind: 'wsg', label: ta.dataset.f };
   else if (ta.matches('.gfx-text') && ta.dataset.box) d = { kind: 'wsg', label: ta.dataset.box.split('|').pop() };
   return { b, c, d, scope: d && csBoxScope(d, null) };
@@ -31213,7 +31323,7 @@ function csBoxScope(d, ta) {
     if (!book || !sx || !chapterStudy) return null;
     if (!d && ta) {
       if (ta.classList.contains('ws-ed-why') && ta.dataset.f) d = { kind: 'wsg', label: ta.dataset.f };
-      else if (ta.classList.contains('cs-struct-answer')) d = ta.dataset;
+      else if (ta.matches('.cs-struct-answer, .ss-text')) d = ta.dataset;
     }
     // A typed apostrophe (B') is the same place as B′.
     const prime = (l) => String(l).replace(/''/g, '″').replace(/'/g, '′');
@@ -31236,7 +31346,9 @@ function csBoxScope(d, ta) {
         main = { book: book.name, chapter: ch, label: labs[0], nums, partner, beside: [els[k - 1], els[k + 1]].filter(Boolean).map((e) => ({ label: e.label, nums: numsOf(e) })) };
       }
     }
-    return { main, short: labs.join(' / '), label: labs.join(' / ') + ' (' + phCompact([...keys].sort((a, b) => +a.split('.')[2] - +b.split('.')[2])) + ')', nums, keys };
+    // v8.62.0: what changed between two sides is said over their verses: it is not asked for a quotation of its own.
+    const pairLine = !!d && (d.kind === 'group' || d.kind === 'ppair') && Number(d.pi != null ? d.pi : (d.pis || [])[0]) === 3;
+    return { main, pairLine, short: labs.join(' / '), label: labs.join(' / ') + ' (' + phCompact([...keys].sort((a, b) => +a.split('.')[2] - +b.split('.')[2])) + ')', nums, keys };
   } catch (_) { return null; }
 }
 function gdcFocusVersesHtml(overlay, r) {
@@ -40775,7 +40887,7 @@ async function formatVersesForNote(keys, fmt) {
 let collectTarget = null;   // { el, start, end }
 // v8.43.12: Word study's notes, the Teaching point, the one-box writer, the pair boxes and image notes were
 // left out, so there the gold tab could only copy. A new kind of writing box must be added here.
-const NOTE_BOXES = '.note-input, .cs-answer, .cs-note, .sn-answer, .cs-struct-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .img-card-text';
+const NOTE_BOXES = '.note-input, .cs-answer, .cs-note, .sn-answer, .cs-struct-answer, .ss-text, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .img-card-text';
 function isNoteWritingBox(el) {
   return !!(el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && el.matches(NOTE_BOXES));
 }

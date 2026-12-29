@@ -1,0 +1,49 @@
+// The Sections step (v8.62.0). The owner could not see what he wrote in A beside A′, and had five boxes for a section where one is written:
+// "several commentary boxes that confuse what they are trying to accomplish". So: one section on the screen, his key points beside one
+// box; and once both sides of a pair are written, the two side by side with one question: what changed? The boxes are Chapter study's
+// own Main point and In one sentence. Whatever he wrote in the other boxes is named, and one tap away. app.js opens and saves (openSections).
+const has = (t) => !!String(t || '').trim();
+export const mainOf = (el) => String((el.answers || [])[0] || '');
+export const pairOf = (g) => String((g.answers || [])[3] || '');
+const SECT_REST = ['', 'Words', 'Connects', 'Still open', 'What it shows'], PAIR_REST = ['How they correspond', 'Clearer together', 'Toward the center'];
+
+/** The screens in order: each section as the chapter reads, and a pair right after its second side.
+ *  s: the outline; labelOf(label) → the element's index or -1. → [{ id, kind: 'el', ei, name } | { id, kind: 'group', gi, eis, name }] */
+export function stopsOf(s, indexOf) {
+  const pairs = (s.groups || []).map((g, gi) => ({ id: 'g' + gi, kind: 'group', gi, eis: (g.labels || []).map(indexOf).filter((i) => i >= 0), name: (g.labels || []).join(' / ') })).filter((p) => p.eis.length > 1);
+  return s.elements.flatMap((el, ei) => [{ id: 'e' + ei, kind: 'el', ei, name: el.label }].concat(pairs.filter((p) => Math.max(...p.eis) === ei)));
+}
+export const doneOf = (s, st) => has(st.kind === 'el' ? mainOf(s.elements[st.ei]) : pairOf(s.groups[st.gi]));
+/** Where to begin: the first section not written, then the first pair not written, then the beginning. */
+export const startOf = (s, stops) => stops.find((x) => x.kind === 'el' && !doneOf(s, x)) || stops.find((x) => x.kind === 'group' && !doneOf(s, x)) || stops[0];
+/** What is written in boxes this screen does not ask for: [{ name, pi }]. */
+export const alsoOf = (s, st) => (st.kind === 'el' ? SECT_REST : PAIR_REST).map((name, pi) => ({ name, pi })).filter((x) => x.name && has(((st.kind === 'el' ? s.elements[st.ei] : s.groups[st.gi]).answers || [])[x.pi]));
+
+/** A first draft from the key points, each with its verse. points: [{ ref: 'Ezra 10:10', text }] */
+export const joinPoints = (points) => points.map((p) => {
+  const t = p.text.trim().replace(/\s*\n+\s*/g, ' '), named = /\d+:\d+/.test(t);
+  if (named) return /[.!?]["”’)]*$/.test(t) ? t : t + '.';
+  return t.replace(/[.\s]+$/, '') + ' (' + p.ref + ').';
+}).join(' ');
+
+/** o: { title, sub, row, stop, stops: [{ id, name, done, here }], q, value, left, also, prev, next, last, say, back } — left is made by sideHtml or pairHtml */
+export function sectionsHtml(o, esc) {
+  return '<div class="panel ss-panel ss-' + o.stop.kind + '" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row +
+    '<button type="button" class="close" aria-label="Close">×</button></div>' + (o.sub ? '<p class="ss-sub">' + esc(o.sub) + '</p>' : '') +
+    '<div class="ss-body"><div class="ss-left">' + o.left + (o.join ? '<button type="button" class="ss-join"' + (has(o.value) ? ' hidden' : '') + '>Start from my key points ›</button>' : '') + '</div><div class="ss-right"><div class="ss-qrow"><label class="ss-q" for="ss-text">' + esc(o.q) + '</label></div>' +
+    '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="' + esc(o.hint) + '">' + esc(o.value) + '</textarea>' +
+    '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div></div>' +
+    (o.also.length ? '<p class="ss-also">You also wrote here: ' + o.also.map((a) => '<button type="button" data-pi="' + a.pi + '">' + esc(a.name) + ' ›</button>').join(' ') + '</p>' : '') +
+    '<div class="ss-nav"><button type="button" class="ss-prev"' + (o.prev ? '' : ' disabled') + '>‹ ' + esc(o.prev || 'First') + '</button><div class="ss-stops" role="group" aria-label="Sections and pairs">' +
+    o.stops.map((x) => '<button type="button" data-stop="' + x.id + '" class="' + (x.done ? 'is-done' : '') + '"' + (x.here ? ' aria-current="step"' : '') + ' aria-label="' + esc(x.name) + (x.done ? ', written' : ', not written') + '">' + esc(x.name.replace(/ \/ /g, '/')) + '</button>').join('') +
+    '</div><button type="button" class="ss-next">' + esc(o.next) + ' ›</button></div></div>';
+}
+/** Beside a section's box: the key points (tap one to change it), or the verses. */
+export function sideHtml(o, esc) {
+  const points = o.points.length ? o.points.map((p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" title="Tap to change it"><b>' + esc(p.n) + '</b><span>' + esc(p.text) + '</span></button>').join('') : '';
+  return '<div class="ss-lh"><h3>' + (o.verses ? 'The verses' : 'Your key points') + '</h3>' + o.listen + (points ? '<button type="button" class="ss-swap">' + (o.verses ? 'Show my key points' : 'Show the verses') + '</button>' : '') + '</div>' +
+    '<div class="ss-list">' + (o.verses ? o.rows.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('') : points) +
+    o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
+}
+/** Over a pair's box: each side in your own words. sides: [{ id, title, text }] */
+export const pairHtml = (sides, esc) => sides.map((x) => '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span>' + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</button>').join('');

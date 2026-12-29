@@ -270,5 +270,11 @@ saves first and stays if it cannot. `POINT_Q` is the one wording of the question
 study-plan.js has the steps, the scriptures for studying this way (`WHY`, word for word) and what each number means (`stand`); app.js counts (`planNumbers`) and opens
 (`planGo`). The order is the owner's own (Dec 29, 2026). It asks only for what a chapter needs: Key words are optional and never "next". A step opens where there
 is something to write, with the window of the step before closed (`closeStudyWindowsOf`: Word study once covered the box). An outline is never spoken of as scripture.
-Built so far: the plan and the Verses screen; the others still open the older screens.
+Built so far: the plan, the Verses screen and Sections; the others still open the older screens.
 Guarded by checks/study-plan-browser.js.
+
+## Sections (section-view.js)
+One section and one box, or a pair side by side in his own words (`openSections` in app.js; stops 'e3' = section, 'g1' = pair). It writes only in Chapter study's own
+Main point (`answers[0]`) and In one sentence (`groups[].answers[3]`), through `studyEnsureDraft`, and puts the same words in the box drawn under it: never a second copy.
+Never add a box here: whatever is written in the other boxes is named ("You also wrote here") and opened with the way back. × leaves the reader, not Chapter study.
+Guarded by checks/sections-browser.js.
