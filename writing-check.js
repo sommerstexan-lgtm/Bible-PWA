@@ -53,7 +53,8 @@ export function writingCheck(text, opts) {
     v.lower.forEach((kw, l) => {
       const f = v.freq.get(l) || 0;
       if (k.length === 2 && !WC_TWO.has(l)) return;
-      if (f >= 150 && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
+      // v8.66.0: a long word needs not be so common (stramge → strange)
+      if (f >= (k.length >= 7 ? 20 : 150) && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
     });
     // v8.13.0: an e kept before -ing (makeing → making, comeing → coming)
     if (!best && /eing$/.test(k) && v.lower.has(k.replace(/eing$/, 'ing'))) best = v.lower.get(k.replace(/eing$/, 'ing'));

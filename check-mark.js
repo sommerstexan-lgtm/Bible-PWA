@@ -17,9 +17,10 @@ export function print(text) {
 export const printOf = (boxes) => print(boxes.map((b) => b.where + '\u0001' + b.text.trim()).sort().join('\u0002'));
 
 // v8.57.1: a ✓ belongs to the rules it was earned under. Ezra 9 still said ✓ Spelling when the rules that found B, C and Ezzra had just come.
-// Raise RULES whenever the checks learn to find something new: every chapter then asks to be checked again (what was read for meaning stays).
-const RULES = 2, SINCE = Date.UTC(2026, 11, 28, 19, 0); // marks of 8.57.0 have no number, only their time
-const stillGood = (r) => r.v === RULES || (RULES === 2 && !r.v && r.at >= SINCE);
+// Raise RULES whenever the checks learn to find something new: every chapter is then checked again, by itself, when Chapter study shows it
+// (v8.66.0: `stale` in look(); it used to ask for a tap in every finished chapter). What was read for meaning stays.
+const RULES = 3;
+const stillGood = (r) => r.v === RULES;
 
 /** The last check of a chapter: { at, left, good: under the rules of today }, or null (Step by step). */
 export function last(key) { const r = load()[key]; return r && r.p ? { at: r.at, left: r.left || 0, good: stillGood(r) } : null; }
@@ -52,13 +53,14 @@ export function meaning(key, boxes, waiting = 0) {
 
 // What the button says for a chapter: its name, the line under it, and is: 'ok' | 'half' | 'todo' | 'start' | ''.
 export function look(key, boxes, waiting = 0) {
+  const read = boxes.filter((b) => !b.note); // the key points of the verses are checked, and read for meaning where they are joined
   if (!boxes.length) return { is: 'start', label: '✏️ Start writing', sub: 'tap to begin' };
   const r = load()[key];
   if (!r || !r.p) return { is: '', label: 'Check', sub: 'not checked yet' };
-  if (!stillGood(r)) return { is: '', label: 'Check', sub: 'new rules: tap' };
+  if (!stillGood(r)) return { is: '', label: 'Check', sub: 'new rules: checking', stale: true };
   if (r.p !== printOf(boxes)) return { is: '', label: 'Check', sub: 'changed: check again' };
   if (r.left) return { is: 'todo', label: 'Check · ' + r.left + ' to fix', sub: 'tap to see ' + (r.left === 1 ? 'it' : 'them') };
-  const m = meaning(key, boxes, waiting);
+  const m = meaning(key, read, waiting);
   // A phone shows only the name: it must say by itself that one mark is missing.
   return m.ok ? { is: 'ok', label: '✓ Checked', sub: 'and for meaning' } : { is: 'half', label: '✓ Spelling', sub: m.say };
 }

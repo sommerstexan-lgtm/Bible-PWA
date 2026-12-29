@@ -7902,3 +7902,18 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .kw-others { margin: 0.3rem 0; max-height: 9rem; overflow-y: auto; font-size: 0.95rem; } .kw-others p { margin: 0 0 0.3rem; line-height: 1.4; }
 .kw-panel .ss-q { display: block; }
 @media (max-width: 760px) { .kw-list { max-height: none; } .kw-panel .ss-body { grid-template-columns: 1fr; } }
+
+/* v8.66.0: Check: the verse beside what you wrote; the optional things folded, last */
+.rc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; } .rc-cols.rc-one { grid-template-columns: 1fr; }
+.rc-says, .rc-wrote { min-width: 0; padding: 0.5rem 0.8rem; border-radius: 8px; background: rgba(127,127,127,0.14); }
+.panel .rc-cols h4 { margin: 0 0 0.2rem; border: 0; padding: 0; font-size: 1rem; color: #9ad7f5; } .panel .rc-wrote h4 { color: #ffc27a; }
+.rc-wrote .rc-snip { font-style: normal; color: inherit; margin: 0; }
+.rc-iss + .rc-iss { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--border); }
+.rc-iss > .rc-err-t { margin: 0.5rem 0; font-size: 1.05rem; }
+.panel .rc-sec, .rc-allok { font-size: 1.3rem; } .rc-panel .rc-here button { min-height: 44px; }
+.rc-tips, .rc-how { margin-top: 0.8rem; } .rc-tips > summary, .rc-how > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
+.rc-panel .rc-nav { bottom: -1px; }
+@media (max-width: 760px) { .rc-cols { grid-template-columns: 1fr; } }
+.has-steps .gdc-panel > .gdc-head { padding-left: 1.4rem; padding-right: 1.4rem; flex-wrap: nowrap; } .has-steps .gdc-head .gdc-title { flex: 0 1 auto; width: auto; }
+@media (max-width: 760px) { .has-steps .gdc-head .sp-row { flex: 0 0 6.2rem; } .has-steps .gdc-head .gdc-title { flex: 1 1 auto; } }
+.overlay.has-steps .gdc-panel > .gdc-body { padding-bottom: 0; } .has-steps .rc-nav { bottom: 0; }

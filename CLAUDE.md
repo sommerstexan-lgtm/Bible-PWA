@@ -290,3 +290,8 @@ teaching point. `openTeachingPoint` leads here; the long view opens only with `{
 `suggest` offers what returns in the chapter and in what he wrote, five at most (`MOST`), phrases first, no names. Old Word study opened Nehemiah 1 with 15 words to decide on: never
 offer more, never put key words on a list of things to do (Still to write, Wrap up, Next), never say one is missing. `openKeyWords` writes `why` in the same records as Word study,
 one change after another on the list as it is then; words from before stay as they are. Guarded by checks/key-words-browser.js.
+
+## Check (step 6)
+`rcAllBoxes` = `rcStudyBoxes` + the key points of the verses (`note: true`, `go: { kind: 'note' }`): checked for mistakes only, never sent apart for meaning, never compared for copies. Only mistakes
+(severity error) are counted on the button and stand in the way of the ✓: tips are optional, folded, last. Each mistake shows "What scripture says" beside "What you wrote". `goToBox` opens the new
+step's screen for a box when it has one, with the way back. It must go on saying that it cannot tell the meaning. Guarded by checks/check-mark-browser.js (2, 2b, 7, 9, 10).

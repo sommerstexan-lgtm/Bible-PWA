@@ -38,7 +38,7 @@ export function stand(n) {
     // The pairs are the next thing to do until the teaching point is written; a pair with no clear link never holds the chapter up.
     sections: { done: fin || (written && (n.pairsDone >= n.pairs || n.teaching)), say: n.sections ? n.mains + ' of ' + many(n.sections, 'section') + ' written' + (n.pairs ? ', ' + n.pairsDone + ' of ' + many(n.pairs, 'pair') : '') : 'What happened in each section' },
     words: { done: n.words > 0, optional: true, say: n.words ? many(n.words, 'word') + ' kept' : 'Only if one helps. None is fine' },
-    check: { done: !!(n.check && n.check.good && !n.check.left && !n.changed), say: !n.check || !n.check.good ? 'Not checked yet' : n.check.left ? n.check.left + ' to look at' : n.changed ? 'You changed something since ' + day(n.check.at) : 'Nothing left, ' + day(n.check.at) },
+    check: { done: !!(n.check && (n.check.good || n.wrapped) && !n.check.left && !n.changed), say: !n.check || !(n.check.good || n.wrapped) ? 'Not checked yet' : n.check.left ? n.check.left + ' to look at' : n.changed ? 'You changed something since ' + day(n.check.at) : 'Nothing left, ' + day(n.check.at) },
     teaching: { done: n.teaching, say: n.teaching ? 'Written' : n.half ? 'Now write what we learn from it' : 'What scripture says, then what we learn' },
     wrap: { done: fin, say: fin ? 'Finished ' + day(n.wrapped) : 'One finished note, saved' }
   };

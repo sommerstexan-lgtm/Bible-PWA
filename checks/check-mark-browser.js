@@ -90,10 +90,14 @@ const server = http.createServer((req, res) => {
     check(await ready(), '2: Check did not open');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/mark-list.png' });
     const listed = await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t, .rc-overlay .rc-tip-t').length);
-    check(listed >= 2, '2: only ' + listed + ' listed');
+    check(listed >= 2, '2: only ' + listed + ' listed'); const wrong = await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t').length);
+    check(wrong >= 1 && await p.evaluate(() => !document.querySelector('.rc-tips').open && !document.querySelector('.rc-tips .rc-err-t') && !!document.querySelector('.rc-wrote')), '2: the optional things are not folded, a mistake is among them, or his words are not shown');
     check(await p.evaluate(() => [...document.querySelectorAll('.rc-overlay .rc-tip-t')].every((x) => { let e = x.nextElementSibling; while (e && e.className !== 'rc-err-t' && e.className !== 'rc-tip-t') { if (e.querySelector('button')) return true; e = e.nextElementSibling; } return false; })), '2: something listed has no way to settle it');
-    await says(new RegExp('^Check · ' + listed + ' to fix'), '2: the count on the button');
+    await says(new RegExp('^Check · ' + wrong + ' to fix'), '2: the count on the button');
     if (process.env.SHOTS) { await p.evaluate(() => document.querySelector('.rc-back').click()); await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/mark-todo.png' }); await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready(); }
+    // 2b (v8.66.0): the mistakes settled, the optional things left as they are: that is enough
+    await p.evaluate(() => { window.__tips = document.querySelectorAll('.rc-tips .rc-iss').length; }); for (let i = 0; i < wrong + 1 && await p.evaluate(() => !!document.querySelector('.rc-overlay .rc-box:not(.rc-tips .rc-box) .rc-right')); i++) { await p.evaluate(() => document.querySelector('.rc-overlay .rc-box:not(.rc-tips .rc-box) .rc-right').click()); await p.waitForTimeout(300); await ready(); }
+    check(await p.evaluate(() => /Nothing to fix/.test(document.querySelector('.rc-overlay').innerText) && document.querySelectorAll('.rc-tips .rc-iss').length > 0), '2b: with the mistakes settled it does not say Nothing to fix, or the optional things are gone'); await says(/^✓ Spelling/, '2b: the optional things keep the ✓ away');
     // 3: settle them all: It is right / Leave it as it is
     for (let i = 0; i < listed + 2 && await p.evaluate(() => !!document.querySelector('.rc-overlay .rc-right')); i++) {
       await p.evaluate(() => document.querySelector('.rc-overlay .rc-right').click()); await p.waitForTimeout(300); await ready();
@@ -130,12 +134,12 @@ const server = http.createServer((req, res) => {
     const type = (from, to) => p.evaluate(([from, to]) => { const t = [...document.querySelectorAll('textarea.cs-struct-answer')].find((x) => x.value.includes(from)); t.value = t.value.replace(from, to); t.dispatchEvent(new Event('input', { bubbles: true })); }, [from, to]);
     await type('wrote against', 'spoke against'); await says(/^Check \| changed: check again/, '4: ✓ on writing changed since');
     await type('spoke against', 'wrote against'); await says(/^✓ Checked/, '4: the same words again have no ✓');
-    // 4a (v8.57.1): checked under older rules, no ✓; the reading for meaning is kept, and one check brings the ✓ back. A mark of 8.57.0 holds.
+    // 4a (v8.57.1, v8.66.0): checked under older rules: looked at again by itself, without a tap; the reading for meaning is kept
     const mark = (f) => p.evaluate((f) => { const m = JSON.parse(localStorage.getItem('kjv-check-marks')); Object.assign(m['ezr.4'], f); if (f.v === null) delete m['ezr.4'].v; localStorage.setItem('kjv-check-marks', JSON.stringify(m)); }, f);
     const showBox = async () => { await p.evaluate(() => { const v = document.getElementById('cs-view-select'); v.value = 'structure'; v.dispatchEvent(new Event('change', { bubbles: true })); }); await until(() => [...document.querySelectorAll('textarea.cs-struct-answer')].some((t) => /Artaxerxes/.test(t.value)), 10000); };
-    await p.waitForTimeout(1500); await mark({ v: null, at: Date.UTC(2026, 11, 28, 19, 7) }); await start(); await tap('chapter-study'); await says(/^✓ Checked/, '4a: a mark of 8.57.0 is lost');
-    await mark({ v: null, at: Date.UTC(2026, 11, 28, 17, 0) }); await start(); await tap('chapter-study'); await says(/^Check \| new rules: tap/, '4a: ✓ from older rules');
-    await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready(); await says(/^✓ Checked/, '4a: checked again, and no ✓'); await p.evaluate(() => document.querySelector('.rc-back').click()); await showBox();
+    await p.waitForTimeout(1500); await mark({ v: null, at: Date.UTC(2026, 11, 28, 17, 0) }); await start(); await tap('chapter-study'); await says(/^✓ Checked/, '4a: ✓ from older rules is not checked again by itself');
+    check(await p.evaluate(() => JSON.parse(localStorage.getItem('kjv-check-marks'))['ezr.4'].v >= 3 && !document.querySelector('.rc-overlay')), '4a: it says ✓ without having looked, or a window opened');
+    await showBox();
     // 4b: another word: that box alone is to be read again, and alone it is sent
     await type('wrote against', 'then wrote against'); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
     await says(/^✓ Spelling \| 1 to read again/, '4b: the box changed since');
@@ -158,7 +162,8 @@ const server = http.createServer((req, res) => {
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 }); });
     await start(); await tap('chapter-study'); await says(/^Check \|/, '7: before the check');
     await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready();
-    const vp = await p.evaluate(() => { const o = document.querySelector('.rc-overlay'); const t = (q) => [...o.querySelectorAll(q)].map((x) => x.textContent); return { named: t('.vp-row.is-named .vp-t'), there: t('.vp-row.is-there .vp-t'), mark: t('.vp-row.is-there .rc-mark'), btn: t('.vp-row.is-there .rc-fix-here') }; });
+    const vp = await p.evaluate(() => { const o = document.querySelector('.rc-overlay'); const t = (q) => [...o.querySelectorAll(q)].map((x) => x.textContent); return { beside: (() => { const a = o.querySelector('.rc-says').getBoundingClientRect(), b = o.querySelector('.rc-wrote').getBoundingClientRect(); return a.right <= b.left && Math.abs(a.top - b.top) < 3; })(), named: t('.vp-row.is-named .vp-t'), there: t('.vp-row.is-there .vp-t'), mark: t('.vp-row.is-there .rc-mark'), btn: t('.vp-row.is-there .rc-fix-here') }; });
+    check(vp.beside, '7: the verse is not beside what he wrote');
     check(vp.named.length === 1 && /^Ezra 4:9 Then wrote Rehum/.test(vp.named[0]), '7: the verse named is not shown: ' + JSON.stringify(vp));
     check(/^Ezra 4:7 And in the days of Artaxerxes/.test(vp.there[0] || '') && vp.mark[0] === 'in the days of Artaxerxes' && /Use Ezra 4:7/.test(vp.btn[0] || ''), '7: the right verse is not shown, marked, with its button: ' + JSON.stringify(vp));
     if (process.env.SHOTS) for (const [n, w] of [['phone', 390], ['pc', 1366]]) { await p.setViewportSize({ width: w, height: 768 }); await p.evaluate(() => document.querySelector('.rc-box').scrollIntoView()); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/proof-' + n + '.png' }); }
@@ -175,6 +180,19 @@ const server = http.createServer((req, res) => {
     await write('The people of the land "weakened the hands of the people of Judah" (Ezra 4:4). They had asked, "Let us build with you" (Ezra 4:2).', '');
     o1 = await orange(); check(o1.length === 1 && /This box is A, Ezra 4:1–3\. It begins with Ezra 4:4, which is B, and never names Ezra 4:1, 3/.test(o1[0]), '8: ' + JSON.stringify(o1));
     await p.evaluate(() => document.querySelector('.rc-overlay .rc-right').click()); await p.waitForTimeout(400); await ready(); check(!(await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t').length)), '8: “It is right” does not settle it');
+    // 9 (v8.66.0): the key points of the verses count as writing (he had seven, and it said Start writing); only their mistakes are listed; a fix goes in the note; its box is the verse's note, and closing it leads back
+    await write('', ''); const note = (t) => p.evaluate(async (t) => { const st = await import('/storage.js'); if (t !== undefined) await st.setNote('ezr.4.7', t, []); return ((await st.getNoteRecord('ezr.4.7')) || {}).text; }, t);
+    await note('Bishlam and others wrote to the king “in the days of Artaxerxes” (Ezra 4:9).'); o1 = await orange();
+    check(o1.length === 1 && await p.evaluate(() => /Key point, Ezra 4:7/.test(document.querySelector('.rc-box').textContent) && !document.querySelector('.rc-tips')), '9: a wrong verse in a key point: ' + JSON.stringify(o1)); await says(/^Check · 1 to fix/, '9: only key points written');
+    await p.evaluate(() => document.querySelector('.rc-overlay .rc-open').click()); check(await until(() => !!document.querySelector('.vn-panel') && !document.querySelector('.rc-overlay'), 8000), '9: its box is not the verse’s note');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/mark-note.png' });
+    await p.evaluate(() => document.querySelector('.vn-panel .close').click()); check(await ready(), '9: closing the note does not lead back to Check');
+    await p.evaluate(() => document.querySelector('.vp-row.is-there .rc-fix-here').click()); check(await until(() => /Nothing to fix/.test((document.querySelector('.rc-overlay') || {}).innerText || ''), 15000), '9: the fix did not settle it'); check(/\(Ezra 4:7\)/.test(await note()), '9: the fix is not in the note: ' + await note());
+    // 10: a Main point opens in Sections, with the way back; what is typed there is kept, and Check reads it again
+    await write('They wrote to the king “in the days of Artaxerxes” (Ezra 4:98), as the enemies did.', ''); await orange(); await p.evaluate(() => document.querySelector('.rc-overlay .rc-open').click());
+    check(await until(() => !!document.querySelector('.ss-overlay textarea') && /Back to Check/.test(document.querySelector('.ss-prev').textContent), 8000), '10: a Main point does not open in Sections with a way back');
+    await p.evaluate(() => { const t = document.querySelector('.ss-overlay textarea'); t.value = 'The enemies of Judah asked to build with them (Ezra 4:2).'; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.ss-prev').click(); });
+    check(await ready() && await until(() => /Nothing to fix/.test((document.querySelector('.rc-overlay') || {}).innerText || ''), 8000), '10: back in Check, what was put right in Sections is not read');
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('The ✓ on Check:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }

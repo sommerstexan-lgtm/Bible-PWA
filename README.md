@@ -1,3 +1,12 @@
+## New in 8.66.0
+
+- **Check** shows what matters first: each mistake with "What scripture says" beside "What you wrote". The small optional things are folded
+  at the bottom and no longer keep a chapter from its ✓. Opened as step 6 it has the steps on top and Teaching point next.
+- The **key points** you write verse by verse are checked too, for mistakes only. Chapter study no longer says "Start writing" when they are written.
+- A key point needs no full stop, a long word mistyped by one key is found (stramge → strange), and the same words in five boxes are said once a box.
+- A chapter checked under older rules is looked at again by itself; it no longer asks for a tap.
+- **Fix it in its box** opens the step's own screen (the verse's note, Sections or Teaching point), with the way back to Check.
+
 ## New in 8.65.0 — Key words: the few that return in what you wrote, or none
 
 - **Step by step → Key words** no longer opens on a long list to decide on. It offers only words and phrases that return in the chapter **and in your own key points**, five at most, a phrase before its word (“strange wives”, not “wives”).

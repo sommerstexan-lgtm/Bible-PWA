@@ -590,7 +590,8 @@ export async function checkAll(text, ctx) {
   // v8.43.2: the Hebrew written out by the app, "(בְּנָא, ben-aw', Strong's H1124)", is not English to spell-check.
   const lex = [...t.matchAll(/\([^()\n]*Strong['’]s [HG]\d+[^()\n]*\)/g)].map((m) => [m.index, m.index + m[0].length]);
   const inLex = (a) => lex.some(([s0, e0]) => a >= s0 && a < e0);
-  unfinishedSentences(t, known).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
+  // v8.66.0: a verse's key point is a note, written with no full stop
+  if (!ctx.point) unfinishedSentences(t, known).forEach((x) => add.push({ kind: 'unfinished', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, fixes: [] }));
   const ok = ctx.ok || new Set();
   const names = nameSlips(t, kjvIx, ok, (ctx.books || []).map((b) => b.name), english);
   names.filter((x) => !inLex(x.start)).forEach((x) => add.push({ kind: 'name', severity: 'error', refIdx: -1, at: x.start, msg: x.msg, word: x.from.toLowerCase(),

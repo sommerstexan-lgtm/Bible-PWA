@@ -61,7 +61,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.65.0';
+const APP_VERSION = '8.66.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15265,7 +15265,7 @@ async function planGo(id, bookId, chapter) {
     const cs = await ensureChapterStudyFor(bookId, chapter);
     if (!cs) return;
     if (n.sections) await planDraft(cs, bookId, chapter);
-    if (id === 'check') await rcOpenCheck(cs);
+    if (id === 'check') await rcOpenCheck(cs, { steps: plan.stand(n) });
     else if (id === 'teaching') await openTeachingBoxes(cs, { shown: csShown });
     else if (id === 'wrap') await openWrapUp(cs);
   } catch (err) { console.error('Step by step:', err); showAppStatus('Could not open that step.', 'fail'); }
@@ -15277,7 +15277,7 @@ async function planDraft(cs, bookId, chapter) {
 }
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
-async function openSections(bookId, chapter, stopId) {
+async function openSections(bookId, chapter, stopId, opts = {}) {
   const csWas = chapterStudyOverlayEl(), shown = !!(csWas && csWas.getClientRects().length);
   const cs = await ensureChapterStudyFor(bookId, chapter);
   const book = books.find((b) => b.id === bookId);
@@ -15320,7 +15320,7 @@ async function openSections(bookId, chapter, stopId) {
   };
   // A tap outside this window does nothing: it is a place to write.
   ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true);
-  const write = (go) => { keep(); const id = at.id; ov._ssClose(true); gdcGo(cs, { go, back: () => openSections(bookId, chapter, id), backLabel: '← Back to Sections' }); };
+  const write = (go) => { keep(); const id = at.id; ov._ssClose(true); gdcGo(cs, { go, back: () => openSections(bookId, chapter, id, opts), backLabel: '← Back to Sections' }); };
   const paint = async (focus) => {
     const s = S(), el = at.kind === 'el' ? s.elements[at.ei] : null, my = at.id;
     const nums = await planNumbers(bookId, chapter);
@@ -15342,7 +15342,7 @@ async function openSections(bookId, chapter, stopId) {
       q: el ? (points.length ? 'Join them: what happened in this section?' : 'What happened in this section?') : 'What changed from ' + names[0] + ' to ' + names[names.length - 1] + '?',
       hint: el ? 'Who, where and why, as far as these verses say' : 'No clear link? Leave it empty and go on', join: points.length > 0,
       value: el ? ss.mainOf(el) : ss.pairOf(s.groups[at.gi]), left, also: ss.alsoOf(s, at), say: 'Saves by itself',
-      prev: prev ? label(prev) : '', next: next ? label(next) : 'Sections done'
+      prev: opts.back ? String(opts.backLabel).replace(/^←\s*/, '') : prev ? label(prev) : '', next: next ? label(next) : 'Sections done'
     }, escapeHtml);
     const ta = box();
     ta.dataset.kind = at.kind; ta.dataset[el ? 'ei' : 'gi'] = el ? at.ei : at.gi; ta.dataset.pi = el ? '0' : '3';
@@ -15352,7 +15352,7 @@ async function openSections(bookId, chapter, stopId) {
     attachChapterStudyKeyboardFix(ta);
     $('.close', ov).onclick = () => ov._ssClose();
     const goTo = (x) => { keep(); at = x; verses = false; paint(true); };
-    $('.ss-prev', ov).onclick = () => { if (prev) goTo(prev); };
+    $('.ss-prev', ov).onclick = async () => { if (opts.back) { keep(); await saveNow(); ov._ssClose(true); opts.back(); } else if (prev) goTo(prev); };
     $('.ss-next', ov).onclick = async () => { if (next) { goTo(next); return; } keep(); await saveNow(); ov._ssClose(); openStudyPlan(bookId, chapter); };
     $$('[data-stop]', ov).forEach((b) => { b.onclick = () => goTo(stops.find((x) => x.id === b.dataset.stop)); });
     $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { keep(); await saveNow(); if (['all', 'sections'].includes(b.dataset.sp)) openStudyPlan(bookId, chapter); else { ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); } }; });
@@ -15363,9 +15363,7 @@ async function openSections(bookId, chapter, stopId) {
     $$('.ss-point[data-key]', ov).forEach((b) => { b.onclick = async () => {
       keep();
       await openNote(b.dataset.key);
-      // Drawn again once the note (and any it led to) is closed.
-      const look = new MutationObserver(() => setTimeout(() => { if (document.querySelector('.vn-panel')) return; look.disconnect(); if (ov.isConnected) setTimeout(() => { if (ov.isConnected) { keep(); paint(); } }, 250); }, 150));
-      look.observe(document.body, { childList: true });
+      afterNote(() => { if (ov.isConnected) { keep(); paint(); } }); // drawn again with the point as it is now
     }; });
     $$('.ss-part', ov).forEach((b) => { b.onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
     $$('.ss-also [data-pi]', ov).forEach((b) => { b.onclick = () => write(el ? { kind: 'el', ei: at.ei, pis: [Number(b.dataset.pi)], any: true } : { kind: 'group', gi: at.gi, pis: [Number(b.dataset.pi)], any: true }); });
@@ -22739,7 +22737,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       if (!box) return;
       await loadEnglishWords();
       if (box !== ta || !box.isConnected) return;
-      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !skip.has(x.from + '|' + x.start)).length;
+      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !x.support && !skip.has(x.from + '|' + x.start)).length; // v8.66.0: a point with no scripture quoted is only a tip
       if (n !== count) { count = n; place(); }
     }, wait);
   };
@@ -28342,6 +28340,7 @@ function rcCtxFor(ta) {
   const near = ta.dataset.vs ? new Set(ta.dataset.vs.split(',').map(Number)) : null;
   if (own && !(chapterStudy && chapterStudyOverlayEl() && chapterStudyBook() && chapterStudy.bookId === own[0] && Number(chapterStudy.chapter) === Number(own[1]))) return Object.assign(at(own[0], own[1]), { near });
   if (near) base.near = near;
+  if (ta.id === 'note-text') base.point = true; // v8.66.0: a verse's key point
   if (ta.matches('.tf-learn')) base.lesson = true; // v8.64.0: the verses are in the box above it
   if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return Object.assign(at(chapterStudyBook().id, chapterStudy.chapter), { scope: csBoxScope(null, ta) });
   return currentBookId ? at(currentBookId, currentChapter) : base;
@@ -28521,20 +28520,33 @@ async function rcStudyBoxes(overlay, opts) {
   (sum || []).forEach((t, i) => add('Overview — ' + (SUMN[i] || 'Answer'), t, { go: 'summary', summaryPis: [i] }));
   return out;
 }
+// v8.66.0: the key points too (each verse's own note): Chapter study said "Start writing" with seven of them written. Only their mistakes are
+// listed: they are short, and joined in the Main point, so tips and "the same words in two boxes" would be said of right writing.
+async function rcAllBoxes(overlay) {
+  const boxes = await rcStudyBoxes(overlay, { words: true }), book = chapterStudyBook();
+  if (!book || !chapterStudy) return boxes;
+  const ch = Number(chapterStudy.chapter), pre = book.id + '.' + ch + '.';
+  const pts = await loadVersePoints(book.id, ch).catch(() => new Map());
+  return boxes.concat([...pts].sort((a, b) => a[0] - b[0]).map(([n, text]) => ({ where: 'Key point, ' + book.name + ' ' + ch + ':' + n, text, note: true, it: { go: { kind: 'note', key: pre + n } } })));
+}
 let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
 async function rcCheckStudy(overlay, onAt) {
   // v8.14.0: key-word notes are read too, and the same words pasted into two boxes are found.
   const key = chapterStudyUserKey(); // taken first: you may go to another chapter while it reads
-  const boxes = await rcStudyBoxes(overlay, { words: true });
+  const boxes = await rcAllBoxes(overlay);
   const found = [];
   const res = [];
-  for (const b of boxes) { if (onAt) { onAt(res.length, boxes.length); if (res.length % 4 === 0) await new Promise((r) => setTimeout(r, 0)); } res.push(await rcCheckAll(b.text, Object.assign(rcCtx(), { scope: b.it && b.it.go && typeof b.it.go === 'object' ? csBoxScope(b.it.go) : null }))); }
-  studyDuplicates(boxes).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
+  for (const b of boxes) { if (onAt) { onAt(res.length, boxes.length); if (res.length % 4 === 0) await new Promise((r) => setTimeout(r, 0)); } res.push(await rcCheckAll(b.text, Object.assign(rcCtx(), { point: !!b.note, scope: b.it && b.it.go && typeof b.it.go === 'object' ? csBoxScope(b.it.go) : null }))); }
+  boxes.forEach((b, i) => { if (b.note) res[i].issues = res[i].issues.filter((x) => x.severity === 'error'); });
+  // v8.66.0: one copy is said once, in the later box, however many boxes have it (five the same were twenty things to look at).
+  const said = new Set();
+  studyDuplicates(boxes.filter((b) => !b.note)).filter((d) => d.j < d.i && !(d.same && said.has(d.i)) && (!d.same || said.add(d.i))).forEach((d) => res[d.i].issues.push({ kind: 'dup', severity: 'error', refIdx: -1, at: d.at, fixes: [], other: d.other, dup: d,
     msg: dupMsg(d) }));
   boxes.forEach((b, i) => { if (res[i].issues.length) found.push(Object.assign({ res: res[i] }, b)); });
   rcLast = { key, errors: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), tips: found.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0), boxes: boxes.length, failed: res.some((x) => x.failed) };
   // v8.45.0: the ✓ on Chapter study's Check button. A check that could not finish is no check.
-  if (!rcLast.failed) checkMark.remember(key, boxes, rcLast.errors + rcLast.tips);
+  // v8.66.0: only mistakes stand in the way of the ✓. The optional tips are his to take or leave ("now I am bombarded with 19 more things to study").
+  if (!rcLast.failed) checkMark.remember(key, boxes, rcLast.errors);
   gdcRefreshSoon(200);
   return found;
 }
@@ -28575,6 +28587,19 @@ function rcSelectInBox(b, iss) {
   }, n ? 300 : 500);
   tryIt(0);
 }
+/** Once the verse's note just opened (and any it leads to) is closed again. */
+function afterNote(fn) {
+  const look = new MutationObserver(() => setTimeout(() => { if (document.querySelector('.vn-panel')) return; look.disconnect(); setTimeout(fn, 250); }, 150));
+  look.observe(document.body, { childList: true });
+}
+/** To the box of something found: the step's own screen when it has one (Verses, Sections, Teaching point), else its card in Chapter study. */
+async function goToBox(overlay, it, back) {
+  const g = it && it.go, bookId = chapterStudy && chapterStudy.bookId, ch = chapterStudy && Number(chapterStudy.chapter);
+  if (g && g.kind === 'note') { await openNote(g.key); afterNote(() => { if (![...document.querySelectorAll('.sp-overlay, .ss-overlay')].some((o) => o.isConnected)) back.back(); }); return; }
+  if (g && (g.kind === 'el' && (g.pis || [])[0] === 0 || g.kind === 'group' && (g.pis || [])[0] === 3)) { await openSections(bookId, ch, g.kind === 'el' ? 'e' + g.ei : 'g' + g.gi, back); return; }
+  if (g === 'teaching') { await openTeachingBoxes(overlay, back); return; }
+  await gdcGo(overlay, Object.assign({}, it, back));
+}
 // v8.37.8: opts.back / opts.backLabel: where you came from (Wrap up), kept through every fix,
 // shown at the top, and offered again once nothing is left to look at.
 async function rcOpenCheck(overlay, opts = {}) {
@@ -28593,9 +28618,9 @@ async function rcOpenCheck(overlay, opts = {}) {
   document.querySelectorAll('.rc-overlay').forEach((o) => { if (o !== same) o.remove(); });
   const ov = same || document.createElement('div');
   if (!same) {
-  ov.className = 'overlay center rc-overlay';
-  ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">📖 Check your writing</h2>' +
-    (opts.back ? '<button type="button" class="win-back rc-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
+  ov.className = 'overlay center rc-overlay' + (opts.steps ? ' has-steps' : '');
+  ov.innerHTML = '<div class="panel gdc-panel rc-panel"><div class="gdc-head"><h2 class="gdc-title">' + (opts.steps ? 'Check, ' + escapeHtml(chapterStudyTitle().trim()) : '📖 Check your writing') + '</h2>' +
+    (opts.steps ? plan.rowHtml(opts.steps, 'check', escapeHtml) : '') + (opts.back ? '<button type="button" class="win-back rc-back">' + escapeHtml(opts.backLabel || '← Back') + '</button>' : '') +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body"><p class="rc-busy">Checking every box of ' + escapeHtml(chapterStudyTitle().trim()) + '…</p></div></div>';
   document.body.appendChild(ov);
   ov.addEventListener('click', (ev) => { if (ev.target === ov) ov.remove(); });
@@ -28604,13 +28629,15 @@ async function rcOpenCheck(overlay, opts = {}) {
   $('.gdc-close', ov).onclick = close;
   const goBack = () => { close(); opts.back(); };
   if (opts.back) $('.rc-back', ov).onclick = goBack;
+  const toStep = (id) => { const [b, c] = [chapterStudy.bookId, Number(chapterStudy.chapter)]; if (id === 'all' || id === 'check') openStudyPlan(b, c); else { close(); planGo(id, b, c); } };
+  $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = () => toStep(b.dataset.sp); });
   const found = await rcCheckStudy(overlay);
   if (!ov.isConnected) return;
   // v8.45.1: nothing written is not "Nothing found": it says so, and where to start.
   if (rcLast && !rcLast.boxes) {
     $('.gdc-body', ov).innerHTML = '<div class="rc-start"><p>There is nothing to check in ' + escapeHtml(chapterStudyTitle().trim()) + ' yet: this chapter is waiting for you.</p><button type="button" class="rc-start-go">✏️ Start writing</button></div>';
     $('.gdc-body', ov).inert = false;
-    $('.rc-start-go', ov).onclick = () => { close(); studyStartWriting(overlay); };
+    $('.rc-start-go', ov).onclick = () => { if (opts.steps) { toStep('verses'); return; } close(); studyStartWriting(overlay); };
     return;
   }
   const errs = found.filter((b) => b.res.issues.some((x) => x.severity === 'error'));
@@ -28638,7 +28665,7 @@ async function rcOpenCheck(overlay, opts = {}) {
   };
   // v8.15.2: the same words in two boxes: which box to change. A fix in your fixes list names it;
   // either way there is a button to the other box.
-  const allBoxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []);
+  const allBoxes = await rcAllBoxes(overlay).catch(() => []);
   let fxList = [];
   try { const fd = studyFixesLoad(studyFixesKeyFor(chapterStudyUserKey())); fxList = (fd && fd.fixes) || []; } catch (_) {}
   const fixFor = (where) => {
@@ -28665,26 +28692,31 @@ async function rcOpenCheck(overlay, opts = {}) {
   for (const b of found) for (const iss of b.res.issues) { const v = proof.versesOf(iss); for (const k of v.named.concat(v.there)) if (!vText.has(k)) vText.set(k, await verseTextAny(k).catch(() => '')); }
   if (!ov.isConnected) return;
   const fixBtn = (bi, ii, fi, f) => '<button type="button" class="rc-fix-here" data-b="' + bi + '" data-i="' + ii + '" data-f="' + fi + '">✓ ' + escapeHtml(f.label === 'Fix' ? 'Fix it here' : f.label) + '</button>';
+  const sides = (b, iss, bi, ii) => { const p = proofOf(iss, bi, ii), w = snippet(b, iss); return '<div class="rc-cols' + (p ? '' : ' rc-one') + '">' + (p ? '<div class="rc-says"><h4>What scripture says</h4>' + p + '</div>' : '') + (w ? '<div class="rc-wrote"><h4>What you wrote</h4>' + w + '</div>' : '') + '</div>'; };
   const proofOf = (iss, bi, ii) => proof.proofHtml(iss, { text: (k) => vText.get(k), ref: phRef, esc: escapeHtml, attr: attrEsc, numberHits: bible.kjvNumberHits, button: (fi) => fixBtn(bi, ii, fi, iss.fixes[fi]) });
   const inProof = (iss, f) => !!f.key && proof.versesOf(iss).there.includes(f.key) && !!vText.get(f.key); // its button is beside its verse
-  const boxHtml = (b, bi) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
-    b.res.issues.map((iss, ii) => snippet(b, iss) + '<p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' +
+  const boxHtml = (b, bi, tip) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
+    b.res.issues.map((iss, ii) => (iss.severity !== 'error') !== !!tip ? '' : '<div class="rc-iss"><p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' + sides(b, iss, bi, ii) +
       // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
-      proofOf(iss, bi, ii) +
       ((iss.fixes || []).some((f) => f.with != null && !inProof(iss, f)) ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null && !inProof(iss, f) ? fixBtn(bi, ii, fi, f) : '').join(' ') + '</p>' : '') +
       ((iss.severity === 'error' || iss.kind === 'marks') && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ ' + (iss.kind === 'marks' ? 'Leave it as it is' : 'It is right') + '</button></p>' : '') +
-      dupHtml(b, iss)).join('') + '</div>';
+      dupHtml(b, iss) + '</div>').join('') + '</div>';
   const all = errs.concat(tips);
   // The small things with one sure fix: a short verse written out, spaces.
   const sureOf = (b) => b.res.issues.filter((x) => x.severity !== 'error' && x.fixes.length && x.fixes[0].with != null && (x.kind === 'short' || (x.kind === 'writing' && !String(x.fixes[0].raw).trim() && !String(x.fixes[0].with).trim()))).map((x) => x.fixes[0]);
   const nSure = all.reduce((n, b) => n + sureOf(b).length, 0);
   const nRefs = rcLast ? rcLast.boxes : 0;
-  $('.gdc-body', ov).innerHTML = '<p class="rc-intro">Your ' + nRefs + ' written box' + (nRefs === 1 ? ' is' : 'es are') + ' read for what a reader would trip on: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. Your key-word notes are read too. <b>✓ Fix it here</b> makes a fix the check is sure of in one tap; <b>Fix it in its box</b> opens the box to change it yourself. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p>' +
-    (rcLast && rcLast.failed ? '<p class="rc-err-t">⚠ Some of your writing could not be read by the check. Close this and tap Check again.</p>' : '') +
-    (errs.length ? '<h3 class="rc-sec">⚠ To look at (' + errs.length + ' box' + (errs.length === 1 ? '' : 'es') + ')</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : rcLast && rcLast.failed ? '' : '<p class="rc-allok">✓ Nothing found: every verse you named says what you wrote beside it, and no sentence, name or word was caught.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
-    (tips.length ? '<details class="rc-tips"><summary>💡 Small things to tidy: quotation marks, points with no scripture quoted, short references, spacing (' + tips.length + ' box' + (tips.length === 1 ? '' : 'es') + ')</summary>' +
+  // v8.66.0: the mistakes first, each with the verse beside what he wrote; then the reading for meaning; the optional things last, folded.
+  const nErr = errs.reduce((n, b) => n + b.res.issues.filter((x) => x.severity === 'error').length, 0), withTips = all.filter((b) => b.res.issues.some((x) => x.severity !== 'error'));
+  const nTip = withTips.reduce((n, b) => n + b.res.issues.filter((x) => x.severity !== 'error').length, 0);
+  $('.gdc-body', ov).innerHTML = (rcLast && rcLast.failed ? '<p class="rc-err-t">⚠ Some of your writing could not be read by the check. Close this and tap Check again.</p>' : '') +
+    (nErr ? '<h3 class="rc-sec">' + (nErr === 1 ? 'One thing' : nErr + ' things') + ' to look at</h3>' + errs.map((b) => boxHtml(b, all.indexOf(b))).join('') : rcLast && rcLast.failed ? '' : '<p class="rc-allok">✓ Nothing to fix. The verses you named and the words you quoted match the KJV.</p>' + (opts.back ? '<p><button type="button" class="win-back rc-back2">' + escapeHtml(opts.backLabel || '← Back') + '</button></p>' : '')) +
+    '<div class="rc-mean-host"></div>' +
+    (nTip ? '<details class="rc-tips"><summary>Optional: ' + nTip + ' small thing' + (nTip === 1 ? '' : 's') + ' you can leave as ' + (nTip === 1 ? 'it is' : 'they are') + '</summary><p class="rc-intro">Quotation marks around the KJV’s words, a point with no scripture quoted, a short reference, spacing. None of them keeps the chapter from being finished.</p>' +
       (nSure > 1 ? '<p class="rc-here"><button type="button" class="rc-all">✓ Fix all ' + nSure + ' in one tap</button> <span class="rc-all-t">Writes out every short verse (v4 → ' + escapeHtml((chapterStudyBook() || {}).name + ' ' + chapterStudy.chapter) + ':4) and takes out extra spaces.</span></p>' : '') +
-      tips.map((b) => boxHtml(b, all.indexOf(b))).join('') + '</details>' : '');
+      withTips.map((b) => boxHtml(b, all.indexOf(b), true)).join('') + '</details>' : '') +
+    '<details class="rc-how"><summary>What this looks at</summary><p class="rc-intro">All ' + nRefs + ' of your notes for this chapter, the key points of the verses and the key words too: a verse that is not there, or does not have the words in “quotes”, the names or the numbers beside it; a sentence that does not end; a name cut off or misspelled; a typing slip; the same words pasted into two boxes. <b>✓ Fix it here</b> makes a fix the check is sure of; <b>Fix it in its box</b> opens the box. A wrong word that is still a real word (things for thinks) is not found: read it through too.</p></details>' +
+    (opts.steps ? '<div class="ss-nav rc-nav"><button type="button" class="ss-prev">‹ Key words</button><p class="tf-status">' + (nErr ? 'You can go on and come back to these.' : 'Then the teaching point.') + '</p><button type="button" class="ss-next">Teaching point ›</button></div>' : '');
   const bodyEl = $('.gdc-body', ov);
   bodyEl.inert = false;
   if (ov._undo) {
@@ -28701,9 +28733,11 @@ async function rcOpenCheck(overlay, opts = {}) {
     };
   }
   // v8.56.0: what no rule can see: the whole chapter read for meaning, in one copy and one paste.
-  const nRead = readLeft(chapterStudyUserKey()), mean = checkMark.meaning(chapterStudyUserKey(), allBoxes, nRead);
-  bodyEl.insertAdjacentHTML('afterbegin', '<div class="rc-meaning"><p>' + (mean.ok ? '<b class="rm-ok">✓ Read for meaning</b>, and nothing has changed since.' : mean.n && mean.n < allBoxes.length ? '<b>' + mean.n + ' box' + (mean.n === 1 ? '' : 'es') + '</b> written or changed since the last reading for meaning.' : nRead ? 'Claude’s corrections are waiting for you.' : 'This check compares words. It cannot tell whether what you wrote is what the chapter says: that has <b>not been read for meaning</b> yet.') + '</p><button type="button" class="rc-read">💬 ' + (nRead ? nRead + ' correction' + (nRead === 1 ? '' : 's') + ' from Claude to decide' : mean.ok ? 'Read it again' : 'Read it all for meaning, with Claude') + '</button></div>');
-  $('.rc-read', ov).onclick = () => { leftAt = placeNow(null); close(); readChapterOpen(overlay, toCheck); };
+  const nRead = readLeft(chapterStudyUserKey()), read = allBoxes.filter((b) => !b.note), mean = checkMark.meaning(chapterStudyUserKey(), read, nRead);
+  const meaning = read.length ? '<div class="rc-meaning"><p>' + (mean.ok ? '<b class="rm-ok">✓ Read for meaning</b>, and nothing has changed since.' : mean.n && mean.n < read.length ? '<b>' + mean.n + ' box' + (mean.n === 1 ? '' : 'es') + '</b> written or changed since the last reading for meaning.' : nRead ? 'Claude’s corrections are waiting for you.' : 'This check compares words. It cannot tell whether what you wrote is what the chapter says: that has <b>not been read for meaning</b> yet.') + '</p><button type="button" class="rc-read">💬 ' + (nRead ? nRead + ' correction' + (nRead === 1 ? '' : 's') + ' from Claude to decide' : mean.ok ? 'Read it again' : 'Read it all for meaning, with Claude') + '</button></div>' : '';
+  $('.rc-mean-host', ov).innerHTML = meaning;
+  if (meaning) $('.rc-read', ov).onclick = () => { leftAt = placeNow(null); close(); readChapterOpen(overlay, toCheck); };
+  if (opts.steps) { $('.rc-nav .ss-prev', ov).onclick = () => toStep('words'); $('.rc-nav .ss-next', ov).onclick = () => toStep('teaching'); }
   if (at) {
     const tipsEl = $('.rc-tips', ov);
     if (tipsEl && at.tips) tipsEl.open = true;
@@ -28743,7 +28777,7 @@ async function rcOpenCheck(overlay, opts = {}) {
       const b = all[Number(btn.dataset.b)];
       leftAt = placeNow(b);
       close();
-      await gdcGo(overlay, Object.assign({}, b.it, toCheck));
+      await goToBox(overlay, b.it, toCheck);
       // v8.15.5: the first thing to look at, selected in the box.
       const iss = b.res.issues.find((x) => x.severity === 'error') || b.res.issues[0];
       rcSelectInBox(b, iss);
@@ -28769,7 +28803,7 @@ async function rcOpenCheck(overlay, opts = {}) {
       if (!b) return;
       leftAt = placeNow(null);
       close();
-      gdcGo(overlay, Object.assign({}, b.it, toCheck));
+      goToBox(overlay, b.it, toCheck);
     };
   });
   try { renderStudySteps(overlay); } catch (_) {}
@@ -29009,7 +29043,7 @@ async function openWrapUp(overlay) {
       b.onclick = () => {
         if (b.dataset.go === 'point') { leaveTo(() => openTeachingPoint(overlay, Object.assign({ focus: 'point' }, back))); return; }
         const bx = boxes[Number(b.dataset.b)];
-        if (bx) leaveTo(() => gdcGo(overlay, Object.assign({}, bx.it, back)));
+        if (bx) leaveTo(() => goToBox(overlay, bx.it, back));
       };
     });
     goBtn.disabled = false;
@@ -32506,6 +32540,14 @@ async function studySetBox(overlay, b, text, quiet) { // quiet: one of many, the
   const book = chapterStudyBook();
   if (!book || !chapterStudy || !b) return false;
   const go = b.it && b.it.go;
+  if (go && go.kind === 'note') {
+    const sh = await storage.findSharedNoteForVerse(go.key);
+    if (sh) { await storage.saveSharedNote(Object.assign(sh, { text })); return true; }
+    const r = await storage.getNoteRecord(go.key);
+    if (!r) return false;
+    await storage.setNote(go.key, text, r.imageIds || [], r.range || '');
+    return true;
+  }
   if (go === 'summary') {
     const i = (b.it.summaryPis || [])[0];
     const prevView = chapterStudy.view;
@@ -32897,7 +32939,7 @@ function renderStudySteps(overlay) {
     const csChk = box.querySelector('#cs-check-btn');
     if (csChk) {
       csChk.onclick = async () => { // nothing written: the button says Start writing, and goes where to start
-        const some = await rcStudyBoxes(overlay, { words: true }).then((b) => b.length, () => 1);
+        const some = await rcAllBoxes(overlay).then((b) => b.length, () => 1);
         if (some) rcOpenCheck(overlay, { back: () => {}, backLabel: '← Back to Chapter study' }); else studyStartWriting(overlay);
       };
       const key = chapterStudyUserKey();
@@ -32907,10 +32949,13 @@ function renderStudySteps(overlay) {
         ['ok', 'half', 'todo', 'start'].forEach((k) => csChk.classList.toggle('chk-' + k, v.is === k));
       };
       if (overlay._chkLook && overlay._chkLook.key === key) show(overlay._chkLook); // no flicker while you type
-      rcStudyBoxes(overlay, { words: true }).then((boxes) => {
+      rcAllBoxes(overlay).then((all) => {
+        const boxes = all.filter((b) => !b.note);
         if (overlay._gdcTok !== tok || !chapterStudy || chapterStudyUserKey() !== key) return;
-        overlay._chkLook = Object.assign({ key }, checkMark.look(key, boxes, readLeft(key)));
+        overlay._chkLook = Object.assign({ key }, checkMark.look(key, all, readLeft(key)));
         show(overlay._chkLook);
+        // v8.66.0: checked under older rules: looked at again by itself, once, so a finished chapter does not ask for a tap at every update
+        if (overlay._chkLook.stale && overlay._chkAuto !== key) { overlay._chkAuto = key; rcCheckStudy(overlay).then(() => gdcRefreshSoon(50)).catch((err) => console.error('Check again:', err)); }
         readPaint(overlay, box, key);
         corrPaint(overlay, box, boxes, key, tok).catch((err) => console.error('Corrections:', err));
       }).catch(() => {});

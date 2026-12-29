@@ -126,7 +126,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(() => { if (!document.querySelector('.wsg-ed-body')) [...document.querySelectorAll('.wsg-word')].pop().querySelector('.wsg-head').click(); });
     await until(() => !!document.querySelector('.wsg-ed-body textarea.ws-ed-why'));
     await why.click(); await why.fill('The adversaries of Judah and Benjamin heard about the building of the temple and they came.');
-    check(await until(() => /to look at|⚠ \d/.test(document.querySelector('.wc-float').textContent)), '6: the button does not count');
+    await p.waitForTimeout(2500); check(await p.evaluate(() => !/to look at|⚠ \d/.test(document.querySelector('.wc-float').textContent)), '6: a point with no scripture quoted is only a tip (v8.66.0): the button must not count it');
     await shot('count');
     await p.locator('.wc-float').click(); await p.waitForTimeout(500); await shot('check');
     await p.evaluate(() => { const li = [...document.querySelectorAll('.wc-pop li')].find((x) => /No scripture/.test(x.textContent)); if (li) li.querySelector('[data-gc="fix"]').click(); });
