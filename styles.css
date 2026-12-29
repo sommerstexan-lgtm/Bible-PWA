@@ -7952,3 +7952,5 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 @media (max-width: 760px) { .cv-panel .ss-body { grid-template-columns: 1fr; } .cv-left { position: static; max-height: none; } }
 .panel .cv-words > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
 .gd-panel .gd-pn button { min-width: 0; overflow-wrap: anywhere; }
+/* v8.69.1: the sidebar ends above the narrator bar: its last rows could not be reached */
+body.narr-on .study-sidebar { bottom: var(--narr-h, 0px); } .sb-searching .sb-steps { display: none; }

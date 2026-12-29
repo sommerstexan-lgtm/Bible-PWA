@@ -27,6 +27,7 @@ import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wk from './word-card.js';
 import * as cv from './chapter-view.js';
+import { pointFor } from './verse-halves.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
@@ -63,7 +64,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.69.0';
+const APP_VERSION = '8.69.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3257,10 +3258,12 @@ function wireSidebarFind() {
     const searching = !!q;
     res.hidden = !searching;
     if (top) top.hidden = searching;
+    document.getElementById('study-sidebar').classList.toggle('sb-searching', searching);
     if (groups) groups.hidden = searching;
     if (!searching) { res.innerHTML = ''; return; }
     const found = sbFindTools(q);
-    const pins = new Set(sbPinned());
+    const pins = new Set(sbPinned()), side = document.getElementById('study-sidebar');
+    if (side) side.scrollTop = 0; // what was found stands right under the box
     res.innerHTML = found.length
       ? found.map((t) => '<div class="sb-result-group">' + escapeHtml(t.group) + '</div>' + sbItemHtml(t, pins.has(t.a))).join('')
       : '<p class="sb-hint">No tool matches “' + escapeHtml(q) + '”. Try another word, e.g. meaning, map, listen, notes.</p>';
@@ -11454,8 +11457,15 @@ function splitByOutlineQuotes(text, elA, elB) {
   // comma rarely ends a section). Still several: not decided here.
   const cands = splitCandidates(t).filter((c) => c.at >= aEnd && c.at <= bPos);
   const strong = cands.filter((c) => c.strong);
-  const c = cands.length === 1 ? cands[0] : strong.length === 1 ? strong[0] : null;
-  if (!c) return null;
+  // v8.69.1: one end of a sentence among them is the break, before a colon or semicolon (Nehemiah 1:11: "… this man. For I was the king's cupbearer").
+  const ends = strong.filter((c) => /[.?!]/.test(t[c.cut]));
+  const c = cands.length === 1 ? cands[0] : strong.length === 1 ? strong[0] : ends.length === 1 ? ends[0] : null;
+  if (!c) {
+    // v8.69.1: the mark right before the second section's quote (three words between at most: ", and confess the sins", Nehemiah 1:6b): used
+    // only when the notes cannot tell either (verseSplitInfo).
+    const near = cands[cands.length - 1];
+    return near && t.slice(near.at, bPos).trim().split(/\s+/).filter(Boolean).length <= 3 ? { near } : null;
+  }
   return { at: c.at, halves: splitPartsAt(t, c), sure: true, how: 'quotes', score: 99 };
 }
 function verseSplitInfo(text, structure, n) {
@@ -11473,11 +11483,13 @@ function verseSplitInfo(text, structure, n) {
   // that quote: what you wrote in your answers cannot move it. Only when the quotes cannot tell is
   // the break found by weighing the words, as before.
   const byQuotes = splitByOutlineQuotes(text, list[0].el, list[1].el);
-  if (byQuotes) return byQuotes;
+  if (byQuotes && byQuotes.sure) return byQuotes;
+  const byNear = byQuotes && byQuotes.near ? { at: byQuotes.near.at, halves: splitPartsAt(text, byQuotes.near), sure: true, how: 'near', score: 1 } : null;
   const A = splitStems(splitHintText(list[0].el) + ' ' + splitNoteHintFor(ck, n, 'a'));
   const B = splitStems(splitHintText(list[1].el) + ' ' + splitNoteHintFor(ck, n, 'b'));
   Array.from(A).forEach((w) => { if (B.has(w)) { A.delete(w); B.delete(w); } });
   const cands = splitCandidates(text);
+  if (byNear && (!cands.length || (!A.size && !B.size))) return byNear;
   if (!cands.length || (!A.size && !B.size)) return { at: 0, halves: null, sure: false, how: 'no-notes' };
   const scored = cands.map((c) => {
     const [one, two] = splitPartsAt(text, c);
@@ -11495,6 +11507,7 @@ function verseSplitInfo(text, structure, n) {
   // Sure only when no other break at least as strong scores as well.
   const rival = scored.some((c) => c !== best && c.score >= best.score && (c.strong || !best.strong));
   const sure = best.score > 0 && !rival;
+  if (!sure && byNear) return byNear;
   return { at: best.at, halves: sure ? splitPartsAt(text, best) : null, sure, how: 'notes', score: best.score };
 }
 // [first, second] or null when the verse has no sure break. See verseSplitInfo.
@@ -15308,7 +15321,7 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
     at = cur ? cur.id : '';
     const el = cur && s.elements[cur.ei], vs = el ? sectionVersesExact(book, chapter, el.range, s) : chapterVerses(book, chapter);
     const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
-    const points = vs.map((v) => ({ key: key + '.' + v.number, ref: name + ':' + v.number, text: notes.get(Number(v.number)) || '' })).filter((p) => p.text.trim());
+    const points = vs.map((v) => ({ key: key + '.' + v.number, ref: name + ':' + v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
     const ref = el ? fullRangeLabel(bookId, chapter, el.range) : name;
     const here = el ? cv.sectionItems({ s, ei: cur.ei, points, ref, pairName: (g) => g.labels.join(' to ') }) : points.map((p) => ({ id: 'n:' + p.key, name: 'Key point', ref: p.ref, text: p.text }));
     const tp = s ? tpData(s) : {}, whole = [];
@@ -15403,7 +15416,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     let left, points = [];
     if (el) {
       const vs = sectionVersesExact(book, chapter, el.range, s), notes = await loadVersePoints(bookId, chapter);
-      points = vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), ref: name + ':' + v.number, text: notes.get(Number(v.number)) || '' })).filter((p) => p.text.trim());
+      points = vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), ref: name + ':' + v.number, text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
       const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
       const parts = Object.keys(s.partAnswers || {}).filter((l) => l.startsWith(el.label + '.') && String((s.partAnswers[l] || [])[0] || '').trim()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((label) => ({ label, text: s.partAnswers[label][0] }));
       left = ss.sideHtml({ points, verses: verses || !points.length, listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: half(v) })), parts }, escapeHtml);

@@ -305,3 +305,7 @@ verses or a dictionary entry back on top. ☆ Keep as a key word keeps it once a
 The sidebar's and the top row's Chapter study open `openChapterView`: a section beside everything he wrote about it. It only reads: Edit opens the box's own screen with `back` to the same section, never a box in the
 view. Nothing empty is shown and nothing is asked for. A new kind of box he can write in must be added to `sectionItems` (or `whole` in app.js), or it is lost to sight. The older screen with all the boxes
 (`openAllBoxes`, still where every box lives) opens from "All the boxes"; the checks written for it set `kjv-cs-face` to `full`. Guarded by checks/chapter-view-browser.js.
+
+## Half a verse (verse-halves.js)
+A split verse has one key point, kept with the whole verse. Sections and Chapter study show each sentence of it only with the half it speaks of (`pointFor`), or in both when the words cannot tell: the owner stopped
+studying when B′ (11a) showed his key point about 11b. Any new screen that shows key points by section must use it. Guarded by checks/verse-halves-browser.js, with the sidebar's end above the narrator bar.

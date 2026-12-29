@@ -1,3 +1,8 @@
+## New in 8.69.1
+
+- A verse split between two sections (Nehemiah 1:11a in B′, 11b in A′): each section shows only what you wrote about its own half.
+- The sidebar scrolls to its end while the narrator bar is open, and what you look for in "Find a tool" stands right under the box.
+
 ## New in 8.69.0
 
 - **Chapter study** is now for reading over: a section of scripture on the left, everything you wrote about it on the right, each with **Edit**
