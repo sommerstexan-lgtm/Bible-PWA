@@ -62,7 +62,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.67.0';
+const APP_VERSION = '8.68.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22804,7 +22804,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     // corner, not above it over the heading; v8.24.2: there it is only a small ✓, so it covers little.
     const mini = !under && !over;
     btn.classList.toggle('wc-mini', mini);
-    const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : '✓ Check writing';
+    const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : window.innerWidth < 600 ? '✓ Check' : '✓ Check writing'; // a phone: room for 💬 Claude and 🔎 beside it
     btn.classList.toggle('wc-some', count > 0);
     if (btn.textContent !== label) btn.textContent = label;
     const bw2 = btn.offsetWidth || (mini ? 32 : bw), bh2 = mini ? (btn.offsetHeight || 30) : bh;
@@ -27292,21 +27292,12 @@ async function stwList(ctx) {
   // 1. Word notes.
   m.groups.forEach((g) => g.items.forEach((it) => {
     if (wsCounted(it.e)) return;
+    const lines = Object.entries(it.e.whyBy || {}).filter(([, t]) => full(t)).map(([l, t]) => ({ l, t: full(t) }));
+    if (full(it.e.why)) lines.push({ l: (it.e.scope && it.e.scope.type === 'pair') ? 'Together' : lines.length ? 'Why it matters' : '', t: full(it.e.why) });
+    if (!lines.length) return; // v8.68.0: a word kept with nothing written is finished as it is: never a thing to do
     total++;
-    if (!it.needs.length) {
-      done++;
-      const lines = Object.entries(it.e.whyBy || {}).filter(([, t]) => full(t)).map(([l, t]) => ({ l, t: full(t) }));
-      if (full(it.e.why)) lines.push({ l: (it.e.scope && it.e.scope.type === 'pair') ? 'Together' : lines.length ? 'Why it matters' : '', t: full(it.e.why) });
-      written.push({ kind: 'word', it, id: it.e.id, rank: revRank(g.unit), step: 2, place: placeOf(g.unit), title: 'Word: “' + it.e.text + '”', lines });
-      return;
-    }
-    const t = tierOf(g.unit);
-    const per = (it.w && it.w.per) || [];
-    const secs = per.filter((x) => x.hits && x.hits.length).length;
-    const hits = per.reduce((a, x) => a + ((x.hits && x.hits.length) || 0), 0);
-    const unsorted = !wsRanked(it.e);
-    rows.push({ kind: 'word', it, id: it.e.id, tier: unsorted ? 'unsorted' : t.tier, rank: (unsorted ? 100 : 0) + t.rank, step: STW_STEP.word, secs, hits,
-      title: it.e.text, place: placeOf(g.unit), need: stwNeedText(it) + (secs ? ' · in ' + secs + (secs === 1 ? ' section' : ' sections') : '') + (hits > 1 ? ', ' + hits + '×' : '') });
+    done++;
+    written.push({ kind: 'word', it, id: it.e.id, rank: revRank(g.unit), step: 2, place: placeOf(g.unit), title: 'Word: “' + it.e.text + '”', lines });
   }));
   // v8.65.0: key words are never on this list: none is fine (the owner: "a rabbit hole in word study with no end").
   // 3. Each section's Main point and each pair's In one sentence.
@@ -28926,6 +28917,7 @@ async function openWholeDocument(overlay) {
     back: () => { if (here()) openWrapUp(overlay); }
   });
 }
+/** Step 8 (v8.68.0): what is not done, the title, and Save and finish. Then: finished, what he learned, nothing left. */
 async function openWrapUp(overlay) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
@@ -28940,14 +28932,15 @@ async function openWrapUp(overlay) {
   const name = book.name + ' ' + chapter;
   const next = (book.chapters || []).some((c) => Number(c.number) === Number(chapter) + 1) ? Number(chapter) + 1 : 0;
   const ov = document.createElement('div');
-  ov.className = 'overlay center wrap-overlay';
-  ov.innerHTML = '<div class="panel gdc-panel wrap-panel"><div class="gdc-head"><h2 class="gdc-title">✅ Wrap up ' + escapeHtml(name) + '</h2>' +
+  ov.className = 'overlay center wrap-overlay has-steps';
+  ov.innerHTML = '<div class="panel gdc-panel wrap-panel"><div class="gdc-head"><h2 class="gdc-title">Wrap up, ' + escapeHtml(name) + '</h2>' + plan.rowHtml(plan.stand(await planNumbers(book.id, chapter)), 'wrap', escapeHtml) +
     '<button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body wrap-body"></div>' +
     '<div class="wrap-foot"><div class="wrap-status" role="status" aria-live="polite"></div><button type="button" class="wrap-cancel">Not yet</button><button type="button" class="wrap-go" disabled>✅ Save and finish</button></div></div>';
   document.body.appendChild(ov);
   const close = () => ov.remove();
   $('.gdc-close', ov).onclick = close;
   $('.wrap-cancel', ov).onclick = close;
+  $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = () => { if (['all', 'wrap'].includes(b.dataset.sp)) openStudyPlan(book.id, chapter); else { close(); planGo(b.dataset.sp, book.id, chapter); } }; });
   ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
   const body = $('.wrap-body', ov);
   // v8.60.0: what it is doing and how far it is, beside the button that waits for it; then whether it can be saved.
@@ -28971,19 +28964,21 @@ async function openWrapUp(overlay) {
   const wBoxes = await rcStudyBoxes(overlay, { words: true }).catch(() => []), mean = checkMark.meaning(chapterStudyUserKey(), wBoxes, readLeft(chapterStudyUserKey()));
   if (!ov.isConnected) return;
   const row = (ok, opt, label, sub, btn) => '<li class="wrap-ck ' + (ok ? 'is-ok' : opt ? 'is-opt' : 'is-todo') + '"><span class="wrap-ck-i">' + (ok ? '✓' : opt ? '○' : '!') + '</span><span class="wrap-ck-t"><b>' + label + '</b>' + (sub ? '<span class="wrap-ck-s">' + sub + '</span>' : '') + '</span>' + (btn || '') + '</li>';
-  let html = '<h3 class="wrap-h"><span class="tp-n">1</span> Ready?</h3><ul class="wrap-cks">' +
-    row(!left, false, left ? left + ' still to write' : 'Everything written', list ? list.done + ' of ' + list.total + ' written' : '', left ? '<button type="button" class="wrap-ck-go" data-go="stw">Still to write ›</button>' : '') +
-    row(!errs, false, errs ? errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing' : 'Writing checked', errs ? 'a verse, a name, an unfinished sentence or a typing slip' : 'spelling, names, verses and quotations: nothing found', errs ? '<button type="button" class="wrap-ck-go" data-go="check">Check them ›</button>' : '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="check">Look again</button>') +
-    (wBoxes.length ? row(mean.ok, true, mean.ok ? 'Read for meaning' : 'Not read for meaning here' + (mean.n && mean.n < wBoxes.length ? ' since you changed it' : ' yet') + ' (optional)', mean.ok ? 'and nothing has changed since' : 'whether what you wrote is what the chapter says: no check in the app can tell', '<button type="button" class="wrap-ck-go' + (mean.ok ? ' wrap-ck-soft' : '') + '" data-go="mean">' + (mean.ok ? 'Look again' : 'Read it ›') + '</button>') : '') +
-    (point ? row(true, true, '📌 The chapter’s point', escapeHtml(point.length > 160 ? point.slice(0, 158) + '…' : point), '<button type="button" class="wrap-ck-go wrap-ck-soft" data-go="point">Edit</button>') : '') +
-    '</ul>';
+  // v8.68.0: only what is not done is listed. What is done is one line.
+  const lesson = tf.splitTeaching(tpData(studyEnsureDraft(overlay) || s).text).learn.trim() || point;
+  let html = (left || errs ? '<ul class="wrap-cks">' +
+    (left ? row(false, false, left + ' still to write', 'the sections, what ties each pair, and the teaching point', '<button type="button" class="wrap-ck-go" data-go="stw">Still to write ›</button>') : '') +
+    (errs ? row(false, false, errs + ' thing' + (errs === 1 ? '' : 's') + ' to look at in your writing', 'each with its verse beside it', '<button type="button" class="wrap-ck-go" data-go="check">Check ' + (errs === 1 ? 'it' : 'them') + ' ›</button>') : '') + '</ul>' : '') +
+    (left && errs ? '' : '<p class="wrap-allok">' + [left ? '' : '✓ Everything is written', errs ? '' : '✓ Verses, quotations and spelling checked', wBoxes.length && mean.ok ? '✓ Read for meaning' : ''].filter(Boolean).map((x) => '<span>' + x + '</span>').join('') + '</p>') +
+    (wBoxes.length && !mean.ok ? '<p class="wrap-mean">The app cannot tell whether what you wrote is what the chapter says. <button type="button" class="wrap-ck-go" data-go="mean">💬 Read it for meaning, with Claude</button></p>' : '') +
+    (lesson ? '<div class="wrap-lesson"><h3>What you learned</h3><p>' + escapeHtml(lesson) + '</p></div>' : '');
   const existing = await wrapExistingNote(book, chapter);
   if (!ov.isConnected) return;
   const own = !!(existing && existing.wholeDoc), draft = wd.readDraft(book.id + '.' + chapter);
-  html = '<div class="wd-strip"><span>' + (own ? '📄 <b>Your whole document is the note.</b> Save and finish keeps it as you saved it.' : '📄 <b>Paste or edit the whole document</b> on one page.') +
+  const strip = '<div class="wd-strip"><span>' + (own ? '📄 <b>Your whole document is the note.</b> Save and finish keeps it as you saved it.' : '📄 <b>Paste or edit the whole document</b> on one page.') +
     (draft ? ' <b class="wd-strip-draft">You have changes there that are not saved yet.</b>' : '') + '</span><button type="button" class="wd-open">Open the whole document ›</button>' +
-    (own ? '<button type="button" class="wd-unown">Use my boxes instead</button>' : '') + '</div>' + html;
-  body.innerHTML = html + '<div class="wrap-rest"></div>';
+    (own ? '<button type="button" class="wd-unown">Use my boxes instead</button>' : '') + '</div>';
+  body.innerHTML = html + '<div class="wrap-rest"></div>' + strip;
   $('.wd-open', body).onclick = () => leaveTo(() => openWholeDocument(overlay));
   if (own) $('.wd-unown', body).onclick = async () => {
     if (!confirm('Make the note from your Chapter study boxes again?\n\nYour document is kept under 🕘 Versions, on the whole document page.')) return;
@@ -29030,19 +29025,17 @@ async function openWrapUp(overlay) {
       return '<p class="wrap-np">' + escapeHtml(t) + editFor(t) + '</p>';
     }).join('');
     const sub0 = wrapTitleDraft.has(name) ? wrapTitleDraft.get(name) : existing ? wrapSubtitleOf(existing.title, book, chapter) : '';
-    rest.innerHTML = '<h3 class="wrap-h"><span class="tp-n">2</span> Its title</h3>' +
-      '<p class="tp-note">A few words after the chapter, so it stands out in your General Notes list.</p>' +
-      '<div class="wrap-title-row"><span class="wrap-title-ref">' + escapeHtml(name) + ' —</span><input type="text" class="wrap-title" maxlength="80" placeholder="e.g. The work ceased" value="' + attrEsc(sub0) + '"></div>' +
+    rest.innerHTML = '<h3 class="wrap-h">A title, a few words</h3>' +
+      '<div class="wrap-title-row"><span class="wrap-title-ref">' + escapeHtml(name) + ' —</span><input type="text" class="wrap-title" aria-label="Title" maxlength="80" placeholder="e.g. The work ceased" value="' + attrEsc(sub0) + '"></div>' +
       '<p class="wrap-title-show"></p>' +
-      '<h3 class="wrap-h"><span class="tp-n">3</span> Read it over</h3>' +
-      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing && !own ? ' (your own writing already in that note stays above it)' : '') + '. Read it as a reader would. ' + (own ? 'To change it, <b>Open the whole document</b> above.' : '<b>✏️ Edit</b> opens that box; <b>← Back to Wrap up</b> brings you here.') + '</p>' +
-      '<div class="wrap-note-prev">' + paras + '</div>';
+      '<details class="wrap-read"><summary>Read it over before you save it</summary>' +
+      '<p class="tp-note">This is your General Note for ' + escapeHtml(name) + ' as it will be saved' + (existing && !own ? ' (your own writing already in that note stays above it)' : '') + '. ' + (own ? 'To change it, <b>Open the whole document</b> below.' : '<b>✏️ Edit</b> opens that box; the way back brings you here.') + '</p>' +
+      '<div class="wrap-note-prev">' + paras + '</div></details>';
     const ti = $('.wrap-title', rest), show = $('.wrap-title-show', rest);
     const upd = () => {
       const t = wrapTitleFor(book, chapter, ti.value);
       const ok = wrapTitleOk(t, book, chapter);
-      show.innerHTML = ok ? 'In the list: <span class="wrap-title-ex"><b>' + escapeHtml(name) + '</b>' + (ti.value.trim() ? ' — ' + escapeHtml(ti.value.trim()) : '') + '</span>'
-        : '<span class="wrap-title-bad">⚠ Leave verse numbers (like 4:24) out of the title: the note would no longer be taken for the whole chapter.</span>';
+      show.innerHTML = ok ? '' : '<span class="wrap-title-bad">⚠ Leave verse numbers (like 4:24) out of the title: the note would no longer be taken for the whole chapter.</span>';
       $('.wrap-go', ov).disabled = !ok;
     };
     ti.addEventListener('input', () => { wrapTitleDraft.set(name, ti.value); upd(); });
@@ -29058,7 +29051,7 @@ async function openWrapUp(overlay) {
     goBtn.textContent = '✅ Save and finish';
     upd();
     const open = [left ? left + ' still to write' : '', errs ? errs + ' to look at' : ''].filter(Boolean).join(', ');
-    say(open ? '<b>' + open + '.</b> You can still save now, and add it later.' : '<b class="wrap-ready">✓ Finished. Ready to save.</b>');
+    say(open ? '<b>' + open + '.</b> You can still save now, and add it later.' : '<b class="wrap-ready">✓ Ready to save.</b>');
   };
   showRest(); // v8.60.0: always, so nothing has to be found by scrolling before it can be saved
   // 4. Save and finish.
@@ -29079,20 +29072,29 @@ async function openWrapUp(overlay) {
       await saveStudySteps(overlay);
       renderStudySteps(overlay);
       const bk = await bkAutoMaybe('wrap');
-      body.innerHTML = '<p class="wrap-done">✅ ' + escapeHtml(name) + ' is finished.</p>' +
-        (bk && bk.ok ? '<p class="tp-note">💾 Backed up to “' + escapeHtml(bk.folder) + '”.</p>' : '<p class="tp-note">💾 ' + (bkDaysSince() < 1 ? 'Backed up today.' : 'Not backed up today.') + ' <button type="button" class="wrap-bk">Backups…</button></p>') +
-        '<p class="wrap-intro">Saved to your General Note <b>“' + escapeHtml(note.title) + '”</b>' + (point ? ', with the point at the top and in Chapter points.' : '.') + ' You can wrap up again any time to bring the note up to date.</p>';
-      $('.wrap-foot', ov).innerHTML = '<button type="button" class="wrap-note">Open the note</button>' +
+      const rowEl = $('.sp-row', ov); if (rowEl) rowEl.remove();
+      $('.gdc-title', ov).textContent = name;
+      body.scrollTop = 0;
+      body.innerHTML = '<div class="wf"><p class="wrap-done">' + escapeHtml(name) + ' is finished.</p>' +
+        (lesson ? '<h3>What you learned</h3><p class="wf-lesson">' + escapeHtml(lesson) + '</p>' : '') +
+        '<p class="wf-ok">✓ Saved to General Notes' + (left ? '. ' + left + ' left to write, whenever you want.' : errs ? '. ' + errs + ' to look at, whenever you want.' : '. Nothing is left to do.') + '</p>' +
+        (bk && bk.ok ? '<p class="tp-note">Backed up to “' + escapeHtml(bk.folder) + '”.</p>' : '<p class="tp-note">' + (bkDaysSince() < 1 ? 'Backed up today.' : 'Not backed up today.') + ' <button type="button" class="wrap-bk">Backups…</button></p>') + '</div>';
+      $('.wrap-foot', ov).innerHTML = '<button type="button" class="wrap-note">Read it as one page</button><button type="button" class="wrap-print">Print</button>' +
+        (navigator.share ? '<button type="button" class="wrap-share">Share</button>' : '') +
         (next ? '<button type="button" class="wrap-next">Start ' + escapeHtml(book.name + ' ' + next) + ' ›</button>' : '') + '<button type="button" class="wrap-cancel">Close</button>';
       $('.wrap-cancel', ov).onclick = close;
       $('.wrap-note', ov).onclick = () => { close(); openGeneralNoteEditor(note); };
+      $('.wrap-print', ov).onclick = async () => printStudyPage(await pageGeneralNote({ title: note.title, text: note.text || '', imageIds: note.imageIds || [] }));
+      const sh = $('.wrap-share', ov);
+      if (sh) sh.onclick = async () => { try { await navigator.share({ title: note.title, text: note.title + '\n\n' + wd.showMap(note.text || '', note.wrapMapId) }); } catch (e) { if (e && e.name !== 'AbortError') showAppStatus('Could not share it. Read it as one page, then Copy.', 'fail'); } };
       const wb = $('.wrap-bk', ov); if (wb) wb.onclick = () => openBackups();
       const nx = $('.wrap-next', ov);
-      if (nx) nx.onclick = async () => {
+      if (nx) nx.onclick = async () => { // v8.68.0: to the steps of the next chapter, not to a screen of boxes
         close();
         const cs = chapterStudyOverlayEl();
         if (cs) await leaveChapterStudy(cs);
-        await openChapterStudyFromVerse(book.id + '.' + next + '.1', 'structure');
+        renderChapter(book.id, next);
+        await openStudyPlan(book.id, next);
       };
     } catch (err) {
       console.warn(err);

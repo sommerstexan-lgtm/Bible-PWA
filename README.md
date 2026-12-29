@@ -1,3 +1,9 @@
+## New in 8.68.0
+
+- **Wrap up** lists only what is not done, shows what you learned, and folds the note away under "Read it over". Saved, it says the chapter is
+  finished, with buttons to read it as one page, print it, share it, or start the next chapter at its steps.
+- **Still to write** no longer lists key words. A word you kept with nothing written is fine as it is.
+
 ## New in 8.67.0
 
 - **Tap a word** while you study: what it means here comes first, then its Hebrew or Greek and its basic meaning, and the words beside it.

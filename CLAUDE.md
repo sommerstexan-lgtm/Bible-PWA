@@ -211,7 +211,8 @@ went over three restored lines. Guarded by checks/restore-browser.js.
 
 ## Wrap up
 It shows its progress beside the button (`say`), never blocks saving once the check is done, and never asks for what a chapter can be finished without
-(more key words, the optional point). Guarded by checks/wrap-browser.js.
+(more key words, the optional point). v8.68.0: it lists only what is not done (done is one line), the note is folded, and the last screen says finished, with his lesson and nothing to do but
+go on: never add a list there. Still to write never lists a key word. Guarded by checks/wrap-browser.js.
 
 ## The guide
 

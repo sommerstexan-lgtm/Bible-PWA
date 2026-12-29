@@ -285,9 +285,9 @@ export const PAGES = [
   { id: 'wrap-up', group: 'study', icon: '🏁', title: 'Wrap up: finish a chapter', one: 'Turn all you wrote into one finished note', k: 'wrap up finish save general note whole document complete', act: 'chapter-study', name: 'Chapter study',
     what: 'Wrap up gathers your boxes into one document, ready to keep, print or share.', where: '**✅ Wrap up**, at the end of the row in Chapter study.',
     steps: [
-      { t: '**Ready?** lists what is not done, with a button for each: **Still to write (1)**, the writing check **(2)**. You can go on without them.', img: 'wrap' },
-      { t: 'Give it a title. Below it you can read the note over, just as it will be saved. **✏️ Edit** beside a part takes you to its box and back.' },
-      { t: 'The line at the bottom says when the check is done. Tap **✅ Save and finish (3)**. It is now in [[general-notes]].' }
+      { t: 'At the top is what is not done, if anything, with a button to go there. You can go on without it.', img: 'wrap' },
+      { t: 'Give it a title of a few words. **Read it over before you save it** shows the note just as it will be saved. **✏️ Edit** beside a part takes you to its box and back.' },
+      { t: 'The line at the bottom says when the check is done. Tap **✅ Save and finish**. It is now in [[general-notes]]. From there you can read it as one page, print it, or start the next chapter.' }
     ], tips: ['**Open the whole document** gives you the note on one page, to edit as a whole. Older versions are kept there.', 'You can come back later, add more, and wrap up again.'], see: ['general-notes', 'print', 'backups'] },
 
   { id: 'commentary', group: 'study', icon: '📰', title: 'Read your study as one page', one: 'All you wrote about the chapter, in order, to read or hear', k: 'commentary my own read answers page listen print story', act: 'commentary', name: 'my Commentary',

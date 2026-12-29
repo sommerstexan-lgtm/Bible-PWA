@@ -42,7 +42,8 @@ if (!stw) bad.push('Rule 3: Still to write is gone (stwList).');
 else {
   if (!/u\.center\) return \{ tier: 'center', rank: 0 \}/.test(stw) || !/tier: 'chapter', rank: 1/.test(stw) || !/k === 0 \? 'frame' : 'pair', rank: 2 \+/.test(stw))
     bad.push('Rule 3: Still to write must rank the center first, then the whole chapter, the outer frame and the pairs inward.');
-  if (!/unsorted \? 100 : 0/.test(stw)) bad.push('Rule 3: words not yet sorted Key or Just counted go after the pairs.');
+  // v8.68.0: a word kept with nothing written is finished as it is (☆ Keep as a key word asks for nothing).
+  if (/rows\.push\(\{ kind: 'word'/.test(stw)) bad.push('Rule 3: Still to write must not list a key word: none is ever a thing to do.');
   if (!/kind: 'tp', id: 'tp', tier: 'tp', rank: 1000/.test(stw)) bad.push('Rule 3: the teaching point is listed, last.');
   if (!/STW_STEP\.main/.test(stw) || !/STW_STEP\.sentence/.test(stw)) bad.push('Rule 3: Still to write must list Main points and In one sentence, not only word notes.');
   // v8.65.0: the other way round since Dec 29, 2026: the owner decided that no key word is ever asked for (none is fine).

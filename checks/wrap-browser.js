@@ -103,6 +103,18 @@ const server = http.createServer((req, res) => {
     const left = await p.evaluate(() => { const b = document.querySelector('.wrap-ck-go[data-go="stw"]'); if (b) b.click(); return !!b; }); await p.waitForTimeout(1500);
     const list = left ? await p.evaluate(() => document.querySelector('.overlay:last-of-type').innerText) : '';
     check(!/none kept yet/.test(list), '3: it asks for more key words though a word is studied');
+    // 4 (v8.68.0): a word kept with nothing written is never a thing to do; done says so in one line; saved, it says finished, what he learned, and leads to the steps of the next chapter
+    await p.evaluate(async () => { const st = await import('/storage.js'); const r = await st.getLiteraryStructureUser('ezr.4'); (r.structure.groups || []).forEach((g) => { g.answers = g.answers || []; while (g.answers.length < 4) g.answers.push(''); g.answers[3] = 'Both speak of the work "ceased" (Ezra 4:24).'; }); r.structure.teaching = { text: 'God keeps his word when men stop his work.\n\nWhat scripture says: The work "ceased" (Ezra 4:24).' }; await st.saveLiteraryStructure('ezr.4', r.outlineText, r.structure);
+      await st.setKeyWords('ezr.4', (await st.getKeyWords('ezr.4')).slice(0, 1).map((k) => Object.assign({}, k, { rank: 'key', why: '', whyBy: {} }))); });
+    const opened = async () => { await until(() => { const b = document.querySelector('.wrap-go'); return !!b && !b.disabled; }, 60000); };
+    await start(); await study(); await p.evaluate(() => document.querySelector('.gdc-bar-wrap').click()); await opened(); await shot('wrap-ready');
+    const r4 = await p.evaluate(() => { const o = document.querySelector('.wrap-overlay'); return { stw: !!o.querySelector('[data-go="stw"]'), t: o.innerText, steps: o.querySelectorAll('.sp-row [data-sp]').length, fold: !o.querySelector('.wrap-read').open }; });
+    check(!r4.stw && /Everything is written/.test(r4.t) && /God keeps his word/.test(r4.t) && r4.steps > 7 && r4.fold, '4: everything written, and Wrap up does not say so simply: ' + r4.t.slice(0, 500));
+    await p.evaluate(() => document.querySelector('.wrap-title').focus()); await p.keyboard.type('The work ceased'); await p.click('.wrap-go'); check(await until(() => !!document.querySelector('.wrap-done'), 30000), '4: it does not finish'); await shot('wrap-done');
+    const d4 = await p.evaluate(async () => { const o = document.querySelector('.wrap-overlay'), st = await import('/storage.js'); return { t: o.innerText, b: [...o.querySelectorAll('.wrap-foot button')].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom <= innerHeight && r.width; }).map((x) => x.textContent), n: (await st.getAllGeneralNotes()).filter((n) => /^Ezra 4/.test(n.title)).map((n) => n.title + '|' + /God keeps his word/.test(n.text)) }; });
+    check(/Ezra 4 is finished\./.test(d4.t) && /God keeps his word/.test(d4.t) && /Saved to General Notes/.test(d4.t) && /Read it as one page/.test(d4.b[0]) && d4.b.some((x) => /Print/.test(x)) && d4.b.some((x) => /Start Ezra 5/.test(x)), '4: the last screen: ' + JSON.stringify(d4));
+    check(d4.n.length === 1 && /The work ceased\|true/.test(d4.n[0]), '4: the note saved: ' + d4.n.join());
+    await p.click('.wrap-next'); check(await until(() => /Ezra 5, step by step/.test((document.querySelector('.sp-panel') || {}).innerText || ''), 10000), '4: Start Ezra 5 does not lead to its steps'); await shot('wrap-next');
     check(!errs.length, 'page errors: ' + errs[0]);
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Wrap up and restore:'); [...new Set(bad)].forEach((b) => console.log('  ' + b)); process.exit(1); }

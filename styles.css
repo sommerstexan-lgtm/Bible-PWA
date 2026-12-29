@@ -7929,3 +7929,13 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 @media (max-width: 700px) { .wk { grid-template-columns: 1fr; } .wk-cell:nth-child(n+5) { display: none; } }
 .wk-panel { padding: 0.9rem 1.3rem; } .overlay:has(> .wk-panel) { padding: 0.4rem; } .wk p.wk-also { font-size: 1rem; } .wk-cell { font-size: 0.9rem; } .wk-cell span { font-size: 1.05rem; }
 .wk-card .gl-heb-bar button { min-height: 48px; margin: 0; } .wk-card .gl-heb-back { margin-left: auto; }
+
+/* v8.68.0: Wrap up: what is not done, the title, finished */
+.has-steps .panel.wrap-panel { max-width: 1240px; } .has-steps .wrap-panel > .gdc-body { padding-left: 1.4rem; padding-right: 1.4rem; } .has-steps .gdc-head .gdc-close { margin-left: auto; } .wrap-allok { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4rem; margin: 0.6rem 0; color: #7fd18b; font-weight: 600; font-size: 1.1rem; }
+.wrap-mean { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin: 0.6rem 0; color: var(--text-dim); } .panel .wrap-body button.wrap-ck-go { min-height: 44px; }
+.wrap-lesson { margin: 0.8rem 0; padding: 0.7rem 1rem; border-radius: 8px; background: rgba(127,127,127,0.14); } .panel .wrap-lesson h3, .panel .wf h3 { margin: 0 0 0.3rem; border: 0; padding: 0; font-size: 1rem; color: #9ad7f5; } .wrap-lesson p { margin: 0; line-height: 1.5; white-space: pre-wrap; }
+.panel .wrap-read > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
+.wrap-body .wd-strip { border-color: var(--border); } .panel .wrap-body .wd-strip button { min-height: 44px; background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 600; }
+.wf { padding: 1.2rem 0.4rem; } .wf .wrap-done { font-size: 2rem; margin: 0 0 1.2rem; line-height: 1.2; } .wf .wf-lesson { font-size: 1.3rem; line-height: 1.5; margin: 0 0 1.2rem; white-space: pre-wrap; } .wf-ok { font-weight: 600; }
+.panel .wrap-foot button { min-height: 48px; } .panel .wrap-foot .wrap-next { background: #f4c430; color: #111; } .panel .wf .wrap-bk { background: none; border: 0; min-height: 44px; }
+.has-steps .rc-panel > .gdc-body { padding-left: 1.4rem; padding-right: 1.4rem; }
