@@ -295,3 +295,7 @@ one change after another on the list as it is then; words from before stay as th
 `rcAllBoxes` = `rcStudyBoxes` + the key points of the verses (`note: true`, `go: { kind: 'note' }`): checked for mistakes only, never sent apart for meaning, never compared for copies. Only mistakes
 (severity error) are counted on the button and stand in the way of the ✓: tips are optional, folded, last. Each mistake shows "What scripture says" beside "What you wrote". `goToBox` opens the new
 step's screen for a box when it has one, with the way back. It must go on saying that it cannot tell the meaning. Guarded by checks/check-mark-browser.js (2, 2b, 7, 9, 10).
+
+## A word tapped while you study (word-card.js)
+What it means here first, then the Hebrew or Greek, the buttons, the words beside it: all but the last in sight without scrolling on his Chromebook. Everything else (`.wk-more`) stays folded: never put a list of
+verses or a dictionary entry back on top. ☆ Keep as a key word keeps it once and asks for nothing (`kwKeepIn`, shared with the Key words step). Guarded by checks/word-card-browser.js.

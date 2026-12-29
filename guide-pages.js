@@ -141,7 +141,7 @@ export const PAGES = [
       { t: 'Further down, the card lists other verses with the same Hebrew or Greek word, even where the English word is different.' },
       { t: 'Know a better way to put it? Tap **Add my meaning (2)**. It is shown from then on.' }
     ],
-    tips: ['In the verses above a box you are writing in, the card also has **Easton’s Bible Dictionary**: who a person was, what a thing was. **✍️** puts it in your note.', 'To select words instead of opening the card, press and drag across them.'], see: ['dictionary', 'interlinear', 'word-list'] },
+    tips: ['While you study, the card is shorter: what the word means in that verse, its Hebrew or Greek, and the words beside it. **✍️ Put it in** adds it to your note, and **☆ Keep as a key word** keeps it for later. **More about this word** has the rest: Easton’s Bible Dictionary (who a person was, what a thing was), the full entries and the other verses.', 'To select words instead of opening the card, press and drag across them.'], see: ['dictionary', 'interlinear', 'word-list'] },
 
   { id: 'dictionary', group: 'words', icon: '📚', title: 'Dictionary (Hebrew and Greek)', one: 'Look up an English word and see every word behind it', k: 'strongs strong bdb brown driver briggs thayer lexicon original language definition number', act: 'dict', name: 'the Dictionary',
     what: 'One English word in the King James Bible can stand for several Hebrew or Greek words. The dictionary shows them all, and how often each is used.', when: 'when you want more than the short meaning on the word card.', where: 'Sidebar → **Words** → **Dictionary**.',

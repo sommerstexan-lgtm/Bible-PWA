@@ -25,6 +25,7 @@ import * as rc from './ref-check.js';
 import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
+import * as wk from './word-card.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
@@ -61,7 +62,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.66.0';
+const APP_VERSION = '8.67.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15373,6 +15374,19 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
   return ov;
 }
 const kwMine = (k) => !!k && k.kind === 'ws' && k.rank !== 'count'; // a word only counted is not a key word
+// A word kept in a chapter's list l: { id, list (null: nothing to save) }. One word, one entry: kept already, it is that one; only counted before, it becomes a key word.
+function kwKeepIn(l, m, text) {
+  const same = l.find((x) => wsSameMatch(x, m) && kwMine(x)) || l.find((x) => wsSameMatch(x, m));
+  if (same) { if (kwMine(same)) return { id: same.id, list: null }; same.rank = 'key'; delete same.rankAuto; return { id: same.id, list: l }; }
+  const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: { type: 'chapter' }, tag: '', why: '', rank: 'key', createdAt: new Date().toISOString() }, m);
+  return { id: e.id, list: l.concat(e) };
+}
+/** From a word's card: kept with the Key words of its chapter, with nothing to write now. */
+async function kwKeepWord(bookId, chapter, text) {
+  const key = bookId + '.' + chapter, l = (await storage.getKeyWords(key)).filter((k) => k && k.kind === 'ws');
+  const r = kwKeepIn(l, Object.assign({ ck: key }, wsMatchOf(text)), text);
+  if (r.list) await wsSave(bookId, chapter, r.list);
+}
 /** The Key words step (key-words-view.js): the few that return in what he wrote. It keeps them where Word study does. */
 async function openKeyWords(bookId, chapter, wordId) {
   const book = books.find((b) => b.id === bookId), key = bookId + '.' + chapter;
@@ -15399,13 +15413,7 @@ async function openKeyWords(bookId, chapter, wordId) {
     const m = Object.assign({ ck: key }, wsMatchOf(text));
     if (!hits(m).length) { showAppStatus('“' + text + '” is not in ' + name + '. Type it as the verse has it.', 'todo'); return; }
     // One word, one entry: kept already, it is opened; only counted before, it becomes a key word.
-    await change((l) => {
-      const same = l.find((x) => wsSameMatch(x, m) && kwMine(x)) || l.find((x) => wsSameMatch(x, m));
-      if (same) { cur = same.id; if (kwMine(same)) return null; same.rank = 'key'; delete same.rankAuto; return l; }
-      const e = Object.assign({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'ws', text, scope: { type: 'chapter' }, tag: '', why: '', rank: 'key', createdAt: new Date().toISOString() }, m);
-      cur = e.id;
-      return l.concat(e);
-    });
+    await change((l) => { const r = kwKeepIn(l, m, text); cur = r.id; return r.list; });
     gone = null;
     await paint(true);
   };
@@ -35014,7 +35022,9 @@ function glWordPopupGuided(overlay, info) {
   overlay.style.zIndex = '10080'; // above the one-box writer and Word study
   const panel = overlay.querySelector('.panel');
   if (!panel) return;
-  const e = info.ids && info.ids[0] && info.packs && info.packs.gloss ? (info.packs.gloss[info.ids[0]] || {}) : null;
+  // v8.67.0: the word a cell is shown by (not the little word tagged with it), as the Interlinear has it.
+  const id = il.mainId(info.ids || []), glossOf = (x) => (info.packs && info.packs.gloss && info.packs.gloss[x]) || null;
+  const e = id ? glossOf(id) || {} : null;
   const pk = info.verseKey ? bible.parseKey(info.verseKey) : null;
   const where = pk ? narrBookName(pk.bookId) + ' ' + pk.chapter + ':' + pk.verse : '';
   // The first sense, past Strong's lead-in words ("properly, an expanse" -> "an expanse").
@@ -35022,20 +35032,44 @@ function glWordPopupGuided(overlay, info) {
   // not Strong's derivation note ("the same as 02165").
   const short = e ? il.shortGloss(il.cleanEntry(e), info.word).replace(/…$/, '') : '';
   // v8.43.2: the meaning in single quotes: a meaning, not words quoted from the verse.
-  const line = info.word + (e ? ' (' + [info.ids[0], e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', ‘' + short + '’' : '') + ')' : '');
+  const line = info.word + (e ? ' (' + [id, e.lemma, e.xlit].filter(Boolean).join(' ') + (short ? ', ‘' + short + '’' : '') + ')' : '');
   const box = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox : null;
-  const bar = document.createElement('div');
-  bar.className = 'gl-heb-bar';
-  bar.innerHTML = '<span class="gl-heb-where">' + escapeHtml(where) + '</span>' +
-    (box ? '<button type="button" class="gl-heb-use" title="Put the word and its Hebrew in ' + attrEsc(glBoxName(box.ta)) + ', where your cursor was">✍️ Add to ' + escapeHtml(glShortBoxName(box.ta)) + '</button>' +
-      (e ? '<button type="button" class="gl-heb-use gl-heb-full" title="The word, its Hebrew, its meaning (Strong’s and Brown-Driver-Briggs), and where else this book uses it">📖 Add with full meaning</button>' : '') : '') +
-    '<button type="button" class="gl-heb-back">↩ Back to my study</button>';
+  const lang = id ? il.langOf(id, e) : '', book = pk ? narrBookName(pk.bookId) : '';
+  const hits = !pk || !id || il.QUIET_IDS.has(id) ? null : ((info.packs.byNum && info.packs.byNum.get(id)) || []).filter((h) => h.key.startsWith(pk.bookId + '.')).sort((a, b) => noteCanonRank(a.key) - noteCanonRank(b.key))
+    .map((h) => { const p = bible.parseKey(h.key); return { key: h.key, word: wordAtIndex(bible.getVerseText(books, p.bookId, p.chapter, p.verse) || '', h.index) || '' }; });
+  const en = info.look && info.look.entry;
+  const card = document.createElement('div');
+  card.className = 'wk-card';
+  card.innerHTML = wk.cardHtml({ word: info.word, ref: where, old: en && en.meaning ? { text: info.look.text, meaning: String(en.meaning).replace(/\.$/, ''), often: !!en.sometimes } : null,
+    heb: e ? { lang, lemma: e.lemma || '', xlit: e.xlit || '', pron: e.pron || '', id, basic: short } : null,
+    also: hits ? wk.elsewhere(hits, info.verseKey, lang, book, phCompact) : '', strip: pk && info.packs.verses ? wk.strip(info.verseText, info.packs.verses[info.verseKey], info.wordIndex, glossOf, escapeHtml) : '',
+    box: box ? glShortBoxName(box.ta) : '', kept: false }, escapeHtml);
   const head = panel.firstElementChild;
-  if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.appendChild(bar);
+  // All the rest is still here, folded: the full entry, the dictionaries, every other verse, your own meaning, the marks.
+  const more = document.createElement('details');
+  more.className = 'wk-more';
+  more.innerHTML = '<summary>More about this word: dictionary, full entry, other verses</summary>' +
+    (e && box ? '<p><button type="button" class="gl-heb-full" title="The word, its Hebrew, its meaning (Strong’s and Brown-Driver-Briggs), and where else this book uses it">📖 Put the full meaning in ' + escapeHtml(glShortBoxName(box.ta)) + '</button></p><details class="gl-heb-prev"><summary>What that puts in your answer</summary><pre class="gl-heb-pre">…</pre></details>' : '');
+  [...panel.children].filter((x) => x !== head).forEach((x) => more.appendChild(x));
+  panel.append(card, more);
+  panel.classList.add('wk-panel');
+  const ttl = head.querySelector('h2');
+  if (ttl && where) ttl.insertAdjacentHTML('beforeend', ' <span class="gl-heb-where">' + escapeHtml(where) + '</span>');
+  const bar = $('.gl-heb-bar', card);
   // v8.42.5: the Interlinear for this verse sits with the other buttons, not below the look-up box.
   const ilb = overlay.querySelector('#strong-il-btn');
   if (ilb) { ilb.classList.remove('strong-mark-btn'); ilb.classList.add('gl-heb-il'); ilb.textContent = '🔤 Interlinear'; ilb.title = 'This verse word by word; Insert puts a word in ' + (box ? glBoxName(box.ta) : 'your note'); bar.insertBefore(ilb, bar.querySelector('.gl-heb-back')); }
-  if (e) bar.insertAdjacentHTML('afterend', '<p class="gl-heb-line">' + escapeHtml(line) + '</p>' + (box ? '<details class="gl-heb-prev"><summary>What “Add with full meaning” puts in your answer</summary><pre class="gl-heb-pre">…</pre></details>' : ''));
+  const keepB = $('.wk-keep', bar);
+  if (!pk) keepB.remove();
+  else {
+    const done = () => { keepB.textContent = '✓ A key word'; keepB.disabled = true; };
+    storage.getKeyWords(pk.bookId + '.' + pk.chapter).then((l) => { if ((l || []).some((x) => kwMine(x) && wsSameMatch(x, wsMatchOf(info.word)))) done(); }).catch(() => {});
+    keepB.onclick = async () => {
+      keepB.disabled = true;
+      try { await kwKeepWord(pk.bookId, pk.chapter, info.word); done(); showAppStatus('“' + info.word + '” is with your Key words. Go on with your verse.', 'ok'); }
+      catch (err) { console.error('Key words:', err); keepB.disabled = false; showAppStatus('Could not keep it. Try again.', 'fail'); }
+    };
+  }
   $('.gl-heb-back', bar).onclick = () => closeOverlay(overlay);
   const full = e && box ? glFullMeaning(info, line) : null;
   if (full) full.then((t) => { const pre = overlay.querySelector('.gl-heb-pre'); if (pre) pre.textContent = t; });
@@ -35061,7 +35095,7 @@ function glWordPopupGuided(overlay, info) {
     b.hidden = false;
     b.onclick = () => { const x = (overlay._easton || [])[Number(b.dataset.i)]; if (x) put(x.label + ' (Easton’s Bible Dictionary): ' + x.text.replace(/\n+/g, ' ') + '\n', true); }; // v8.43.9: what you write next starts its own line, and is checked as yours
   });
-  const useFull = $('.gl-heb-full', bar);
+  const useFull = $('.gl-heb-full', overlay);
   if (useFull) useFull.onclick = async () => { useFull.disabled = true; put(await full, true); };
 }
 // The other verses with the same Hebrew word open right here, to read or hear, instead of taking
@@ -39338,7 +39372,7 @@ async function openWordStudy(word, verseKey, startOffset, wsOpts = {}) {
   $('.close', overlay).onclick = () => closeOverlay(overlay);
   bindLookupButtons(overlay, { verseKey, start: markStart, end: markEnd, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
   bindSubjectButtons(overlay, { verseKey, hit: subjOnText ? subjHit : null, reopen: () => openWordStudy(word, verseKey, startOffset, wsOpts) });
-  if (wsOpts.guided) glWordPopupGuided(overlay, { word: clean, verseKey, ids, packs });
+  if (wsOpts.guided) glWordPopupGuided(overlay, { word: clean, verseKey, ids, packs, look, verseText, wordIndex });
 
   const importBtn = $('#strong-import-now', overlay);
   if (importBtn) importBtn.onclick = () => { closeOverlay(overlay); openImportLexicon(); };

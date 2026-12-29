@@ -7917,3 +7917,15 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .has-steps .gdc-panel > .gdc-head { padding-left: 1.4rem; padding-right: 1.4rem; flex-wrap: nowrap; } .has-steps .gdc-head .gdc-title { flex: 0 1 auto; width: auto; }
 @media (max-width: 760px) { .has-steps .gdc-head .sp-row { flex: 0 0 6.2rem; } .has-steps .gdc-head .gdc-title { flex: 1 1 auto; } }
 .overlay.has-steps .gdc-panel > .gdc-body { padding-bottom: 0; } .has-steps .rc-nav { bottom: 0; }
+
+/* v8.67.0: a word tapped while you study (word-card.js) */
+.panel.wk-panel { max-width: 860px; } .wk-panel h2 .gl-heb-where { font-size: 1rem; font-weight: 400; color: var(--text-dim); margin-left: 0.5rem; }
+.wk { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; } .wk section { min-width: 0; padding: 0.6rem 0.9rem; border-radius: 8px; background: rgba(127,127,127,0.14); }
+.panel .wk h3 { margin: 0 0 0.3rem; padding: 0; border: 0; font-size: 1rem; color: #9ad7f5; } .wk p { margin: 0 0 0.35rem; line-height: 1.45; } .wk .wk-here { font-size: 1.15rem; }
+.wk-lemma span[lang] { font-size: 1.7rem; margin-right: 0.3rem; } .wk .wk-dim, .wk-also { color: var(--text-dim); }
+.wk-strip { display: flex; gap: 0.4rem; margin: 0.7rem 0 0; } .wk-cell { flex: 1 1 0; min-width: 0; padding: 0.4rem 0.3rem; text-align: center; border-radius: 8px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; }
+.wk-cell.is-on { border: 2px solid #f4c430; } .wk-cell span { font-size: 1.15rem; } .wk-cell small { color: var(--text-dim); line-height: 1.25; }
+.wk-card .gl-heb-bar { margin: 0.8rem 0 0; } .panel .wk-more > summary { min-height: 48px; display: list-item; padding: 0.8rem 0 0.4rem; cursor: pointer; font-weight: 600; }
+@media (max-width: 700px) { .wk { grid-template-columns: 1fr; } .wk-cell:nth-child(n+5) { display: none; } }
+.wk-panel { padding: 0.9rem 1.3rem; } .overlay:has(> .wk-panel) { padding: 0.4rem; } .wk p.wk-also { font-size: 1rem; } .wk-cell { font-size: 0.9rem; } .wk-cell span { font-size: 1.05rem; }
+.wk-card .gl-heb-bar button { min-height: 48px; margin: 0; } .wk-card .gl-heb-back { margin-left: auto; }

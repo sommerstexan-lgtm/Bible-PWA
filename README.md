@@ -1,3 +1,8 @@
+## New in 8.67.0
+
+- **Tap a word** while you study: what it means here comes first, then its Hebrew or Greek and its basic meaning, and the words beside it.
+  One tap puts it in your note or keeps it as a key word. The dictionary, the full entries and the other verses are folded under "More".
+
 ## New in 8.66.0
 
 - **Check** shows what matters first: each mistake with "What scripture says" beside "What you wrote". The small optional things are folded

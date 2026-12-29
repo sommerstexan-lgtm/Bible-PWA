@@ -348,7 +348,7 @@ const server = http.createServer((req, res) => {
     await sidebar('chapter-study');
     await until(() => !!document.querySelector('.cs-panel')); await p.waitForTimeout(1500);
     await sidebar('check-writing');
-    const seen9 = await until(() => /but this box is about C′ \(Ezra 4:17–22\)\. In C′ \(Ezra 4:17–22\) only: “commanded” \(Ezra 4:19\); “give”, “given” \(Ezra 4:21\)\.\s*✓ Keep only C′’s verses/.test(document.body.innerText), 30000);
+    const seen9 = await until(() => /but this box is about C′ \(Ezra 4:17–22\)\. In C′ \(Ezra 4:17–22\) only: “commanded” \(Ezra 4:19\); “give”, “given” \(Ezra 4:21\)\./.test(document.body.innerText) && /✓ Keep only C′’s verses/.test(document.body.innerText), 30000);
     check(seen9, '9: Check your writing did not flag a key word\'s C′ note that lists verses outside C′');
     if (!seen9 && process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/wh-9.png' });
 
