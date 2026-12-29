@@ -211,9 +211,10 @@ export function wordOff(quote, texts) {
   return best;
 }
 
-/** How many words of a sentence are your own: not in a quotation, not a verse's name. The same verse quoted in two boxes is no copy (v8.53.3). */
+/** How many words of a sentence are your own: not in a quotation, not a verse's name. The same verse quoted in two boxes is no copy (v8.53.3),
+ *  nor is the line the app writes for a word's meaning, which belongs in every section's note (v8.59.1: Ezra 10 had 19 boxes "to look at", all of them that line). */
 export function ownWords(s) {
-  return (String(s || '').replace(/["“][^"“”\n]*["”]?/g, ' ').replace(/(?:[1-3] )?(?:[A-Z][a-z]+\.? )?\(?\d+:\d+[\d:, –-]*[a-d]?\)?/g, ' ').match(/[A-Za-z][A-Za-z'’]*/g) || []).length;
+  return (String(s || '').replace(/[“"][^“”"\n]*[”"] \((?:Hebrew|Greek) [^)\n]*[HG]\d+\) means here(?: \(in my words\))?:[^.\n]*\.?/g, ' ').replace(/["“][^"“”\n]*["”]?/g, ' ').replace(/(?:[1-3] )?(?:[A-Z][a-z]+\.? )?\(?\d+:\d+[\d:, –-]*[a-d]?\)?/g, ' ').match(/[A-Za-z][A-Za-z'’]*/g) || []).length;
 }
 
 const NORM_CACHE = new WeakMap(); // the whole KJV, read once for finding words

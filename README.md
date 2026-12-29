@@ -1,3 +1,7 @@
+## New in 8.59.1 — Check no longer warns about the app’s own Hebrew line
+
+- The line the app writes for a word’s meaning (*“taken” (Hebrew yashab, H3427) means here: …*) belongs in the note of every section where the word is. **Check** took it for a copied sentence and listed every one of those notes. It no longer does. A sentence of your own in two boxes is still shown.
+
 ## New in 8.59.0 — A verse’s note: the verse, one question, and the box
 
 - Tap **Note** on a verse and **the verse itself is there**, with 🔊 Listen, one question (*What happened? Who, where and why, as far as this verse says*) and the box, all in sight without scrolling.

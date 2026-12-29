@@ -299,6 +299,9 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
   if (v1[0].of !== '“Thenn we departed from the river of…” is not in Ezra 8:31. These words are not in the KJV as written: check the quote.') say('a warning settled before comes back: ' + v1[0].of);
   const mine = 'The rulers "were glad to see them come home at last." (Ezra 8:36)', m1 = (await c8b(mine)).filter((i) => i.kind === 'quote');
   if (m1.length !== 1 || !/take the marks off/.test(m1[0].fixes[0].label) || rc.applyFix(mine, m1[0].fixes[0]).includes('"')) say('your own words in quotation marks: ' + JSON.stringify(m1));
+  // v8.59.1: the app's own line for a word's meaning, in every section's note, is no copy; the owner's words beside it still count
+  for (const l of ["“taken” (Hebrew yashab, H3427) means here: to dwell, remain, sit, abide.", "“away” (Hebrew yatsa', H3318) means here: to go out, come out, exit, go forth.", "“congregation” (Hebrew qahal, H6951) means here: company (of returning exiles).", "“days” (Hebrew yowm, H3117) means here (in my words): the days as defined by evening and morning in Genesis 1."])
+    if (rc.ownWords(l) > 0 || rc.ownWords(l + ' The men who had married foreigners were named one by one.') < 9) say('the app’s own line for a meaning is taken for a copied sentence: ' + l);
   if (rc.ownWords('"In the first year of Cyrus the king" (Ezra 6:3).') > 4 || rc.ownWords('God moved the king to help his people build "the house" (Ezra 6:3).') < 5) say('your own words miscounted');
 }
 // 7. v8.54.0: what must be found while writing (examples made up), each with its near neighbour that is right and must raise nothing.
