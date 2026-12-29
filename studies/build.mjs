@@ -29,6 +29,8 @@ function parse(text) {
     if ((m = l.match(/^##\s+(.*)$/))) { cur = { title: m[1].trim(), lines: [] }; out.sections.push(cur); continue; }
     if (cur) cur.lines.push(l);
   }
+  // No 📌 Point (it is optional): the first sentence of the teaching point says what the chapter teaches.
+  if (!out.point) { const tp = out.sections.find((s) => /^The teaching point/.test(s.title)); if (tp) out.point = (tp.lines.join(' ').trim().match(/^.*?[.!?](?=\s|$)/) || [''])[0]; }
   const glance = out.sections.find((s) => /^The chapter at a glance/.test(s.title));
   if (glance) {
     glance.lines.filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l) && !/^\|\s*Verses/.test(l)).forEach((l) => {
@@ -99,7 +101,7 @@ const head = (title, desc, url, extra = '') => `<!DOCTYPE html>
 </head><body>`;
 
 const STUDIES = [];
-for (const f of fs.readdirSync(path.join(dir, 'notes')).filter((x) => x.endsWith('.txt')).sort()) {
+for (const f of fs.readdirSync(path.join(dir, 'notes')).filter((x) => x.endsWith('.txt')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
   const slug = f.replace(/\.txt$/, '');
   const name = slug.replace(/-(\d+)$/, ' $1').replace(/(^|\s|-)([a-z])/g, (a, s, c) => s + c.toUpperCase()).replace(/-/g, ' ');
   const n = parse(fs.readFileSync(path.join(dir, 'notes', f), 'utf8'));

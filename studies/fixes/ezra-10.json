@@ -1,0 +1,21 @@
+{
+ "key": "ezr.10",
+ "label": "Ezra 10",
+ "fixes": [
+  {
+   "find": "gathered (Ezra 10:9) at Jerusalem",
+   "text": "gathered at Jerusalem",
+   "why": "The verse had landed in the middle of the sentence. It is already at the end (Ezra 10:9)."
+  },
+  {
+   "find": "and from (Ezra 10:11) their strange wives",
+   "text": "and from their strange wives",
+   "why": "The verse had landed in the middle of the sentence. It is already at the end (Ezra 10:11)."
+  },
+  {
+   "find": "“ezra” (Hebrew `Ezra', H5830)",
+   "text": "“Ezra” (Hebrew `Ezra', H5830)",
+   "why": "A name begins with a capital."
+  }
+ ]
+}
