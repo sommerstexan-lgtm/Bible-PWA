@@ -31,7 +31,7 @@ export const PAGES = [
       { t: 'Finish. **✅ Wrap up** puts all you wrote into one note, lets you read it over, and saves it in [[general-notes]].', img: 'wrap' },
       { t: 'Back it up. Tap **💾 Back up now**. Your writing is only on this device, so this is the one step never to skip.', img: 'backup', act: 'export', go: 'Open Backups' }
     ],
-    tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', 'In Chapter study, **Still to write** always says what comes next.'],
+    tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', '[[steps]] always says what comes next.'],
     links: [['studies/index.html', 'See finished studies made this way']], see: ['shape-idea', 'chapter-study', 'backups'] },
 
   { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step', covers: ['key-points', 'sections', 'key-words', 'teaching', 'wrap'],
@@ -212,15 +212,22 @@ export const PAGES = [
     ], tips: ['When several verses belong together in your mind, make a [[chains|chain]] of them.'], see: ['chains', 'search'] },
 
   // ---------- Study ----------
-  { id: 'chapter-study', group: 'study', icon: '✍️', title: 'Chapter study: your desk', one: 'Where you write, with the chapter beside you', k: 'chapter study workspace write still to write summary four questions', act: 'chapter-study', name: 'Chapter study',
-    what: 'Chapter study holds everything about one chapter: its verses, your notes, your outline, and what is left to do.', where: '**Chapter study** in the top row.',
+  { id: 'chapter-study', group: 'study', icon: '✍️', title: 'Chapter study: read it over', one: 'A section of the chapter beside everything you wrote about it', k: 'chapter study read over edit review change my writing workspace', act: 'chapter-study', name: 'Chapter study',
+    what: 'The eight steps are where you write. Chapter study is where you read it over: scripture on the left, what you wrote on the right.', where: '**Chapter study** in the top row, or in the sidebar.',
     steps: [
-      { t: 'The menu at the top left **(1)** chooses what you see: **Verses**, **Verse notes**, **Literary structure**, **Key verse** or **Images**.', img: 'chapter-study' },
-      { t: 'The row of buttons follows the order of a study: [[shape]] **(2)**, [[word-study]] **(3)**, **Still to write (4)**, [[teaching-point]] **(5)**, [[check]] **(6)**, and [[wrap-up]] **(7)**. Each says how far along you are.' },
+      { t: 'Tap a letter **(1)** for a section of the chapter. Its verses are on the left, and everything you wrote about them is on the right.', img: 'chapter-study' },
+      { t: 'To change something, tap **Edit (2)** or the words themselves. It opens where you wrote it, and the way back brings you here.' },
+      { t: 'What is for the whole chapter comes last: the teaching point and your key words.' },
+      { t: '**Read it as one page** opens the finished note, or what you have so far.' }
+    ], tips: ['**All the boxes** opens the older, fuller screen: Key verse, the narrator, the chapter map, Shape and every box there is. It is in the sidebar too.', 'Nothing is asked for here. What is left to do is in [[steps]].'], see: ['steps', 'outline', 'key-verse'] },
+  { id: 'all-boxes', group: 'study', icon: '📦', title: 'All the boxes', one: 'Chapter study with every box and tool', k: 'full chapter study boxes key verse narrator map still to write images summary four questions', act: 'all-boxes', name: 'All the boxes',
+    what: 'The fuller screen for a chapter, for when you want more than the eight steps ask for.', where: 'Sidebar → **All the boxes**, or the button at the bottom of Chapter study.',
+    steps: [
+      { t: 'The menu at the top left chooses what you see: **Verses**, **Verse notes**, **Literary structure**, **Key verse** or **Images**.' },
+      { t: 'The letters **A**, **B**, **A/A′** jump to that section or pair. The row of buttons under them opens Shape, Word study, Still to write, Check and Wrap up.' },
       { t: 'Choose **Literary structure** to write about each section. Every section has the same five questions, starting with **Main point**. Answer the ones that help **(1)**. You may leave the rest empty.', img: 'cs-struct' },
       { t: 'Not sure what is next? Tap **Still to write**. **Go › (1)** takes you to the box, and a button brings you back to the list. **Written — review (2)** shows what you have done.', img: 'still' }
-    ],
-    tips: ['What you type saves by itself.', 'The letters **A**, **B**, **A/A′** jump to that section or pair.', '**–** puts Chapter study aside. The same button in the top row brings it back.', 'You can use it without an outline: just write verse notes.'], see: ['outline', 'key-verse', 'first-study'] },
+    ], tips: ['What you type saves by itself.', '**–** puts it aside.'], see: ['chapter-study', 'key-verse', 'shape-idea'] },
 
   { id: 'repeats', group: 'study', icon: '🔁', title: 'Repeats', one: 'The words the writer uses again and again', k: 'repeats repeated words phrases count lens frequency', act: 'repeats', name: 'Repeats',
     what: 'Writers repeat the words that matter to them. Repeats counts them for you and shows where they fall.', when: 'first, before you divide the chapter into sections.', where: 'Sidebar → **Study this chapter** → **Repeats**.',
@@ -274,16 +281,16 @@ export const PAGES = [
     ], tips: ['Does the center say the same? Does the first pair support it? If not, look again at the lesson.'], see: ['wrap-up', 'key-verse', 'book-study'] },
 
   { id: 'check', group: 'study', icon: '✅', title: 'Check your writing', one: 'Catches wrong verses, unfinished sentences and typing slips', k: 'check proofread spelling mistakes verses quotation wrong reference grammar', act: 'check-writing', name: 'Check your writing', covers: ['spell-help'],
-    what: 'It reads all you wrote for the chapter and compares every verse you named with the Bible text.', where: '**Check** in Chapter study, or Sidebar → **Check your writing**.',
+    what: 'It reads all you wrote for the chapter and compares every verse you named with the Bible text.', where: 'Step **6** in the sidebar, or Sidebar → **Check your writing**.',
     steps: [
       { t: 'Each finding shows your sentence and what is wrong. Here a verse number is one off. You see the verse you named, and the one that has the words.', img: 'check' },
       { t: '**✓ Fix it here** puts it right in one tap, when the app is sure. **Fix it in its box** takes you there to change it yourself.' },
       { t: 'If you are right and the app is wrong, say so with **It is right**. You have the last word. Under **Optional** are small things you can leave as they are.' },
-      { t: 'When nothing is left here, the button in Chapter study says **✓ Spelling**. When Claude has also read what you wrote for its meaning, and you decided each correction, it is a green **✓ Checked**. Change your writing, and what you changed is to be checked again.' }
+      { t: 'When nothing is left here, step 6 has its ✓. In **All the boxes** the button says **✓ Spelling**, and a green **✓ Checked** when Claude has also read what you wrote for its meaning, and you decided each correction. Change your writing, and what you changed is to be checked again.' }
     ], tips: ['Not sure of a box, or stuck on an empty one? **💬 Ask Claude** at its corner copies what the box asks, its verses and what you wrote, and opens Claude to paste it into. You get your words back corrected, or a first draft. Read it against the verses before you keep it.', 'While you write, mistakes show under the box once the sentence is finished, each with its fix. **✓ Check writing** at the corner lists all of them for that box.', 'Under **✓ Check writing**, **Does it say more than the verses do?** copies the box and its verses with a question, and opens Claude to paste it into.', '**Spelling help** in the sidebar, under **Display**, turns the spelling suggestions on or off.', 'It cannot tell whether your thought is true to the passage. For that, tap 💬 **Read it all for meaning, with Claude**. Everything you wrote for the chapter is copied, you paste it into Claude, and paste the answer back. Then you decide each correction, with its reason and verse. Claude can be wrong, so read the verse first.'], see: ['wrap-up', 'chapter-study'] },
 
-  { id: 'wrap-up', group: 'study', icon: '🏁', title: 'Wrap up: finish a chapter', one: 'Turn all you wrote into one finished note', k: 'wrap up finish save general note whole document complete', act: 'chapter-study', name: 'Chapter study',
-    what: 'Wrap up gathers your boxes into one document, ready to keep, print or share.', where: '**✅ Wrap up**, at the end of the row in Chapter study.',
+  { id: 'wrap-up', group: 'study', icon: '🏁', title: 'Wrap up: finish a chapter', one: 'Turn all you wrote into one finished note', k: 'wrap up finish save general note whole document complete', act: 'steps', name: 'Step by step',
+    what: 'Wrap up gathers what you wrote into one document, ready to keep, print or share.', where: 'Step **8** in the sidebar.',
     steps: [
       { t: 'At the top is what is not done, if anything, with a button to go there. You can go on without it.', img: 'wrap' },
       { t: 'Give it a title of a few words. **Read it over before you save it** shows the note just as it will be saved. **✏️ Edit** beside a part takes you to its box and back.' },

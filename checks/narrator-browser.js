@@ -58,6 +58,7 @@ const server = http.createServer((req, res) => {
       const p = await open(o);
       for (let a; (a = queue.shift());) {
         await p.evaluate((x) => { const b = document.querySelector('.sb-tool[data-sb="' + x + '"]'); if (b) b.click(); }, a); await p.waitForTimeout(600);
+        for (let i = 0; i < 40 && await p.evaluate(() => [...document.querySelectorAll('body > .overlay')].some((x) => !x.firstElementChild)); i++) await p.waitForTimeout(200); // a window still reading what it shows
         const r = await p.evaluate(() => { const b = document.getElementById('narr-bar'); const t = b.hidden ? innerHeight : b.getBoundingClientRect().top; const w = [...document.querySelectorAll('body > .overlay')].filter((x) => x.getClientRects().length); const c = w.map((x) => x.firstElementChild.getBoundingClientRect()).filter((x) => x.bottom > t + 1).length; w.forEach((x) => x.remove()); return { n: w.length, c, bar: !b.hidden }; });
         if (r.n && r.bar) seen++;
         check(!r.c, '2 ' + n + ': ' + a + ' runs under the narrator bar');

@@ -300,3 +300,8 @@ step's screen for a box when it has one, with the way back. It must go on saying
 ## A word tapped while you study (word-card.js)
 What it means here first, then the Hebrew or Greek, the buttons, the words beside it: all but the last in sight without scrolling on his Chromebook. Everything else (`.wk-more`) stays folded: never put a list of
 verses or a dictionary entry back on top. ☆ Keep as a key word keeps it once and asks for nothing (`kwKeepIn`, shared with the Key words step). Guarded by checks/word-card-browser.js.
+
+## Chapter study (chapter-view.js)
+The sidebar's and the top row's Chapter study open `openChapterView`: a section beside everything he wrote about it. It only reads: Edit opens the box's own screen with `back` to the same section, never a box in the
+view. Nothing empty is shown and nothing is asked for. A new kind of box he can write in must be added to `sectionItems` (or `whole` in app.js), or it is lost to sight. The older screen with all the boxes
+(`openAllBoxes`, still where every box lives) opens from "All the boxes"; the checks written for it set `kjv-cs-face` to `full`. Guarded by checks/chapter-view-browser.js.

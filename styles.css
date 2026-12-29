@@ -7939,3 +7939,16 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .wf { padding: 1.2rem 0.4rem; } .wf .wrap-done { font-size: 2rem; margin: 0 0 1.2rem; line-height: 1.2; } .wf .wf-lesson { font-size: 1.3rem; line-height: 1.5; margin: 0 0 1.2rem; white-space: pre-wrap; } .wf-ok { font-weight: 600; }
 .panel .wrap-foot button { min-height: 48px; } .panel .wrap-foot .wrap-next { background: #f4c430; color: #111; } .panel .wf .wrap-bk { background: none; border: 0; min-height: 44px; }
 .has-steps .rc-panel > .gdc-body { padding-left: 1.4rem; padding-right: 1.4rem; }
+
+/* v8.69.0: Chapter study: a section beside what he wrote (chapter-view.js) */
+.cv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin: 0.2rem 0 0.4rem; } .cv-bar .ss-stops { justify-content: flex-start; }
+.panel .cv-bar .gl-listen { width: auto; min-height: 44px; margin: 0; }
+.cv-panel .ss-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.4rem 1.6rem; } .cv-left { position: sticky; top: 0; max-height: calc(var(--app-h) - var(--narr-h, 0px) - 11rem); overflow-y: auto; }
+.panel .cv-panel h3, .panel.cv-panel h3 { margin: 0.2rem 0 0.5rem; padding: 0; border: 0; font-size: 1.05rem; color: #9ad7f5; } .panel.cv-panel .cv-wh { margin-top: 1.2rem; }
+.cv-item { margin: 0 0 0.9rem; } .cv-ih { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; } .cv-ref { color: var(--text-dim); }
+.panel .cv-edit { margin: 0 0 0 auto; width: auto; min-width: 64px; min-height: 44px; padding: 0.2rem 0.8rem; background: transparent; border: 1px solid var(--border); color: var(--text); font-size: 0.95rem; }
+.cv-text { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; border-radius: 6px; } .cv-text:hover { background: rgba(127,127,127,0.14); }
+.panel .cv-none button, .panel .cv-empty button { width: auto; min-height: 44px; margin: 0.4rem 0; } .cv-panel .ss-nav .tf-status { flex: 1 1 0; text-align: center; color: var(--text-dim); font-weight: 400; }
+@media (max-width: 760px) { .cv-panel .ss-body { grid-template-columns: 1fr; } .cv-left { position: static; max-height: none; } }
+.panel .cv-words > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
+.gd-panel .gd-pn button { min-width: 0; overflow-wrap: anywhere; }

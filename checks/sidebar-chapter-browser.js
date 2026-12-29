@@ -17,7 +17,7 @@ const bad = [];
 const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
 
 // Tools that show this chapter: each opened below. Others in the group are about the book or a verse.
-const TOOLS = ['steps', 'key-points', 'sections', 'key-words', 'teaching', 'wrap', 'word-study', 'structure-shape', 'chapter-study', 'notes', 'edit-structure', 'check-writing', 'repeats', 'commentary', 'context', 'research', 'interlinear', 'cs-narrator', 'print-copy'];
+const TOOLS = ['steps', 'key-points', 'sections', 'key-words', 'teaching', 'wrap', 'word-study', 'structure-shape', 'chapter-study', 'all-boxes', 'notes', 'edit-structure', 'check-writing', 'repeats', 'commentary', 'context', 'research', 'interlinear', 'cs-narrator', 'print-copy'];
 const NOT_CHAPTER = ['verse-notes', 'book-structure', 'crossrefs'];
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const group = (app.match(/id: 'study', label: 'Study this chapter'[\s\S]*?\n  \] \}/) || [''])[0];
@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 700 }, serviceWorkers: 'block' });
-    await ctx.addInitScript(() => { try { localStorage.setItem('kjv-backup-kvcheck', 'off'); } catch (_) {} }); // its own check: keyverse-browser.js
+    await ctx.addInitScript(() => { try { localStorage.setItem('kjv-backup-kvcheck', 'off'); localStorage.setItem('kjv-cs-face', 'full'); } catch (_) {} }); // its own check: keyverse-browser.js
     const p = await ctx.newPage();
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));

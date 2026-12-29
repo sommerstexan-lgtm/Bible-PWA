@@ -1,3 +1,10 @@
+## New in 8.69.0
+
+- **Chapter study** is now for reading over: a section of scripture on the left, everything you wrote about it on the right, each with **Edit**
+  and the way back. Then the teaching point and your key words. Nothing is asked for there: the eight steps are where you write.
+- The screen with every box (Key verse, narrator, map, Shape …) is one tap away under **All the boxes**, there and in the sidebar.
+- Nothing you wrote was moved or changed.
+
 ## New in 8.68.0
 
 - **Wrap up** lists only what is not done, shows what you learned, and folds the note away under "Read it over". Saved, it says the chapter is

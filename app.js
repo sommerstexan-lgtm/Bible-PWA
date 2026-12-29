@@ -26,6 +26,7 @@ import * as bp from './back-place.js';
 import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wk from './word-card.js';
+import * as cv from './chapter-view.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
@@ -62,7 +63,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.68.0';
+const APP_VERSION = '8.69.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1542,9 +1543,9 @@ async function bootWriting() {
 const SHELL_ACTIONS = {
   'chapter-study': async () => {
     if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
-    const cs = await openChapterStudyForShell();
-    if (cs && !chapterStudyIsFront()) document.body.appendChild(cs);
+    if (localStorage.getItem('kjv-cs-face') === 'full') await openAllBoxes(); else await openChapterView(currentBookId, currentChapter);
   },
+  'all-boxes': () => { if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; } return openAllBoxes(); },
   'listen': () => narrListenHere(),
   'listen-to': () => openListenTo(),
   'daily': () => openDailyListening(),
@@ -1892,7 +1893,8 @@ const SB_GROUPS = [
     { a: 'wrap', l: 'Wrap up', t: 'Save the whole chapter as one finished note', k: 'wrap up finish finished save note general step 8' },
     { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
     { a: 'word-study', l: 'Word study', t: 'The words you keep for this chapter: tag them and write why each matters, pair by pair', k: 'word study words key words kept tag why matters leading words pairs match' },
-    { a: 'chapter-study', l: 'Chapter study', t: 'Verses, notes, Key verse and structure for this chapter', k: 'chapter study workspace study notes analyse analyze' },
+    { a: 'chapter-study', l: 'Chapter study', t: 'The chapter beside everything you wrote about it, to read over and change', k: 'chapter study workspace study notes analyse analyze read over edit review' },
+    { a: 'all-boxes', l: 'All the boxes', t: 'Chapter study with every box: Key verse, structure, narrator and tools', k: 'chapter study full old boxes key verse structure narrator map workspace' },
     { a: 'notes', l: 'Key verse summary', t: 'The chapter’s key verse and four-question summary', k: 'key verse summary chapter summary overview main point four questions' },
     { a: 'verse-notes', l: 'Verse notes', t: 'Your notes on the verses of this chapter', k: 'verse notes my notes comments annotations' },
     { a: 'edit-structure', l: 'Structure (add / edit)', t: 'This chapter’s literary outline', k: 'structure outline chiasm sections literary add edit layout parallel' },
@@ -2053,7 +2055,8 @@ function sbNoteUse(name) {
 function sbOpenNow() {
   if (sbNow && sbNow.el && sbNow.el.isConnected && sbNow.el.style.display !== 'none' && !sbNow.el.classList.contains('is-minimized')) return sbNow.a;
   sbNow = null;
-  try { if (chapterStudyIsFront()) return 'chapter-study'; } catch (_) {}
+  if (document.querySelector('.cv-overlay')) return 'chapter-study';
+  try { if (chapterStudyIsFront()) return 'all-boxes'; } catch (_) {}
   return null;
 }
 document.addEventListener('input', (e) => { if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) sbLastTyped = Date.now(); }, true);
@@ -3723,7 +3726,7 @@ let backReady = false; // nothing is written before what was kept has been read
 function backStudyNow() {
   const seen = [];
   document.querySelectorAll('body > .overlay').forEach((o) => {
-    const kind = o._kwOpen ? 'keywords' : o._tfOpen ? 'teaching' : o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
+    const kind = o._cvStop ? 'page' : o._kwOpen ? 'keywords' : o._tfOpen ? 'teaching' : o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
     if (kind) seen.push({ o, kind, shown: o.getClientRects().length > 0 && !o.classList.contains('is-minimized') });
   });
   const it = seen.filter((x) => x.shown).pop() || seen.pop();
@@ -3743,6 +3746,7 @@ function backStudyNow() {
   }
   if (it.kind === 'shape') study.word = backWord(it.o);
   if (it.kind === 'sections') study.stop = it.o._ssStop();
+  if (it.kind === 'page') study.stop = it.o._cvStop();
   if (it.kind === 'keywords') study.id = it.o._kwWord();
   study.box = bp.boxOf(it.o, glLastBox);
   return bp.studyStep(bookId, chapter, study);
@@ -3755,9 +3759,9 @@ function backWord(ov) {
 /** The open window of a step, with the same word or view on it, or null. */
 function backWindow(step) {
   const s = step.study;
-  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : s.kind === 'teaching' ? !!o._tfOpen : s.kind === 'keywords' ? !!o._kwOpen : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
+  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'page' ? !!o._cvStop : s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : s.kind === 'teaching' ? !!o._tfOpen : s.kind === 'keywords' ? !!o._kwOpen : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
   if (!ov) return null;
-  const same = () => (s.kind === 'keywords' ? ov._kwWord() === (s.id || '') : s.kind === 'teaching' ? true : s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
+  const same = () => (s.kind === 'page' ? ov._cvStop() === (s.stop || '') : s.kind === 'keywords' ? ov._kwWord() === (s.id || '') : s.kind === 'teaching' ? true : s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
   return { ov, same };
 }
 // v8.49.4: the study screen you were on last, with its word and box: a tap outside closes it, and going to another chapter
@@ -3817,6 +3821,7 @@ async function backToStudy(step) {
   const ch = Number(step.chapter);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
+  if (s.kind === 'page') return !!(await openChapterView(step.bookId, ch, s.stop));
   if (s.kind === 'keywords') { await openKeyWords(step.bookId, ch, s.id); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
   if (s.kind === 'sections') await openSections(step.bookId, ch, s.stop);
   const cs = s.kind === 'sections' ? chapterStudyOverlayEl() : await ensureChapterStudyFor(step.bookId, ch);
@@ -15276,6 +15281,76 @@ async function planDraft(cs, bookId, chapter) {
   for (let i = 0; i < 100 && chapterStudyIsOn(bookId, chapter) && !studyEnsureDraft(cs); i++) await new Promise((r) => setTimeout(r, 60));
   return chapterStudyIsOn(bookId, chapter) && !!studyEnsureDraft(cs);
 }
+/** Chapter study with every box, as it was before v8.69.0. */
+async function openAllBoxes() {
+  const cs = await openChapterStudyForShell();
+  if (cs && !chapterStudyIsFront()) document.body.appendChild(cs);
+}
+/** Chapter study (chapter-view.js): a section beside what he wrote about it. It writes nothing itself: Edit opens the box, and the way back leads here. */
+async function openChapterView(bookId, chapter, stopId, opts = {}) {
+  const book = books.find((b) => b.id === bookId), key = bookId + '.' + Number(chapter);
+  if (!book || !chapter) { showAppStatus('Open a chapter first.', 'fail'); return null; }
+  // Chapter study with all its boxes may be open under this: it is put away again only if it was not on the screen before.
+  const csNow = () => { const o = chapterStudyOverlayEl(); return o && o.getClientRects().length ? o : null; };
+  const under = opts.under != null ? opts.under : !!csNow();
+  document.querySelectorAll('.cv-overlay').forEach((o) => o._ssClose(true));
+  const name = book.name + ' ' + chapter, ov = showOverlay('');
+  ov.classList.add('ss-overlay', 'cv-overlay');
+  ov._key = ov.dataset.glKey = key;
+  let at = stopId || '', tops = {};
+  ov._cvStop = () => at;
+  ov._ssClose = (quiet) => { ov.remove(); const c = csNow(); if (!quiet && !under && c) minimizeChapterStudy(c); };
+  const paint = async () => {
+    const nums = await planNumbers(bookId, chapter), s = nums.sections ? nums.s : null, notes = await loadVersePoints(bookId, chapter), kws = (await storage.getKeyWords(key).catch(() => [])).filter(kwMine);
+    if (!ov.isConnected) return;
+    const stops = s ? s.elements.map((e, i) => ({ id: 'e' + i, name: e.label, ei: i })) : [];
+    const cur = stops.find((x) => x.id === at) || stops[0];
+    at = cur ? cur.id : '';
+    const el = cur && s.elements[cur.ei], vs = el ? sectionVersesExact(book, chapter, el.range, s) : chapterVerses(book, chapter);
+    const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
+    const points = vs.map((v) => ({ key: key + '.' + v.number, ref: name + ':' + v.number, text: notes.get(Number(v.number)) || '' })).filter((p) => p.text.trim());
+    const ref = el ? fullRangeLabel(bookId, chapter, el.range) : name;
+    const here = el ? cv.sectionItems({ s, ei: cur.ei, points, ref, pairName: (g) => g.labels.join(' to ') }) : points.map((p) => ({ id: 'n:' + p.key, name: 'Key point', ref: p.ref, text: p.text }));
+    const tp = s ? tpData(s) : {}, whole = [];
+    if (String(tp.text || '').trim()) whole.push({ id: 't:', name: 'Teaching point', text: tp.text });
+    if (String(tp.point || '').trim()) whole.push({ id: 'p:', name: 'The chapter’s point', text: tp.point });
+    kws.forEach((k) => { const t = [k.why].concat(Object.entries(k.whyBy || {}).map(([l, x]) => (String(x || '').trim() ? 'In ' + l + ': ' + x : ''))).filter((x) => String(x || '').trim()).join('\n'); if (t) whole.push({ id: 'k:' + k.id, name: 'Key word “' + k.text + '”', text: t }); });
+    const live = chapterStudyIsOn(bookId, chapter) && chapterStudy.summaryDraft, sum = live || (await loadChapterStudySummary(name).then((x) => x.answers, () => [])) || [];
+    ['Key verse', 'Before the key', 'After the key', 'Still unresolved'].forEach((n, i) => { if (String(sum[i] || '').trim()) whole.push({ id: 'o:' + i, name: n, text: String(sum[i]) }); });
+    if (!ov.isConnected) return;
+    ov.innerHTML = cv.chapterHtml({ title: name, row: plan.rowHtml(plan.stand(nums), '', escapeHtml), ref, hereName: el ? 'section ' + el.label : '', listen: el ? glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label) : '',
+      stops: stops.map((x) => ({ id: x.id, name: x.name, here: x === cur, done: !!ss.mainOf(s.elements[x.ei]).trim() })), verses: vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: el ? half(v) : v.text })), here, whole }, escapeHtml);
+    wire();
+    const bodyEl = $('.ss-panel', ov); if (tops[at]) bodyEl.scrollTop = tops[at];
+  };
+  const back = () => ({ back: () => openChapterView(bookId, chapter, at, { under }), backLabel: '← Back to Chapter study' });
+  const edit = async (id) => {
+    const [k, a, b] = id.split(':'), bk = back();
+    if (k === 'n') { tops[at] = $('.ss-panel', ov).scrollTop; await openNote(a); afterNote(() => { if (ov.isConnected) paint(); }); return; }
+    if (k === 'k') { ov._ssClose(true); await openKeyWords(bookId, chapter, a, bk); return; }
+    if ((k === 'e' && b === '0') || (k === 'g' && b === '3')) { ov._ssClose(true); await openSections(bookId, chapter, k + a, bk); return; }
+    const cs = await ensureChapterStudyFor(bookId, chapter);
+    if (!cs || !(await planDraft(cs, bookId, chapter))) return;
+    ov._ssClose(true);
+    if (k === 't') await openTeachingBoxes(cs, bk);
+    else if (k === 'o') gdcGo(cs, Object.assign({ go: 'summary', summaryPis: [Number(a)] }, bk));
+    else if (k === 'p') await openTeachingPoint(cs, Object.assign({ focus: 'point' }, bk));
+    else gdcGo(cs, Object.assign({ go: k === 'q' ? { kind: 'ppair', pk: a, pis: [Number(b)], any: true } : k === 's' ? { kind: 'sub', label: a, pis: [Number(b)], any: true } : k === 'e' ? { kind: 'el', ei: Number(a), pis: [Number(b)], any: true } : { kind: 'group', gi: Number(a), pis: [Number(b)], any: true } }, bk));
+  };
+  const wire = () => {
+    $('.close', ov).onclick = () => ov._ssClose();
+    $$('.cv-edit, .cv-text', ov).forEach((b) => { b.onclick = () => { if (b.matches('.cv-text') && String(window.getSelection() || '').trim()) return; edit(b.dataset.id); }; });
+    $$('.ss-stops [data-stop]', ov).forEach((b) => { b.onclick = () => { at = b.dataset.stop; tops = {}; paint(); }; });
+    $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = () => { if (b.dataset.sp === 'all') { openStudyPlan(bookId, chapter); return; } ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); }; });
+    const w = $('.cv-write', ov); if (w) w.onclick = () => { ov._ssClose(true); if (at) openSections(bookId, chapter, at, back()); else planGo('verses', bookId, chapter); };
+    const o = $('.cv-outline', ov); if (o) o.onclick = () => { ov._ssClose(true); planGo('outline', bookId, chapter); };
+    $('.cv-all', ov).onclick = async () => { ov._ssClose(true); await openAllBoxes(); };
+    // The finished note when there is one, else the page the app makes of what is written so far.
+    $('.cv-page', ov).onclick = async () => { const n = await wrapExistingNote(book, chapter).catch(() => null); ov._ssClose(); if (n && String(n.text || '').trim()) openGeneralNoteEditor(n); else runShellAction('commentary'); };
+  };
+  await paint();
+  return ov;
+}
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
 async function openSections(bookId, chapter, stopId, opts = {}) {
@@ -15388,7 +15463,7 @@ async function kwKeepWord(bookId, chapter, text) {
   if (r.list) await wsSave(bookId, chapter, r.list);
 }
 /** The Key words step (key-words-view.js): the few that return in what he wrote. It keeps them where Word study does. */
-async function openKeyWords(bookId, chapter, wordId) {
+async function openKeyWords(bookId, chapter, wordId, opts = {}) {
   const book = books.find((b) => b.id === bookId), key = bookId + '.' + chapter;
   if (!book) return null;
   document.querySelectorAll('.kw-overlay').forEach((o) => o._ssClose(true));
@@ -15449,7 +15524,8 @@ async function openKeyWords(bookId, chapter, wordId) {
     const leave = async (fn) => { await saveNow(); ov._ssClose(); fn(); };
     const full = (id) => leave(async () => { const cs = await ensureChapterStudyFor(bookId, chapter); if (cs) openWordStudyGuide(cs, { id, back: () => openKeyWords(bookId, chapter, id), backLabel: '← Back to Key words' }); });
     $$('.kw-full, .kw-all', ov).forEach((b) => { b.onclick = () => full(b.matches('.kw-full') ? cur : ''); });
-    $('.ss-prev', ov).onclick = () => leave(() => planGo('sections', bookId, chapter));
+    if (opts.back) $('.ss-prev', ov).textContent = '‹ ' + String(opts.backLabel).replace(/^←\s*/, '');
+    $('.ss-prev', ov).onclick = () => leave(() => (opts.back ? opts.back() : planGo('sections', bookId, chapter)));
     $('.ss-next', ov).onclick = () => leave(() => planGo('check', bookId, chapter));
     $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { if (['all', 'words'].includes(b.dataset.sp)) { await saveNow(); openStudyPlan(bookId, chapter); } else leave(() => planGo(b.dataset.sp, bookId, chapter)); }; });
   };
@@ -25689,8 +25765,8 @@ function restoreChapterStudySummaryFocus(overlay) {
   keepCaretComfortable(box);
 }
 
-async function loadChapterStudySummary() {
-  const title = chapterStudyTitle().trim();
+async function loadChapterStudySummary(ofTitle) {
+  const title = ofTitle || chapterStudyTitle().trim();
   let list = [];
   try { list = await storage.getAllSummaryNotes(); } catch (_) { list = []; }
   const found = fullestSummaryNote(list, title);
@@ -41518,7 +41594,7 @@ try { studyFixesImportFromHash(); window.addEventListener('hashchange', () => { 
   }, true);
   // A sidebar tool whose window is among those set aside (Chapter study, Shape, Word study) brings
   // them back, rather than opening a second copy of a window you already have.
-  const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body'), 'structure-shape': (o) => !!(o.dataset.glKey && o.querySelector('.shape-panel')), 'word-study': (o) => o.classList.contains('wsg-overlay') };
+  const SAME = { 'chapter-study': (o) => !!o.querySelector('.cs-panel, #cs-body, .cv-panel'), 'structure-shape': (o) => !!(o.dataset.glKey && o.querySelector('.shape-panel')), 'word-study': (o) => o.classList.contains('wsg-overlay') };
   // v8.43.3: only when that window is on the chapter you are reading. Set aside on another chapter, the
   // tool opens this chapter instead (runShellAction), as for a window that was never open.
   const isHere = (o) => {
