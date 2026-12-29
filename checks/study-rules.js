@@ -7,8 +7,8 @@
 //  2. What still needs writing is shown where you study: Shape's "Your writing here" lists each
 //     section's Main point and the pair's In one sentence (the boxes Guided used to remind you of),
 //     and opens the box in its place with Back to Shape.
-//  3. Still to write (Chapter study and Shape) lists everything not yet written (word notes, places
-//     with no key words, Main points, In one sentence, the teaching point), most important first: the
+//  3. Still to write (Chapter study and Shape) lists everything not yet written (notes of words
+//     you kept, never a place with no key words, Main points, In one sentence, the teaching point), most important first: the
 //     center, the whole chapter's words, the outer frame, the pairs inward, then words not yet sorted,
 //     the teaching point last. Go opens the box in its place with Back to list.
 //
@@ -44,7 +44,9 @@ else {
     bad.push('Rule 3: Still to write must rank the center first, then the whole chapter, the outer frame and the pairs inward.');
   if (!/unsorted \? 100 : 0/.test(stw)) bad.push('Rule 3: words not yet sorted Key or Just counted go after the pairs.');
   if (!/kind: 'tp', id: 'tp', tier: 'tp', rank: 1000/.test(stw)) bad.push('Rule 3: the teaching point is listed, last.');
-  if (!/STW_STEP\.main/.test(stw) || !/STW_STEP\.sentence/.test(stw) || !/STW_STEP\.keep/.test(stw)) bad.push('Rule 3: Still to write must list Main points, In one sentence and places with no key words, not only word notes.');
+  if (!/STW_STEP\.main/.test(stw) || !/STW_STEP\.sentence/.test(stw)) bad.push('Rule 3: Still to write must list Main points and In one sentence, not only word notes.');
+  // v8.65.0: the other way round since Dec 29, 2026: the owner decided that no key word is ever asked for (none is fine).
+  if (/kind: 'keep'|none kept yet/.test(stw)) bad.push('Rule 3: Still to write must not ask for key words: a chapter can be finished with none.');
   if (!/a\.rank - b\.rank \|\| a\.step - b\.step \|\| b\.secs - a\.secs \|\| b\.hits - a\.hits/.test(stw)) bad.push('Rule 3: in each place: key words, notes, Main point, In one sentence; words in more sections and used more often first.');
 }
 if (!/backLabel: '← Back to Still to write'/.test(app) || !/openWordStudyGuide\(overlay, Object\.assign\(\{ id: r\.it\.e\.id, label: lab, why: !lab \}, back\)\)/.test(app) || !/gdcGo\(overlay, Object\.assign\(\{ go: r\.go \}, back\)\)/.test(app))

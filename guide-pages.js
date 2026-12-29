@@ -25,7 +25,7 @@ export const PAGES = [
       { t: 'Divide the chapter into sections. Open **Structure (add / edit)** and type one line for each section: a letter, its verses, and a few words from the text **(1)**. Then tap **Save outline (2)**. The letters are explained in [[shape-idea|What A, B and A′ mean]].', img: 'outline', act: 'edit-structure', go: 'Open Structure' },
       { t: 'Look at the shape. **Shape** sets the sections out so you can see which one answers which. Tap a section **(1)** to read it beside its partner.', img: 'shape', act: 'structure-shape', go: 'Open Shape' },
       { t: 'Write what each section says. Under the pair, tap **not yet — write it ›**. It takes you to the right box, with the verses above it. Say in a sentence or two what the section says, and put the words you lean on in quotation marks with their verse: “his delight is in the law of the Lord” (Psalm 1:2).', img: 'shape-pair' },
-      { t: 'Choose the key words. **Word study** offers the words the text itself points to. Tap **🔑 Key** to keep one **(1)** or **Skip (2)**. Three to five are plenty.', img: 'word-study', act: 'word-study', go: 'Open Word study' },
+      { t: 'Keep a key word, if one helps. **Key words** offers the few that return in what you wrote. Tap one and say in a sentence what it helps us see. None is fine.', img: 'key-words', act: 'key-words', go: 'Open Key words' },
       { t: 'Write the teaching point: first what scripture says **(1)**, with the verses, then what we learn from it **(2)**.', img: 'teaching-point', act: 'teaching', go: 'Open Teaching point' },
       { t: 'Let the app check it. **Check** looks for a verse that does not say what you wrote beside it, unfinished sentences and typing slips. It shows you the verse, so you can decide.', img: 'check', act: 'check-writing', go: 'Check my writing' },
       { t: 'Finish. **✅ Wrap up** puts all you wrote into one note, lets you read it over, and saves it in [[general-notes]].', img: 'wrap' },
@@ -34,7 +34,7 @@ export const PAGES = [
     tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', 'In Chapter study, **Still to write** always says what comes next.'],
     links: [['studies/index.html', 'See finished studies made this way']], see: ['shape-idea', 'chapter-study', 'backups'] },
 
-  { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step', covers: ['key-points', 'sections', 'teaching', 'wrap'],
+  { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step', covers: ['key-points', 'sections', 'key-words', 'teaching', 'wrap'],
     what: 'Know what scripture says before anyone tells you what it means. Every point you write is tied to its verse, so when you hear a verse quoted you can check it. In Berea they “searched the scriptures daily, whether those things were so” (Acts 17:11). And we are warned: “Add thou not unto his words, lest he reprove thee” (Proverbs 30:6).',
     when: 'You want to study a chapter from beginning to end, or you came back to one and wonder what is left.', where: 'The eight steps are at the top of the sidebar, under the chapter’s name. The gold one is next. **Step by step** over the chapter shows them all with what is written.',
     steps: [
@@ -43,7 +43,7 @@ export const PAGES = [
       { t: '**Verses**: write one key point for each verse, or none. Tap a word in the verse for its meaning and its Hebrew or Greek. Select words to color them. **Interlinear** shows every word of the verse.', img: 'verse-note' },
       { t: '**Sections**: your key points stand beside one box. Join them: what happened here? **Start from my key points** puts them in for you, each with its verse. The letters below take you to any section.', img: 'sections' },
       { t: 'When both sides of a pair are written, you see them side by side, and one question: what changed? If you see no clear link, leave it empty and go on.', img: 'sections-pair' },
-      { t: '**Key words** are only for a word or phrase that helps. None is fine.' },
+      { t: '**Key words** shows the few words and phrases that return in what you wrote. Keep one only if it helps, and say what it helps us see. Five at most. None is fine.', img: 'key-words' },
       { t: '**Check** what you wrote, write the **Teaching point**, and **Wrap up**. Then it says the chapter is finished.' }
     ],
     tips: ['**📋 Steps**, beside the clock, brings you back from any screen. The **×** beside it takes the button away.', 'An outline is a help for reading. It is not scripture: change it when the verses show you something better.'],

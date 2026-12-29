@@ -1,3 +1,10 @@
+## New in 8.65.0 — Key words: the few that return in what you wrote, or none
+
+- **Step by step → Key words** no longer opens on a long list to decide on. It offers only words and phrases that return in the chapter **and in your own key points**, five at most, a phrase before its word (“strange wives”, not “wives”).
+- One box for the one you keep: *“strange wives”: what does it help us see?* **See the Hebrew or Greek** and **Remove it** (with **Put it back**) are under it. **Another word or phrase** takes one of your own.
+- **None is fine, and nothing asks for them.** Still to write listed “Key words: none kept yet” for every pair. It no longer does.
+- Words you kept before are all there, with every note. The full Word study is one tap away: **Every repeated word, the long way**.
+
 ## New in 8.64.0 — Teaching point: what scripture says, then what we learn
 
 - **Two boxes instead of one**: *1. What does scripture say? Give the verses.* and *2. What do we learn from it?* With only the first written, it says **Now write what we learn from it**, and the steps, Still to write and Wrap up do not call the teaching point written.

@@ -7,7 +7,7 @@ export const STEPS = [
   { id: 'listen', name: 'Listen', go: '▶ Listen' },
   { id: 'verses', name: 'Verses', go: 'Write key points' },
   { id: 'sections', name: 'Sections', go: 'Write the sections' },
-  { id: 'words', name: 'Key words', go: 'Open Word study' },
+  { id: 'words', name: 'Key words', go: 'Open Key words' },
   { id: 'check', name: 'Check', go: 'Check it' },
   { id: 'teaching', name: 'Teaching point', go: 'Open Teaching point' },
   { id: 'wrap', name: 'Wrap up', go: 'Wrap up' }
