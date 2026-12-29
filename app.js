@@ -31,6 +31,7 @@ import { askClaudePrompt, looksBeyond } from './ask-claude.js';
 import { wrapDedupe } from './wrap-dedupe.js';
 import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { sectionSlip } from './section-check.js';
+import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
@@ -55,7 +56,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.57.1';
+const APP_VERSION = '8.58.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -7393,27 +7394,25 @@ function wsNearAt(text, vkey, at) {
 const wsSidName = (id) => id + (strongsXlit(id) ? ' ' + strongsXlit(id) : '');
 // v7.79.0: a Hebrew (or Greek) word you can tap for its meaning.
 function wsLexBtn(id, at) {
-  return '<button type="button" class="ws-ed-lex" data-sid="' + attrEsc(id) + '" data-at="' + attrEsc(at) + '" aria-expanded="false" title="What does it mean? Tap for the definition">' +
-    escapeHtml(wsSidName(id)) + '<span class="ws-ed-lex-i" aria-hidden="true">ⓘ</span></button>';
+  const sect = /^s:/.test(at); // over a section's own note: a button, plain to see
+  return '<button type="button" class="ws-ed-lex' + (sect ? ' vm-chip' : '') + '" data-sid="' + attrEsc(id) + '" data-at="' + attrEsc(at) + '" aria-expanded="false" title="What does it mean? Tap for the definition">' +
+    escapeHtml(wsSidName(id)) + (sect ? '<span class="vm-chip-m">＋ meaning</span>' : '<span class="ws-ed-lex-i" aria-hidden="true">ⓘ</span>') + '</button>';
 }
 const wsLexNums = (t, id) => String(t || '').replace(/«0*(\d+)»/g, (_, n) => (String(id)[0] || 'H') + n);
 // v8.16.0: the meaning kept with a word study word: { sid, text, own }. Shown wherever the word is.
-function wsMeaningHtml(e, cls) {
+function wsMeaningHtml(e, cls, notes) {
   const m = e && e.meaning;
   if (!m || !String(m.text || '').trim()) return '';
   return '<div class="ws-meaning' + (cls ? ' ' + cls : '') + '"><span class="ws-note-lab">Meaning here:</span> ' +
     (m.sid ? '<span class="ws-meaning-heb">' + escapeHtml(wsSidName(m.sid)) + '</span> — ' : '') + escapeHtml(m.text) + (m.own ? ' <span class="ws-meaning-own">(your words)</span>' : '') +
-    ' <button type="button" class="ws-mean-add" data-line="' + attrEsc(wsMeaningLine(e)) + '" title="Put this meaning in the box you were writing in, where your cursor was">✍️ Add to my writing</button></div>';
+    (notes != null ? notes : ' <button type="button" class="ws-mean-add" data-id="' + attrEsc(e.id || '') + '" data-line="' + attrEsc(wsMeaningLine(e)) + '" title="Put this meaning in the box you were writing in, where your cursor was">✍️ Add to my writing</button>') + '</div>';
 }
 // v8.24.0: the kept meaning as a line for your writing:
 // “builded” (Hebrew banah, H1129) means here: to build.
-function wsMeaningLine(e) {
+function wsMeaningLine(e, word) {
   const m = e && e.meaning;
   if (!m) return '';
-  const word = String(e.text || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-  const x = m.sid ? strongsXlit(m.sid) : '';
-  const lang = m.sid && String(m.sid)[0] === 'G' ? 'Greek' : 'Hebrew';
-  return '“' + word + '”' + (m.sid ? ' (' + lang + ' ' + (x ? x + ', ' : '') + m.sid + ')' : '') + ' means here' + (m.own ? ' (in my words)' : '') + ': ' + String(m.text).replace(/[.;,\s]+$/, '') + '.';
+  return meaningLine({ word: word || e.text, sid: m.sid, xlit: m.sid ? strongsXlit(m.sid) : '', text: m.text, own: m.own });
 }
 // v8.24.0: which box something went into, in words: "B′ · Main point", so it is plain where it went
 // even when that box is behind the window you are in.
@@ -7466,8 +7465,20 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('.ws-mean-add');
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  glPutText(b.dataset.line || '');
+  // v8.58.0: the word as the verses of that box have it ("trespass", not the "trespassed" it was kept under).
+  let line = b.dataset.line || '';
+  try {
+    const ta = glLastBox && glLastBox.ta && glLastBox.ta.isConnected ? glLastBox.ta : null, c = (chapterStudyOverlayEl() || {})._csWsCtx, sc = ta ? csBoxScope(null, ta) : null;
+    const x = c && (c.kept || []).find((y) => y.id === b.dataset.id);
+    if (x && x.meaning && sc) { const h = wsFind(x, chapterVerses(c.book, Number(c.chapter)).filter((v) => sc.nums.has(Number(v.number))), c.book.id + '.' + c.chapter); const w = wsWordIn(h, x.meaning.sid); if (w) line = wsMeaningLine(x, w); }
+  } catch (_) {}
+  glPutText(line);
 }, true);
+// The English these verses have for a Hebrew word (or for the word followed, when it has no number): the first of them.
+function wsWordIn(hits, sid) {
+  const h = (hits || []).find((x) => sid && (x.sid || []).includes(sid)) || (hits || [])[0];
+  return h ? h.clip.slice(h.at[0], h.at[1]) : '';
+}
 // The senses to choose from: the outline's lines, or the short gloss when there is no outline.
 function wsLexSenses(id) {
   const g = (strongsGlossMap && strongsGlossMap[id]) || null;
@@ -7949,7 +7960,11 @@ function wsRemovedNote(box, text, onUndo) {
     '<button type="button" class="ws-ed-restore">Undo</button></div>';
   $('.ws-ed-restore', box).onclick = (ev) => { ev.stopPropagation(); onUndo(); };
 }
+// v8.58.0: the meaning card that is open: { eid, id, at, own: typed so far }. A note saved a moment after you typed draws the window again, and the
+// card was gone before a meaning could be tapped.
+let wsLexKeep = null;
 function wsEditor(box, o) {
+  if (o && o.e && !o.lexOpen && wsLexKeep && wsLexKeep.eid === o.e.id) { o.lexOpen = { id: wsLexKeep.id, at: wsLexKeep.at }; if (/^s:/.test(wsLexKeep.at)) o.openBy = true; }
   // v8.21.5: which word this editor is for, so a copy of what you type is never offered to another word's boxes.
   if (o && o.e && o.e.id) box.dataset.wsid = o.e.id;
   const e = o.e;
@@ -7986,9 +8001,14 @@ function wsEditor(box, o) {
   const nearIds = Object.keys(nearCount).sort((a, b) => nearCount[b].n - nearCount[a].n);
   // v8.16.0: the Hebrew meaning kept with this word: chosen on the definition card, shown here.
   const pick = { word: e.text, cur: e.meaning || null };
+  // v8.58.0: into which note, by its name: never "the box you were last in".
+  const one = !multi && w.per.length === 1 ? w.per[0] : null;
+  const noteName = (f) => (f ? 'the ' + f + ' note' : one ? 'the ' + one.label + ' note' : sc.type === 'pair' ? 'the Together note' : 'the note across the chapter');
+  const noteBtns = () => ' <span class="vm-to">Write it in: ' + (one ? [''] : w.per.filter((x) => x.hits.some((h) => !e.meaning.sid || (h.sid || []).includes(e.meaning.sid) || e.strong)).map((x) => x.label).concat('')).map((f) =>
+    '<button type="button" class="vm-put" data-f="' + attrEsc(f) + '">✍️ ' + escapeHtml(noteName(f)) + '</button>').join(' ') + '</span>';
   const meanIds = e.strong ? [e.strong] : hebIds;
   const meanHtml = e.meaning && String(e.meaning.text || '').trim()
-    ? '<div class="ws-ed-meanrow">' + wsMeaningHtml(e) + ' <button type="button" class="ws-ed-mean-change">Change</button> <button type="button" class="ws-ed-mean-x">Remove</button>' +
+    ? '<div class="ws-ed-meanrow">' + wsMeaningHtml(e, '', noteBtns()) + ' <button type="button" class="ws-ed-mean-change">Change</button> <button type="button" class="ws-ed-mean-x">Remove</button>' +
       (o.meanChange ? '<p class="ws-ed-meannone">Tap the Hebrew word: ' + (meanIds.length ? meanIds.map((id) => wsLexBtn(id, 'mean')).join(' · ') : (e.meaning.sid ? wsLexBtn(e.meaning.sid, 'mean') : '')) + '</p>' : '') +
       (o.lexOpen && o.lexOpen.at === 'mean' ? wsLexCardHtml(o.lexOpen.id, pick) : '') + '</div>'
     : meanIds.length
@@ -8046,7 +8066,19 @@ function wsEditor(box, o) {
   // v7.78.0: the Hebrew behind the word in each section, and whether it carries the same sense there.
   const sidsOf = (x) => [...new Set(x.hits.flatMap((h) => h.sid || []))];
   const hebLine = (x) => { const ids = sidsOf(x); return ids.length ? ' <span class="ws-ed-heb">' + ids.map((id) => wsLexBtn(id, 's:' + x.label)).join(' · ') + '</span>' : ''; };
-  const lexHere = (x) => (o.lexOpen && o.lexOpen.at === 's:' + x.label && sidsOf(x).includes(o.lexOpen.id) ? wsLexCardHtml(o.lexOpen.id, pick) : '');
+  const lexHere = (x) => (o.lexOpen && o.lexOpen.at === 's:' + x.label && sidsOf(x).includes(o.lexOpen.id) ? secCard(x, o.lexOpen.id) : '');
+  // v8.58.0: the meaning for this section's own verses, and one tap puts it in this section's own note (verse-meaning.js).
+  const secCard = (x, id) => {
+    const g = (strongsGlossMap && strongsGlossMap[id]) || {}, hs = x.hits.filter((h) => (h.sid || []).includes(id)), f = one ? '' : x.label;
+    const ta = box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(f) + '"]'), at = ta ? meaningPlace(ta.value, '', id) : null;
+    // ✓ only for a line that is right: "trespassed" for a verse that says "trespass" is still to be put right by a tap.
+    const has = at && at.changed && ta.value.slice(at.from, at.to).startsWith('“' + wsWordIn(hs, id) + '”') ? ta.value.slice(at.from, at.to).replace(/^[\s\S]*? means here(?: \(in my words\))?: /, '').replace(/\.$/, '') : '';
+    const sp = splitStrongsGloss(wsLexNums(g.gloss || '', id));
+    return meaningCard({ esc: attrEsc, sid: id, g, senses: wsLexSenses(id), word: wsWordIn(hs, id), refs: [...new Set(hs.map((h) => h.n))].map((n, k) => (k ? n : phRef(o.ck + '.' + n))).join(', '), to: noteName(f), has,
+      more: '<details class="ws-ed-lex-more"><summary>More about this word</summary>' + (sp.meaning ? '<p class="ws-ed-lex-mean"><span class="ws-ed-lex-lab">Strong’s:</span> ' + escapeHtml(sp.meaning) + '</p>' : '') +
+        (sp.kjv ? '<p class="ws-ed-lex-kjv"><span class="ws-ed-lex-lab">The KJV translates it:</span> ' + escapeHtml(sp.kjv) + '</p>' : '') + '<div class="ws-ed-lex-full">Loading…</div></details>' +
+        '<button type="button" class="ws-ed-lex-dict" data-sid="' + attrEsc(id) + '">Open in Dictionary ›</button>' });
+  };
   const senseBy = e.senseBy || {};
   const senseSel = (l) => (senseOn ? '<select class="ws-ed-sense" data-f="' + attrEsc(l) + '" title="Does the word carry the same sense here as elsewhere in the chapter?">' +
     [['', 'Sense here?'], ['same', 'Same sense as elsewhere'], ['diff', 'A different sense here'], ['unsure', 'Not sure yet']].map(([v, t]) => '<option value="' + v + '"' + ((senseBy[l] || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '');
@@ -8096,7 +8128,7 @@ function wsEditor(box, o) {
     '<span class="ws-ed-saved" aria-live="polite"></span></div>' +
     notes +
     // v7.70.2: a word kept for one section shows its verses here too (tap to read them whole).
-    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? clipBtn(single) + listenOf(single) : '') + '</div>' + (single ? fullHtml(single) : '') +
+    '<div class="ws-ed-together"><div class="ws-ed-sect-h"><b>' + escapeHtml(togetherLab) + '</b>' + (single ? hebLine(single) + clipBtn(single) + listenOf(single) : '') + '</div>' + (single ? lexHere(single) + fullHtml(single) : '') +
     '<textarea class="ws-ed-why" data-f=""' + taAt(shown) + ' rows="2" placeholder="' + (sc.type === 'pair' ? 'What the writer shows by using it in both' : multi ? 'What the writer shows by using it through the chapter' : 'What is the writer showing by repeating this?') + '">' + escapeHtml(e.why || '') + '</textarea></div>' +
     (unsorted && targets.length ? '<div class="ws-ed-legacy">Written before notes were kept by section. Select the part about one section, then move it: ' +
       targets.map((x) => '<button type="button" class="ws-ed-move" data-f="' + attrEsc(x.label) + '">→ ' + escapeHtml(x.label) + '</button>').join('') +
@@ -8113,7 +8145,10 @@ function wsEditor(box, o) {
     };
   });
   // v7.79.0: tap a Hebrew (or Greek) word for its meaning, right where it stands; tap again to close.
+  // Drawn again with its card open: the word knows it is, so × and the next tap do what they say.
+  if (o.lexOpen) { const on = $$('.ws-ed-lex', box).find((b) => b.dataset.sid === o.lexOpen.id && b.dataset.at === o.lexOpen.at); if (on && $('.ws-ed-lexcard', box)) on.setAttribute('aria-expanded', 'true'); else { o.lexOpen = null; wsLexKeep = null; } }
   $$('.ws-ed-lex', box).forEach((b) => {
+    b.onmousedown = (ev) => ev.preventDefault(); // the note keeps the cursor: leaving it saves and redraws, and the tap was lost
     b.onclick = (ev) => {
       ev.stopPropagation();
       const id = b.dataset.sid;
@@ -8122,12 +8157,13 @@ function wsEditor(box, o) {
       $$('.ws-ed-lexcard', box).forEach((c) => c.remove());
       $$('.ws-ed-lex[aria-expanded="true"]', box).forEach((x) => x.setAttribute('aria-expanded', 'false'));
       o.lexOpen = was ? null : { id, at };
+      wsLexKeep = was ? null : { eid: e.id, id, at, own: '' };
       if (was) return;
       b.setAttribute('aria-expanded', 'true');
       const host = at === 'sum' ? b.closest('.ws-ed-hebsum') : at === 'mean' ? b.closest('.ws-ed-meanrow') : b.closest('.ws-ed-sect-h');
       if (!host) return;
       if (at === 'sum' || at === 'mean') host.insertAdjacentHTML('beforeend', wsLexCardHtml(id, pick));
-      else host.insertAdjacentHTML('afterend', wsLexCardHtml(id, pick));
+      else { const x = w.per.find((y) => 's:' + y.label === at); if (x) host.insertAdjacentHTML('afterend', secCard(x, id)); }
       wsLexBind(box);
       bindPick();
     };
@@ -8138,11 +8174,53 @@ function wsEditor(box, o) {
     if (m) e.meaning = m; else delete e.meaning;
     if (o.ck) await wsPatch(o.ck, e.id, (x) => { if (m) x.meaning = Object.assign({}, m); else delete x.meaning; });
     o.lexOpen = null;
+    wsLexKeep = null;
     o.meanChange = false;
     wsEditor(box, Object.assign(o, { justAdded: false, focus: false }));
-    showAppStatus(m ? 'Kept with “' + e.text + '”: ' + (m.sid ? wsSidName(m.sid) + ' — ' : '') + m.text + '. Tap ✍️ Add to my writing to put it in your box.' : 'Meaning removed from “' + e.text + '”.', 'done');
+    showAppStatus(m ? 'Kept with “' + e.text + '”: ' + (m.sid ? wsSidName(m.sid) + ' — ' : '') + m.text + '. Tap the note it belongs in to write it there.' : 'Meaning removed from “' + e.text + '”.', 'done');
   };
+  // v8.58.0: written in the note named, as if typed: it saves the same way, and Ctrl+Z takes it out.
+  const putIn = (f, sid, text, own) => {
+    const find = () => box.querySelector('textarea.ws-ed-why[data-f="' + CSS.escape(f) + '"]');
+    const redraw = !find();
+    if (redraw) { o.writeOwn.add(f); o.opened.add(f); } // shown there as "already written" for a wider section: open its own box
+    o.lexOpen = null;
+    wsLexKeep = null;
+    if (redraw) wsEditor(box, Object.assign(o, { justAdded: false, focus: false, openBy: true }));
+    $$('.ws-ed-lexcard', box).forEach((c) => c.remove());
+    $$('.ws-ed-lex[aria-expanded="true"]', box).forEach((x) => x.setAttribute('aria-expanded', 'false'));
+    const ta = find();
+    if (!ta) { showAppStatus('That note could not be opened. Nothing was written.', 'fail'); return; }
+    const det = ta.closest('details'); if (det) det.open = true;
+    const from = f ? w.per.filter((x) => x.label === f) : w.per, word = wsWordIn(from.flatMap((x) => x.hits).filter((h) => (h.sid || []).includes(sid)), sid) || wsWordIn(from.flatMap((x) => x.hits), sid) || e.text;
+    const line = meaningLine({ word, sid, xlit: sid ? strongsXlit(sid) : '', text, own });
+    const at = meaningPlace(ta.value, line, sid, glLastBox && glLastBox.ta === ta ? glLastBox.at : NaN);
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(at.from, at.to);
+    let typed = false;
+    try { typed = document.execCommand('insertText', false, at.ins); } catch (_) {}
+    if (!typed) { ta.setRangeText(at.ins, at.from, at.to, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    const end = at.from + at.ins.length;
+    ta.setSelectionRange(end, end);
+    glLastBox = { ta, at: end };
+    ta.scrollIntoView({ block: 'nearest' });
+    ta.classList.remove('ta-put-flash'); void ta.offsetWidth; ta.classList.add('ta-put-flash');
+    setTimeout(() => ta.classList.remove('ta-put-flash'), 1400);
+    showAppStatus((at.changed ? 'Changed in ' : 'Written in ') + noteName(f) + '.', 'ok');
+  };
+  $$('.vm-put', box).forEach((b) => { b.onmousedown = (ev) => ev.preventDefault(); b.onclick = (ev) => { ev.stopPropagation(); putIn(b.dataset.f, e.meaning.sid || '', e.meaning.text, e.meaning.own); }; });
   function bindPick() {
+    $$('.vm-card', box).forEach((card) => {
+      const f = card.closest('.ws-ed-together') ? '' : ((card.closest('.ws-ed-sect') || card).querySelector('.ws-ed-lex.vm-chip') || { dataset: { at: '' } }).dataset.at.slice(2);
+      card.onclick = (ev) => ev.stopPropagation();
+      $$('.vm-add', card).forEach((b) => { b.onmousedown = (ev) => ev.preventDefault(); b.onclick = (ev) => { ev.stopPropagation(); putIn(f, b.dataset.sid, b.dataset.sense, false); }; });
+      const inp = $('.vm-own', card), ok = $('.vm-ownok', card);
+      if (wsLexKeep && wsLexKeep.eid === e.id && wsLexKeep.own && !inp.value) { inp.value = wsLexKeep.own; if (!box.contains(document.activeElement)) { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); } }
+      inp.oninput = () => { if (wsLexKeep && wsLexKeep.eid === e.id) wsLexKeep.own = inp.value; };
+      ok.onclick = (ev) => { ev.stopPropagation(); const t = inp.value.replace(/\s+/g, ' ').trim(); if (!t) { showAppStatus('Write the meaning first, then tap Add.', 'fail'); inp.focus(); return; } putIn(f, ok.dataset.sid, t, true); };
+      inp.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); ok.click(); } };
+    });
+    $$('.ws-ed-lex-sense, .ws-ed-lex-ownok', box).forEach((b) => { b.onmousedown = (ev) => ev.preventDefault(); });
     $$('.ws-ed-lex-sense', box).forEach((b) => {
       b.onclick = (ev) => { ev.stopPropagation(); setMeaning({ sid: b.dataset.sid, text: b.dataset.sense, own: false }); };
     });
@@ -27378,7 +27456,7 @@ async function openWordStudyGuide(overlay, opts = {}) {
     if (!ov.isConnected) { window.removeEventListener('ws-changed', onChanged); return; }
     if (ev.detail && ev.detail.key !== key) return;
     const act = document.activeElement;
-    if (act && act.tagName === 'TEXTAREA' && ov.contains(act)) { refreshHeads(); return; }
+    if (act && act.matches('textarea, .ws-ed-lexcard input') && ov.contains(act)) { refreshHeads(); return; }
     clearTimeout(painting);
     painting = setTimeout(() => paint(), 60);
   };

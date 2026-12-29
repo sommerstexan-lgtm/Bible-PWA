@@ -1,3 +1,10 @@
+## New in 8.58.0 — Tap the Hebrew word over a note, and its meaning goes into that note
+
+- In Word study, the Hebrew (or Greek) word beside **In X** is now a button: **H819 'ashmah ＋ meaning**. Tap it, tap the meaning that fits (or write your own), and it is written in **the X note right below**, wherever your cursor was before.
+- It uses **the word of that verse**: “trespass” in Ezra 10:10, not the “trespassed” the word was kept under. A line for that Hebrew word already in the note is put right, not written twice. Ctrl+Z takes it out.
+- A meaning kept at the top of a word now says **which note** to write it in, by name, in place of “Add to my writing”.
+- Mended: a tap on the Hebrew word just after typing could be lost, and the open card could vanish, when the note you had typed was saved.
+
 ## New in 8.57.1 — An old ✓ does not outlive the rules it was earned under
 
 - When the app’s checks learn to find something new, a chapter checked before says **Check · new rules: tap** instead of keeping its ✓. What was read for meaning stays read.

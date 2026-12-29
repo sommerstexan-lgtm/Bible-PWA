@@ -240,6 +240,7 @@ export const PAGES = [
     steps: [
       { t: 'Under **🔑 Finding key words** the app lists words and gives its reasons: in both sister sections, opens and closes the chapter, repeated. Tap **🔑 Key (1)** to keep one or **Skip (2)** to set it aside.', img: 'word-study' },
       { t: 'Tap a word you kept to open it. You see it in its verses, with a box for each section. Write why it matters there **(1)**.', img: 'word-note' },
+      { t: 'Beside each box is the Hebrew or Greek word behind it there, with **＋ meaning**. Tap it, then tap the meaning that fits. It is written in the box right below.' },
       { t: 'You can add your own with **Add words**, or tap a word listed under a pair.' }
     ], tips: ['Three to five key words are plenty.', 'A **tag** is a short label: **Frame** (opens and closes something), **Echo** (the partner says it again), **Contrast** (the partner says the opposite) or **Key word**.'], see: ['repeats', 'interlinear', 'dictionary'] },
 

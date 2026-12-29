@@ -248,3 +248,9 @@ say a chapter is right because it was read. Verses shown are the app's own KJV. 
 ## A section's own verses
 section-check.js: a Main point that begins with the verses of the section beside it. Verses of its partner (A and A′), or further off, are right writing.
 `csBoxScope(...).main` gives it the sections. Before changing it, run it over every study in studies/notes (writing-check.mjs, part 10): none may be flagged.
+
+## A Hebrew word's meaning into its note
+verse-meaning.js: the word beside "In X" (`.vm-chip`) opens a card for that section's verses, and a tap writes the line in that section's note (`putIn` in
+`wsEditor`): with the verse's own English word, over an older line for the same Strong's number. Never "the box you were last in" where a note is meant.
+`wsEditor` is drawn again whenever a note is saved: what is open or half typed must be kept (`wsLexKeep`), and a button near a note keeps the cursor there
+(`onmousedown` … `preventDefault`), or the save on leaving it eats the tap. Guarded by checks/verse-meaning-browser.js.

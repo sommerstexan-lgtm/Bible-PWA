@@ -7711,3 +7711,15 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .study-steps .sd .sd-chk.chk-half { --sd-c: #ffb300; border-color: var(--sd-c); }
 .sd-chk.chk-half .sd-sub { color: var(--text); }
 .rm-ok { color: #7bd88f; } .rm-ok b { color: var(--text); }
+
+/* v8.58.0: a Hebrew word over a note: tap it, tap the meaning, and it is in that note */
+.panel button.ws-ed-lex.vm-chip, button.ws-ed-lex.vm-chip { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0.25rem 0.75rem; border: 1px solid #b48cff; border-radius: 999px; background: rgba(180, 140, 255, 0.12); text-decoration: none; }
+.vm-chip-m { color: var(--text); font-weight: 700; }
+.vm-h { margin: 0.2rem 0 0.4rem; font-size: 1.02rem; }
+.panel button.vm-add, button.vm-add { display: block; width: 100%; min-height: 46px; margin: 0.3rem 0; padding: 0.45rem 0.8rem; text-align: left; white-space: normal; font-size: 1.05rem; line-height: 1.4; border: 1px solid #b48cff; border-radius: 8px; background: rgba(180, 140, 255, 0.14); color: var(--text); }
+.panel button.vm-add.ws-on, button.vm-add.ws-on { border-color: #7ee2a8; background: rgba(126, 226, 168, 0.14); }
+.vm-plus { font-weight: 700; color: #c9a7ff; margin-right: 0.3rem; } .vm-add.ws-on .vm-plus { color: #7ee2a8; }
+.vm-own { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.6rem; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.2); color: var(--text); font-size: 1rem; }
+.panel button.vm-ownok, button.vm-ownok { width: auto; min-height: 44px; margin: 0; padding: 0 1rem; border-radius: 8px; }
+.vm-to { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.panel button.vm-put, button.vm-put { width: auto; min-height: 38px; margin: 0; padding: 0 0.8rem; border-radius: 999px; font-size: 0.95rem; }
