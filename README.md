@@ -1,3 +1,8 @@
+## New in 8.69.2
+
+- **Sections**: each verse is shown with your note right under it, beside one box titled for that section ("Your commentary for B′, Nehemiah 1:11a").
+- **Chapter study** opened from a verse, or with Back, shows that section beside what you wrote, not the screen with every box.
+
 ## New in 8.69.1
 
 - A verse split between two sections (Nehemiah 1:11a in B′, 11b in A′): each section shows only what you wrote about its own half.

@@ -64,7 +64,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.69.1';
+const APP_VERSION = '8.69.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1299,7 +1299,7 @@ async function restorePlace(node) {
     } else if (t === 'dict' || t === 'dictionary') {
       openDictionary();
     } else if (t === 'chapter-study' || t === 'summary') {
-      openChapterStudy();
+      runShellAction('chapter-study');
     } else if (t === 'context') {
       openContext();
     } else if (t === 'crossrefs' && d.key) {
@@ -1544,7 +1544,7 @@ async function bootWriting() {
 const SHELL_ACTIONS = {
   'chapter-study': async () => {
     if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
-    if (localStorage.getItem('kjv-cs-face') === 'full') await openAllBoxes(); else await openChapterView(currentBookId, currentChapter);
+    if (csFull()) await openAllBoxes(); else await openChapterView(currentBookId, currentChapter);
   },
   'all-boxes': () => { if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; } return openAllBoxes(); },
   'listen': () => narrListenHere(),
@@ -1888,7 +1888,7 @@ const SB_GROUPS = [
   { id: 'study', label: 'Study this chapter', structure: true, lead: 8, tools: [
     { a: 'steps', l: '📋 Step by step', t: 'Study this chapter one step at a time: where you are and what comes next', k: 'steps step by step plan order what next begin start guided process method finish progress' },
     { a: 'key-points', l: 'Verses: key points', t: 'One key point for each verse, beside the verse', k: 'verses key points notes verse by verse write step 3' },
-    { a: 'sections', l: 'Sections', t: 'Your key points beside one box, then A beside A′', k: 'sections section main point pairs side by side compare join key points step 4' },
+    { a: 'sections', l: 'Sections', t: 'Scripture and your notes beside one box, then A beside A′', k: 'sections section main point pairs side by side compare join key points step 4' },
     { a: 'key-words', l: 'Key words', t: 'The few words or phrases that help a reader: five at most, or none', k: 'key words phrases few help step 5' },
     { a: 'teaching', l: 'Teaching point', t: 'What scripture says, then what we learn', k: 'teaching point lesson learn one point step 7' },
     { a: 'wrap', l: 'Wrap up', t: 'Save the whole chapter as one finished note', k: 'wrap up finish finished save note general step 8' },
@@ -3824,7 +3824,7 @@ async function backToStudy(step) {
   const ch = Number(step.chapter);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
-  if (s.kind === 'page') return !!(await openChapterView(step.bookId, ch, s.stop));
+  if (s.kind === 'page' || (s.kind === 'study' && !s.box && !csFull())) return !!(await openChapterView(step.bookId, ch, s.stop)); // v8.69.2: never the screen of boxes when he was not writing in one
   if (s.kind === 'keywords') { await openKeyWords(step.bookId, ch, s.id); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
   if (s.kind === 'sections') await openSections(step.bookId, ch, s.stop);
   const cs = s.kind === 'sections' ? chapterStudyOverlayEl() : await ensureChapterStudyFor(step.bookId, ch);
@@ -13104,7 +13104,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
         }, 120);
       });
     }
-    else if (act === 'chapter-summary') openChapterStudyFromVerse(key);
+    else if (act === 'chapter-summary') { const v = bible.parseKey(key); if (csFull()) openChapterStudyFromVerse(key); else openChapterView(v.bookId, v.chapter, 'v' + v.verse); }
   };
 
   installSelectionWatchers(main);
@@ -15294,6 +15294,7 @@ async function planDraft(cs, bookId, chapter) {
   for (let i = 0; i < 100 && chapterStudyIsOn(bookId, chapter) && !studyEnsureDraft(cs); i++) await new Promise((r) => setTimeout(r, 60));
   return chapterStudyIsOn(bookId, chapter) && !!studyEnsureDraft(cs);
 }
+const csFull = () => { try { return localStorage.getItem('kjv-cs-face') === 'full'; } catch (_) { return false; } };
 /** Chapter study with every box, as it was before v8.69.0. */
 async function openAllBoxes() {
   const cs = await openChapterStudyForShell();
@@ -15317,7 +15318,8 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
     const nums = await planNumbers(bookId, chapter), s = nums.sections ? nums.s : null, notes = await loadVersePoints(bookId, chapter), kws = (await storage.getKeyWords(key).catch(() => [])).filter(kwMine);
     if (!ov.isConnected) return;
     const stops = s ? s.elements.map((e, i) => ({ id: 'e' + i, name: e.label, ei: i })) : [];
-    const cur = stops.find((x) => x.id === at) || stops[0];
+    const ofVerse = /^v\d+$/.test(at) ? Number(at.slice(1)) : 0; // opened from a verse: its section
+    const cur = (ofVerse ? stops.find((x) => sectionVersesExact(book, chapter, s.elements[x.ei].range, s).some((v) => Number(v.number) === ofVerse)) : stops.find((x) => x.id === at)) || stops[0];
     at = cur ? cur.id : '';
     const el = cur && s.elements[cur.ei], vs = el ? sectionVersesExact(book, chapter, el.range, s) : chapterVerses(book, chapter);
     const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
@@ -15331,7 +15333,7 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
     const live = chapterStudyIsOn(bookId, chapter) && chapterStudy.summaryDraft, sum = live || (await loadChapterStudySummary(name).then((x) => x.answers, () => [])) || [];
     ['Key verse', 'Before the key', 'After the key', 'Still unresolved'].forEach((n, i) => { if (String(sum[i] || '').trim()) whole.push({ id: 'o:' + i, name: n, text: String(sum[i]) }); });
     if (!ov.isConnected) return;
-    ov.innerHTML = cv.chapterHtml({ title: name, row: plan.rowHtml(plan.stand(nums), '', escapeHtml), ref, hereName: el ? 'section ' + el.label : '', listen: el ? glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label) : '',
+    ov.innerHTML = cv.chapterHtml({ title: name, row: plan.rowHtml(plan.stand(nums), '', escapeHtml), ref, hereName: el ? 'section ' + el.label : '', write: el && !ss.mainOf(el).trim() ? el.label : '', listen: el ? glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label) : '',
       stops: stops.map((x) => ({ id: x.id, name: x.name, here: x === cur, done: !!ss.mainOf(s.elements[x.ei]).trim() })), verses: vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: el ? half(v) : v.text })), here, whole }, escapeHtml);
     wire();
     const bodyEl = $('.ss-panel', ov); if (tops[at]) bodyEl.scrollTop = tops[at];
@@ -15379,7 +15381,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
   const ov = showOverlay('');
   ov.classList.add('ss-overlay');
   ov._key = ov.dataset.glKey = key;
-  let stops = ss.stopsOf(S(), indexOf), at = stops.find((x) => x.id === stopId) || ss.startOf(S(), stops), verses = false, t = 0;
+  let stops = ss.stopsOf(S(), indexOf), at = stops.find((x) => x.id === stopId) || ss.startOf(S(), stops), t = 0;
   const box = () => $('.ss-text', ov);
   const saveNow = () => { clearTimeout(t); t = 0; return flushStructureAnalysis(cs).then(() => { const e = $('.ss-say', ov); if (e && chapterStudy && !chapterStudy.structDirty) e.textContent = 'Saved ✓'; }).catch(() => {}); };
   const keep = () => {
@@ -15419,7 +15421,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
       points = vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), ref: name + ':' + v.number, text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
       const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
       const parts = Object.keys(s.partAnswers || {}).filter((l) => l.startsWith(el.label + '.') && String((s.partAnswers[l] || [])[0] || '').trim()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((label) => ({ label, text: s.partAnswers[label][0] }));
-      left = ss.sideHtml({ points, verses: verses || !points.length, listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: half(v) })), parts }, escapeHtml);
+      left = ss.sideHtml({ points, written: !!ss.mainOf(el).trim(), listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: half(v) })), parts }, escapeHtml);
     } else left = ss.pairHtml(at.eis.map((ei) => ({ id: 'e' + ei, title: s.elements[ei].label + ', ' + fullRangeLabel(bookId, chapter, s.elements[ei].range), text: ss.mainOf(s.elements[ei]) })), escapeHtml);
     if (!ov.isConnected || at.id !== my) return;
     const k = stops.findIndex((x) => x.id === at.id), prev = stops[k - 1], next = stops[k + 1], label = (x) => (x.kind === 'el' ? 'Section ' + x.name : x.name.replace(/ \/ /g, ' and '));
@@ -15428,8 +15430,8 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
       title: el ? 'Section ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range) : names[0] + ' beside ' + names[names.length - 1] + ', ' + name,
       sub: el ? (structIsCenter(s, el) ? 'The center of the chapter. ' : '') + String(el.note || '').replace(/^center:\s*/i, '') : '',
       row: plan.rowHtml(plan.stand(nums), 'sections', escapeHtml), stop: at, stops: stops.map((x) => ({ id: x.id, name: x.name, done: ss.doneOf(s, x), here: x.id === at.id })),
-      q: el ? (points.length ? 'Join them: what happened in this section?' : 'What happened in this section?') : 'What changed from ' + names[0] + ' to ' + names[names.length - 1] + '?',
-      hint: el ? 'Who, where and why, as far as these verses say' : 'No clear link? Leave it empty and go on', join: points.length > 0,
+      q: el ? 'Your commentary for ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range) : 'What changed from ' + names[0] + ' to ' + names[names.length - 1] + '?',
+      hint: el ? 'What happened? Who, where and why, as far as these verses say.' : 'No clear link? Leave it empty and go on', join: points.length > 0,
       value: el ? ss.mainOf(el) : ss.pairOf(s.groups[at.gi]), left, also: ss.alsoOf(s, at), say: 'Saves by itself',
       prev: opts.back ? String(opts.backLabel).replace(/^←\s*/, '') : prev ? label(prev) : '', next: next ? label(next) : 'Sections done'
     }, escapeHtml);
@@ -15440,13 +15442,11 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     ta.addEventListener('blur', () => { keep(); if (t) saveNow(); });
     attachChapterStudyKeyboardFix(ta);
     $('.close', ov).onclick = () => ov._ssClose();
-    const goTo = (x) => { keep(); at = x; verses = false; paint(true); };
+    const goTo = (x) => { keep(); at = x; paint(true); };
     $('.ss-prev', ov).onclick = async () => { if (opts.back) { keep(); await saveNow(); ov._ssClose(true); opts.back(); } else if (prev) goTo(prev); };
     $('.ss-next', ov).onclick = async () => { if (next) { goTo(next); return; } keep(); await saveNow(); ov._ssClose(); openStudyPlan(bookId, chapter); };
     $$('[data-stop]', ov).forEach((b) => { b.onclick = () => goTo(stops.find((x) => x.id === b.dataset.stop)); });
     $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { keep(); await saveNow(); if (['all', 'sections'].includes(b.dataset.sp)) openStudyPlan(bookId, chapter); else { ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); } }; });
-    const sw = $('.ss-swap', ov);
-    if (sw) sw.onclick = () => { keep(); verses = !verses; paint(); };
     const j = $('.ss-join', ov);
     if (j) j.onclick = () => { if (ta.value.trim()) return; ta.value = ss.joinPoints(points); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); };
     $$('.ss-point[data-key]', ov).forEach((b) => { b.onclick = async () => {

@@ -30,7 +30,7 @@ export const joinPoints = (points) => points.map((p) => {
 export function sectionsHtml(o, esc) {
   return '<div class="panel ss-panel ss-' + o.stop.kind + '" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row +
     '<button type="button" class="close" aria-label="Close">×</button></div>' + (o.sub ? '<p class="ss-sub">' + esc(o.sub) + '</p>' : '') +
-    '<div class="ss-body"><div class="ss-left">' + o.left + (o.join ? '<button type="button" class="ss-join"' + (has(o.value) ? ' hidden' : '') + '>Start from my key points ›</button>' : '') + '</div><div class="ss-right"><div class="ss-qrow"><label class="ss-q" for="ss-text">' + esc(o.q) + '</label></div>' +
+    '<div class="ss-body"><div class="ss-left">' + o.left + '</div><div class="ss-right"><div class="ss-qrow"><label class="ss-q" for="ss-text">' + esc(o.q) + '</label></div>' +
     '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="' + esc(o.hint) + '">' + esc(o.value) + '</textarea>' +
     '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div></div>' +
     (o.also.length ? '<p class="ss-also">You also wrote here: ' + o.also.map((a) => '<button type="button" data-pi="' + a.pi + '">' + esc(a.name) + ' ›</button>').join(' ') + '</p>' : '') +
@@ -38,11 +38,12 @@ export function sectionsHtml(o, esc) {
     o.stops.map((x) => '<button type="button" data-stop="' + x.id + '" class="' + (x.done ? 'is-done' : '') + '"' + (x.here ? ' aria-current="step"' : '') + ' aria-label="' + esc(x.name) + (x.done ? ', written' : ', not written') + '">' + esc(x.name.replace(/ \/ /g, '/')) + '</button>').join('') +
     '</div><button type="button" class="ss-next">' + esc(o.next) + ' ›</button></div></div>';
 }
-/** Beside a section's box: the key points (tap one to change it), or the verses. */
+/** Beside a section's box (v8.69.2): each verse, and under it what he wrote about it (tap it to change it). Both at once: he asked for "the scriptures
+ *  and my notes for each verse", and had to choose between them. */
 export function sideHtml(o, esc) {
-  const points = o.points.length ? o.points.map((p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" title="Tap to change it"><b>' + esc(p.n) + '</b><span>' + esc(p.text) + '</span></button>').join('') : '';
-  return '<div class="ss-lh"><h3>' + (o.verses ? 'The verses' : 'Your key points') + '</h3>' + o.listen + (points ? '<button type="button" class="ss-swap">' + (o.verses ? 'Show my key points' : 'Show the verses') + '</button>' : '') + '</div>' +
-    '<div class="ss-list">' + (o.verses ? o.rows.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('') : points) +
+  const note = (p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" title="Tap to change it"><b>Your note</b><span>' + esc(p.text) + '</span></button>';
+  return '<div class="ss-lh"><h3>Scripture and your notes</h3>' + (o.points.length ? '<button type="button" class="ss-join"' + (o.written ? ' hidden' : '') + '>Start from my notes ›</button>' : '') + o.listen + '</div><div class="ss-list">' +
+    o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
     o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
 }
 /** Over a pair's box: each side in your own words. sides: [{ id, title, text }] */

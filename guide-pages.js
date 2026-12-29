@@ -41,7 +41,7 @@ export const PAGES = [
       { t: 'The yellow button **(1)** opens the next thing to do. Every step is listed under it **(2)**, with what is written so far. Tap any of them, in any order.', img: 'steps' },
       { t: 'Make the **Outline**, or ask Claude for one. Then **Listen**, or read, as often as you need. If you read it yourself, tap **I have read it**.' },
       { t: '**Verses**: write one key point for each verse, or none. Tap a word in the verse for its meaning and its Hebrew or Greek. Select words to color them. **Interlinear** shows every word of the verse.', img: 'verse-note' },
-      { t: '**Sections**: your key points stand beside one box. Join them: what happened here? **Start from my key points** puts them in for you, each with its verse. The letters below take you to any section.', img: 'sections' },
+      { t: '**Sections**: the scripture, with your note under each verse, stands beside one box. What happened here? **Start from my notes** puts them in for you, each with its verse. The letters below take you to any section.', img: 'sections' },
       { t: 'When both sides of a pair are written, you see them side by side, and one question: what changed? If you see no clear link, leave it empty and go on.', img: 'sections-pair' },
       { t: '**Key words** shows the few words and phrases that return in what you wrote. Keep one only if it helps, and say what it helps us see. Five at most. None is fine.', img: 'key-words' },
       { t: '**Check** what you wrote, write the **Teaching point**, and **Wrap up**. Then it says the chapter is finished.' }

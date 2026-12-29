@@ -279,7 +279,7 @@ Guarded by checks/study-plan-browser.js.
 ## Sections (section-view.js)
 One section and one box, or a pair side by side in his own words (`openSections` in app.js; stops 'e3' = section, 'g1' = pair). It writes only in Chapter study's own
 Main point (`answers[0]`) and In one sentence (`groups[].answers[3]`), through `studyEnsureDraft`, and puts the same words in the box drawn under it: never a second copy.
-Never add a box here: whatever is written in the other boxes is named ("You also wrote here") and opened with the way back. × leaves the reader, not Chapter study.
+The left side is each verse with his note right under it, never one or the other; the box is titled with its section and verses (v8.69.2: he was sent to the screen of boxes and lost his time). Never add a box here: whatever is written in the other boxes is named ("You also wrote here") and opened with the way back. × leaves the reader, not Chapter study.
 Guarded by checks/sections-browser.js.
 
 ## Teaching point (teaching-view.js)

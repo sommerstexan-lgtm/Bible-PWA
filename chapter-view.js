@@ -18,6 +18,7 @@ export function chapterHtml(o, esc) {
       : '<p class="cv-none">There is no outline yet, so the chapter is shown whole. <button type="button" class="cv-outline">Add the outline ›</button></p>') +
     '<div class="ss-body"><div class="cv-left"><h3>What scripture says, ' + esc(o.ref) + '</h3>' + o.verses.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('') + '</div>' +
     '<div class="cv-right"><h3>What you wrote</h3>' + (o.here.length ? o.here.map((x) => item(x, esc)).join('') : '<p class="cv-empty">Nothing ' + (o.stops.length ? 'about ' + esc(o.hereName) : 'here') + ' yet. <button type="button" class="cv-write">' + (o.stops.length ? 'Write it ›' : 'Write your key points ›') + '</button></p>') +
+    (o.write && o.here.length ? '<p class="cv-empty"><button type="button" class="cv-write">Write your commentary for ' + esc(o.write) + ' ›</button></p>' : '') +
     (o.whole.length ? '<h3 class="cv-wh">For the whole chapter</h3>' + o.whole.filter((x) => !x.id.startsWith('k:')).map((x) => item(x, esc)).join('') + words(o.whole.filter((x) => x.id.startsWith('k:')), esc) : '') + '</div></div>' +
     '<div class="ss-nav"><button type="button" class="cv-all" title="Shape, Key verse, the chapter map and every other box">All the boxes ›</button><p class="tf-status">To read over and change. The steps are where you write.</p><button type="button" class="ss-next cv-page">Read it as one page ›</button></div></div>';
 }
