@@ -183,7 +183,7 @@ const server = http.createServer((req, res) => {
     // 9 (v8.66.0): the key points of the verses count as writing (he had seven, and it said Start writing); only their mistakes are listed; a fix goes in the note; its box is the verse's note, and closing it leads back
     await write('', ''); const note = (t) => p.evaluate(async (t) => { const st = await import('/storage.js'); if (t !== undefined) await st.setNote('ezr.4.7', t, []); return ((await st.getNoteRecord('ezr.4.7')) || {}).text; }, t);
     await note('Bishlam and others wrote to the king “in the days of Artaxerxes” (Ezra 4:9).'); o1 = await orange();
-    check(o1.length === 1 && await p.evaluate(() => /Key point, Ezra 4:7/.test(document.querySelector('.rc-box').textContent) && !document.querySelector('.rc-tips')), '9: a wrong verse in a key point: ' + JSON.stringify(o1)); await says(/^Check · 1 to fix/, '9: only key points written');
+    check(o1.length === 1 && await p.evaluate(() => /Your note, Ezra 4:7/.test(document.querySelector('.rc-box').textContent) && !document.querySelector('.rc-tips')), '9: a wrong verse in a key point: ' + JSON.stringify(o1)); await says(/^Check · 1 to fix/, '9: only key points written');
     await p.evaluate(() => document.querySelector('.rc-overlay .rc-open').click()); check(await until(() => !!document.querySelector('.vn-panel') && !document.querySelector('.rc-overlay'), 8000), '9: its box is not the verse’s note');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/mark-note.png' });
     await p.evaluate(() => document.querySelector('.vn-panel .close').click()); check(await ready(), '9: closing the note does not lead back to Check');

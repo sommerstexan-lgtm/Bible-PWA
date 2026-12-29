@@ -1,3 +1,9 @@
+## New in 8.70.0
+
+- A verse your outline splits in two (Nehemiah 1:11a in B′, 11b in A′) has a screen and a box for **each half**: its words, its section, and only
+  your note on it. A note you already wrote is put with the half it speaks of, and nothing in it is lost.
+- **Above every box**, on every writing screen: whose box it is (section and verses), and what to tell. One wording everywhere.
+
 ## New in 8.69.2
 
 - **Sections**: each verse is shown with your note right under it, beside one box titled for that section ("Your commentary for B′, Nehemiah 1:11a").

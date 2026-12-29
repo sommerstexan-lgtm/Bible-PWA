@@ -2,7 +2,8 @@
 // the box without scrolling: "so I can stay focused". So: the verse, the question, the box, the verse before and after. All
 // else the note can do (range, pictures, linked verses, the chapter's summary, print, copy) is under "More for this note".
 // Only the markup is here; openNote in app.js saves and wires it, by the same ids as before.
-export const POINT_Q = 'What happened? Who, where and why, as far as this verse says.';
+import { guide, guideHtml, POINT_SAY } from './box-guide.js';
+export const POINT_Q = POINT_SAY;
 
 // o: { ref: 'Ezra 10:9', key, n, verse, steps, words, covers, listen, prev, next, shared, map, text, range, images, linked, open }
 //   verse: the KJV words (your colors are laid over them by the painter: data-vkey); steps: study-plan.js's row; words: it has the Hebrew or Greek
@@ -17,12 +18,12 @@ export function verseNoteHtml(o, esc) {
         <button type="button" class="close" aria-label="Close">×</button>
       </div>
       <p id="note-mode" class="vn-mode"${o.shared ? '' : ' hidden'}>Shared note — edits apply to all linked verses.</p>
-      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 270 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + esc(o.verse) + '</p>' : ''}
+      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 215 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + esc(o.verse) + '</p>' : ''}
       ${o.covers ? '<p class="vn-covers">This note covers ' + esc(o.covers) + '.</p>' : ''}
       <div class="vn-colors" hidden></div>
-      <div class="vn-qrow"><label class="vn-q" for="note-text">${esc(POINT_Q)}</label>
+      <div class="vn-qrow"><div class="vn-q">${guideHtml(guide.verse({ ref: o.ref, label: o.label, half: o.half }), 'note-text', esc)}</div>
         ${o.listen || ''}${o.words ? '<button type="button" class="vn-il">🔤 Interlinear</button>' : ''}</div>
-      <textarea class="note-input" id="note-text" placeholder="One key point, or leave it empty" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${esc(o.text)}</textarea>
+      <textarea class="note-input" id="note-text" placeholder="Write here, or leave it empty" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${esc(o.text)}</textarea>
       <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
       <div class="vn-nav">
         ${go(o.prev, 'prev')}

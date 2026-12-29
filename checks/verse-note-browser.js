@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(() => { document.body.classList.add('narr-on'); document.documentElement.style.setProperty('--narr-h', '64px'); });
     await open('ezr.10.9');
     let u = await unseen(); check(!u.length, '1: not in sight without scrolling: ' + u.join(', '));
-    check(await head() === 'Ezra 10:9' && await p.evaluate(() => /trembling because of this matter/.test(document.querySelector('.vn-verse').textContent) && /Who, where and why/.test(document.querySelector('.vn-q').textContent)), '1: the verse or the question is wrong');
+    check(await head() === 'Ezra 10:9' && await p.evaluate(() => /trembling because of this matter/.test(document.querySelector('.vn-verse').textContent) && /^Your note on Ezra 10:9$/.test(document.querySelector('.bg-t').textContent) && /^Tell what happens in this verse: who/.test(document.querySelector('.bg-s').textContent)), '1: the verse or the question is wrong');
     check(await inBox(), '1: the cursor is not in the box');
     check(await p.evaluate(() => !document.querySelector('.vn-more').open && !!document.querySelector('.vn-panel .gl-listen')), '1: More is open, or there is no Listen');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/note.png' });
@@ -78,6 +78,7 @@ const server = http.createServer((req, res) => {
     for (const k of [1, 2, 3, 8, 9, 14, 16, 18, 19]) {
       await open('ezr.10.' + k); u = await unseen();
       const hid = await p.evaluate(() => { const t = document.querySelector('#note-text').getBoundingClientRect(), n = document.querySelector('.vn-nav').getBoundingClientRect(), f = document.querySelector('.wc-float').getBoundingClientRect(); return [t.bottom > n.top ? 'the box' : '', f.height && f.bottom > n.top + 4 && f.top < n.bottom ? 'Check writing' : ''].filter(Boolean); });
+      if (hid.length && process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/hid.png' });
       check(!u.length && !hid.length, '3: verse ' + k + ': not in sight: ' + u.join(', ') + '; under the buttons: ' + hid.join(', ')); await p.click('.vn-panel .close'); await p.waitForTimeout(200);
     }
     await open('ezr.10.10');
@@ -102,7 +103,7 @@ const server = http.createServer((req, res) => {
     // 7: Chapter study's verse notes: the same question, the same notes
     await p.evaluate(() => document.querySelector('.sb-tool[data-sb="chapter-study"]:not([hidden])').click()); await p.waitForTimeout(1200);
     await p.evaluate(() => { const s = [...document.querySelectorAll('.overlay select')].find((x) => [...x.options].some((o) => o.value === 'notes')); s.value = 'notes'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(1200);
-    check(await p.evaluate(() => { const t = document.querySelector('textarea.cs-note[data-key="ezr.10.9"]'); return !!t && /Who, where and why/.test(t.placeholder) && /sat trembling\.$/.test(t.value); }), '7: Chapter study’s verse note does not ask the same, or lacks the words');
+    check(await p.evaluate(() => { const t = document.querySelector('textarea.cs-note[data-key="ezr.10.9"]'); return !!t && /^Tell what happens in this verse: who/.test(t.placeholder) && /sat trembling\.$/.test(t.value); }), '7: Chapter study’s verse note does not ask the same, or lacks the words');
     check(!errs.length, errs[0]);
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('A verse’s note:'); [...new Set(bad)].forEach((b) => console.log('  ' + b)); process.exit(1); }

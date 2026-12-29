@@ -2,6 +2,7 @@
 // "several commentary boxes that confuse what they are trying to accomplish". So: one section on the screen, his key points beside one
 // box; and once both sides of a pair are written, the two side by side with one question: what changed? The boxes are Chapter study's
 // own Main point and In one sentence. Whatever he wrote in the other boxes is named, and one tap away. app.js opens and saves (openSections).
+import { guideHtml } from './box-guide.js';
 const has = (t) => !!String(t || '').trim();
 export const mainOf = (el) => String((el.answers || [])[0] || '');
 export const pairOf = (g) => String((g.answers || [])[3] || '');
@@ -30,8 +31,8 @@ export const joinPoints = (points) => points.map((p) => {
 export function sectionsHtml(o, esc) {
   return '<div class="panel ss-panel ss-' + o.stop.kind + '" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row +
     '<button type="button" class="close" aria-label="Close">×</button></div>' + (o.sub ? '<p class="ss-sub">' + esc(o.sub) + '</p>' : '') +
-    '<div class="ss-body"><div class="ss-left">' + o.left + '</div><div class="ss-right"><div class="ss-qrow"><label class="ss-q" for="ss-text">' + esc(o.q) + '</label></div>' +
-    '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="' + esc(o.hint) + '">' + esc(o.value) + '</textarea>' +
+    '<div class="ss-body"><div class="ss-left">' + o.left + '</div><div class="ss-right"><div class="ss-q">' + guideHtml(o.guide, 'ss-text', esc) + '</div>' +
+    '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="Write here">' + esc(o.value) + '</textarea>' +
     '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div></div>' +
     (o.also.length ? '<p class="ss-also">You also wrote here: ' + o.also.map((a) => '<button type="button" data-pi="' + a.pi + '">' + esc(a.name) + ' ›</button>').join(' ') + '</p>' : '') +
     '<div class="ss-nav"><button type="button" class="ss-prev"' + (o.prev ? '' : ' disabled') + '>‹ ' + esc(o.prev || 'First') + '</button><div class="ss-stops" role="group" aria-label="Sections and pairs">' +
@@ -41,8 +42,8 @@ export function sectionsHtml(o, esc) {
 /** Beside a section's box (v8.69.2): each verse, and under it what he wrote about it (tap it to change it). Both at once: he asked for "the scriptures
  *  and my notes for each verse", and had to choose between them. */
 export function sideHtml(o, esc) {
-  const note = (p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" title="Tap to change it"><b>Your note</b><span>' + esc(p.text) + '</span></button>';
-  return '<div class="ss-lh"><h3>Scripture and your notes</h3>' + (o.points.length ? '<button type="button" class="ss-join"' + (o.written ? ' hidden' : '') + '>Start from my notes ›</button>' : '') + o.listen + '</div><div class="ss-list">' +
+  const note = (p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" data-half="' + (p.half || '') + '" title="Tap to change it"><b>Your note</b><span>' + esc(p.text) + '</span></button>';
+  return '<div class="ss-lh"><h3>Scripture and notes</h3>' + (o.points.length ? '<button type="button" class="ss-join"' + (o.written ? ' hidden' : '') + '>Use my notes ›</button>' : '') + o.listen + '</div><div class="ss-list">' +
     o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
     o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
 }

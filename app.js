@@ -27,7 +27,8 @@ import * as wcx from './writing-check.js';
 import * as il from './interlinear.js';
 import * as wk from './word-card.js';
 import * as cv from './chapter-view.js';
-import { pointFor } from './verse-halves.js';
+import { pointFor, halvesOf, joinHalves } from './verse-halves.js';
+import { guide } from './box-guide.js';
 import * as wd from './whole-note.js';
 import { meaningPrompt, worthAsking } from './meaning-check.js';
 import { askClaudePrompt, looksBeyond } from './ask-claude.js';
@@ -64,7 +65,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.69.2';
+const APP_VERSION = '8.70.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15323,9 +15324,9 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
     at = cur ? cur.id : '';
     const el = cur && s.elements[cur.ei], vs = el ? sectionVersesExact(book, chapter, el.range, s) : chapterVerses(book, chapter);
     const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
-    const points = vs.map((v) => ({ key: key + '.' + v.number, ref: name + ':' + v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
+    const points = vs.map((v) => ({ key: key + '.' + v.number, half: v.keep ? (v.keep[0] ? 'b' : 'a') : '', ref: name + ':' + v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
     const ref = el ? fullRangeLabel(bookId, chapter, el.range) : name;
-    const here = el ? cv.sectionItems({ s, ei: cur.ei, points, ref, pairName: (g) => g.labels.join(' to ') }) : points.map((p) => ({ id: 'n:' + p.key, name: 'Key point', ref: p.ref, text: p.text }));
+    const here = el ? cv.sectionItems({ s, ei: cur.ei, points, ref, pairName: (g) => g.labels.join(' to ') }) : points.map((p) => ({ id: 'n:' + p.key + ':' + p.half, name: 'Your note', ref: p.ref, text: p.text }));
     const tp = s ? tpData(s) : {}, whole = [];
     if (String(tp.text || '').trim()) whole.push({ id: 't:', name: 'Teaching point', text: tp.text });
     if (String(tp.point || '').trim()) whole.push({ id: 'p:', name: 'The chapter’s point', text: tp.point });
@@ -15341,7 +15342,7 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
   const back = () => ({ back: () => openChapterView(bookId, chapter, at, { under }), backLabel: '← Back to Chapter study' });
   const edit = async (id) => {
     const [k, a, b] = id.split(':'), bk = back();
-    if (k === 'n') { tops[at] = $('.ss-panel', ov).scrollTop; await openNote(a); afterNote(() => { if (ov.isConnected) paint(); }); return; }
+    if (k === 'n') { tops[at] = $('.ss-panel', ov).scrollTop; await openNote(a, null, b); afterNote(() => { if (ov.isConnected) paint(); }); return; }
     if (k === 'k') { ov._ssClose(true); await openKeyWords(bookId, chapter, a, bk); return; }
     if ((k === 'e' && b === '0') || (k === 'g' && b === '3')) { ov._ssClose(true); await openSections(bookId, chapter, k + a, bk); return; }
     const cs = await ensureChapterStudyFor(bookId, chapter);
@@ -15418,7 +15419,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     let left, points = [];
     if (el) {
       const vs = sectionVersesExact(book, chapter, el.range, s), notes = await loadVersePoints(bookId, chapter);
-      points = vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), ref: name + ':' + v.number, text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
+      points = vs.map((v) => ({ key: key + '.' + v.number, half: v.keep ? (v.keep[0] ? 'b' : 'a') : '', n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), ref: name + ':' + v.number, text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
       const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
       const parts = Object.keys(s.partAnswers || {}).filter((l) => l.startsWith(el.label + '.') && String((s.partAnswers[l] || [])[0] || '').trim()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((label) => ({ label, text: s.partAnswers[label][0] }));
       left = ss.sideHtml({ points, written: !!ss.mainOf(el).trim(), listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: half(v) })), parts }, escapeHtml);
@@ -15430,8 +15431,8 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
       title: el ? 'Section ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range) : names[0] + ' beside ' + names[names.length - 1] + ', ' + name,
       sub: el ? (structIsCenter(s, el) ? 'The center of the chapter. ' : '') + String(el.note || '').replace(/^center:\s*/i, '') : '',
       row: plan.rowHtml(plan.stand(nums), 'sections', escapeHtml), stop: at, stops: stops.map((x) => ({ id: x.id, name: x.name, done: ss.doneOf(s, x), here: x.id === at.id })),
-      q: el ? 'Your commentary for ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range) : 'What changed from ' + names[0] + ' to ' + names[names.length - 1] + '?',
-      hint: el ? 'What happened? Who, where and why, as far as these verses say.' : 'No clear link? Leave it empty and go on', join: points.length > 0,
+      guide: el ? guide.section({ label: el.label, ref: fullRangeLabel(bookId, chapter, el.range), notes: points.length > 0 }) : guide.pair({ a: names[0], b: names[names.length - 1] }),
+      join: points.length > 0,
       value: el ? ss.mainOf(el) : ss.pairOf(s.groups[at.gi]), left, also: ss.alsoOf(s, at), say: 'Saves by itself',
       prev: opts.back ? String(opts.backLabel).replace(/^←\s*/, '') : prev ? label(prev) : '', next: next ? label(next) : 'Sections done'
     }, escapeHtml);
@@ -15451,7 +15452,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     if (j) j.onclick = () => { if (ta.value.trim()) return; ta.value = ss.joinPoints(points); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); };
     $$('.ss-point[data-key]', ov).forEach((b) => { b.onclick = async () => {
       keep();
-      await openNote(b.dataset.key);
+      await openNote(b.dataset.key, null, b.dataset.half);
       afterNote(() => { if (ov.isConnected) { keep(); paint(); } }); // drawn again with the point as it is now
     }; });
     $$('.ss-part', ov).forEach((b) => { b.onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
@@ -15637,7 +15638,7 @@ function planChip(bookId, chapter) {
   left.appendChild(c);
 }
 /** Words selected in the verse of a note: your colors, right there. */
-function vnColors(overlay, key, text) {
+function vnColors(overlay, key, text, off = 0) {
   const verse = $('.vn-verse', overlay), tray = $('.vn-colors', overlay);
   if (!verse || !tray) return;
   let sel = null;
@@ -15647,7 +15648,7 @@ function vnColors(overlay, key, text) {
   const look = () => {
     if (!overlay.isConnected) { document.removeEventListener('selectionchange', look); return; }
     const r = getSelectionOffsets(verse);
-    if (r && r.end > r.start) { sel = { start: r.start, end: r.end }; tray.querySelector('b').textContent = text.slice(r.start, r.end); tray.hidden = false; }
+    if (r && r.end > r.start) { sel = { start: Math.max(0, r.start + off), end: Math.min(text.length, r.end + off) }; tray.querySelector('b').textContent = text.slice(sel.start, sel.end); tray.hidden = false; }
     else if (document.activeElement && document.activeElement.id === 'note-text') hide();
   };
   document.addEventListener('selectionchange', look);
@@ -15670,7 +15671,15 @@ function vnColors(overlay, key, text) {
   });
 }
 
-async function openNote(key, place) {
+/** A verse the outline splits between two sections: { at: where its second half begins (0: not known), a: 'B′', b: 'A′' }, or null. */
+function verseSplit(book, chapter, n, s) {
+  const two = s ? sectionsForVerse(s, n) : [];
+  if (two.length !== 2 || two[0].part !== 'a' || two[1].part !== 'b') return null;
+  const v = sectionVersesExact(book, chapter, two[1].el.range, s).find((x) => Number(x.number) === Number(n));
+  return { at: v && v.keep ? v.keep[0] : 0, a: two[0].el.label, b: two[1].el.label };
+}
+// part (v8.70.0): 'a' or 'b' of a verse split between two sections. Each half has its own screen and box; both are kept in the verse's one note.
+async function openNote(key, place, part) {
   const { bookId, chapter, verse } = bible.parseKey(key);
 
   // Prefer shared note that includes this verse; else private per-verse note
@@ -15707,19 +15716,28 @@ async function openNote(key, place) {
   // v8.61.0: the row of steps, for a chapter that has an outline or was opened from Step by step.
   const vnNums = await planNumbers(bookId, chapter).catch(() => null);
   const vnPlan = vnNums && (vnNums.sections || planOn === bookId + '.' + chapter) ? plan.stand(vnNums) : null;
-  const vnNear = (d) => (vnAt >= 0 && vnAll[vnAt + d] ? Number(vnAll[vnAt + d].number) : 0);
+  const vnSplit = (n) => (vnNums && vnNums.sections ? verseSplit(vnBook, chapter, n, vnNums.s) : null), vnHalf = vnSplit(Number(verse));
+  const vnParts = vnHalf ? halvesOf(text, Number(verse), vnText, vnHalf.at) : null;
+  const half = !vnHalf ? '' : part === 'a' || part === 'b' ? part : vnParts.a && !vnParts.b ? 'b' : 'a';
+  const halfWas = half ? vnParts[half] : '', wholeWas = text;
+  // The whole note, as it is kept: untouched while this half is.
+  const bodyNow = () => { const t = $('#note-text', overlay).value || ''; return !half ? t : t === halfWas ? wholeWas : joinHalves(Object.assign({}, vnParts, { [half]: t }), Number(verse)); };
+  const vnShown = half && vnHalf.at ? (half === 'a' ? vnText.slice(0, vnHalf.at).trim() + ' …' : '… ' + vnText.slice(vnHalf.at)) : vnText;
+  const vnStops = vnAll.flatMap((v) => (vnSplit(Number(v.number)) ? [v.number + 'a', v.number + 'b'] : [String(v.number)])), vnStop = vnStops.indexOf(verse + half);
+  const vnNear = (d) => (vnStop >= 0 && vnStops[vnStop + d]) || '';
   const overlay = showOverlay(verseNoteHtml({
-    ref: formatNoteRefLabel(key), key, verse: vnText,
+    ref: formatNoteRefLabel(key) + half, key, verse: vnShown, half: !!half, label: half ? vnHalf[half] : '',
     steps: vnPlan ? plan.rowHtml(vnPlan, 'verses', escapeHtml) : '', words: !!vnText && !bible.isOtherText(vnBook),
     covers: vnSpan && formatNoteRange(chapter, vnSpan) !== chapter + ':' + verse ? fullRangeLabel(bookId, chapter, initialRange) : '',
-    listen: vnText ? glBtnHtml(bookId, chapter, [String(verse)], 'this verse') : '',
+    listen: vnText ? glBtnHtml(bookId, chapter, [verse + half], half ? 'this part of the verse' : 'this verse') : '',
     prev: vnNear(-1), next: vnNear(1), shared: mode === 'shared', map: !!activeMapSession,
-    text, range: initialRange, images: noteImagesMarkup(), linked: linkedListHtml(shared),
+    text: half ? halfWas : text, range: initialRange, images: noteImagesMarkup(), linked: linkedListHtml(shared),
     open: workingImageIds.length > 0
   }, escapeHtml));
 
   const noteImgs = mountNoteImages(overlay, workingImageIds);
   const noteBox = $('#note-text', overlay);
+  if (noteBox) { noteBox.dataset.vk = key; noteBox.dataset.half = half; noteBox.dataset.shown = vnShown.trim(); }
   if (noteBox) {
     noteBox.addEventListener('keydown', (e) => e.stopPropagation());
     noteBox.addEventListener('keyup', (e) => e.stopPropagation());
@@ -15739,14 +15757,14 @@ async function openNote(key, place) {
   const autoMsg = (t, bad) => { if (autoEl) { autoEl.textContent = t; autoEl.classList.toggle('note-autosave-bad', !!bad); } };
   const dirty = () => {
     if (!overlay.querySelector('#note-text')) return false;
-    return ($('#note-text', overlay).value || '') !== savedText || ($('#note-range', overlay).value || '').trim() !== savedRange || noteImgs.getIds().join(',') !== workingImageIds.join(',');
+    return bodyNow() !== savedText || ($('#note-range', overlay).value || '').trim() !== savedRange || noteImgs.getIds().join(',') !== workingImageIds.join(',');
   };
   async function autoSave() {
     clearTimeout(autoTimer);
     autoTimer = null;
     // Only while the note is open: after Save Note, Delete or Unlink closed it, nothing is saved again.
     if (!overlay.isConnected || !dirty()) return;
-    const body = $('#note-text', overlay).value || '';
+    const body = bodyNow();
     const rangeTyped = ($('#note-range', overlay).value || '').trim();
     try {
       const ok = await saveOpenNote({ quiet: true });
@@ -15776,7 +15794,7 @@ async function openNote(key, place) {
     if (hopHere) $('.vn-nav', overlay).after(summaryBtn); // the way back is never folded away
   }
   async function saveOpenNote(o = {}) {
-    const body = $('#note-text', overlay).value || '';
+    const body = bodyNow();
     const imgs = noteImgs.getIds();
     const rangeRaw = ($('#note-range', overlay).value || '').trim();
     let rangeNorm = '';
@@ -15820,7 +15838,7 @@ async function openNote(key, place) {
       showAppStatus('This verse has no chapter.', 'fail');
       return;
     }
-    const versePlace = captureVerseNotePlace(overlay, key);
+    const versePlace = Object.assign(captureVerseNotePlace(overlay, key), { part: half });
     let ok = false;
     try { ok = await saveOpenNote(); }
     catch (_) { alert('Could not save the note.'); return; }
@@ -15844,7 +15862,7 @@ async function openNote(key, place) {
   let leaving = false;
   $$('[data-vn-go]', overlay).forEach((b) => {
     b.onclick = async () => {
-      const n = Number(b.dataset.vnGo);
+      const go = /^(\d+)([ab]?)$/.exec(b.dataset.vnGo || ''), n = go ? Number(go[1]) : 0;
       if (!n || leaving) return;
       leaving = true;
       try {
@@ -15852,7 +15870,7 @@ async function openNote(key, place) {
       } catch (_) { leaving = false; alert('Could not save the note.'); return; }
       stopAuto();
       closeOverlay(overlay);
-      await openNote(bible.verseKey(bookId, chapter, n));
+      await openNote(bible.verseKey(bookId, chapter, n), null, go[2]);
     };
   });
   // v8.61.0: to another step: saved first, and closed. False when it could not be saved: then you stay.
@@ -15873,7 +15891,7 @@ async function openNote(key, place) {
   });
   const vnIl = $('.vn-il', overlay);
   if (vnIl) vnIl.onclick = () => openInterlinear(vnBook, chapter, { verse: Number(verse), target: { el: noteBox, start: noteBox.selectionStart, end: noteBox.selectionEnd } });
-  vnColors(overlay, key, vnText);
+  vnColors(overlay, key, vnText, half === 'b' && vnHalf.at ? vnHalf.at - 2 : 0); // the words shown begin after "… "
 
   async function refreshLinkedUI() {
     shared = shared ? await storage.getSharedNote(shared.id) : await storage.findSharedNoteForVerse(key);
@@ -15932,7 +15950,7 @@ async function openNote(key, place) {
     // Ensure current verse is included
     if (!keys.includes(key)) keys.unshift(key);
 
-    const body = ($('#note-text', overlay).value || '').trim();
+    const body = bodyNow().trim();
 
     const imgs = noteImgs.getIds();
     if (!shared) {
@@ -15970,7 +15988,7 @@ async function openNote(key, place) {
     unlinkThis.onclick = async () => {
       if (!shared) return;
       // Keep a private copy of the text on this verse
-      const body = $('#note-text', overlay).value || shared.text || '';
+      const body = bodyNow() || shared.text || '';
       const imgs = noteImgs.getIds();
       shared.verseKeys = shared.verseKeys.filter(k => k !== key);
       if (shared.verseKeys.length === 0) {
@@ -19418,7 +19436,7 @@ function openSummaryNoteEditor(existing) {
       summaryId: saved && saved.id
     };
     closeOverlay(overlay);
-    if (versePlace) await openNote(versePlace.key, versePlace);
+    if (versePlace) await openNote(versePlace.key, versePlace, versePlace.part);
     else if (notesPlace) await openNotesList(notesPlace);
     else openNotesList();
   };
@@ -28448,7 +28466,7 @@ function askQuestionOf(ta) {
   const near = (sel) => { const h = ta.closest('.overlay'), before = h ? [...h.querySelectorAll(sel)].filter((x) => x.compareDocumentPosition(ta) & Node.DOCUMENT_POSITION_FOLLOWING) : []; return before.length ? before[before.length - 1].textContent.trim() : ''; };
   if (ta.matches('.wd-text, #gn-text')) return '';
   if (ta.matches('.gfx-text')) return near('.gfx-q');
-  if (ta.matches('.ss-text')) return ta.dataset.kind === 'el' ? 'What happened in this section? Who, where and why, as far as these verses say.' : near('.ss-q') + ' Answer in one or two sentences.';
+  if (ta.matches('.ss-text')) return near('.ss-q .bg-t') + '. ' + near('.ss-q .bg-s').replace(/ (Use (your notes|the verses) on the left\.)/, '').replace(/ If you see no clear link.*$/, '');
   if (ta.matches('.study-cmp-ta')) { const f = ta.closest('.study-cmp-field'); return gdcNoCenterQ((f && f.dataset.q) || ''); }
   if (ta.matches('.kw-text')) return 'What does “' + ta.dataset.word + '” help a reader see in this chapter? One or two sentences, from the verses that have it.';
   if (ta.matches('.tf-says')) return 'What does this chapter say? Two to four sentences: what happened, each point with its verse.';
@@ -28459,7 +28477,7 @@ function askQuestionOf(ta) {
     const w = ta.closest('[data-word]') || ta.closest('.wsg-word'), name = w ? (w.dataset.word || ((w.querySelector('.wsg-w, .wsg-head b') || {}).textContent || '')).trim() : '';
     return 'My note on the word' + (name ? ' “' + name.replace(/^["“]|["”]$/g, '') + '”' : '') + ': ' + (ta.placeholder || 'what the writer shows by it');
   }
-  if (ta.matches('.cs-note, #note-text')) return 'My key point for this verse. ' + POINT_Q;
+  if (ta.matches('.cs-note, #note-text')) return 'My note on ' + (ta.dataset.half ? 'this part of the verse. ' : 'this verse. ') + POINT_Q;
   return gdcNoCenterQ(gdcFocusQuestion(ta));
 }
 // The passage of a box: { c: its chapter, scope: { label: 'A' … } the sections it is about, or null for the whole chapter }.
@@ -28483,7 +28501,10 @@ function askClaudeOf(ta) {
   const row = (v) => ({ ref: name + ':' + v.number, text: v.text });
   const question = askQuestionOf(ta), whole = ta.matches('.wd-text, #gn-text');
   let parts, rest = [], where = name;
-  if (ta.matches('.cs-note') && ta.dataset.key) {
+  if (ta.id === 'note-text' && ta.dataset.vk) { // this verse, or the half of it on the screen
+    const n = Number(ta.dataset.vk.split('.')[2]); where = name + ':' + n + (ta.dataset.half || '');
+    parts = [{ verses: [{ ref: where, text: ta.dataset.shown }] }]; rest = all.filter((x) => Number(x.number) !== n).map(row);
+  } else if (ta.matches('.cs-note') && ta.dataset.key) {
     const n = Number(ta.dataset.key.split('.')[2]), v = all.filter((x) => Number(x.number) === n);
     if (v.length) { parts = [{ verses: v.map(row) }]; where = name + ':' + n; rest = all.filter((x) => Number(x.number) !== n).map(row); }
   } else if (scope) {
@@ -28615,7 +28636,15 @@ async function rcAllBoxes(overlay) {
   if (!book || !chapterStudy) return boxes;
   const ch = Number(chapterStudy.chapter), pre = book.id + '.' + ch + '.';
   const pts = await loadVersePoints(book.id, ch).catch(() => new Map());
-  return boxes.concat([...pts].sort((a, b) => a[0] - b[0]).map(([n, text]) => ({ where: 'Key point, ' + book.name + ' ' + ch + ':' + n, text, note: true, it: { go: { kind: 'note', key: pre + n } } })));
+  let s = liveStructDraft() || overlay._csStruct || null;
+  if (!s) { const rec = await getStructureUserClean(chapterStudyUserKey()).catch(() => null); s = (rec && rec.structure) || null; }
+  const at = 'Your note, ' + book.name + ' ' + ch + ':';
+  return boxes.concat([...pts].sort((a, b) => a[0] - b[0]).flatMap(([n, text]) => {
+    const cut = verseSplit(book, ch, n, s), box = (half, t) => ({ where: at + n + half, text: t, note: true, it: { go: { kind: 'note', key: pre + n, half } } });
+    if (!cut) return [box('', text)];
+    const h = halvesOf(text, n, ((chapterVerses(book, ch).find((v) => Number(v.number) === n)) || {}).text || '', cut.at);
+    return ['a', 'b'].filter((x) => h[x]).map((x) => Object.assign(box(x, h[x]), { halves: h }));
+  }));
 }
 let rcLast = null; // { key, errors, tips } from the last whole-study check, for Guided's line
 async function rcCheckStudy(overlay, onAt) {
@@ -28683,7 +28712,7 @@ function afterNote(fn) {
 /** To the box of something found: the step's own screen when it has one (Verses, Sections, Teaching point), else its card in Chapter study. */
 async function goToBox(overlay, it, back) {
   const g = it && it.go, bookId = chapterStudy && chapterStudy.bookId, ch = chapterStudy && Number(chapterStudy.chapter);
-  if (g && g.kind === 'note') { await openNote(g.key); afterNote(() => { if (![...document.querySelectorAll('.sp-overlay, .ss-overlay')].some((o) => o.isConnected)) back.back(); }); return; }
+  if (g && g.kind === 'note') { await openNote(g.key, null, g.half); afterNote(() => { if (![...document.querySelectorAll('.sp-overlay, .ss-overlay')].some((o) => o.isConnected)) back.back(); }); return; }
   if (g && (g.kind === 'el' && (g.pis || [])[0] === 0 || g.kind === 'group' && (g.pis || [])[0] === 3)) { await openSections(bookId, ch, g.kind === 'el' ? 'e' + g.ei : 'g' + g.gi, back); return; }
   if (g === 'teaching') { await openTeachingBoxes(overlay, back); return; }
   await gdcGo(overlay, Object.assign({}, it, back));
@@ -32640,6 +32669,7 @@ async function studySetBox(overlay, b, text, quiet) { // quiet: one of many, the
   if (!book || !chapterStudy || !b) return false;
   const go = b.it && b.it.go;
   if (go && go.kind === 'note') {
+    if (go.half) { text = joinHalves(Object.assign({}, b.halves, { [go.half]: text }), Number(go.key.split('.')[2])); }
     const sh = await storage.findSharedNoteForVerse(go.key);
     if (sh) { await storage.saveSharedNote(Object.assign(sh, { text })); return true; }
     const r = await storage.getNoteRecord(go.key);

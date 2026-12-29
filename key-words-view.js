@@ -1,6 +1,7 @@
 // The Key words step (v8.65.0). The old screen opened with fifteen words to decide on for Nehemiah 1, and more under every pair: "a rabbit hole in
 // word study with no end or feasible understanding coming from it". So: only words and phrases that return in the chapter AND in what he wrote,
 // five at most, one box for the one kept, and none is fine. Nothing here is ever asked for. app.js opens and saves (openKeyWords).
+import { guide, guideHtml } from './box-guide.js';
 import { stem, isCommonWord } from './structure-shape.js';
 export const MOST = 5;
 const toks = (t) => [...String(t || '').matchAll(/[A-Za-z]+/g)].map((m) => ({ w: m[0], s: m.index, e: m.index + m[0].length, k: stem(m[0]) || m[0].toLowerCase() }));
@@ -50,8 +51,8 @@ export function keyWordsHtml(o, esc) {
     (room ? (o.tips.length ? '<h3>These return in what you wrote</h3>' + o.tips.map((t, i) => '<button type="button" class="kw-word kw-tip" data-tip="' + i + '"><b>＋ ' + esc(t.text) + '</b><span>' + at(t.verses) + '</span></button>').join('')
       : '<p class="kw-none">' + (o.wrote ? 'Nothing else stands out in what you wrote. That is fine.' : 'When your key points are written, the few words that return in them are shown here.') + '</p>') +
       '<form class="kw-add"><input type="text" class="kw-in" placeholder="Another word or phrase" aria-label="Another word or phrase from this chapter" autocomplete="off"><button type="submit">Add</button></form>' : '') +
-    '</div></div><div class="ss-right">' + (o.cur ? '<label class="ss-q" for="kw-text">“' + esc(o.cur.text) + '”: what does it help us see?</label>' +
-      '<textarea class="kw-text" id="kw-text" spellcheck="true" placeholder="One or two sentences">' + esc(o.cur.why) + '</textarea><div class="tf-gap"><span class="ss-say" role="status">Saves by itself</span></div>' +
+    '</div></div><div class="ss-right">' + (o.cur ? '<div class="ss-q">' + guideHtml(guide.word({ word: o.cur.text }), 'kw-text', esc) + '</div>' +
+      '<textarea class="kw-text" id="kw-text" spellcheck="true" placeholder="Write here">' + esc(o.cur.why) + '</textarea><div class="tf-gap"><span class="ss-say" role="status">Saves by itself</span></div>' +
       (o.cur.others.length ? '<div class="kw-others">' + o.cur.others.map((x) => '<p><b>' + esc(x.l) + '</b> ' + esc(x.t) + '</p>').join('') + '<button type="button" class="kw-full">Change these in Word study ›</button></div>' : '') +
       '<div class="kw-acts"><button type="button" class="kw-heb">See the Hebrew or Greek</button><button type="button" class="kw-del">Remove it</button></div>'
       : '<p class="ss-q">Would any word or phrase help a reader?</p><p class="kw-lead">' + (n ? 'Tap one of yours to read or change what you wrote.' : 'Keep one only if it helps you see what the chapter says. If none does, go on.') + '</p>') +

@@ -69,7 +69,7 @@ const server = http.createServer((req, res) => {
     await p.click('.cv-panel .ss-stops [data-stop="e0"]'); await p.waitForTimeout(500); check((await all()) === was, '2: looking changed what he wrote');
     // 3: Edit: each ends where it can be changed, and the way back leads here
     const items = (await see()).items;
-    await edit('Key point'); check(await p.evaluate(() => (document.querySelector('.vn-panel #note-text') || {}).value) === W.note, '3: Key point'); await p.evaluate(() => { const t = document.querySelector('#note-text'); t.value += ' More.'; t.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(1200); await p.evaluate(() => document.querySelector('.vn-panel .close').click());
+    await edit('Your note'); check(await p.evaluate(() => (document.querySelector('.vn-panel #note-text') || {}).value) === W.note, '3: Key point'); await p.evaluate(() => { const t = document.querySelector('#note-text'); t.value += ' More.'; t.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(1200); await p.evaluate(() => document.querySelector('.vn-panel .close').click());
     check(await until(() => /verse one\. More\./.test((document.querySelector('.cv-panel') || {}).innerText || ''), 8000), '3: the key point changed is not shown');
     for (const [name, sel, w] of [['A', '.ss-text', W.sum], [items.find((x) => /^A to A/.test(x) && !/·/.test(x)), '.ss-text', W.pair], ['Teaching point', '.tf-learn', 'What we learn from it.'], [items.find((x) => /^Key word/.test(x)), '.kw-text', W.kw]]) {
       await edit(name); const got = await p.evaluate((sel) => (document.querySelector('.ss-overlay ' + sel) || {}).value, sel); check(got === w, '3: Edit on ' + name + ' opens: ' + got); await shot('cv-edit');
