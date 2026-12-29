@@ -108,10 +108,17 @@ const server = http.createServer((req, res) => {
     // 7: finished says so and asks nothing, whatever optional things are open
     await shut(); await p.evaluate(async () => (await import('/storage.js')).setStudySteps('ezr.4', { listened: 1, units: {}, wrapped: new Date().toISOString() })); await start(4); await open(); await shot('plan-done');
     check(await next() === '' && await p.evaluate(() => /Ezra 4 is finished/.test(document.querySelector('.sp-next').textContent)), '7: a finished chapter still asks for something');
-    // 8: a phone
+    // 8: the sidebar: all eight steps in sight as the app opens, on his screen, with Back and an alarm above them; each opens its step
+    await p.setViewportSize({ width: 1366, height: 599 }); await p.evaluate(() => { localStorage.setItem('kjv-back', JSON.stringify({ steps: [{ bookId: 'ezr', chapter: 9, label: 'Ezra 9' }], open: null })); }); await start(4); await p.waitForTimeout(1200);
+    await p.evaluate(() => { const c = document.querySelector('.study-sidebar .sb-clock'), d = document.createElement('div'); d.id = 'pill-stand-in'; d.style.height = '34px'; if (c) c.after(d); }); await shot('plan-side');
+    const sideSteps = () => p.evaluate(() => { const sb = document.getElementById('study-sidebar'); return { top: sb.scrollTop, back: document.getElementById('sb-back-top').getClientRects().length > 0, all: [...document.querySelectorAll('#sb-steps [data-step]')].map((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.dataset.step + (r.bottom <= innerHeight && b.contains(t) && r.height >= 32 ? '' : '!'); }).join() }; });
+    const ssx = await sideSteps(); check(ssx.back && ssx.all === 'all,outline,listen,verses,sections,words,check,teaching,wrap', '8: a step is not in sight in the sidebar as the app opens: ' + JSON.stringify(ssx));
+    for (const [id, sel] of [['verses', '.vn-panel'], ['sections', '.ss-overlay'], ['teaching', '.tp-overlay'], ['sections', '.ss-overlay'], ['wrap', '.wrap-overlay'], ['all', '.sp-overlay']]) { await start(4); await p.click('#sb-steps [data-step="' + id + '"]'); check(await p.waitForSelector(sel, { timeout: 15000 }).then(() => true, () => false), '8: the sidebar’s ' + id + ' does not open'); await p.waitForTimeout(400); }
+    await start(10); await p.waitForTimeout(800); check(await p.evaluate(() => /Ezra 10/.test(document.querySelector('.sb-steps-h').textContent) && document.querySelector('#sb-steps .is-next')), '8: the sidebar’s steps are not of the chapter in the reader'); await start(4); await open();
+    // 9: a phone
     await p.setViewportSize({ width: 390, height: 760 }); await p.waitForTimeout(400); await shot('plan-phone');
     const wide = () => p.evaluate(() => { const q = document.querySelector('body > .overlay .panel'); return q.scrollWidth > q.clientWidth + 1; });
-    check(!(await wide()), '8: the steps run off the side of a phone'); await step('verses'); await p.waitForSelector('.vn-panel'); await p.waitForTimeout(400); await shot('plan-phone-note'); check(!(await wide()) && await p.evaluate(() => !!document.querySelector('.sp-all').getClientRects().length), '8: the note runs off a phone, or has no Steps button');
+    check(!(await wide()), '9: the steps run off the side of a phone'); await step('verses'); await p.waitForSelector('.vn-panel'); await p.waitForTimeout(400); await shot('plan-phone-note'); check(!(await wide()) && await p.evaluate(() => !!document.querySelector('.sp-all').getClientRects().length), '9: the note runs off a phone, or has no Steps button');
     check(!errs.length, errs[0]);
   } finally { await browser.close(); server.close(); }
   if (bad.length) { console.log('Step by step:'); [...new Set(bad)].forEach((b) => console.log('  ' + b)); process.exit(1); }

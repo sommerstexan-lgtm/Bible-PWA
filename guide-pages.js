@@ -34,9 +34,9 @@ export const PAGES = [
     tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', 'In Chapter study, **Still to write** always says what comes next.'],
     links: [['studies/index.html', 'See finished studies made this way']], see: ['shape-idea', 'chapter-study', 'backups'] },
 
-  { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step',
+  { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step', covers: ['key-points', 'sections', 'teaching', 'wrap'],
     what: 'Know what scripture says before anyone tells you what it means. Every point you write is tied to its verse, so when you hear a verse quoted you can check it. In Berea they “searched the scriptures daily, whether those things were so” (Acts 17:11). And we are warned: “Add thou not unto his words, lest he reprove thee” (Proverbs 30:6).',
-    when: 'You want to study a chapter from beginning to end, or you came back to one and wonder what is left.', where: '**Step by step** over the chapter, or at the top of **Study this chapter** in the sidebar.',
+    when: 'You want to study a chapter from beginning to end, or you came back to one and wonder what is left.', where: 'The eight steps are at the top of the sidebar, under the chapter’s name. The gold one is next. **Step by step** over the chapter shows them all with what is written.',
     steps: [
       { t: 'The yellow button **(1)** opens the next thing to do. Every step is listed under it **(2)**, with what is written so far. Tap any of them, in any order.', img: 'steps' },
       { t: 'Make the **Outline**, or ask Claude for one. Then **Listen**, or read, as often as you need. If you read it yourself, tap **I have read it**.' },
@@ -52,9 +52,9 @@ export const PAGES = [
   { id: 'find-your-way', group: 'start', icon: '🗺', title: 'Find your way around', one: 'What the main buttons do, and how to find any tool', k: 'screen buttons sidebar toolbar menu navigate find a tool pin keyboard shortcut layout', act: 'show-controls', name: 'the main screen',
     what: 'Nearly everything is reached from four places: the row at the top, the sidebar on the left, the **Tools** button on each verse, and Chapter study.',
     steps: [
-      { t: 'The main screen. **(1) ☰** shows or hides the sidebar. **(2) Books** goes to a chapter. **(3) Search** finds words in the Bible. **(4) Menu** has this guide, backups and settings. **(5) Listen** reads the chapter aloud. **(6) Tools** has everything for that one verse.', img: 'reader' },
+      { t: 'The main screen. **(1) ☰** shows or hides the sidebar. **(2) Books** goes to a chapter. **(3) Search** finds words in the Bible. **(4) Menu** has this guide, backups and settings. **(5) Listen** reads the chapter aloud. **(6) Tools** has everything for that one verse. **(7)** The eight steps of a study: see [[steps]].', img: 'reader' },
       { t: 'You need not remember where a tool is. In the sidebar, type in **Find a tool (1)** what you want to do: “map”, “meaning”, “print”. Then tap it **(2)**.', img: 'sidebar-find' },
-      { t: 'Tap the **☆** beside a tool to keep it at the top, under **★ Pinned**. **💡 Suggested now** offers what fits the chapter you are on.' },
+      { t: 'Tap the **☆** beside a tool to keep it at the top, under **★ Pinned**. The steps of the chapter you are on are at the top.' },
       { t: 'Windows in the way? Tap the button beside the clock **(1)**. It sets every open window aside, just as it is, so you can use the sidebar.', img: 'aside' },
       { t: 'Tap **↩ Back**, in the same place **(1)**, and your windows return where you left them.', img: 'aside2' }
     ],
@@ -236,7 +236,7 @@ export const PAGES = [
     steps: [
       { t: 'Type one line for each section **(1)**: the letter, then its verses, then a few words from the text. For example: **B 3 “like a tree planted by the rivers of water”**. Then tap **Save outline (2)**.', img: 'outline' },
       { t: 'For the section that answers B, type **B′**. If your keyboard has no ′ use an ordinary apostrophe: **B\'**. Type **X** for a section alone in the center.' },
-      { t: 'The letters then appear beside the verses, and in the sidebar under **Sections**, where a tap shows only that section.' },
+      { t: 'The letters then appear beside the verses, and in the sidebar under **Show only one section**, where a tap shows only that section.' },
       { t: 'To change it, open Structure again and tap **Edit**.' }
     ],
     tips: ['Would you like a suggestion? **Copy AI prompt** copies a request about this chapter. Paste it into an AI assistant you use, then paste its answer here. Test it against the text: such answers can be wrong.', 'New to this? Read [[shape-idea]].'], see: ['shape-idea', 'repeats', 'shape'] },

@@ -59,7 +59,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.62.0';
+const APP_VERSION = '8.63.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1547,6 +1547,10 @@ const SHELL_ACTIONS = {
   'daily': () => openDailyListening(),
   'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
   'steps': () => openStudyPlan(),
+  'key-points': () => planStep('verses'),
+  'sections': () => planStep('sections'),
+  'teaching': () => planStep('teaching'),
+  'wrap': () => planStep('wrap'),
   'cs-narrator': () => openChapterStudyNarrator(),
   'narr-settings': () => openNarratorSettings(),
   'notes': () => { if (minimizedSummaryIsHere()) reopenMinimizedSummary(); else return openChapterStudy(undefined, 'summary'); },
@@ -1875,8 +1879,12 @@ function wireFullscreenButton() {
 const SB_GROUPS = [
   // v8.4.0: Study this chapter first, with Shape and Word study at the top (above Sections).
   // v8.23.0: Guided is gone: Shape and Word study lead.
-  { id: 'study', label: 'Study this chapter', structure: true, lead: 3, tools: [
+  { id: 'study', label: 'Study this chapter', structure: true, lead: 7, tools: [
     { a: 'steps', l: '📋 Step by step', t: 'Study this chapter one step at a time: where you are and what comes next', k: 'steps step by step plan order what next begin start guided process method finish progress' },
+    { a: 'key-points', l: 'Verses: key points', t: 'One key point for each verse, beside the verse', k: 'verses key points notes verse by verse write step 3' },
+    { a: 'sections', l: 'Sections', t: 'Your key points beside one box, then A beside A′', k: 'sections section main point pairs side by side compare join key points step 4' },
+    { a: 'teaching', l: 'Teaching point', t: 'What scripture says, then what we learn', k: 'teaching point lesson learn one point step 7' },
+    { a: 'wrap', l: 'Wrap up', t: 'Save the whole chapter as one finished note', k: 'wrap up finish finished save note general step 8' },
     { a: 'structure-shape', l: 'Shape', t: 'The outline as a ladder of matching pairs', k: 'shape chiasm pairs ladder outline visual pattern' },
     { a: 'word-study', l: 'Word study', t: 'The words you keep for this chapter: tag them and write why each matters, pair by pair', k: 'word study words key words kept tag why matters leading words pairs match' },
     { a: 'chapter-study', l: 'Chapter study', t: 'Verses, notes, Key verse and structure for this chapter', k: 'chapter study workspace study notes analyse analyze' },
@@ -1971,14 +1979,15 @@ function sidebarHtml() {
     '<details class="sb-group" data-group="' + g.id + '"' + (g.id === open ? ' open' : '') + '><summary>' + escapeHtml(g.label) + '</summary>' +
       (g.id === 'go' ? '<div class="sb-item"><button type="button" class="sb-tool" data-sb="back" id="sb-back" hidden>← Back</button></div>' : '') +
       g.tools.slice(0, g.lead || 0).map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
-      (g.structure ? '<div id="sb-structure-wrap"><div class="sb-struct-label">Sections</div><div id="sb-structure-btns" class="sb-struct-btns"></div></div>' : '') +
+      (g.structure ? '<div id="sb-structure-wrap"><div class="sb-struct-label">Show only one section</div><div id="sb-structure-btns" class="sb-struct-btns"></div></div>' : '') +
       g.tools.slice(g.lead || 0).map((t) => sbItemHtml(t, pins.has(t.a))).join('') +
     '</details>').join('');
   return '<div class="sb-title">Study <span class="sb-version">v' + APP_VERSION + '</span></div>' +
     sbClockHtml() +
+    '<button type="button" class="sb-tool sb-back-top" data-sb="back" id="sb-back-top" hidden>← Back</button>' +
+    '<nav id="sb-steps" class="sb-steps" aria-label="Study steps" hidden></nav>' +
     '<div class="sb-find"><input type="search" id="sb-find" class="sb-find-input" placeholder="Find a tool  ( / )" autocomplete="off" spellcheck="false" aria-label="Find a tool"></div>' +
     '<div id="sb-results" class="sb-results" hidden></div>' +
-    '<button type="button" class="sb-tool sb-back-top" data-sb="back" id="sb-back-top" hidden>← Back</button>' +
     '<button type="button" class="sb-tool sb-guide" data-sb="help" title="How to use every tool, step by step">📖 Guide</button>' +
     '<div id="sb-top"></div>' +
     '<div id="sb-groups">' + groups + '</div>';
@@ -2007,6 +2016,7 @@ function paintSidebarTop() {
   if (recent.length) html += '<div class="sb-sec sb-sec-recent"><div class="sb-sec-label">🕘 Recent</div>' + recent.map((a) => sbItemHtml(SB_TOOLS.get(a), false)).join('') + '</div>';
   top.innerHTML = html;
   paintSbSuggest();
+  sbPaintSteps();
   // Keep the stars in the groups in step.
   document.querySelectorAll('#sb-groups .sb-pin').forEach((b) => {
     const on = pinSet.has(b.dataset.pin);
@@ -2043,10 +2053,30 @@ function sbOpenNow() {
 }
 document.addEventListener('input', (e) => { if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) sbLastTyped = Date.now(); }, true);
 let sbRefreshT = null;
+// v8.63.0: the eight steps of the chapter you are reading, at the top of the sidebar. The owner opened the app and could not find Sections:
+// it was only behind Step by step. Each opens its step; the one to go on with is gold.
+let sbStepsGen = 0;
+async function sbPaintSteps() {
+  const box = document.getElementById('sb-steps');
+  if (!box) return;
+  const gen = ++sbStepsGen, id = currentBookId, ch = currentChapter, book = books.find((b) => b.id === id);
+  if (!book || !ch) { box.hidden = true; return; }
+  const n = await planNumbers(id, ch, true).catch(() => null);
+  if (!n || gen !== sbStepsGen || !box.isConnected) return;
+  const html = plan.sideHtml(book.name + ' ' + ch, plan.stand(n), escapeHtml);
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  box.hidden = false;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#sb-steps [data-step]');
+  if (!b || !currentBookId) return;
+  closeSidebarOnPhone();
+  if (b.dataset.step === 'all') openStudyPlan(); else planStep(b.dataset.step);
+});
 function sbRefreshSoon() {
   clearTimeout(sbRefreshT);
   try { sbProg.at = 0; } catch (_) {} // v8.35.0: read the chapter's writing again
-  sbRefreshT = setTimeout(() => { try { updateSidebarActive(); paintSbSuggest(); } catch (_) {} }, 250);
+  sbRefreshT = setTimeout(() => { try { updateSidebarActive(); paintSbSuggest(); } catch (_) {} sbPaintSteps(); }, 250);
 }
 // Windows opening and closing, and the box you are writing in, change what is open now and what is suggested.
 try { new MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1 && n.classList && n.classList.contains('overlay')))) sbRefreshSoon(); }).observe(document.body, { childList: true }); } catch (_) {}
@@ -2116,24 +2146,7 @@ function sbSuggestions() {
   try {
     if (!out.length && typeof rcLast !== 'undefined' && rcLast && rcLast.errors && chapterStudy && rcLast.key === chapterStudyUserKey()) add('check-writing', 'Check your writing found ' + rcLast.errors + ' thing' + (rcLast.errors === 1 ? '' : 's') + ' to look at');
   } catch (_) {}
-  if (!out.length && currentBookId) {
-    const n = currentChapterStructure && currentChapterStructure.elements ? currentChapterStructure.elements.length : 0;
-    if (!n) { add('edit-structure', 'This chapter has no outline yet: start there'); add('repeats', 'Its repeated words help you find the sections'); }
-    else {
-      // v8.35.0: from what you have written: the next pair to finish, then the teaching point.
-      const pr = sbProgress();
-      const next = pr && pairToWrite(pr.units);
-      const pairs = pr ? pr.units.filter((u) => u.pair) : [];
-      const pDone = pairs.filter((u) => u.done === u.total).length;
-      if (pr && next) {
-        add('structure-shape', 'Next: ' + next.name + (next.center ? ' (the center)' : '') + ' · ' + next.done + ' of ' + next.total + ' written' + (pairs.length ? ' · ' + pDone + ' of ' + pairs.length + ' pairs done' : ''));
-        add('word-study', 'The words of ' + next.name);
-      } else if (pr && pr.units.length) {
-        add('chapter-study', pr.point ? 'Every pair and the teaching point written: wrap up' : 'Every pair written: now the teaching point');
-        add('structure-shape', '✓ All ' + pairs.length + ' pairs written: read the whole shape again');
-      } else { add('structure-shape', 'Each section beside its partner'); add('word-study', 'The words you keep for this chapter'); }
-    }
-  }
+  // v8.63.0: what comes next in the chapter is said by the steps at the top (sbPaintSteps), not twice.
   // v8.39.0: a backup reminder when the last one is a week old (or there has never been one):
   // it takes the last place rather than wait for room.
   try {
@@ -15144,9 +15157,9 @@ async function findRangeConflict(bookId, chapter, span, exclude) {
 // ---------- Step by step (v8.61.0, study-plan.js) ----------
 let planOn = ''; // the chapter being studied from Step by step
 /** What is written for a chapter, as its own screens count it. Read from what is saved, or from Chapter study while it is open on it. */
-async function planNumbers(bookId, chapter) {
+async function planNumbers(bookId, chapter, quiet) {
   const key = bookId + '.' + Number(chapter);
-  if (chapterStudyIsOn(bookId, chapter)) { try { await flushStructureAnalysis(chapterStudyOverlayEl()); } catch (_) {} }
+  if (!quiet && chapterStudyIsOn(bookId, chapter)) { try { await flushStructureAnalysis(chapterStudyOverlayEl()); } catch (_) {} }
   const rec = await getStructureRec(key).catch(() => null);
   const s = (chapterStudyIsOn(bookId, chapter) && liveStructDraft()) || (rec && rec.structure) || null;
   const has = (t) => !!String(t || '').trim();
@@ -15204,6 +15217,14 @@ async function planOutline(book, chapter) {
   const o = [...document.querySelectorAll('body > .overlay')].pop();
   if (o && o.querySelector('.search-title')) o._spStep = true;
 }
+/** One step of the chapter in the reader, from the sidebar. A verse's note open now is saved and closed first. */
+async function planStep(id) {
+  if (!currentBookId || !currentChapter) { showAppStatus('Open a chapter first.', 'fail'); return; }
+  const bookId = currentBookId, chapter = currentChapter;
+  for (const o of document.querySelectorAll('body > .overlay')) if (o._leave && !(await o._leave())) return;
+  document.querySelectorAll('.sp-overlay').forEach((o) => o.remove());
+  await planGo(id, bookId, chapter);
+}
 /** Open one step, where there is something to write. */
 async function planGo(id, bookId, chapter) {
   const book = books.find((b) => b.id === bookId);
@@ -15211,6 +15232,8 @@ async function planGo(id, bookId, chapter) {
   planOn = bookId + '.' + Number(chapter);
   planChip(bookId, chapter);
   planPutAway();
+  // Sections set aside, or under this: the same section again.
+  const ssWas = id === 'sections' && [...document.querySelectorAll('.ss-overlay')].find((o) => o._key === planOn), ssAt = ssWas ? ssWas._ssStop() : '';
   // One step on the screen at a time: the window of the step before is closed (it saves itself), or the box would open under it.
   closeStudyWindowsOf(planOn);
   if (id === 'verses' || id === 'listen') { const cs = chapterStudyOverlayEl(); if (cs && cs.style.display !== 'none') { try { await flushStructureAnalysis(cs); } catch (_) {} minimizeChapterStudy(cs); } }
@@ -15228,15 +15251,21 @@ async function planGo(id, bookId, chapter) {
       await planOutline(book, chapter);
       return;
     }
-    if (id === 'sections') { await openSections(bookId, Number(chapter)); return; }
+    if (id === 'sections') { await openSections(bookId, Number(chapter), ssAt); return; }
     const cs = await ensureChapterStudyFor(bookId, chapter);
     if (!cs) return;
+    if (n.sections) await planDraft(cs, bookId, chapter);
     const back = { back: () => openStudyPlan(bookId, chapter), backLabel: '← Back to the steps' };
     if (id === 'words') await openWordStudyGuide(cs, back);
     else if (id === 'check') await rcOpenCheck(cs);
     else if (id === 'teaching') await openTeachingPoint(cs, back);
     else if (id === 'wrap') await openWrapUp(cs);
   } catch (err) { console.error('Step by step:', err); showAppStatus('Could not open that step.', 'fail'); }
+}
+/** Chapter study has read its outline: just opened, it may still be reading, and Teaching point and Wrap up then said there was none. */
+async function planDraft(cs, bookId, chapter) {
+  for (let i = 0; i < 100 && chapterStudyIsOn(bookId, chapter) && !studyEnsureDraft(cs); i++) await new Promise((r) => setTimeout(r, 60));
+  return chapterStudyIsOn(bookId, chapter) && !!studyEnsureDraft(cs);
 }
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
@@ -15245,9 +15274,7 @@ async function openSections(bookId, chapter, stopId) {
   const cs = await ensureChapterStudyFor(bookId, chapter);
   const book = books.find((b) => b.id === bookId);
   if (!cs || !book) return null;
-  // Chapter study may still be reading its outline.
-  for (let i = 0; i < 100 && chapterStudyIsOn(bookId, chapter) && !studyEnsureDraft(cs); i++) await new Promise((r) => setTimeout(r, 60));
-  if (!chapterStudyIsOn(bookId, chapter) || !studyEnsureDraft(cs)) { showAppStatus('The outline of this chapter could not be read. Open it once, then try again.', 'fail'); return null; }
+  if (!(await planDraft(cs, bookId, chapter))) { showAppStatus('The outline of this chapter could not be read. Open it once, then try again.', 'fail'); return null; }
   document.querySelectorAll('.ss-overlay').forEach((o) => o._ssClose(true));
   const key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
   const S = () => studyEnsureDraft(cs);

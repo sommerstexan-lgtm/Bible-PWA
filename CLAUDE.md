@@ -271,6 +271,8 @@ study-plan.js has the steps, the scriptures for studying this way (`WHY`, word f
 (`planGo`). The order is the owner's own (Dec 29, 2026). It asks only for what a chapter needs: Key words are optional and never "next". A step opens where there
 is something to write, with the window of the step before closed (`closeStudyWindowsOf`: Word study once covered the box). An outline is never spoken of as scripture.
 Built so far: the plan, the Verses screen and Sections; the others still open the older screens.
+The eight steps stand at the top of the sidebar (`sbPaintSteps`, `sideHtml`), above everything but Back, and must all be in sight when the app opens on his screen (1366 × 599
+with a Back button and an alarm set): he could not find Sections. A step is a sidebar tool too, so Find a tool knows it.
 Guarded by checks/study-plan-browser.js.
 
 ## Sections (section-view.js)

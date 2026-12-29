@@ -61,3 +61,7 @@ export function planHtml(title, st, esc) {
     '<ol class="sp-steps">' + STEPS.map((s, i) => '<li class="' + (st[s.id].done ? 'is-done' : '') + (s.id === st.next ? ' is-next' : '') + '"><button type="button" class="sp-step" data-sp="' + s.id + '"><span class="sp-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span><span><b>' + esc(s.name) + '</b><span class="sp-say">' + esc(st[s.id].say) + '</span></span></button>' +
       (s.id === 'listen' && !st.listen.done ? '<button type="button" class="sp-read" data-sp="read">I have read it</button>' : '') + '</li>').join('') + '</ol></div>';
 }
+
+/** The steps in the sidebar, always in sight: their names, what is done, and the next one in gold. */
+export const sideHtml = (title, st, esc) => '<button type="button" class="sb-steps-h" data-step="all" title="Where you are, and why study this way">📋 ' + esc(title) + '</button>' +
+  STEPS.map((s, i) => '<button type="button" class="sb-step' + (st[s.id].done ? ' is-done' : '') + (s.id === st.next ? ' is-next' : '') + '" data-step="' + s.id + '" title="' + esc(st[s.id].say) + '"' + (s.id === st.next ? ' aria-label="' + esc(s.name) + ', next"' : '') + '><span class="sb-step-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span>' + esc(s.name) + '</button>').join('');

@@ -1,3 +1,10 @@
+## New in 8.63.0 — The eight steps are in the sidebar
+
+- **Open the app and the steps are there**, at the top of the sidebar under the chapter’s name: Outline, Listen, Verses, Sections, Key words, Check, Teaching point, Wrap up. One tap opens each. ✓ is done, and the gold one is next.
+- **Find a tool** knows them too: type *sections*, *teaching* or *wrap*.
+- **💡 Suggested now** no longer says what comes next in the chapter: the steps do. It still helps while you write, and reminds you to back up.
+- The letters that show one section in the reader were called *Sections*. They are now **Show only one section**.
+
 ## New in 8.62.0 — Sections: your key points beside one box, then A beside A′
 
 - **Step by step → Sections** is a screen of its own. On the left, **your key points** for that section, or its verses with 🔊 Listen. On the right, **one box**: what happened in this section?
