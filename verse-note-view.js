@@ -24,7 +24,7 @@ export function verseNoteHtml(o, esc) {
       <div class="vn-qrow"><div class="vn-q">${guideHtml(guide.verse({ ref: o.ref, label: o.label, half: o.half }), 'note-text', esc)}</div>
         ${o.listen || ''}${o.words ? '<button type="button" class="vn-il">🔤 Interlinear</button>' : ''}</div>
       <textarea class="note-input" id="note-text" placeholder="Write here, or leave it empty" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${esc(o.text)}</textarea>
-      <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
+      <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${o.other && o.other.text ? '<button type="button" class="vn-other" data-vn-go="' + esc(o.other.stop) + '" title="Go to verse ' + esc(o.other.stop) + '">You wrote in ' + esc(o.other.stop) + ': <b>' + esc(o.other.text.replace(/\s+/g, ' ')) + '</b> ›</button>' : o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
       <div class="vn-nav">
         ${go(o.prev, 'prev')}
         <button type="button" id="save-note">Done</button>

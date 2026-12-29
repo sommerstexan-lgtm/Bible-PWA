@@ -30,14 +30,13 @@ export function halvesOf(text, n, full, at) {
   const one = full.slice(0, at), two = full.slice(at), parts = sentences(t), out = { a: '', b: '' };
   let last = 'a'; // what cannot be told follows the sentence before it; at the start, it is about the first half
   const sides = parts.map((p) => { const s = sideOf(p, one, two, 'a', n); if (s) last = s === 'other' ? 'b' : 'a'; return s ? last : ''; });
-  const first = sides.find(Boolean);
-  last = first && parts.length > 1 && /\n\s*$/.test(parts[0]) ? 'a' : first || 'a';
+  last = 'a';
   parts.forEach((p, i) => { last = sides[i] || last; out[last] += p; });
   return { a: out.a.trim(), b: out.b.trim() };
 }
-const sentences = (t) => t.match(/[^.!?\n]*(?:[.!?](?=\d)[^.!?\n]*)*[.!?]*["”’)]*(?:\s*\([^()\n]*\d:\d[^()\n]*\)\.?)?\s*/g).filter((x) => x.trim());
+export const sentences = (t) => t.match(/[^.!?\n]*(?:[.!?](?=\d)[^.!?\n]*)*[.!?]*["”’)]*(?:\s*\([^()\n]*\d:\d[^()\n]*\)\.?)?\s*/g).filter((x) => x.trim());
 /** The key point of verse v (from sectionVersesExact) as it belongs in this section: '' when it is all about the other half.
- *  A sentence that cannot be told stays with the one before it; when none can be told, the whole is shown in both. */
+ *  A sentence that cannot be told stays with the one before it, or at the start with the first half (as in halvesOf); when none can be told, the whole is shown in both. */
 export function pointFor(text, v) {
   const t = String(text || '');
   if (!t.trim() || !v.keep) return t;
@@ -49,5 +48,5 @@ export function pointFor(text, v) {
   const sides = parts.map((p) => (last = sideOf(p, here, other, half, v.number) || last));
   const first = sides.find(Boolean);
   if (!first) return t;
-  return parts.filter((p, i) => (sides[i] || first) !== 'other').join('').trim();
+  return parts.filter((p, i) => (sides[i] || (half === 'a' ? 'here' : 'other')) !== 'other').join('').trim();
 }

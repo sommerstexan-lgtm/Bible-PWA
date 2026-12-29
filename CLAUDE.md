@@ -312,6 +312,6 @@ The only place the words above a writing box are: whose box it is (section and v
 
 ## Half a verse (verse-halves.js)
 In the Verses step each half is its own stop (`vnStops`, `openNote(key, place, part)`), with its own words, section and box. Both stay in the verse's one note, labelled "11a: …" and "11b: …" once written
-half by half (`labelled`, `joinHalves`); a note from before is parted by what its sentences speak of (`halvesOf`) and is not changed until he types. Anything that reads a verse's note for a section or a check takes the half.
+half by half (`labelled`, `joinHalves`); a note from before is parted by what its sentences speak of (`halvesOf`) and is not changed until he types. An empty half always says what stands in the other (`.vn-other`), and the verse opens where his words are: he saw an empty 11a and asked what happened to his notes. Anything that reads a verse's note for a section or a check takes the half.
 A split verse has one key point, kept with the whole verse. Sections and Chapter study show each sentence of it only with the half it speaks of (`pointFor`), or in both when the words cannot tell: the owner stopped
 studying when B′ (11a) showed his key point about 11b. Any new screen that shows key points by section must use it. Guarded by checks/verse-halves-browser.js, with the sidebar's end above the narrator bar.

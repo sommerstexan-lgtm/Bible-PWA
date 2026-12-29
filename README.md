@@ -1,3 +1,7 @@
+## New in 8.70.1
+
+- A split verse opens where your words are. In the half with nothing written, a line says what you wrote in the other half, and a tap takes you there.
+
 ## New in 8.70.0
 
 - A verse your outline splits in two (Nehemiah 1:11a in B′, 11b in A′) has a screen and a box for **each half**: its words, its section, and only

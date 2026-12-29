@@ -65,7 +65,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.70.0';
+const APP_VERSION = '8.70.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15718,7 +15718,7 @@ async function openNote(key, place, part) {
   const vnPlan = vnNums && (vnNums.sections || planOn === bookId + '.' + chapter) ? plan.stand(vnNums) : null;
   const vnSplit = (n) => (vnNums && vnNums.sections ? verseSplit(vnBook, chapter, n, vnNums.s) : null), vnHalf = vnSplit(Number(verse));
   const vnParts = vnHalf ? halvesOf(text, Number(verse), vnText, vnHalf.at) : null;
-  const half = !vnHalf ? '' : part === 'a' || part === 'b' ? part : vnParts.a && !vnParts.b ? 'b' : 'a';
+  const half = !vnHalf ? '' : part === 'a' || part === 'b' ? part : !vnParts.a && vnParts.b ? 'b' : 'a'; // opened where his words are, never on an empty box while they stand in the other
   const halfWas = half ? vnParts[half] : '', wholeWas = text;
   // The whole note, as it is kept: untouched while this half is.
   const bodyNow = () => { const t = $('#note-text', overlay).value || ''; return !half ? t : t === halfWas ? wholeWas : joinHalves(Object.assign({}, vnParts, { [half]: t }), Number(verse)); };
@@ -15726,7 +15726,7 @@ async function openNote(key, place, part) {
   const vnStops = vnAll.flatMap((v) => (vnSplit(Number(v.number)) ? [v.number + 'a', v.number + 'b'] : [String(v.number)])), vnStop = vnStops.indexOf(verse + half);
   const vnNear = (d) => (vnStop >= 0 && vnStops[vnStop + d]) || '';
   const overlay = showOverlay(verseNoteHtml({
-    ref: formatNoteRefLabel(key) + half, key, verse: vnShown, half: !!half, label: half ? vnHalf[half] : '',
+    ref: formatNoteRefLabel(key) + half, key, verse: vnShown, half: !!half, label: half ? vnHalf[half] : '', other: half ? { stop: verse + (half === 'a' ? 'b' : 'a'), text: vnParts[half === 'a' ? 'b' : 'a'] } : null,
     steps: vnPlan ? plan.rowHtml(vnPlan, 'verses', escapeHtml) : '', words: !!vnText && !bible.isOtherText(vnBook),
     covers: vnSpan && formatNoteRange(chapter, vnSpan) !== chapter + ':' + verse ? fullRangeLabel(bookId, chapter, initialRange) : '',
     listen: vnText ? glBtnHtml(bookId, chapter, [verse + half], half ? 'this part of the verse' : 'this verse') : '',
