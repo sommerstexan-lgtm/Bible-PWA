@@ -34,6 +34,7 @@ import { sectionSlip } from './section-check.js';
 import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
+import * as tf from './teaching-view.js';
 import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
@@ -59,7 +60,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.63.0';
+const APP_VERSION = '8.64.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3718,7 +3719,7 @@ let backReady = false; // nothing is written before what was kept has been read
 function backStudyNow() {
   const seen = [];
   document.querySelectorAll('body > .overlay').forEach((o) => {
-    const kind = o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
+    const kind = o._tfOpen ? 'teaching' : o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
     if (kind) seen.push({ o, kind, shown: o.getClientRects().length > 0 && !o.classList.contains('is-minimized') });
   });
   const it = seen.filter((x) => x.shown).pop() || seen.pop();
@@ -3749,9 +3750,9 @@ function backWord(ov) {
 /** The open window of a step, with the same word or view on it, or null. */
 function backWindow(step) {
   const s = step.study;
-  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
+  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : s.kind === 'teaching' ? !!o._tfOpen : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
   if (!ov) return null;
-  const same = () => (s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
+  const same = () => (s.kind === 'teaching' ? true : s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
   return { ov, same };
 }
 // v8.49.4: the study screen you were on last, with its word and box: a tap outside closes it, and going to another chapter
@@ -3814,7 +3815,7 @@ async function backToStudy(step) {
   if (s.kind === 'sections') await openSections(step.bookId, ch, s.stop);
   const cs = s.kind === 'sections' ? chapterStudyOverlayEl() : await ensureChapterStudyFor(step.bookId, ch);
   if (!cs) return false;
-  if (s.kind === 'sections') { /* open */ } else if (s.kind === 'words') {
+  if (s.kind === 'sections') { /* open */ } else if (s.kind === 'teaching') await openTeachingBoxes(cs); else if (s.kind === 'words') {
     await openWordStudyGuide(cs, s.id ? { id: s.id, label: s.field || '', why: s.field === '' } : {});
   } else if (s.kind === 'shape') {
     if (s.place) setShapePlace(step.bookId + '.' + ch, s.place);
@@ -7453,6 +7454,7 @@ function glBoxName(ta) {
     const c = card ? card.textContent.split(/\s*\(/)[0].trim() : '';
     if (ta.id === 'note-text') return 'my key point';
     if (ta.matches('.ss-text')) return ta.dataset.name;
+    if (ta.matches('.tf-text')) return ta.matches('.tf-says') ? 'What scripture says' : 'What we learn';
     const mine = ta.closest('.overlay');
     const zOf = (o) => parseInt(getComputedStyle(o).zIndex, 10) || 0;
     const vis = [...document.querySelectorAll('.overlay')].filter((o) => o.isConnected && o.style.display !== 'none' && !o.classList.contains('gl-heb-pop'));
@@ -15183,7 +15185,7 @@ async function planNumbers(bookId, chapter, quiet) {
     versesEnd: !!g.versesEnd, heard: Number(g.heard) || 0, read: !!g.read,
     words: (await storage.getKeyWords(key).catch(() => [])).filter((k) => k && k.kind === 'ws').length,
     check: mark, changed: !!(mark && rec && rec.savedAt && Date.parse(rec.savedAt) > mark.at + 2000),
-    teaching: has(tp.text) || has(tp.point), wrapped: (rec && rec.studySteps && rec.studySteps.wrapped) || '', s
+    teaching: (has(tp.text) && !tf.halfTeaching(tp.text)) || (has(tp.point) && !has(tp.text)), half: tf.halfTeaching(tp.text), wrapped: (rec && rec.studySteps && rec.studySteps.wrapped) || '', s
   };
 }
 async function openStudyPlan(bookId = currentBookId, chapter = currentChapter) {
@@ -15231,9 +15233,10 @@ async function planGo(id, bookId, chapter) {
   if (!book) return;
   planOn = bookId + '.' + Number(chapter);
   planChip(bookId, chapter);
+  const csWas = chapterStudyOverlayEl(), csShown = !!(csWas && csWas.getClientRects().length);
   planPutAway();
   // Sections set aside, or under this: the same section again.
-  const ssWas = id === 'sections' && [...document.querySelectorAll('.ss-overlay')].find((o) => o._key === planOn), ssAt = ssWas ? ssWas._ssStop() : '';
+  const ssWas = id === 'sections' && [...document.querySelectorAll('.ss-overlay')].find((o) => o._ssStop && o._key === planOn), ssAt = ssWas ? ssWas._ssStop() : '';
   // One step on the screen at a time: the window of the step before is closed (it saves itself), or the box would open under it.
   closeStudyWindowsOf(planOn);
   if (id === 'verses' || id === 'listen') { const cs = chapterStudyOverlayEl(); if (cs && cs.style.display !== 'none') { try { await flushStructureAnalysis(cs); } catch (_) {} minimizeChapterStudy(cs); } }
@@ -15258,7 +15261,7 @@ async function planGo(id, bookId, chapter) {
     const back = { back: () => openStudyPlan(bookId, chapter), backLabel: '← Back to the steps' };
     if (id === 'words') await openWordStudyGuide(cs, back);
     else if (id === 'check') await rcOpenCheck(cs);
-    else if (id === 'teaching') await openTeachingPoint(cs, back);
+    else if (id === 'teaching') await openTeachingBoxes(cs, { shown: csShown });
     else if (id === 'wrap') await openWrapUp(cs);
   } catch (err) { console.error('Step by step:', err); showAppStatus('Could not open that step.', 'fail'); }
 }
@@ -15275,7 +15278,7 @@ async function openSections(bookId, chapter, stopId) {
   const book = books.find((b) => b.id === bookId);
   if (!cs || !book) return null;
   if (!(await planDraft(cs, bookId, chapter))) { showAppStatus('The outline of this chapter could not be read. Open it once, then try again.', 'fail'); return null; }
-  document.querySelectorAll('.ss-overlay').forEach((o) => o._ssClose(true));
+  document.querySelectorAll('.ss-overlay:not(.tf-overlay)').forEach((o) => o._ssClose(true));
   const key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
   const S = () => studyEnsureDraft(cs);
   const indexOf = (l) => S().elements.indexOf(findElByLabel(S(), l));
@@ -15364,6 +15367,75 @@ async function openSections(bookId, chapter, stopId) {
     if (focus && !(el && sidebarIsOverlay())) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   };
   await paint(true);
+  return ov;
+}
+/** The Teaching point step (teaching-view.js): what he found, and two boxes kept as the one teaching point. opts: { back, backLabel, edit } */
+async function openTeachingBoxes(cs, opts = {}) {
+  const book = chapterStudyBook();
+  if (!cs || !book) return null;
+  const bookId = book.id, chapter = Number(chapterStudy.chapter), key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
+  if (!(await planDraft(cs, bookId, chapter))) { showAppStatus('The teaching point is built on your outline. Make the outline for ' + name + ' first.', 'todo'); return null; }
+  document.querySelectorAll('.tf-overlay').forEach((o) => o._ssClose(true));
+  tpHideReturn();
+  if (tpOv && tpOv.isConnected) { const x = tpOv.querySelector('.gdc-close'); if (x) x.click(); } // the long view of the same words
+  const shown = opts.shown !== false && cs.getClientRects().length > 0;
+  const ov = showOverlay('');
+  ov.classList.add('ss-overlay', 'tf-overlay');
+  ov._key = ov.dataset.glKey = key;
+  let t = 0, all = false;
+  const S = () => studyEnsureDraft(cs), box = (f) => $('.tf-' + f, ov);
+  const saveNow = () => { clearTimeout(t); t = 0; return flushStructureAnalysis(cs).then(() => { const e = $('.ss-say', ov); if (e && chapterStudy && !chapterStudy.structDirty) e.textContent = 'Saved ✓'; }).catch(() => {}); };
+  const keep = () => {
+    if (!box('says') || !chapterStudyIsOn(bookId, chapter)) return;
+    const s = S(), b = { says: box('says').value, learn: box('learn').value }, was = tpData(s).text, now = tf.splitTeaching(was);
+    $('.tf-status', ov).textContent = tf.sayTeaching(b);
+    ov.classList.toggle('tf-half', !b.learn.trim() && !!b.says.trim());
+    if (now.says === b.says.trim() && now.learn.trim() === b.learn.trim()) return; // opened and left: his text stays letter for letter
+    s.teaching = Object.assign(tpData(s), { text: tf.joinTeaching(b) });
+    chapterStudy.structDirty = true;
+    $('.ss-say', ov).textContent = 'Saving…';
+    clearTimeout(t); t = setTimeout(saveNow, 900);
+  };
+  ov._ssClose = (quiet) => { keep(); saveNow(); ov.remove(); if (!quiet && !shown && cs.isConnected) minimizeChapterStudy(cs); };
+  ov._tfOpen = true;
+  ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true);
+  const found = () => {
+    const s = S(), at = (l) => s.elements.indexOf(findElByLabel(s, l)), stops = ss.stopsOf(s, at);
+    return { all, pairs: stops.filter((x) => x.kind === 'group').map((x) => ({ id: x.id, name: x.name.replace(' / ', ' to ') + '.', text: ss.pairOf(s.groups[x.gi]) })),
+      sections: s.elements.map((e, i) => ({ id: 'e' + i, name: e.label + (structIsCenter(s, e) ? ', the center.' : '.'), text: ss.mainOf(e), center: structIsCenter(s, e) })) };
+  };
+  const toSections = (id) => { keep(); ov._ssClose(true); openSections(bookId, chapter, id); };
+  const wireFound = () => {
+    const sw = $('.tf-swap', ov); if (sw) sw.onclick = () => { all = !all; $('.ss-left', ov).innerHTML = tf.foundHtml(found(), escapeHtml); wireFound(); };
+    const g = $('.tf-go', ov); if (g) g.onclick = () => toSections();
+    $$('.tf-change', ov).forEach((b) => { b.onclick = () => toSections(b.dataset.id); });
+    $$('.tf-use', ov).forEach((b) => {
+      b.onmousedown = (e) => e.preventDefault();
+      b.onclick = () => {
+        const f = found(), x = f.pairs.concat(f.sections).find((y) => y.id === b.dataset.id), ta = box('says'), cur = ta.value.replace(/\s+$/, '');
+        ta.value = cur ? cur + ' ' + x.text.trim() : x.text.trim();
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = ta.scrollHeight;
+      };
+    });
+  };
+  const nums = await planNumbers(bookId, chapter), tp = tpData(S()), b0 = tf.splitTeaching(tp.text);
+  if (!ov.isConnected) return null;
+  ov.innerHTML = tf.teachingHtml({ title: 'Teaching point, ' + name, row: plan.rowHtml(plan.stand(nums), 'teaching', escapeHtml), found: tf.foundHtml(found(), escapeHtml), says: b0.says, learn: b0.learn,
+    say: tf.sayTeaching(b0), prev: opts.back ? '‹ ' + String(opts.backLabel || 'Back').replace(/^←\s*/, '') : '‹ Check', point: !!tp.point.trim() }, escapeHtml);
+  ov.classList.toggle('tf-half', tf.halfTeaching(tp.text));
+  wireFound();
+  $$('.tf-text', ov).forEach((ta) => { ta.addEventListener('input', keep); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
+  $('.close', ov).onclick = () => ov._ssClose();
+  const leave = async (fn) => { keep(); await saveNow(); ov._ssClose(true); fn(); };
+  $('.ss-prev', ov).onclick = () => leave(opts.back || (() => planGo('check', bookId, chapter)));
+  $('.ss-next', ov).onclick = () => leave(() => planGo('wrap', bookId, chapter));
+  $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { if (['all', 'teaching'].includes(b.dataset.sp)) { keep(); await saveNow(); openStudyPlan(bookId, chapter); } else leave(() => planGo(b.dataset.sp, bookId, chapter)); }; });
+  const again = { back: () => openTeachingBoxes(cs, opts), backLabel: '← Back to the two boxes' };
+  $('.tf-full', ov).onclick = () => leave(() => openTeachingPoint(cs, Object.assign({ full: true }, again)));
+  const pt = $('.tf-point', ov); if (pt) pt.onclick = () => leave(() => openTeachingPoint(cs, Object.assign({ focus: 'point' }, again)));
+  const first = b0.learn.trim() && !b0.says.trim() ? box('learn') : !b0.says.trim() ? box('says') : box('learn');
+  if (!sidebarIsOverlay()) { first.focus({ preventScroll: true }); first.setSelectionRange(first.value.length, first.value.length); }
   return ov;
 }
 const structIsCenter = (s, el) => !!(s.center && labelParts(el.label).some((p) => primeNorm(p) === primeNorm(s.center)));
@@ -22506,11 +22578,11 @@ document.addEventListener('focusin', (e) => {
   const go = () => { try { if (!quoteFar) quoteElsewhere(['-']); } catch (_) {} };
   setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 8000 }) : go()), 1500);
 });
-function quoteFind(text, { bookId, chapter, scope, near }) {
+function quoteFind(text, { bookId, chapter, scope, near, lesson }) {
   try {
     const book = books.find((b) => b.id === bookId);
     const o = { verses: book ? chapterVerses(book, chapter) : [], ref: (n) => (book ? book.name : '') + ' ' + chapter + ':' + n, chapter, nums: scope && scope.nums && scope.nums.size ? scope.nums : null, near, elsewhere: quoteElsewhere };
-    return quoteSlips(text, o).concat(scope && scope.pairLine ? [] : unsupported(text, o));
+    return quoteSlips(text, o).concat(lesson || (scope && scope.pairLine) ? [] : unsupported(text, o));
   } catch (err) { console.error('Quotation marks:', err); return []; }
 }
 // "→ the fix" and its Fix button; a finding only you can settle has neither.
@@ -27190,7 +27262,8 @@ async function stwList(ctx) {
     // v8.37.5: the teaching point is the main box (text); the 2-sentence chapter's point is extra.
     // Either one counts as written.
     const tpD = tpData(s), tpT = full(tpD.text), tpP = full(tpD.point);
-    if (tpT || tpP) { done++; written.push({ kind: 'tp', id: 'tp', rank: 1000, step: 0, place: 'the whole chapter', title: 'Teaching point', lines: [tpT ? { l: '', t: tpT } : null, tpP ? { l: 'Chapter’s point', t: tpP } : null].filter(Boolean) }); }
+    if (tpT && tf.halfTeaching(tpT)) rows.push({ kind: 'tp', id: 'tp', tier: 'tp', rank: 1000, step: 0, secs: 0, hits: 0, title: 'Teaching point', place: 'the whole chapter', need: 'what we learn is not written yet' });
+    else if (tpT || tpP) { done++; written.push({ kind: 'tp', id: 'tp', rank: 1000, step: 0, place: 'the whole chapter', title: 'Teaching point', lines: [tpT ? { l: '', t: tpT } : null, tpP ? { l: 'Chapter’s point', t: tpP } : null].filter(Boolean) }); }
     else rows.push({ kind: 'tp', id: 'tp', tier: 'tp', rank: 1000, step: 0, secs: 0, hits: 0, title: 'Teaching point', place: 'the whole chapter', need: 'not written yet' });
   }
   rows.sort((a, b) => a.rank - b.rank || a.step - b.step || b.secs - a.secs || b.hits - a.hits || String(a.title).localeCompare(String(b.title)));
@@ -28198,6 +28271,7 @@ function rcCtxFor(ta) {
   const near = ta.dataset.vs ? new Set(ta.dataset.vs.split(',').map(Number)) : null;
   if (own && !(chapterStudy && chapterStudyOverlayEl() && chapterStudyBook() && chapterStudy.bookId === own[0] && Number(chapterStudy.chapter) === Number(own[1]))) return Object.assign(at(own[0], own[1]), { near });
   if (near) base.near = near;
+  if (ta.matches('.tf-learn')) base.lesson = true; // v8.64.0: the verses are in the box above it
   if (chapterStudy && chapterStudyOverlayEl() && chapterStudyBook()) return Object.assign(at(chapterStudyBook().id, chapterStudy.chapter), { scope: csBoxScope(null, ta) });
   return currentBookId ? at(currentBookId, currentChapter) : base;
 }
@@ -28210,7 +28284,7 @@ function meaningOf(ta) {
   return vs.length ? meaningPrompt({ text: ta.value, where: (nums ? (c.scope.short ? c.scope.short + ' of ' : '') : '') + b.name + ' ' + c.chapter, verses: vs.map((v) => ({ ref: c.chapter + ':' + v.number, text: v.text })) }) : '';
 }
 // v8.55.0: 💬 Ask Claude (ask-claude.js). The boxes of a study that ask for your commentary; not outlines, searches, or notes with no passage.
-const ASK_BOXES = '.ss-text, .cs-struct-answer, .cs-answer, .cs-note, .sn-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .wd-text, #gn-text, #note-text';
+const ASK_BOXES = '.ss-text, .tf-text, .cs-struct-answer, .cs-answer, .cs-note, .sn-answer, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .wd-text, #gn-text, #note-text';
 // What the box asks, in its own words on the screen.
 function askQuestionOf(ta) {
   const near = (sel) => { const h = ta.closest('.overlay'), before = h ? [...h.querySelectorAll(sel)].filter((x) => x.compareDocumentPosition(ta) & Node.DOCUMENT_POSITION_FOLLOWING) : []; return before.length ? before[before.length - 1].textContent.trim() : ''; };
@@ -28218,6 +28292,8 @@ function askQuestionOf(ta) {
   if (ta.matches('.gfx-text')) return near('.gfx-q');
   if (ta.matches('.ss-text')) return ta.dataset.kind === 'el' ? 'What happened in this section? Who, where and why, as far as these verses say.' : near('.ss-q') + ' Answer in one or two sentences.';
   if (ta.matches('.study-cmp-ta')) { const f = ta.closest('.study-cmp-field'); return gdcNoCenterQ((f && f.dataset.q) || ''); }
+  if (ta.matches('.tf-says')) return 'What does this chapter say? Two to four sentences: what happened, each point with its verse.';
+  if (ta.matches('.tf-learn')) return 'What do we learn from this chapter? One or two sentences: the lesson, and nothing the verses do not support.';
   if (ta.matches('.tp-text')) return 'In one sentence: what does the writer teach through this chapter?';
   if (ta.matches('.tp-point')) return 'The chapter’s point, in 2 sentences. 1. What the writer is showing. 2. Where the chapter shows it.';
   if (ta.matches('.ws-ed-why')) {
@@ -28963,7 +29039,7 @@ function tpShowReturn(overlay) {
     const cs = chapterStudyOverlayEl() || overlay;
     if (minimizedChapterStudyOverlay) { try { restoreChapterStudy(); } catch (_) {} }
     if (chapterStudy && chapterStudy.view === 'summary' && cs) { try { await saveChapterStudySummary(cs); } catch (_) {} }
-    openTeachingPoint(chapterStudyOverlayEl() || overlay);
+    openTeachingPoint(chapterStudyOverlayEl() || overlay, { full: true });
   } });
 }
 function tpHideReturn() {
@@ -29293,6 +29369,8 @@ async function gdcSharedLines(book, chapter, s) {
 async function openTeachingPoint(overlay, tpOpts = {}) {
   overlay = overlay || chapterStudyOverlayEl();
   if (!overlay || !chapterStudy) return;
+  // v8.64.0: the two boxes (teaching-view.js). The long view, with every note and the verses, is opened from there (full), or for the 2-sentence point.
+  if (!tpOpts.full && tpOpts.focus !== 'point') return openTeachingBoxes(overlay, tpOpts);
   try { await flushStructureAnalysis(overlay); } catch (_) {}
   const book = chapterStudyBook();
   if (!book) return;
@@ -29355,7 +29433,7 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
     hide();
     ov._editing = true;
     showAppStatus('Write ' + (what || 'it') + ', then tap ← Back to Teaching point.', 'info');
-    gdcGo(overlay, { go, back: () => openTeachingPoint(overlay), backLabel: '← Back to Teaching point' });
+    gdcGo(overlay, { go, back: () => openTeachingPoint(overlay, { full: true }), backLabel: '← Back to Teaching point' });
   };
   const paint = async () => {
     const top = body.scrollTop;
@@ -29620,8 +29698,8 @@ async function openTeachingPoint(overlay, tpOpts = {}) {
       b.onclick = () => {
         const what = b.dataset.what;
         const pis = b.dataset.pis ? b.dataset.pis.split(',').map(Number) : null;
-        if (b.dataset.words) { hide(); ov._editing = true; openWordStudyGuide(overlay, { back: () => openTeachingPoint(overlay), backLabel: '← Back to Teaching point' }); }
-        else if (b.dataset.vs) { hide(); openVsChapter(overlay, { back: () => openTeachingPoint(overlay) }); }
+        if (b.dataset.words) { hide(); ov._editing = true; openWordStudyGuide(overlay, { back: () => openTeachingPoint(overlay, { full: true }), backLabel: '← Back to Teaching point' }); }
+        else if (b.dataset.vs) { hide(); openVsChapter(overlay, { back: () => openTeachingPoint(overlay, { full: true }) }); }
         else if (b.dataset.summary) writeAt('summary', what || 'the key verse');
         else if (b.dataset.gi !== undefined) writeAt({ kind: 'group', gi: Number(b.dataset.gi), pis: pis || [0, 1, 3, 2] }, what);
         else writeAt({ kind: 'el', ei: Number(b.dataset.ei), pis: pis || [0, 2, 3, 4] }, what);
@@ -40914,7 +40992,7 @@ async function formatVersesForNote(keys, fmt) {
 let collectTarget = null;   // { el, start, end }
 // v8.43.12: Word study's notes, the Teaching point, the one-box writer, the pair boxes and image notes were
 // left out, so there the gold tab could only copy. A new kind of writing box must be added here.
-const NOTE_BOXES = '.note-input, .cs-answer, .cs-note, .sn-answer, .cs-struct-answer, .ss-text, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .img-card-text';
+const NOTE_BOXES = '.note-input, .cs-answer, .cs-note, .sn-answer, .cs-struct-answer, .ss-text, .tf-text, .ws-ed-why, .tp-text, .tp-point, .gfx-text, .study-cmp-ta, .img-card-text';
 function isNoteWritingBox(el) {
   return !!(el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && el.matches(NOTE_BOXES));
 }

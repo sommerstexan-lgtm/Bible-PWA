@@ -7869,3 +7869,18 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .study-sidebar .sb-steps .is-next, .study-sidebar .sb-steps .is-next:hover { background: #f4c430; color: #111; font-weight: 700; }
 .sb-step.is-next .sb-step-n { background: #111; color: #f4c430; }
 @media (max-width: 520px) { .study-sidebar .sb-steps button { min-height: 44px; } }
+
+/* v8.64.0: Teaching point (teaching-view.js): what you found, and two boxes */
+.tf-panel .ss-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.tf-list { max-height: calc(var(--app-h) - var(--narr-h, 0px) - 15rem); min-height: 6rem; overflow-y: auto; }
+.tf-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; margin: 0 0 0.45rem; padding: 0.4rem 0.7rem; border-radius: 8px; background: rgba(127,127,127,0.16); }
+.tf-item p { flex: 1 1 100%; margin: 0; line-height: 1.4; } .tf-item b { color: #f4c430; }
+.tf-center { box-shadow: inset 0 0 0 2px #f4c430; }
+.panel .tf-item button, .panel .tf-swap { width: auto; min-height: 40px; margin: 0; padding: 0.1rem 0.8rem; font-size: 0.9rem; }
+.panel .tf-go { width: auto; min-height: 48px; padding: 0.3rem 1.1rem; }
+.panel textarea.tf-text { width: 100%; box-sizing: border-box; margin: 0.3rem 0 0; min-height: clamp(4.4rem, calc((var(--app-h) - var(--narr-h, 0px) - 20rem) / 2), 8.5rem); padding: 0.5rem 0.8rem; font-family: inherit; font-size: 1.05rem; line-height: 1.45; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); resize: vertical; }
+.tf-half textarea.tf-learn { border: 2px solid #f4c430; }
+.tf-panel .ss-q { display: block; }
+.tf-gap { min-height: 34px; font-size: 0.85rem; color: var(--text-dim); }
+.tf-status { flex: 1 1 0; margin: 0; text-align: center; line-height: 1.3; font-weight: 600; } .tf-half .tf-status { color: #f4c430; }
+@media (max-width: 760px) { .tf-list { max-height: none; } .tf-panel .ss-right { order: -1; } .tf-status { order: -1; flex: 1 1 100%; } .tf-panel .ss-body { grid-template-columns: 1fr; } }

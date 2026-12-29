@@ -1,3 +1,11 @@
+## New in 8.64.0 — Teaching point: what scripture says, then what we learn
+
+- **Two boxes instead of one**: *1. What does scripture say? Give the verses.* and *2. What do we learn from it?* With only the first written, it says **Now write what we learn from it**, and the steps, Still to write and Wrap up do not call the teaching point written.
+- **What you found** is beside them: your pairs and the center, or every section. **＋ Use it** puts one in the first box; **Change it** opens it in Sections.
+- In your note the lesson comes first, then *What scripture says*. **A teaching point you wrote before stays letter for letter**: it is shown whole, in the second box.
+- The lesson is not asked for a quotation of its own.
+- The long screen, with every note and the verses, is still there: **Everything you wrote, with the verses**.
+
 ## New in 8.63.0 — The eight steps are in the sidebar
 
 - **Open the app and the steps are there**, at the top of the sidebar under the chapter’s name: Outline, Listen, Verses, Sections, Key words, Check, Teaching point, Wrap up. One tap opens each. ✓ is done, and the gold one is next.

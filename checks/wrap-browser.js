@@ -66,8 +66,8 @@ const server = http.createServer((req, res) => {
     const study = async () => { await tap('chapter-study'); await until(() => !!document.querySelector('.gdc-bar-wrap'), 20000); await p.waitForTimeout(800); };
     // 1. The owner's loss: Chapter study open, a file put in, then the teaching point written. Every line put in must still be there.
     await study();
-    await p.evaluate(() => [...document.querySelectorAll('.overlay button')].find((b) => /^\s*Teaching point/.test(b.textContent)).click()); await until(() => !!document.querySelector('.tp-text')); // the chapter is now held in memory
-    await p.locator('.tp-text').first().fill('My own teaching point.'); await p.waitForTimeout(2500);
+    await p.evaluate(() => [...document.querySelectorAll('.overlay button')].find((b) => /^\s*Teaching point/.test(b.textContent)).click()); await until(() => !!document.querySelector('.tf-learn')); // the chapter is now held in memory
+    await p.locator('.tf-learn').first().fill('My own teaching point.'); await p.waitForTimeout(2500);
     const s0 = (await rec()).structure, G = s0.groups.map((g) => (g.labels || []).join(' / ')), E = s0.elements.map((e) => e.label);
     const file = { format: 'kjv-study-backup', version: 6, literaryStructures: [{ key: 'ezr.4', patch: [
       ...G.map((label) => ({ in: 'groups', label, i: 3, text: 'Line for ' + label + '.', was: s0.groups.map((g) => (g.answers || [])[3]).filter(Boolean) })),
@@ -80,8 +80,8 @@ const server = http.createServer((req, res) => {
     };
     await imp();
     check(/Import complete/.test(said[0] || '') && /Ezra 4\b/.test(said[0]) && /newer/.test(said[0]), '1: it does not say what was left as it is: ' + said[0]);
-    await study(); await p.evaluate(() => [...document.querySelectorAll('.overlay button')].find((b) => /^\s*Teaching point/.test(b.textContent)).click()); await until(() => !!document.querySelector('.tp-text') || !!document.querySelector('.tp-sec'));
-    await p.waitForTimeout(800); const tb = p.locator('.tp-text'); if (await tb.count()) { await tb.first().click(); await p.keyboard.press('Control+End'); await p.keyboard.type(' And more.'); } await p.waitForTimeout(2500);
+    await study(); await p.evaluate(() => [...document.querySelectorAll('.overlay button')].find((b) => /^\s*Teaching point/.test(b.textContent)).click()); await until(() => !!document.querySelector('.tf-learn') || !!document.querySelector('.tp-sec'));
+    await p.waitForTimeout(800); const tb = p.locator('.tf-learn'); if (await tb.count()) { await tb.first().click(); await p.keyboard.press('Control+End'); await p.keyboard.type(' And more.'); } await p.waitForTimeout(2500);
     let s1 = (await rec()).structure;
     check(s1.groups.every((g, i) => (g.answers || [])[3] === 'Line for ' + G[i] + '.'), '1: lines put in are lost again: ' + JSON.stringify(s1.groups.map((g) => (g.answers || [])[3])));
     check(/^My own teaching point\./.test((s1.teaching || {}).text || ''), '1: the teaching point he wrote is lost: ' + JSON.stringify(s1.teaching));

@@ -102,7 +102,7 @@ const server = http.createServer((req, res) => {
       check(!r.a || r.a.t >= r.t.b || r.a.b <= r.t.t || r.mini, '5: at ' + w + ' it lies over what he writes');
     }
     // 6. The teaching point and the chapter's point: the whole chapter
-    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tp-panel')); await p.waitForTimeout(600);
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click()); await until(() => !!document.querySelector('.tp-panel')); await p.waitForTimeout(600);
     for (const s of ['.tp-text', '.tp-point']) if (await p.locator(s).first().isVisible().catch(() => false)) { q = await ask(s); has(q, /Ezra 4:1 [\s\S]*Ezra 4:24 /, '6: ' + s + ' does not send the chapter'); }
     // 7. A word's note names the word and its section's verses
     await start(); await tap('word-study'); await until(() => !!document.querySelector('.wsg-word .wsg-head')); await p.waitForTimeout(500);

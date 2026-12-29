@@ -270,7 +270,7 @@ saves first and stays if it cannot. `POINT_Q` is the one wording of the question
 study-plan.js has the steps, the scriptures for studying this way (`WHY`, word for word) and what each number means (`stand`); app.js counts (`planNumbers`) and opens
 (`planGo`). The order is the owner's own (Dec 29, 2026). It asks only for what a chapter needs: Key words are optional and never "next". A step opens where there
 is something to write, with the window of the step before closed (`closeStudyWindowsOf`: Word study once covered the box). An outline is never spoken of as scripture.
-Built so far: the plan, the Verses screen and Sections; the others still open the older screens.
+Built so far: the plan, the Verses screen, Sections and Teaching point; the others still open the older screens.
 The eight steps stand at the top of the sidebar (`sbPaintSteps`, `sideHtml`), above everything but Back, and must all be in sight when the app opens on his screen (1366 × 599
 with a Back button and an alarm set): he could not find Sections. A step is a sidebar tool too, so Find a tool knows it.
 Guarded by checks/study-plan-browser.js.
@@ -280,3 +280,8 @@ One section and one box, or a pair side by side in his own words (`openSections`
 Main point (`answers[0]`) and In one sentence (`groups[].answers[3]`), through `studyEnsureDraft`, and puts the same words in the box drawn under it: never a second copy.
 Never add a box here: whatever is written in the other boxes is named ("You also wrote here") and opened with the way back. × leaves the reader, not Chapter study.
 Guarded by checks/sections-browser.js.
+
+## Teaching point (teaching-view.js)
+Two boxes, one text: `s.teaching.text` is the only copy, the lesson first, then "What scripture says: …" (`splitTeaching`, `joinTeaching`). A text without that mark is from before: all of it
+is the lesson, never cut or moved, and opening the screen must not change a letter. `halfTeaching` (no lesson yet) is never "written" in any count: he once took the support for the
+teaching point. `openTeachingPoint` leads here; the long view opens only with `{ full: true }` or for the 2-sentence point. Guarded by checks/teaching-browser.js.

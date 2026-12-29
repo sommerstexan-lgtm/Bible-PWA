@@ -103,11 +103,11 @@ const server = http.createServer((req, res) => {
     // 4
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 4 }); }); await start();
     await tap('chapter-study'); await until(() => !!document.querySelector('#cs-tp-btn'), 15000); await p.waitForTimeout(800);
-    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tp-overlay .wsg-min')); await p.waitForTimeout(500);
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click()); await until(() => !!document.querySelector('.tp-overlay .wsg-min')); await p.waitForTimeout(500);
     await p.evaluate(() => document.querySelector('.tp-overlay .wsg-min').click()); await p.waitForTimeout(400); s = await pill();
     check(s && /Back to Teaching point/.test(s.text) && s.in && s.free, '4: no way back to a minimized Teaching point: ' + JSON.stringify(s)); await shot('tp'); await shut();
     check(!(await pill()) && await p.evaluate(() => !!document.querySelector('#cs-tp-btn').getClientRects().length), '4: ✕ at Teaching point closed more than the button');
-    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); check(await until(() => { const o = document.querySelector('.tp-overlay:not(.is-minimized)'); return !!o && !!o.getClientRects().length; }), '4: Teaching point does not open again after ✕');
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click()); check(await until(() => { const o = document.querySelector('.tp-overlay:not(.is-minimized)'); return !!o && !!o.getClientRects().length; }), '4: Teaching point does not open again after ✕');
     await p.evaluate(() => document.querySelector('.tp-overlay .gdc-close').click()); await p.waitForTimeout(400);
     await p.evaluate(() => document.querySelector('#cs-stw-btn').click()); await p.waitForTimeout(1200);
     const goAt = `[...document.querySelectorAll('.stw-go')].find((b) => /Main point|In one sentence|sentence/i.test((b.closest('li, .stw-row, .stw-item, div') || b).textContent))`;

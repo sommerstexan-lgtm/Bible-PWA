@@ -75,7 +75,7 @@ const server = http.createServer((req, res) => {
     // 2
     await p.evaluate(() => document.querySelector('.sb-tool[data-sb="chapter-study"]:not([hidden])').click());
     await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800);
-    await p.evaluate(() => document.querySelector('#cs-tp-btn').click());
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click());
     await until(() => !!document.querySelector('.tp-text'));
     const tp = p.locator('.tp-text').first(), W = 'He was burdened with all the sins of his people as they turned away from him, an offering for them and those that believe in him.';
     await tp.click(); await tp.fill(W); await p.waitForTimeout(700); await shot('box');
@@ -111,7 +111,7 @@ const server = http.createServer((req, res) => {
     await p.setViewportSize({ width: 1366, height: 700 });
     await p.reload(); await ready(); await p.waitForTimeout(500);
     await p.evaluate(() => { const o = document.querySelector('#cs-tp-btn'); if (!o) document.querySelector('.sb-tool[data-sb="chapter-study"]:not([hidden])').click(); });
-    await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800); await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tp-panel')); await p.waitForTimeout(600);
+    await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800); await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click()); await until(() => !!document.querySelector('.tp-panel')); await p.waitForTimeout(600);
     const kept = await p.evaluate(() => { const o = document.querySelector('.tp-panel'); return o.innerText + [...o.querySelectorAll('textarea')].map((t) => t.value).join(' '); });
     check(before.length > 100 && kept.replace(/\s+/g, ' ').includes('(1 Peter 2:24; Acts 10:43).'), '3: what was put in is not saved: ' + kept.slice(0, 300));
     // 4. From the sidebar, no note open: a subject in plain words, its topic first; + Collect and Open; there again when opened again.

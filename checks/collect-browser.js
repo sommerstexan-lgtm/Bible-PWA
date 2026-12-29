@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
       await p.evaluate(() => document.getElementById('chk-box').remove());
     }
     await tap('chapter-study'); await until(() => !!document.querySelector('#cs-tp-btn')); await p.waitForTimeout(800);
-    await p.evaluate(() => document.querySelector('#cs-tp-btn').click());
+    await p.evaluate(() => document.querySelector('#cs-tp-btn').click()); await until(() => !!document.querySelector('.tf-full'), 10000); await p.evaluate(() => document.querySelector('.tf-full').click());
     check(await until(() => !!document.querySelector('.tp-text, .tp-point')), '4: Teaching point did not open');
     const tp = p.locator('.tp-text, .tp-point').first(); await tp.click(); await tp.type('A point');
     await noTab('writing in Teaching point');

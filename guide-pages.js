@@ -26,7 +26,7 @@ export const PAGES = [
       { t: 'Look at the shape. **Shape** sets the sections out so you can see which one answers which. Tap a section **(1)** to read it beside its partner.', img: 'shape', act: 'structure-shape', go: 'Open Shape' },
       { t: 'Write what each section says. Under the pair, tap **not yet — write it ›**. It takes you to the right box, with the verses above it. Say in a sentence or two what the section says, and put the words you lean on in quotation marks with their verse: “his delight is in the law of the Lord” (Psalm 1:2).', img: 'shape-pair' },
       { t: 'Choose the key words. **Word study** offers the words the text itself points to. Tap **🔑 Key** to keep one **(1)** or **Skip (2)**. Three to five are plenty.', img: 'word-study', act: 'word-study', go: 'Open Word study' },
-      { t: 'Write the teaching point: in one sentence, what does the writer teach through this chapter? In Chapter study, tap **Teaching point**.', img: 'teaching-point', act: 'chapter-study', go: 'Open Chapter study' },
+      { t: 'Write the teaching point: first what scripture says **(1)**, with the verses, then what we learn from it **(2)**.', img: 'teaching-point', act: 'teaching', go: 'Open Teaching point' },
       { t: 'Let the app check it. **Check** looks for a verse that does not say what you wrote beside it, unfinished sentences and typing slips. It shows you the verse, so you can decide.', img: 'check', act: 'check-writing', go: 'Check my writing' },
       { t: 'Finish. **✅ Wrap up** puts all you wrote into one note, lets you read it over, and saves it in [[general-notes]].', img: 'wrap' },
       { t: 'Back it up. Tap **💾 Back up now**. Your writing is only on this device, so this is the one step never to skip.', img: 'backup', act: 'export', go: 'Open Backups' }
@@ -264,13 +264,14 @@ export const PAGES = [
     steps: [ { t: 'Write your answer under each question **(1)**.', img: 'key-verse' }, { t: 'Tap **Save chapter summary** at the end.' } ],
     tips: ['Your chapter summaries are gathered, in order, in the [[book-study|book summary]].'], see: ['book-study', 'teaching-point'] },
 
-  { id: 'teaching-point', group: 'study', icon: '🎯', title: 'Teaching point', one: 'In one sentence: what does this chapter teach?', k: 'teaching point main idea one sentence chapter point application', act: 'chapter-points', name: 'Chapter points',
-    what: 'This is what the whole study leads to. Many lessons can be drawn from a chapter, but look for the one its writer was making.', where: '**Teaching point** in Chapter study.',
+  { id: 'teaching-point', group: 'study', icon: '🎯', title: 'Teaching point', one: 'What scripture says, then what we learn from it', k: 'teaching point main idea one sentence chapter point application', act: 'chapter-points', name: 'Chapter points',
+    what: 'This is what the whole study leads to. Many lessons can be drawn from a chapter, but look for the one its writer was making.', where: '**Teaching point** in the steps at the top of the sidebar.',
     steps: [
-      { t: 'Write one sentence **(1)**. Your own notes are listed below to help. **✍️ Draft it from my notes (2)** makes a start using only sentences you wrote.', img: 'teaching-point' },
-      { t: 'Below it is **📌 The chapter’s point, in 2 sentences**: what the writer is showing, and where the chapter shows it.' },
+      { t: 'First say what scripture says **(1)**, with the verses. What you found in Sections stands on the left: **＋ Use it** puts one in the box.', img: 'teaching-point' },
+      { t: 'Then say what we learn from it **(2)**: the lesson, in your own words. Say only what those verses support.' },
+      { t: 'If you like, tap **Everything you wrote, with the verses**. **📌 The chapter’s point, in 2 sentences** is there too: what the writer is showing, and where the chapter shows it.' },
       { t: '**Chapter points**, in the sidebar, gathers them from every chapter you have done. Read them in a row and you hear the story of the book.', img: 'chapter-points' }
-    ], tips: ['Go through the short list at the end of the screen. Does the key verse say the same? Does the first pair support it?'], see: ['wrap-up', 'key-verse', 'book-study'] },
+    ], tips: ['Does the center say the same? Does the first pair support it? If not, look again at the lesson.'], see: ['wrap-up', 'key-verse', 'book-study'] },
 
   { id: 'check', group: 'study', icon: '✅', title: 'Check your writing', one: 'Catches wrong verses, unfinished sentences and typing slips', k: 'check proofread spelling mistakes verses quotation wrong reference grammar', act: 'check-writing', name: 'Check your writing', covers: ['spell-help'],
     what: 'It reads all you wrote for the chapter and compares every verse you named with the Bible text.', where: '**Check** in Chapter study, or Sidebar → **Check your writing**.',
