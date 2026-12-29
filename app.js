@@ -31,6 +31,7 @@ import { askClaudePrompt, looksBeyond } from './ask-claude.js';
 import { wrapDedupe } from './wrap-dedupe.js';
 import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { sectionSlip } from './section-check.js';
+import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
@@ -56,7 +57,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.58.0';
+const APP_VERSION = '8.59.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15131,7 +15132,6 @@ async function findRangeConflict(bookId, chapter, span, exclude) {
 
 async function openNote(key, place) {
   const { bookId, chapter, verse } = bible.parseKey(key);
-  const refLabel = `${bookId.toUpperCase()} ${chapter}:${verse}`;
 
   // Prefer shared note that includes this verse; else private per-verse note
   let shared = await storage.findSharedNoteForVerse(key);
@@ -15158,45 +15158,23 @@ async function openNote(key, place) {
       }).join('') + '</ul>';
   }
 
-  const overlay = showOverlay(`
-    <div class="panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem">
-        <h2 style="margin:0;border:none;padding:0">Note – ${refLabel}</h2>
-        <button type="button" class="close" style="float:none;min-width:52px;min-height:52px;font-size:1.5rem">×</button>
-      </div>
-      <p id="note-mode" style="font-size:0.9em;color:var(--text-dim);margin-bottom:0.6rem">
-        ${mode === 'shared'
-          ? 'Shared note — edits apply to all linked verses.'
-          : 'Private note for this verse only. Link more verses to share one note.'}
-      </p>
-      ${activeMapSession ? '<button type="button" id="note-show-map" style="width:100%;margin:0 0 0.4rem;min-height:44px">Show map</button>' : ''}
-      <button type="button" id="note-chapter-summary" class="hop-gold" style="width:100%;margin:0 0 0.7rem;min-height:52px;background:#f4c430;color:#111;font-weight:800">Chapter summary</button>
-      <label style="display:block;margin:0 0 0.25rem;font-size:0.9em;color:var(--text-dim)">Range (optional — blank while researching)</label>
-      <input type="text" id="note-range" class="search-box" placeholder="17:1 or 17:1-2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(initialRange)}" style="width:100%;margin-bottom:0.6rem">
-      <textarea class="note-input" id="note-text" placeholder="Your notes stay on this device only…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${escapeHtml(text)}</textarea>
-      <button type="button" class="insert-verses-btn" data-for="note-text">📋 Insert verses</button>
-      ${noteImagesMarkup()}
-
-      <div style="margin-top:0.9rem;padding-top:0.7rem;border-top:1px solid var(--border)">
-        <strong style="font-size:0.95em">Linked verses</strong>
-        <div id="linked-list">${linkedListHtml(shared)}</div>
-        <label style="display:block;margin-top:0.7rem;font-size:0.9em;color:var(--text-dim)">
-          Add verse references (e.g. gen.1.3 or Genesis 1:3 — one per line)
-        </label>
-        <textarea id="link-refs" rows="3" placeholder="gen.1.3&#10;Genesis 1:5"
-          style="width:100%;margin-top:0.35rem;padding:0.6rem;font-size:1rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>
-        <button type="button" id="add-links" style="width:100%;margin-top:0.5rem;min-height:48px">Add links</button>
-      </div>
-
-      <p id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself as you write.</p>
-      <button type="button" id="save-note" style="width:100%;margin-top:0.4rem;min-height:52px;background:var(--accent);color:#111;font-weight:600">Save Note</button>
-      <button type="button" id="note-print-chapter" style="width:100%;margin-top:0.45rem;min-height:52px">Print this chapter’s notes</button>
-      <button type="button" id="note-copy-chapter" style="width:100%;margin-top:0.45rem;min-height:52px">Copy this chapter’s notes</button>
-      ${shared ? `<button type="button" id="unlink-this" style="width:100%;margin-top:0.45rem;min-height:48px;color:var(--danger)">Unlink this verse from shared note</button>
-      <button type="button" id="delete-shared" style="width:100%;margin-top:0.45rem;min-height:48px;color:var(--danger)">Delete shared note entirely</button>` : ''}
-      <button type="button" id="cancel-note" style="width:100%;margin-top:0.45rem;min-height:48px">Close</button>
-    </div>
-  `);
+  // v8.59.0: the verse, the question and the box first (verse-note-view.js).
+  const vnBook = books.find((b) => b.id === bookId);
+  const vnAll = chapterVerses(vnBook, chapter);
+  const vnAt = vnAll.findIndex((v) => Number(v.number) === Number(verse));
+  const vnText = vnAt >= 0 ? (vnAll[vnAt].text || '') : '';
+  const vnHl = await storage.getHighlights(key).catch(() => []);
+  const vnSpan = initialRange ? parseNoteRange(initialRange, chapter) : null;
+  const vnNear = (d) => (vnAt >= 0 && vnAll[vnAt + d] ? Number(vnAll[vnAt + d].number) : 0);
+  const overlay = showOverlay(verseNoteHtml({
+    ref: formatNoteRefLabel(key), key, verse: vnText,
+    html: buildColoredHtml(vnText, normalizeRanges(vnHl || [], vnText.length), false),
+    covers: vnSpan && formatNoteRange(chapter, vnSpan) !== chapter + ':' + verse ? fullRangeLabel(bookId, chapter, initialRange) : '',
+    listen: vnText ? glBtnHtml(bookId, chapter, [String(verse)], 'this verse') : '',
+    prev: vnNear(-1), next: vnNear(1), shared: mode === 'shared', map: !!activeMapSession,
+    text, range: initialRange, images: noteImagesMarkup(), linked: linkedListHtml(shared),
+    open: workingImageIds.length > 0
+  }, escapeHtml));
 
   const noteImgs = mountNoteImages(overlay, workingImageIds);
   const noteBox = $('#note-text', overlay);
@@ -15233,7 +15211,7 @@ async function openNote(key, place) {
       savedText = body;
       workingImageIds = noteImgs.getIds();
       if (ok === true) { savedRange = rangeTyped; autoMsg('Saved ✓ ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); }
-    } catch (_) { autoMsg('Could not save just now. Tap Save Note.', true); }
+    } catch (_) { autoMsg('Could not save just now. Tap Done.', true); }
   }
   const autoSoon = () => { clearTimeout(autoTimer); autoMsg('Saving…'); autoTimer = setTimeout(autoSave, 1200); };
   ['input', 'change'].forEach((ev) => overlay.addEventListener(ev, (e) => { if (e.target && (e.target.id === 'note-text' || e.target.id === 'note-range')) autoSoon(); }, true));
@@ -15253,6 +15231,7 @@ async function openNote(key, place) {
       ? ('Back to chapter summary · ' + chapterTitle)
       : ('Chapter summary · ' + (chapterTitle || 'this chapter'));
     summaryBtn.onclick = () => openSummaryFromVerseNote();
+    if (hopHere) $('.vn-nav', overlay).after(summaryBtn); // the way back is never folded away
   }
   async function saveOpenNote(o = {}) {
     const body = $('#note-text', overlay).value || '';
@@ -15319,7 +15298,21 @@ async function openNote(key, place) {
   $('#note-print-chapter', overlay).onclick = () => runPrint(pageChapterNotes());
   $('#note-copy-chapter', overlay).onclick = () => runCopy(pageChapterNotes());
   $('.close', overlay).onclick = close;
-  $('#cancel-note', overlay).onclick = close;
+  // v8.59.0: the verse before or after. What is written is saved first; if it cannot be, the note stays open.
+  let leaving = false;
+  $$('[data-vn-go]', overlay).forEach((b) => {
+    b.onclick = async () => {
+      const n = Number(b.dataset.vnGo);
+      if (!n || leaving) return;
+      leaving = true;
+      try {
+        if (dirty() && !(await saveOpenNote())) { leaving = false; return; }
+      } catch (_) { leaving = false; alert('Could not save the note.'); return; }
+      stopAuto();
+      closeOverlay(overlay);
+      await openNote(bible.verseKey(bookId, chapter, n));
+    };
+  });
 
   async function refreshLinkedUI() {
     shared = shared ? await storage.getSharedNote(shared.id) : await storage.findSharedNoteForVerse(key);
@@ -15398,7 +15391,7 @@ async function openNote(key, place) {
       await storage.saveSharedNote(shared);
     }
     $('#link-refs', overlay).value = '';
-    $('#note-mode', overlay).textContent = 'Shared note — edits apply to all linked verses.';
+    $('#note-mode', overlay).hidden = false;
     await refreshLinkedUI();
   };
 
@@ -17967,7 +17960,7 @@ function growSummaryBox(el) {
   const topBefore = el.getBoundingClientRect().top;
   el.style.overflowY = 'hidden';
   el.style.height = 'auto';
-  let next = Math.max(120, (el.scrollHeight || 0) + 8);
+  let next = Math.max(el.id === 'note-text' ? 96 : 120, (el.scrollHeight || 0) + 8); // v8.59.0: a verse's note keeps its buttons in sight
   // Cap so the box stays usable; switch to internal scroll only if content is very long.
   // Chapter-study summary boxes get a higher cap so selection is not fighting an inner scroll.
   const isCsAnswer = el.classList && el.classList.contains('cs-answer');
@@ -25648,7 +25641,7 @@ async function paintChapterStudyBody(overlay) {
         '</div>' +
         '<p class="cs-verse-text">' + chapterStudyColoredHtml(v.text || '', key) + '</p>' +
         shared +
-        '<textarea class="cs-note" data-key="' + escapeHtml(key) + '" rows="4" placeholder="Verse note" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">' + escapeHtml(note.text || '') + '</textarea>' +
+        '<textarea class="cs-note" data-key="' + escapeHtml(key) + '" rows="4" placeholder="' + attrEsc(POINT_Q) + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">' + escapeHtml(note.text || '') + '</textarea>' +
         '</article>';
     }).join('') + '<button type="button" id="cs-copy-notes" style="width:100%;margin-top:0.6rem;min-height:48px">Copy these verse notes</button>';
     body.querySelectorAll('.cs-pick').forEach((btn) => {
@@ -27914,7 +27907,7 @@ function askQuestionOf(ta) {
     const w = ta.closest('[data-word]') || ta.closest('.wsg-word'), name = w ? (w.dataset.word || ((w.querySelector('.wsg-w, .wsg-head b') || {}).textContent || '')).trim() : '';
     return 'My note on the word' + (name ? ' “' + name.replace(/^["“]|["”]$/g, '') + '”' : '') + ': ' + (ta.placeholder || 'what the writer shows by it');
   }
-  if (ta.matches('.cs-note, #note-text')) return 'A note on this verse: what it says and what it shows';
+  if (ta.matches('.cs-note, #note-text')) return 'My key point for this verse. ' + POINT_Q;
   return gdcNoCenterQ(gdcFocusQuestion(ta));
 }
 // The passage of a box: { c: its chapter, scope: { label: 'A' … } the sections it is about, or null for the whole chapter }.

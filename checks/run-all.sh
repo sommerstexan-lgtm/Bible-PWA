@@ -27,6 +27,7 @@ run node checks/ask-claude-browser.js
 run node checks/read-chapter.mjs
 run node checks/read-chapter-browser.js
 run node checks/verse-meaning-browser.js
+run node checks/verse-note-browser.js
 run node checks/collect-browser.js
 run node checks/find-verses.mjs
 run node checks/find-verses-browser.js

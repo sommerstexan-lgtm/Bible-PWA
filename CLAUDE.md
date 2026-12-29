@@ -254,3 +254,8 @@ verse-meaning.js: the word beside "In X" (`.vm-chip`) opens a card for that sect
 `wsEditor`): with the verse's own English word, over an older line for the same Strong's number. Never "the box you were last in" where a note is meant.
 `wsEditor` is drawn again whenever a note is saved: what is open or half typed must be kept (`wsLexKeep`), and a button near a note keeps the cursor there
 (`onmousedown` … `preventDefault`), or the save on leaving it eats the tap. Guarded by checks/verse-meaning-browser.js.
+
+## A verse's note
+verse-note-view.js: the owner writes one key point per verse here (or none) and asked for a screen that keeps him focused. The verse, the question, the
+box, and the verse before and after stay in sight on his Chromebook with the narrator bar open; anything new goes under "More for this note". Its Next
+saves first and stays if it cannot. `POINT_Q` is the one wording of the question, also in Chapter study's verse notes. Guarded by checks/verse-note-browser.js.

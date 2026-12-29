@@ -323,9 +323,9 @@ export const PAGES = [
     what: 'A note stays with its verse, and the verse shows a **Note** label from then on.', where: '**Tools → Note** on a verse.',
     steps: [
       { t: 'Tap **Tools** on the verse, then **Note**.', img: 'verse-tools' },
-      { t: 'Write in the box **(1)**. It saves by itself as you write. Close it when you are done.', img: 'verse-note' },
+      { t: 'The verse is at the top. Write one key point in the box **(1)**: what happened, who, where and why, as far as the verse says. It saves by itself. Go on to the next verse with the button below, or tap **Done**.', img: 'verse-note' },
       { t: 'To see all your verse notes for a chapter, open **Verse notes** in the sidebar. You can read, print or copy them there.' }
-    ], tips: ['One note can belong to several verses. Under **Linked verses**, type the others.', '**Add image** puts a picture in the note.'], see: ['collect', 'general-notes', 'chapter-study'] },
+    ], tips: ['Pictures, linked verses, the range and printing are under **More for this note**.', 'One note can belong to several verses. Under **Linked verses**, type the others.', '**Add image** puts a picture in the note.'], see: ['collect', 'general-notes', 'chapter-study'] },
 
   { id: 'collect', group: 'notes', icon: '📋', title: 'Put verses into a note', one: 'Pick up verses as you read, then drop them where you write', k: 'collect insert verses quote copy paste clipboard gold tab', 
     what: 'You need never type out a verse. Pick up as many as you like, then put them all in at once.',

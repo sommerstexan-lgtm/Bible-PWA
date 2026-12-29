@@ -1,3 +1,10 @@
+## New in 8.59.0 — A verse’s note: the verse, one question, and the box
+
+- Tap **Note** on a verse and **the verse itself is there**, with 🔊 Listen, one question (*What happened? Who, where and why, as far as this verse says*) and the box, all in sight without scrolling.
+- **‹ Verse 8** and **Verse 10 ›** save what you wrote and open the next verse’s note, with the cursor in its box. **Done** closes it.
+- Everything else the note could do is still there, under **More for this note**: Insert verses, range, pictures, linked verses, the chapter summary, print and copy.
+- The verse notes in Chapter study ask the same question. The notes are the same ones in both places.
+
 ## New in 8.58.0 — Tap the Hebrew word over a note, and its meaning goes into that note
 
 - In Word study, the Hebrew (or Greek) word beside **In X** is now a button: **H819 'ashmah ＋ meaning**. Tap it, tap the meaning that fits (or write your own), and it is written in **the X note right below**, wherever your cursor was before.
