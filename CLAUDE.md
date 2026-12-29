@@ -310,6 +310,11 @@ view. Nothing empty is shown and nothing is asked for. A new kind of box he can 
 The only place the words above a writing box are: whose box it is (section and verses, title), then what to tell (who, what, why, how long). Verses, Sections, a pair, Teaching point and Key words all use
 `guideHtml`; a new writing screen must too. Never only as a placeholder: it is gone once he types. Must stay in sight with the box at 1366 × 599 with the narrator bar.
 
+## Scripture stands where he writes
+No screen asks him to write about verses without showing them: he could not write the teaching point from his own commentary alone. The verses come from `sectionRows` (a split verse as its half), drawn by
+`versesHtml` (section-view.js): under each verse's note, both sides of a pair, everything found in Teaching point, and the key word that is open. A new writing screen must show its verses too.
+Guarded by checks/teaching-browser.js (1b), sections-browser.js (5) and key-words-browser.js (3).
+
 ## Half a verse (verse-halves.js)
 In the Verses step each half is its own stop (`vnStops`, `openNote(key, place, part)`), with its own words, section and box. Both stay in the verse's one note, labelled "11a: …" and "11b: …" once written
 half by half (`labelled`, `joinHalves`); a note from before is parted by what its sentences speak of (`halvesOf`) and is not changed until he types. An empty half always says what stands in the other (`.vn-other`), and the verse opens where his words are: he saw an empty 11a and asked what happened to his notes. Anything that reads a verse's note for a section or a check takes the half.

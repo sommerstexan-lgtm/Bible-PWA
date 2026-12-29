@@ -1,3 +1,9 @@
+## New in 8.71.0
+
+- **Teaching point**: the verses stand with everything you found, section by section, so you can write what scripture says from scripture itself.
+  Each box grows to show all your words.
+- **Pairs** in Sections show both sides' verses under what you wrote, and a **key word** shows its verses.
+
 ## New in 8.70.1
 
 - A split verse opens where your words are. In the half with nothing written, a line says what you wrote in the other half, and a tap takes you there.

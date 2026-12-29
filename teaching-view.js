@@ -2,6 +2,7 @@
 // teaching point and never wrote the lesson: "perhaps we really need 2 text boxes to be completed and better messaging". So: 1. What does
 // scripture say? 2. What do we learn from it? They are kept as one text (s.teaching.text), the lesson first as in his finished studies, then
 // "What scripture says: …", so notes, the story page, Check and backups go on as before. app.js opens and saves (openTeachingBoxes).
+import { versesHtml } from './section-view.js';
 import { guide, guideHtml } from './box-guide.js';
 const has = (t) => !!String(t || '').trim();
 const MARK = 'What scripture says: ';
@@ -17,7 +18,7 @@ export const sayTeaching = (b) => (has(b.learn) ? (has(b.says) ? 'Both are writt
 
 /** What he found: { pairs: [{ id, name, text }], sections: [{ id, name, text }], all: show every section }. id: the stop in Sections. */
 export function foundHtml(f, esc) {
-  const item = (x) => '<div class="tf-item' + (x.center ? ' tf-center' : '') + '"><p><b>' + esc(x.name) + '</b> ' + esc(x.text) + '</p><button type="button" class="tf-use" data-id="' + x.id + '">＋ Use it</button><button type="button" class="tf-change" data-id="' + x.id + '">Change it</button></div>';
+  const item = (x) => '<div class="tf-item' + (x.center ? ' tf-center' : '') + '"><p><b>' + esc(x.name) + '</b> ' + esc(x.text) + '</p><button type="button" class="tf-use" data-id="' + x.id + '">＋ Use it</button><button type="button" class="tf-change" data-id="' + x.id + '">Change it</button><div class="tf-verses">' + (x.scripture || []).map((p) => '<h4>What ' + esc(p.ref) + ' says</h4>' + versesHtml(p.rows, esc)).join('') + '</div></div>';
   const list = f.all ? f.sections : f.pairs.concat(f.sections.filter((x) => x.center));
   const shown = list.filter((x) => has(x.text)), n = f.sections.filter((x) => has(x.text)).length;
   return '<div class="ss-lh"><h3>What you found</h3>' + (n ? '<button type="button" class="tf-swap">' + (f.all ? 'Show the pairs' : 'Show every section') + '</button>' : '') + '</div><div class="tf-list">' +

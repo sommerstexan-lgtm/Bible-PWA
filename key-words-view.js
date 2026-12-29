@@ -1,6 +1,7 @@
 // The Key words step (v8.65.0). The old screen opened with fifteen words to decide on for Nehemiah 1, and more under every pair: "a rabbit hole in
 // word study with no end or feasible understanding coming from it". So: only words and phrases that return in the chapter AND in what he wrote,
 // five at most, one box for the one kept, and none is fine. Nothing here is ever asked for. app.js opens and saves (openKeyWords).
+import { versesHtml } from './section-view.js';
 import { guide, guideHtml } from './box-guide.js';
 import { stem, isCommonWord } from './structure-shape.js';
 export const MOST = 5;
@@ -47,7 +48,7 @@ export function keyWordsHtml(o, esc) {
   const at = (vs) => (vs.length ? esc(o.ref) + vs.join(', ') : ''), n = o.kept.length, room = n < MOST;
   return '<div class="panel ss-panel kw-panel" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row + '<button type="button" class="close" aria-label="Close">×</button></div>' +
     '<div class="ss-body"><div class="ss-left"><div class="kw-list">' +
-    (n ? '<h3>Your key words</h3>' + o.kept.map((k) => '<button type="button" class="kw-word' + (k.on ? ' is-on' : '') + '" data-id="' + esc(k.id) + '"' + (k.on ? ' aria-current="true"' : '') + '><b>' + esc(k.text) + '</b><span>' + at(k.verses) + '</span></button>').join('') : '') +
+    (n ? '<h3>Your key words</h3>' + o.kept.map((k) => '<button type="button" class="kw-word' + (k.on ? ' is-on' : '') + '" data-id="' + esc(k.id) + '"' + (k.on ? ' aria-current="true"' : '') + '><b>' + esc(k.text) + '</b><span>' + at(k.verses) + '</span></button>' + (k.on && k.rows ? '<div class="kw-verses">' + versesHtml(k.rows, esc) + '</div>' : '')).join('') : '') +
     (room ? (o.tips.length ? '<h3>These return in what you wrote</h3>' + o.tips.map((t, i) => '<button type="button" class="kw-word kw-tip" data-tip="' + i + '"><b>＋ ' + esc(t.text) + '</b><span>' + at(t.verses) + '</span></button>').join('')
       : '<p class="kw-none">' + (o.wrote ? 'Nothing else stands out in what you wrote. That is fine.' : 'When your key points are written, the few words that return in them are shown here.') + '</p>') +
       '<form class="kw-add"><input type="text" class="kw-in" placeholder="Another word or phrase" aria-label="Another word or phrase from this chapter" autocomplete="off"><button type="submit">Add</button></form>' : '') +

@@ -48,4 +48,6 @@ export function sideHtml(o, esc) {
     o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
 }
 /** Over a pair's box: each side in your own words. sides: [{ id, title, text }] */
-export const pairHtml = (sides, esc) => sides.map((x) => '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span>' + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</button>').join('');
+export const pairHtml = (sides, esc) => sides.map((x) => '<div class="ss-sidebox"><button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span>' + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</button>' + versesHtml(x.rows, esc) + '</div>').join('');
+/** The scripture that goes with what he wrote (v8.71.0): "without access to the verses matching the commentary I can't write a commentary". rows: [{ key, n, text }] */
+export const versesHtml = (rows, esc) => (rows || []).map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('');

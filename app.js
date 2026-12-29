@@ -65,7 +65,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.70.1';
+const APP_VERSION = '8.71.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15367,6 +15367,11 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
   await paint();
   return ov;
 }
+/** A section's verses to read beside what he wrote, a split one as its own half: [{ key, n: '11a', text }]. */
+function sectionRows(book, chapter, range, s) {
+  return sectionVersesExact(book, chapter, range, s).map((v) => ({ key: book.id + '.' + chapter + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''),
+    text: v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text }));
+}
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
 async function openSections(bookId, chapter, stopId, opts = {}) {
@@ -15420,10 +15425,9 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     if (el) {
       const vs = sectionVersesExact(book, chapter, el.range, s), notes = await loadVersePoints(bookId, chapter);
       points = vs.map((v) => ({ key: key + '.' + v.number, half: v.keep ? (v.keep[0] ? 'b' : 'a') : '', n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), ref: name + ':' + v.number, text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
-      const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
       const parts = Object.keys(s.partAnswers || {}).filter((l) => l.startsWith(el.label + '.') && String((s.partAnswers[l] || [])[0] || '').trim()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((label) => ({ label, text: s.partAnswers[label][0] }));
-      left = ss.sideHtml({ points, written: !!ss.mainOf(el).trim(), listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: vs.map((v) => ({ key: key + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: half(v) })), parts }, escapeHtml);
-    } else left = ss.pairHtml(at.eis.map((ei) => ({ id: 'e' + ei, title: s.elements[ei].label + ', ' + fullRangeLabel(bookId, chapter, s.elements[ei].range), text: ss.mainOf(s.elements[ei]) })), escapeHtml);
+      left = ss.sideHtml({ points, written: !!ss.mainOf(el).trim(), listen: glBtnHtml(bookId, chapter, [el.range], 'section ' + el.label), rows: sectionRows(book, chapter, el.range, s), parts }, escapeHtml);
+    } else left = ss.pairHtml(at.eis.map((ei) => ({ id: 'e' + ei, title: s.elements[ei].label + ', ' + fullRangeLabel(bookId, chapter, s.elements[ei].range), text: ss.mainOf(s.elements[ei]), rows: sectionRows(book, chapter, s.elements[ei].range, s) })), escapeHtml);
     if (!ov.isConnected || at.id !== my) return;
     const k = stops.findIndex((x) => x.id === at.id), prev = stops[k - 1], next = stops[k + 1], label = (x) => (x.kind === 'el' ? 'Section ' + x.name : x.name.replace(/ \/ /g, ' and '));
     const names = el ? [] : at.name.split(' / ');
@@ -15517,7 +15521,7 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
     tips = kept.length < kwv.MOST ? kwv.suggest(verses.map((v) => ({ n: v.number, text: v.text })), wrote, list.map((k) => k.text), kwv.MOST - kept.length) : [];
     if (!ov.isConnected) return;
     ov.innerHTML = kwv.keyWordsHtml({ title: 'Key words, ' + name, ref: name + ':', row: plan.rowHtml(plan.stand(nums), 'words', escapeHtml), wrote: wrote.length > 0, undo: gone ? gone.text : '', tips,
-      kept: kept.map((k) => ({ id: k.id, text: k.text, verses: hits(k), on: k.id === cur })),
+      kept: kept.map((k) => ({ id: k.id, text: k.text, verses: hits(k), on: k.id === cur, rows: k.id === cur ? hits(k).map((n) => ({ key: key + '.' + n, n: String(n), text: (verses.find((v) => Number(v.number) === n) || {}).text || '' })) : null })),
       cur: c && { text: c.text, why: String(c.why || ''), others: Object.entries(c.whyBy || {}).filter(([, x]) => String(x || '').trim()).map(([l, x]) => ({ l: 'In ' + l + ':', t: String(x).trim() })) } }, escapeHtml);
     const on = $('.kw-word.is-on', ov); if (on) on.scrollIntoView({ block: 'nearest' });
     const ta = $('.kw-text', ov);
@@ -15578,8 +15582,9 @@ async function openTeachingBoxes(cs, opts = {}) {
   ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true);
   const found = () => {
     const s = S(), at = (l) => s.elements.indexOf(findElByLabel(s, l)), stops = ss.stopsOf(s, at);
-    return { all, pairs: stops.filter((x) => x.kind === 'group').map((x) => ({ id: x.id, name: x.name.replace(' / ', ' to ') + '.', text: ss.pairOf(s.groups[x.gi]) })),
-      sections: s.elements.map((e, i) => ({ id: 'e' + i, name: e.label + (structIsCenter(s, e) ? ', the center.' : '.'), text: ss.mainOf(e), center: structIsCenter(s, e) })) };
+    const scripture = (e) => ({ ref: e.label + ', ' + fullRangeLabel(bookId, chapter, e.range), rows: sectionRows(book, chapter, e.range, s) });
+    return { all, pairs: stops.filter((x) => x.kind === 'group').map((x) => ({ id: x.id, name: x.name.replace(' / ', ' to ') + '.', text: ss.pairOf(s.groups[x.gi]), scripture: x.eis.map((i) => scripture(s.elements[i])) })),
+      sections: s.elements.map((e, i) => ({ id: 'e' + i, name: e.label + (structIsCenter(s, e) ? ', the center.' : '.'), text: ss.mainOf(e), center: structIsCenter(s, e), scripture: [scripture(e)] })) };
   };
   const toSections = (id) => { keep(); ov._ssClose(true); openSections(bookId, chapter, id); };
   const wireFound = () => {
@@ -15602,7 +15607,9 @@ async function openTeachingBoxes(cs, opts = {}) {
     say: tf.sayTeaching(b0), prev: opts.back ? '‹ ' + String(opts.backLabel || 'Back').replace(/^←\s*/, '') : '‹ Check', point: !!tp.point.trim() }, escapeHtml);
   ov.classList.toggle('tf-half', tf.halfTeaching(tp.text));
   wireFound();
-  $$('.tf-text', ov).forEach((ta) => { ta.addEventListener('input', keep); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
+  // Each box shows all of its words, up to about nine lines.
+  const grow = (ta) => { ta.style.height = ''; if (ta.scrollHeight > ta.clientHeight + 2) ta.style.height = Math.min(ta.scrollHeight + 4, 300) + 'px'; };
+  $$('.tf-text', ov).forEach((ta) => { grow(ta); ta.addEventListener('input', () => { keep(); grow(ta); }); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
   $('.close', ov).onclick = () => ov._ssClose();
   const leave = async (fn) => { keep(); await saveNow(); ov._ssClose(true); fn(); };
   $('.ss-prev', ov).onclick = () => leave(opts.back || (() => planGo('check', bookId, chapter)));
@@ -28543,6 +28550,7 @@ function rcAttach(ta) {
     const res = rc.liveIssues(await rcCheckAll(was, rcCtxFor(ta)), was, settled === true);
     if (n !== seq || !ta.isConnected) return;
     res.text = was;
+    if (ta.matches('.tf-text')) res.issues = res.issues.filter((x) => x.severity === 'error'); // v8.71.0: two boxes on one screen: a tip pushed the second out of sight. Tips are under ✓ Check writing.
     if (!res.issues.length) { view.all = false; if (strip) { strip.hidden = true; strip.innerHTML = ''; } return; }
     if (!strip || !strip.isConnected) { strip = document.createElement('div'); strip.className = 'gfx-refs rc-strip'; ta.insertAdjacentElement('afterend', strip); }
     await rcPaintStrip(strip, res, (fix) => {
