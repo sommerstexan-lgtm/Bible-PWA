@@ -265,3 +265,10 @@ verse-meaning.js: the word beside "In X" (`.vm-chip`) opens a card for that sect
 verse-note-view.js: the owner writes one key point per verse here (or none) and asked for a screen that keeps him focused. The verse, the question, the
 box, and the verse before and after stay in sight on his Chromebook with the narrator bar open; anything new goes under "More for this note". Its Next
 saves first and stays if it cannot. `POINT_Q` is the one wording of the question, also in Chapter study's verse notes. Guarded by checks/verse-note-browser.js.
+
+## 📋 Step by step
+study-plan.js has the steps, the scriptures for studying this way (`WHY`, word for word) and what each number means (`stand`); app.js counts (`planNumbers`) and opens
+(`planGo`). The order is the owner's own (Dec 29, 2026). It asks only for what a chapter needs: Key words are optional and never "next". A step opens where there
+is something to write, with the window of the step before closed (`closeStudyWindowsOf`: Word study once covered the box). An outline is never spoken of as scripture.
+Built so far: the plan and the Verses screen; the others still open the older screens.
+Guarded by checks/study-plan-browser.js.

@@ -34,6 +34,19 @@ export const PAGES = [
     tips: ['Not ready for all of that? Read, listen, and write one note on one verse: [[verse-notes]]. That is a study too.', 'In Chapter study, **Still to write** always says what comes next.'],
     links: [['studies/index.html', 'See finished studies made this way']], see: ['shape-idea', 'chapter-study', 'backups'] },
 
+  { id: 'steps', group: 'start', icon: '📋', title: 'Step by step: a whole chapter in order', one: 'Where you are in a chapter, and what comes next', k: 'steps plan order what next process method finish progress guided why study this way', act: 'steps', name: 'Step by step',
+    what: 'Know what scripture says before anyone tells you what it means. Every point you write is tied to its verse, so when you hear a verse quoted you can check it. In Berea they “searched the scriptures daily, whether those things were so” (Acts 17:11). And we are warned: “Add thou not unto his words, lest he reprove thee” (Proverbs 30:6).',
+    when: 'You want to study a chapter from beginning to end, or you came back to one and wonder what is left.', where: '**Step by step** over the chapter, or at the top of **Study this chapter** in the sidebar.',
+    steps: [
+      { t: 'The yellow button **(1)** opens the next thing to do. Every step is listed under it **(2)**, with what is written so far. Tap any of them, in any order.', img: 'steps' },
+      { t: 'Make the **Outline**, or ask Claude for one. Then **Listen**, or read, as often as you need. If you read it yourself, tap **I have read it**.' },
+      { t: '**Verses**: write one key point for each verse, or none. Tap a word in the verse for its meaning and its Hebrew or Greek. Select words to color them. **Interlinear** shows every word of the verse.', img: 'verse-note' },
+      { t: '**Sections**: say what happened in each one, then what changed from a section to its partner. **Key words** are only for a word or phrase that helps. None is fine.' },
+      { t: '**Check** what you wrote, write the **Teaching point**, and **Wrap up**. Then it says the chapter is finished.' }
+    ],
+    tips: ['**📋 Steps**, beside the clock, brings you back from any screen. The **×** beside it takes the button away.', 'An outline is a help for reading. It is not scripture: change it when the verses show you something better.'],
+    see: ['first-study', 'outline', 'verse-notes', 'wrap-up'] },
+
   { id: 'find-your-way', group: 'start', icon: '🗺', title: 'Find your way around', one: 'What the main buttons do, and how to find any tool', k: 'screen buttons sidebar toolbar menu navigate find a tool pin keyboard shortcut layout', act: 'show-controls', name: 'the main screen',
     what: 'Nearly everything is reached from four places: the row at the top, the sidebar on the left, the **Tools** button on each verse, and Chapter study.',
     steps: [
@@ -323,7 +336,7 @@ export const PAGES = [
     what: 'A note stays with its verse, and the verse shows a **Note** label from then on.', where: '**Tools → Note** on a verse.',
     steps: [
       { t: 'Tap **Tools** on the verse, then **Note**.', img: 'verse-tools' },
-      { t: 'The verse is at the top. Write one key point in the box **(1)**: what happened, who, where and why, as far as the verse says. It saves by itself. Go on to the next verse with the button below, or tap **Done**.', img: 'verse-note' },
+      { t: 'The verse is at the top. Write one key point in the box **(1)**: what happened, who, where and why, as far as the verse says. It saves by itself. Tap a word in the verse for its meaning, or select words to color them. Go on to the next verse with the button below, or tap **Done**.', img: 'verse-note' },
       { t: 'To see all your verse notes for a chapter, open **Verse notes** in the sidebar. You can read, print or copy them there.' }
     ], tips: ['Pictures, linked verses, the range and printing are under **More for this note**.', 'One note can belong to several verses. Under **Linked verses**, type the others.', '**Add image** puts a picture in the note.'], see: ['collect', 'general-notes', 'chapter-study'] },
 

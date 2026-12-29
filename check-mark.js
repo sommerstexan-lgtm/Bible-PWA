@@ -21,6 +21,8 @@ export const printOf = (boxes) => print(boxes.map((b) => b.where + '\u0001' + b.
 const RULES = 2, SINCE = Date.UTC(2026, 11, 28, 19, 0); // marks of 8.57.0 have no number, only their time
 const stillGood = (r) => r.v === RULES || (RULES === 2 && !r.v && r.at >= SINCE);
 
+/** The last check of a chapter: { at, left, good: under the rules of today }, or null (Step by step). */
+export function last(key) { const r = load()[key]; return r && r.p ? { at: r.at, left: r.left || 0, good: stillGood(r) } : null; }
 // left: how many things the check still lists. Nothing written is never marked as checked.
 export function remember(key, boxes, left) {
   const m = load();

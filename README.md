@@ -1,3 +1,12 @@
+## New in 8.61.0 — Step by step: one window says where you are and what comes next
+
+- **📋 Step by step**, over the chapter and at the top of the sidebar: Outline, Listen, Verses, Sections, Key words, Check, Teaching point, Wrap up. One yellow button opens the next thing to do, and you can tap any step in any order. When the chapter is wrapped up it says **finished**, and asks for nothing more.
+- **Why study this way is at the top, in scripture’s own words**: Acts 17:11, Proverbs 30:6 and 2 Peter 3:16. A first visit shows them too, and Acts 17:11 and Proverbs 30:5–6 are now among the verses of the opening screen.
+- **Key words are never asked for.** They are there when a word would help.
+- **A verse’s note** shows the steps along the top. **Tap a word** in the verse for its meaning and its Hebrew or Greek, tap **Interlinear** for every word, or **select words to color them**, without leaving the note.
+- **📋 Steps** beside the clock brings you back from any screen.
+- The screens that the other steps open are the ones you know. They are made simpler one at a time. Nothing you wrote is changed.
+
 ## New in 8.60.0 — Wrap up says when you are finished, and a restored file stays in
 
 - **Wrap up shows what it is doing**: “Checking your writing: 31 of 76 boxes”, with a bar, beside the button that waits for it. Then it says **✓ Finished. Ready to save**, or what is not written yet. **Save and finish** works as soon as the check is done; nothing has to be found by scrolling first. The title comes before the note.

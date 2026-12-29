@@ -4,8 +4,8 @@
 // Only the markup is here; openNote in app.js saves and wires it, by the same ids as before.
 export const POINT_Q = 'What happened? Who, where and why, as far as this verse says.';
 
-// o: { ref: 'Ezra 10:9', key, n, verse, html, covers, listen, prev, next, shared, map, text, range, images, linked, open }
-//   verse: the KJV words; html: the same words with their colors, made safe by the caller
+// o: { ref: 'Ezra 10:9', key, n, verse, steps, words, covers, listen, prev, next, shared, map, text, range, images, linked, open }
+//   verse: the KJV words (your colors are laid over them by the painter: data-vkey); steps: study-plan.js's row; words: it has the Hebrew or Greek
 export function verseNoteHtml(o, esc) {
   const go = (v, side) => '<button type="button" class="vn-go" data-vn-go="' + (v || '') + '"' + (v ? '' : ' disabled') + '>' +
     (side === 'prev' ? '‹ ' : '') + (v ? 'Verse ' + v : side === 'prev' ? 'First verse' : 'Last verse') + (side === 'next' && v ? ' ›' : '') + '</button>';
@@ -13,20 +13,21 @@ export function verseNoteHtml(o, esc) {
     <div class="panel vn-panel">
       <div class="vn-head">
         <h2>${esc(o.ref)}</h2>
-        <span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>
-        ${o.listen || ''}
+        ${o.steps || '<span class="vn-fill"></span>'}
         <button type="button" class="close" aria-label="Close">×</button>
       </div>
       <p id="note-mode" class="vn-mode"${o.shared ? '' : ' hidden'}>Shared note — edits apply to all linked verses.</p>
-      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 270 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + (o.html || esc(o.verse)) + '</p>' : ''}
+      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 270 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + esc(o.verse) + '</p>' : ''}
       ${o.covers ? '<p class="vn-covers">This note covers ' + esc(o.covers) + '.</p>' : ''}
-      <label class="vn-q" for="note-text">${esc(POINT_Q)}</label>
+      <div class="vn-colors" hidden></div>
+      <div class="vn-qrow"><label class="vn-q" for="note-text">${esc(POINT_Q)}</label>
+        ${o.listen || ''}${o.words ? '<button type="button" class="vn-il">🔤 Interlinear</button>' : ''}</div>
       <textarea class="note-input" id="note-text" placeholder="One key point, or leave it empty" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${esc(o.text)}</textarea>
-      <div class="vn-gap"></div>
+      <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
       <div class="vn-nav">
         ${go(o.prev, 'prev')}
         <button type="button" id="save-note">Done</button>
-        ${go(o.next, 'next')}
+        ${o.steps && !o.next ? '<button type="button" class="vn-go" data-sp="end">Verses done ›</button>' : go(o.next, 'next')}
       </div>
       ${o.map ? '<button type="button" id="note-show-map" class="vn-wide">Show map</button>' : ''}
       <details class="vn-more"${o.open ? ' open' : ''}>

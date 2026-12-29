@@ -17,7 +17,7 @@ const bad = [];
 const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
 
 // Tools that show this chapter: each opened below. Others in the group are about the book or a verse.
-const TOOLS = ['word-study', 'structure-shape', 'chapter-study', 'notes', 'edit-structure', 'check-writing', 'repeats', 'commentary', 'context', 'research', 'interlinear', 'cs-narrator', 'print-copy'];
+const TOOLS = ['steps', 'word-study', 'structure-shape', 'chapter-study', 'notes', 'edit-structure', 'check-writing', 'repeats', 'commentary', 'context', 'research', 'interlinear', 'cs-narrator', 'print-copy'];
 const NOT_CHAPTER = ['verse-notes', 'book-structure', 'crossrefs'];
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const group = (app.match(/id: 'study', label: 'Study this chapter'[\s\S]*?\n  \] \}/) || [''])[0];
