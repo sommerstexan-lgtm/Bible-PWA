@@ -101,7 +101,7 @@ const server = http.createServer((req, res) => {
     check(now.notes.length === 1 && /My own line stays\./.test(now.notes[0]) && !/old text/.test(now.notes[0]) && /he called on "the God that hath caused his name to dwell there"/.test(now.notes[0]), '2: the General Note is not up to date');
     // 3: offered no more, also after a restart
     await start(); await tap('chapter-study'); await until(() => !!document.getElementById('cs-check-btn'), 10000); await p.waitForTimeout(2500);
-    check(!(await bar()), '3: offered again when all are in: ' + await bar());
+    const b3 = await bar(); check(!/corrections? for/.test(b3) && !(await p.evaluate(() => document.querySelector('.corr-go'))) && (!b3 || (inBox.some((f) => f.why) && /What was corrected in Ezra 6, and why/.test(b3))), '3: offered again when all are in: ' + b3); // the reasons stay to be read
     // 4: Undo, and your own whole document as the note
     await p.evaluate(async ([b, find]) => { const st = await import('/storage.js'); const r = await st.getLiteraryStructureUser('ezr.6'); const s = r.structure; b.split('\n¦\n').slice(0, s.elements.length).forEach((t, i) => { s.elements[i].answers[0] = t; }); await st.saveLiteraryStructure('ezr.6', r.outlineText, s);
       const n = (await st.getAllGeneralNotes()).find((x) => /Ezra 6/.test(x.title)); await st.saveGeneralNote(Object.assign({}, n, { wholeDoc: '2026-12-23T00:00:00.000Z', text: 'My whole document.\n' + find + '\nThe end of it.' })); }, [before.boxes, inBox[0].find]);

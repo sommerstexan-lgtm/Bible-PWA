@@ -4,7 +4,7 @@
  "fixes": [
   {
    "find": "Many of the old men who were \"priests and Levites and chief of the fathers\", who (Ezra 3:12) had seen the first house of God, wept with loud voices when they saw the foundation laid for the new house of God and \"many shouted aloud for joy\". It's as if this chapter says the old house of prayer is gone and a new house of prayer is coming. But who will be the old and who will be the new? Will the Hebrews be the old and christianity the new through Jesus the new? Yes! Were the disciples the \"became as if one man to work together towards one goal\", are the Hebrews the ones weeping for the old house while the followers of Jesus those shouting for loy? Yes!",
-   "text": "Many of the old men, \"priests and Levites and chief of the fathers\" (Ezra 3:12), had seen the first house of God. They wept with a loud voice when they saw the foundation laid for the new house, \"and many shouted aloud for joy\" (Ezra 3:12).\n\nThe chapter is about the temple in Jerusalem, but it makes me think of a picture. The old house of prayer is gone and a new house of prayer is coming. I see the new house in Jesus and those who follow him. The disciples too were \"all with one accord in one place\" (Acts 2:1), as the people here came together \"as one man\" (Ezra 3:1). Some wept for the old house while others shouted for joy at the new one. Yet it is one house in the end: Christ \"hath made both one\" (Ephesians 2:14), and in him we \"are builded together for an habitation of God through the Spirit\" (Ephesians 2:22)."
+   "text": "Many of the old men, \"priests and Levites and chief of the fathers\" (Ezra 3:12), had seen the first house of God. They wept with a loud voice when they saw the foundation laid for the new house, \"and many shouted aloud for joy\" (Ezra 3:12).\n\nThe chapter is about the temple in Jerusalem, but it makes me think of a picture. The old house of prayer is gone and a new house of prayer is coming. I see the new house in Jesus and those who follow him. The disciples too were \"all with one accord in one place\" (Acts 2:1), as the people here came together \"as one man\" (Ezra 3:1). Many who had seen the old house wept, and many shouted for joy at the new one. Yet it is one house in the end: Christ \"hath made both one\" (Ephesians 2:14), and in him we \"are builded together for an habitation of God through the Spirit\" (Ephesians 2:22)."
   },
   {
    "find": "The people were living in his own city but God put their thoughts as if one man to come to Jerusalem.",
@@ -36,7 +36,7 @@
   },
   {
    "find": "making offerings to God both shouting (a multitude) and weeping with joy (a smaller group).",
-   "text": "making offerings to God, some shouting for joy and many of the older ones weeping."
+   "text": "making offerings to God, many shouting for joy and many of the older ones weeping."
   },
   {
    "find": "The brethren of many are all working towards one goal,",
@@ -117,6 +117,16 @@
   {
    "find": "Jeshua had brethren that were priests but he himself was not named as being a priest.",
    "text": "Jeshua is named with \"his brethren the priests\" (Ezra 3:2). Haggai calls him the high priest (Haggai 1:1)."
+  },
+  {
+   "find": "Some wept for the old house while others shouted for joy at the new one.",
+   "text": "Many who had seen the old house wept, and many shouted for joy at the new one.",
+   "why": "Ezra 3:12 says “many” of both, and it does not say why they wept. You say so yourself in A / A′."
+  },
+  {
+   "find": "some shouting for joy and many of the older ones weeping",
+   "text": "many shouting for joy and many of the older ones weeping",
+   "why": "Ezra 3:12: “and many shouted aloud for joy”."
   }
  ]
 }

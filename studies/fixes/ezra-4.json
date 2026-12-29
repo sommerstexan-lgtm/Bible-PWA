@@ -8,7 +8,7 @@
   },
   {
    "find": "Man alone through all his efforts will never be able to stop men when they are doing God's work, only God will cause it to cease.",
-   "text": "Man can trouble those who are doing God's work, and can even make it cease for a time, but he cannot end it. Here the adversaries win for a while: they \"made them to cease by force and power\" (Ezra 4:23). But the last word of the chapter is \"until\", not \"never\": the work ceased \"unto the second year of the reign of Darius king of Persia\" (Ezra 4:24). Then God sent his prophets, the people began to build again (Ezra 5:1–2), and the house was finished \"according to the commandment of the God of Israel\" (Ezra 6:14)."
+   "text": "Man can trouble those who are doing God's work, and can even make it cease for a time, but he cannot end it. Here the adversaries win for a while: they \"made them to cease by force and power\" (Ezra 4:23). But the chapter does not end with \"never\": the work ceased \"unto the second year of the reign of Darius king of Persia\" (Ezra 4:24). Then God sent his prophets, the people began to build again (Ezra 5:1–2), and the house was finished \"according to the commandment of the God of Israel\" (Ezra 6:14)."
   },
   {
    "find": "We are shown just how many wrote to Kings of Persia against the building efforts of the Jews; \" Rehum the chancellor, and Shimshai the scribe, and the rest of their companions; the Dinaites, the Apharsathchites, the Tarpelites, the Apharsites, the Archevites, the Babylonians, the Susanchites, the Dehavites, and the Elamites (Ezra 4:9), And the rest of the nations whom the great and noble Asnapper brought over, and set in the cities of Samaria, and the rest that are on this side the river\" (Ezra 4:10). So the king of Persia has read the letter he received and responds to",
@@ -160,8 +160,24 @@
   },
   {
    "find": "Ezra 4:15 (quoted above)",
-   "text": "The center is the adversaries' own letter: \"if this city be builded again, and the walls thereof set up, by this means thou shalt have no portion on this side the river\" (Ezra 4:16). Everything in the chapter leads into it or follows from it. The work was not stopped by anything the Jews had done, but by an accusation, and the king believed it.",
+   "text": "The center is the adversaries' own letter: \"if this city be builded again, and the walls thereof set up, by this means thou shalt have no portion on this side the river\" (Ezra 4:16). Everything in the chapter leads into it or follows from it. The work was not stopped by anything the Jews had done, but by an accusation. The king searched the records, found that the city had rebelled of old time (Ezra 4:19), and ordered the building to stop (Ezra 4:21).",
    "note": 1
+  },
+  {
+   "find": "But the last word of the chapter is \"until\", not \"never\": the work ceased",
+   "text": "But the chapter does not end with \"never\": the work ceased",
+   "why": "The word “until” is not in Ezra 4:24. It says “unto the second year of the reign of Darius”."
+  },
+  {
+   "find": "but by an accusation, and the king believed it.",
+   "text": "but by an accusation. The king searched the records, found that the city had rebelled of old time (Ezra 4:19), and ordered the building to stop (Ezra 4:21).",
+   "why": "The king did not only believe the letter. He had a search made, and it found what the letter said about the city's past (Ezra 4:19).",
+   "note": true
+  },
+  {
+   "find": "“people” (Hebrew `am, H5971) means here: persons, members of one's people, compatriots, country-men. “people” (Hebrew `am, H5971) means here: persons, members of one's people, compatriots, country-men.",
+   "text": "“people” (Hebrew `am, H5971) means here: persons, members of one's people, compatriots, country-men.",
+   "why": "The same line was there twice."
   }
  ]
 }
