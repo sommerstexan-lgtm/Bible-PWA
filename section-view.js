@@ -33,7 +33,7 @@ export function sectionsHtml(o, esc) {
     '<button type="button" class="close" aria-label="Close">×</button></div>' + (o.sub ? '<p class="ss-sub">' + esc(o.sub) + '</p>' : '') +
     '<div class="ss-body"><div class="ss-left">' + o.left + '</div><div class="ss-right"><div class="ss-q">' + guideHtml(o.guide, 'ss-text', esc) + '</div>' +
     '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="Write here">' + esc(o.value) + '</textarea>' +
-    '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div></div>' +
+    '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div>' + (o.stop.kind === 'el' ? '<div class="fr" role="region" tabindex="-1" aria-label="Repeated names and phrases"></div>' : '') + '</div></div>' +
     (o.also.length ? '<p class="ss-also">You also wrote here: ' + o.also.map((a) => '<button type="button" data-pi="' + a.pi + '">' + esc(a.name) + ' ›</button>').join(' ') + '</p>' : '') +
     '<div class="ss-nav"><button type="button" class="ss-prev"' + (o.prev ? '' : ' disabled') + '>‹ ' + esc(o.prev || 'First') + '</button><div class="ss-stops" role="group" aria-label="Sections and pairs">' +
     o.stops.map((x) => '<button type="button" data-stop="' + x.id + '" class="' + (x.done ? 'is-done' : '') + '"' + (x.here ? ' aria-current="step"' : '') + ' aria-label="' + esc(x.name) + (x.done ? ', written' : ', not written') + '">' + esc(x.name.replace(/ \/ /g, '/')) + '</button>').join('') +

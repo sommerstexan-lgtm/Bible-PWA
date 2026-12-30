@@ -37,6 +37,8 @@ import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { sectionSlip } from './section-check.js';
 import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import { allVersesHtml } from './all-verses-view.js';
+import { namesOf, fold as foldWord } from './found-repeats.js';
+import { mountFound } from './found-repeats-view.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
 import * as tf from './teaching-view.js';
@@ -68,7 +70,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.76.0';
+const APP_VERSION = '8.77.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15410,6 +15412,15 @@ function sectionRows(book, chapter, range, s) {
   return sectionVersesExact(book, chapter, range, s).map((v) => ({ key: book.id + '.' + chapter + '.' + v.number, n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''),
     text: v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text }));
 }
+/** Under a section's box (v8.77.0, found-repeats-view.js): the names and phrases it shares with its partner, repeats, or shares with the chapter. */
+let foldCounts = null; // how often a word stands in the KJV, its plural and possessive with it: { n, of }
+function sectionFound(root, book, chapter, s, el) {
+  const voc = kjvVocabulary(), key = book.id + '.' + chapter, all = chapterVerses(book, chapter), seen = new Set();
+  if (!foldCounts || foldCounts.n !== voc.n) { const of = new Map(); voc.freq.forEach((c, w) => { const k = foldWord(w); of.set(k, (of.get(k) || 0) + c); }); foldCounts = { n: voc.n, of }; }
+  const verses = s.elements.flatMap((e) => sectionVersesExact(book, chapter, e.range, s).map((v) => { seen.add(Number(v.number)); return { number: Number(v.number), text: v.text, fullText: v.fullText, keep: v.keep, stop: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), at: e.label }; }))
+    .concat(all.filter((v) => !seen.has(Number(v.number))).map((v) => ({ number: Number(v.number), text: v.text, stop: String(v.number), at: '' }))).sort((a, b) => a.number - b.number);
+  mountFound(root, { label: el.label, name: book.name + ' ' + chapter, key, partners: csWsSectionPartners(s, el.label).map((p) => p.label), verses, chapter: all, isName: namesOf(all, voc.lower), rare: (k) => foldCounts.of.get(k) || 0, esc: escapeHtml });
+}
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
 async function openSections(bookId, chapter, stopId, opts = {}) {
@@ -15502,6 +15513,9 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     $$('.ss-part', ov).forEach((b) => { b.onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
     $$('.ss-also [data-pi]', ov).forEach((b) => { b.onclick = () => write(el ? { kind: 'el', ei: at.ei, pis: [Number(b.dataset.pi)], any: true } : { kind: 'group', gi: at.gi, pis: [Number(b.dataset.pi)], any: true }); });
     if (focus && !(el && sidebarIsOverlay())) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    // After the screen stands: the first time, the words of the whole KJV are counted.
+    const fr = $('.fr', ov);
+    if (fr) setTimeout(() => { if (!fr.isConnected) return; try { sectionFound(fr, book, chapter, S(), el); } catch (err) { console.error('Repeated words:', err); fr.innerHTML = '<p class="fr-none">The repeated names and phrases could not be looked up just now. Your writing is not affected.</p>'; } }, 30);
   };
   await paint(true);
   return ov;

@@ -1,3 +1,9 @@
+## New in 8.77.0
+
+- **Repeated names and phrases beside the box you write in** (Sections): "Found in both B and B′" is there by itself for every section with a partner. "Repeated inside B" and "Found elsewhere in this chapter" open with one tap, and the second has a search of the chapter.
+- A tap on a line shows its verses right there, with the words marked and each verse's section letter. Your writing is not touched.
+- It compares the KJV words on your device, with no AI and no internet. A name whose father differs, or is not given in both, says so: "Check."
+
 ## New in 8.76.0
 
 - **☰ All verses**: every verse of the chapter with your note beside it, on one page. Scroll and write in any of them; Tab goes to the next verse, and a tap on a number at the top goes to any verse (green: written). It is beside Done in a verse's note, and Verses then opens this way until you choose One verse at a time.

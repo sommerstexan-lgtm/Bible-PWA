@@ -351,3 +351,9 @@ checks/box-buttons-browser.js, which looks at what they cover.
 Every verse with its note beside it on one page, `openAllVerses` in app.js: at the 21st of 32 verses the owner said one at a time "is a pain". The way he chose last is how Verses opens (`vpFace`). It writes the same notes as `openNote`
 (own or shared, halves joined, pictures and range kept), only where he changed something, each save on the note as it is then. Tab leads to the next box, after his words. A new thing about `#note-text` belongs to `.av-text` too.
 Guarded by checks/all-verses-browser.js.
+
+## Repeated names and phrases beside the box (found-repeats.js, found-repeats-view.js)
+He had to find them "from memory or by leaving the screen". Under a section's box in Sections: found in both sides of the pair (by itself), inside the section, elsewhere in the chapter with a search. "The app should find them. I decide what they
+mean": never say two people are the same, never explain or label a match (echo, contrast …), never write it into his commentary, never ask for it. His own list for Nehemiah 1-3 and Ezra 10 is in checks/found-repeats.mjs, line for line: a new
+rule must keep every line. A person is his name with "the son of …"; a verse divided between two sections keeps to its half, and one that cannot be divided is never a match with itself. While something is open the list takes the room of the question,
+the box stays in sight with its cursor, and all closed it is as it was. The two buttons under the list never scroll away. Guarded by checks/found-repeats-browser.js (his screen with the narrator, a phone, offline).

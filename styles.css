@@ -8047,3 +8047,25 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
 .av-gap { height: 36px; } .rc-strip:not([hidden]):not(:empty) ~ .av-gap { height: 0.4rem; } .av-panel .tf-status { flex: 1 1 0; margin: 0; text-align: center; font-size: 0.9rem; font-weight: 400; color: var(--text-dim); } .av-panel .ss-nav { padding: 0.35rem 0 0.45rem; }
 .vn-nav.has-all { grid-template-columns: 1fr 1fr 1fr 1fr; } .panel .vn-nav .vn-all { border: 1px solid #f4c430; }
 @media (max-width: 760px) { .av-row { grid-template-columns: 1fr; } .vn-nav.has-all { grid-template-columns: 1fr 1fr; } .av-tip { display: none; } }
+
+/* Under a section's box: what the KJV repeats (found-repeats-view.js, v8.77.0). The question, the box and its buttons stay; this list alone scrolls */
+.fr { min-width: 0; border-top: 1px solid var(--col-line); padding: 0.2rem 0 0.3rem; outline: none; }
+.panel .fr h4 { line-height: 1.25; margin: 0 0 0.1rem; padding: 0; border: 0; font-size: 1rem; font-weight: 700; color: #f4c430; }
+.panel .fr button { width: 100%; height: auto; margin: 0; text-align: left; font-weight: 400; border-radius: 6px; color: var(--text); }
+.panel .fr .fr-line { display: block; min-height: 32px; padding: 0.15rem 0.5rem; border: 0; background: transparent; font-size: 0.98rem; line-height: 1.35; } .panel .fr .fr-line:hover, .panel .fr .fr-line[aria-expanded="true"] { background: rgba(127,127,127,0.18); }
+.fr-line b { font-weight: 600; } .fr-line span { color: #9ad7f5; } .fr-line i { display: block; font-style: normal; font-size: 0.9rem; color: #f4c430; }
+.panel .fr .fr-more { min-height: 36px; padding: 0.2rem 0.5rem; border: 0; background: transparent; font-size: 0.95rem; text-decoration: underline; }
+.panel .fr .fr-fold { min-height: 40px; margin-top: 0.3rem; padding: 0.25rem 0.6rem; border: 1px solid var(--col-line); background: transparent; font-size: 0.98rem; font-weight: 700; } .fr-fold::before { content: '▸ '; } .fr-fold[aria-expanded="true"]::before { content: '▾ '; }
+.fr-in { padding: 0.2rem 0 0.3rem 0.4rem; } .fr-none { margin: 0.2rem 0.5rem; font-size: 0.95rem; color: var(--text); }
+.fr-open { margin: 0 0 0.3rem 0.5rem; padding-left: 0.4rem; border-left: 3px solid #f4c430; } .fr-v { display: flex; gap: 0.5rem; align-items: baseline; } .fr-at { flex: 0 0 1.7rem; font-weight: 700; color: #f4c430; } .panel .fr-v .vn-verse { flex: 1 1 0; min-width: 0; margin: 0 0 0.3rem; font-size: 1rem; line-height: 1.45; }
+.fr-find { display: block; margin: 0.5rem 0 0.2rem; font-size: 0.95rem; } .panel .fr-find input { display: block; width: 100%; box-sizing: border-box; min-height: 42px; margin: 0.2rem 0 0; padding: 0.3rem 0.7rem; font-size: 1rem; border: 1px solid var(--col-line); border-radius: 8px; background: var(--box-bg); color: var(--text); }
+@media (max-width: 760px) { .fr { display: flex; flex-direction: column; } .fr-scroll { display: contents; } .fr-both { order: 1; } .fr-row { order: 2; } .fr-in { order: 3; } }
+@media (min-width: 761px) { /* the window uses the whole height; each column scrolls by itself */
+  .panel.ss-panel.ss-el { display: flex; flex-direction: column; height: calc(var(--app-h) - var(--narr-h, 0px) - 0.8rem); overflow: hidden; } .ss-panel.ss-el > * { flex: 0 0 auto; }
+  .ss-panel.ss-el > .ss-body { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); } .ss-el .ss-body > .ss-left { display: flex; flex-direction: column; min-height: 0; } .ss-el .ss-left > .ss-list { flex: 1 1 0; min-height: 0; max-height: none; }
+  .ss-el .ss-body > .ss-right { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; } .ss-el .ss-right > * { flex: 0 0 auto; }
+  .panel.ss-el textarea.ss-text { min-height: clamp(3.7rem, calc((var(--app-h) - var(--narr-h, 0px)) * 0.19), 11rem); }
+  .ss-el .ss-right > .fr { flex: 1 1 0; min-height: 4.8rem; display: flex; flex-direction: column; padding-bottom: 0; } .fr-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .fr-row { flex: 0 0 auto; display: flex; gap: 0.4rem; padding: 0.15rem 0 0.1rem; } .panel .fr-row .fr-fold { flex: 1 1 auto; width: auto; min-height: 34px; margin: 0; padding: 0.1rem 0.6rem; font-size: 0.92rem; }
+}
+@media (min-width: 761px) and (max-height: 640px) { body.narr-on .panel.ss-el textarea.ss-text { height: 3.9rem; min-height: 3.7rem; } .ss-el .fr { padding-top: 0.1rem; } }
