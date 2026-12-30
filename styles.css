@@ -8014,3 +8014,10 @@ body.narr-on .study-sidebar { bottom: var(--narr-h, 0px); } .sb-searching .sb-st
 .panel .hd-more > summary, .panel .hd-more2 > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
 @media (max-width: 760px) { .hd-panel .ss-body { grid-template-columns: 1fr; } .hd-panel .ss-body > div, .hd-panel .ss-body > .ss-right { height: auto; overflow: visible; } .panel .hd-sub { display: none; } .hd-panel .ss-head h2 { flex: 1 1 auto; } .hd-read { overflow: visible; } }
 @media (max-width: 860px) { .time-bar .tb-so { font-size: 0; min-width: 34px; } .time-bar .tb-so::before { content: "So?"; font-size: 13px; } }
+
+/* v8.74.0: an outline by hand (STRUCT_HOW): offered first, with the box and Save still in sight on his Chromebook */
+.panel .struct-how { width: 100%; min-height: 48px; margin: 0.4rem 0 0; border: 1px solid #f4c430; background: transparent; color: #f4c430; font-weight: 700; }
+.struct-first { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.8rem; } .struct-first p { margin: 0; } .struct-first .struct-how { flex: 1 1 15rem; width: auto; margin: 0; }
+.struct-row { margin-top: 34px; } /* room for Find verses and Check writing, which hang under the box */
+.struct-own > .panel { max-width: 720px !important; }
+@media (max-height: 640px) { .struct-own textarea { min-height: 118px !important; } .struct-own .search-title { padding: 0; } }

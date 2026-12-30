@@ -1,3 +1,8 @@
+## New in 8.74.0
+
+- The guide has a new page, **Find the outline yourself, without AI**: ten steps from the chapter's own words, with Psalm 1 worked out and marked.
+  **✏️ Find it yourself, step by step** opens it from the Structure screen, and what you typed there stays.
+
 ## New in 8.73.0
 
 - **Is it so?** is a new button beside ☀ Daily, in sight on every screen. Type something you heard or read, as you remember it. On the left the app

@@ -221,6 +221,9 @@ owner's). A new sidebar tool needs a page; a renamed button must be renamed ther
 picture. Write for someone who has never seen the app: plain words, one step at a time. The way back to the guide is the
 chip beside the clock, not a Back step. Guarded by checks/guide-browser.js.
 
+An outline never depends on AI: the owner asked that someone who will not use it can do it by hand (page `outline-by-hand`, opened by `STRUCT_HOW` wherever an outline is typed). Wherever AI is offered
+for an outline, this way stands first. Guarded by checks/guide-browser.js (4).
+
 ## A note sent to the owner
 
 add-note.html saves one note into General notes from a link: the note is in the part after #, so it never reaches a server or

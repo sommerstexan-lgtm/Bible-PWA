@@ -22,7 +22,7 @@ export const PAGES = [
       { t: 'Open the chapter. Tap **Books**, type **ps 1**, then tap **Go to Psalm 1**.', img: 'books', act: 'books', go: 'Open Books' },
       { t: 'Read it, or listen to it, all the way through. Do it two or three times before you write anything. Tap **▶ Listen** at the top. The first time, it asks you to choose a voice.', img: 'listen-bar', act: 'listen', go: 'Listen to this chapter' },
       { t: 'See which words the writer uses again. Open **Repeats**. Tap a word **(1)** to light it up everywhere in the chapter. In Psalm 1 look at “ungodly”: it stands in the first verse and in the last.', img: 'repeats', act: 'repeats', go: 'Open Repeats' },
-      { t: 'Divide the chapter into sections. Open **Structure (add / edit)** and type one line for each section: a letter, its verses, and a few words from the text **(1)**. Then tap **Save outline (2)**. The letters are explained in [[shape-idea|What A, B and A′ mean]].', img: 'outline', act: 'edit-structure', go: 'Open Structure' },
+      { t: 'Divide the chapter into sections. Open **Structure (add / edit)** and type one line for each section: a letter, its verses, and a few words from the text **(1)**. Then tap **Save outline (2)**. The letters are explained in [[shape-idea|What A, B and A′ mean]], and how to find the sections in [[outline-by-hand]].', img: 'outline', act: 'edit-structure', go: 'Open Structure' },
       { t: 'Look at the shape. **Shape** sets the sections out so you can see which one answers which. Tap a section **(1)** to read it beside its partner.', img: 'shape', act: 'structure-shape', go: 'Open Shape' },
       { t: 'Write what each section says. Under the pair, tap **not yet — write it ›**. It takes you to the right box, with the verses above it. Say in a sentence or two what the section says, and put the words you lean on in quotation marks with their verse: “his delight is in the law of the Lord” (Psalm 1:2).', img: 'shape-pair' },
       { t: 'Keep a key word, if one helps. **Key words** offers the few that return in what you wrote, or look one up **(1)**. See its verses, then **Keep it (2)** or not, and say in a sentence what it helps us see. None is fine.', img: 'key-words', act: 'key-words', go: 'Open Key words' },
@@ -39,7 +39,7 @@ export const PAGES = [
     when: 'You want to study a chapter from beginning to end, or you came back to one and wonder what is left.', where: 'The eight steps are at the top of the sidebar, under the chapter’s name. The gold one is next. **Step by step** over the chapter shows them all with what is written.',
     steps: [
       { t: 'The yellow button **(1)** opens the next thing to do. Every step is listed under it **(2)**, with what is written so far. Tap any of them, in any order.', img: 'steps' },
-      { t: 'Make the **Outline**, or ask Claude for one. Then **Listen**, or read, as often as you need. If you read it yourself, tap **I have read it**.' },
+      { t: 'Make the **Outline**: [[outline-by-hand|find it yourself]], or ask an AI for one. Then **Listen**, or read, as often as you need. If you read it yourself, tap **I have read it**.' },
       { t: '**Verses**: write one key point for each verse, or none. Tap a word in the verse for its meaning and its Hebrew or Greek. Select words to color them. **Interlinear** shows every word of the verse.', img: 'verse-note' },
       { t: '**Sections**: the scripture, with your note under each verse, stands beside one box. What happened here? **Use my notes** puts them in for you, each with its verse. The letters below take you to any section.', img: 'sections' },
       { t: 'When both sides of a pair are written, you see them side by side, and one question: what changed? If you see no clear link, leave it empty and go on.', img: 'sections-pair' },
@@ -80,7 +80,7 @@ export const PAGES = [
       { t: 'What shows that two sections belong together? Mostly the writer’s own words, used in both. That is why the study starts with [[repeats]].' }
     ],
     tips: ['There is no prize for finding a shape. If the words do not point to one, leave it.', 'People who study the same chapter can divide it differently. Keep what the text supports.'],
-    links: [['studies/index.html', 'See finished studies']], see: ['outline', 'shape', 'repeats'] },
+    links: [['studies/index.html', 'See finished studies']], see: ['outline-by-hand', 'outline', 'shape', 'repeats'] },
 
   // ---------- Read and listen ----------
   { id: 'read', group: 'read', icon: '📖', title: 'Go to a chapter or verse', one: 'Type “jn 3:16”, or pick from the list', k: 'books chapter open go to reference switch previous next read bible navigate', act: 'books', name: 'Books', covers: ['switch-chapter', 'prev', 'next'],
@@ -248,6 +248,24 @@ export const PAGES = [
       { t: '**Hebrew / Greek** counts the original words instead of the English ones. **Phrases** finds groups of words.' }
     ], tips: ['Everyday words are left out of the list.'], see: ['outline', 'word-study', 'interlinear'] },
 
+  { id: 'outline-by-hand', group: 'study', icon: '✏️', title: 'Find the outline yourself, without AI', one: 'From the chapter’s own words, one step at a time, with Psalm 1 worked out', k: 'outline literary structure by hand myself own no ai without ai manual pencil paper chiasm how to find sections pairs method divide chapter',
+    what: 'You do not need AI for an outline. Everything it rests on is in the chapter: the words the writer uses again, and where they stand. This page finds the outline of Psalm 1 that way, so you can do the same with any chapter. Paper and a few colored pencils work just as well as the screen.',
+    when: 'you would rather find it yourself, or you want to test an outline that someone else made.',
+    steps: [
+      { t: '**Read it.** Listen to the chapter or read it, two or three times. Write nothing yet. Ask only: who is in it, and what happens?', act: 'listen', go: 'Listen to this chapter' },
+      { t: '**See what returns.** Look for words and phrases the writer uses again. **Repeats** lists them with their verses. Tap a word **(1)** to light it up in the chapter. In Psalm 1, “ungodly” is in verses 1, 4, 5 and 6, and “sinners” is in verses 1 and 5.', img: 'repeats', act: 'repeats', go: 'Open Repeats' },
+      { t: '**Draw the lines.** A new part begins where something changes: who is speaking, the place, the time, or what it is about. Words such as “Then”, “Now”, “Therefore” and “And it came to pass” often stand there. Psalm 1 has four parts: the man who is blessed (verses 1 and 2), what he is like (3), what the ungodly are like (4), and how both ways end (5 and 6).' },
+      { t: '**Lay the first part beside the last.** Which words stand in both? In Psalm 1, “ungodly”, “sinners” and “way” are in verse 1, and all three return in verses 5 and 6. So the last part answers the first. Write **A** beside the first and **A′** beside the last.', img: 'outline-marks' },
+      { t: '**Go inward.** Do the same with the second part and the one before the last. In Psalm 1 the blessed man is “like a tree” (verse 3), and the ungodly are “like the chaff” (verse 4). The word “like” is in both, and the two are opposites. They are **B** and **B′**. Go on this way until you reach the middle.' },
+      { t: '**Look at the middle.** Is one part left there by itself? Call it **X**. Is none left, as in Psalm 1? Then the chapter has no center, and that is fine.' },
+      { t: '**No match from the outside in?** Try the same order: does the fourth part answer the first, the fifth the second, and the sixth the third? That is A B C, then A′ B′ C′. If that does not fit either, call the parts A, B, C and D, with no ′ at all. A chapter need not have pairs, and you can study it just as well.' },
+      { t: '**Test every pair.** Say which words tie the two together, and in which verses. They should be the writer’s own words, or a plain likeness or opposite in the text. If you cannot show them, take the ′ away. Then see that every verse is in one part, and only one.' },
+      { t: '**Write it down.** Open Structure and type one line for each part **(1)**: the letter, its verses, and a few words from the text. Then tap **Save outline (2)**.', img: 'outline', act: 'edit-structure', go: 'Open Structure' },
+      { t: '**Look at it once more.** **Shape** sets each part beside its partner. Read each pair again. If the verses show you something better, change the outline. You can do that at any time.', img: 'shape', act: 'structure-shape', go: 'Open Shape' }
+    ],
+    tips: ['Begin with a short chapter. Three to seven parts are enough for most: a few pairs you can show are better than many you must explain.', 'Does a verse belong half to one part and half to the next? Write **6a** for its first half and **6b** for the rest.', 'A list of names or of builders may be tied by its places and by the people who return in it.', 'Two careful readers can divide a chapter differently. An outline is a help for reading. It is not scripture.', 'No step of a study needs AI. Where you see 💬, or **Copy AI prompt**, you can leave it alone.'],
+    links: [['studies/index.html', 'See finished studies, each with its outline']], see: ['shape-idea', 'repeats', 'outline', 'shape'] },
+
   { id: 'outline', group: 'study', icon: '📝', title: 'Make an outline (Structure)', one: 'Divide the chapter into sections', k: 'structure outline sections add edit ai prompt divide chapter', act: 'edit-structure', name: 'Structure',
     what: 'The outline is the backbone of the study. Shape, Word study and the writing boxes all follow it.', where: '**Add structure** above the chapter, or Sidebar → **Structure (add / edit)**.',
     steps: [
@@ -256,7 +274,7 @@ export const PAGES = [
       { t: 'The letters then appear beside the verses, and in the sidebar under **Show only one section**, where a tap shows only that section.' },
       { t: 'To change it, open Structure again and tap **Edit**.' }
     ],
-    tips: ['Would you like a suggestion? **Copy AI prompt** copies a request about this chapter. Paste it into an AI assistant you use, then paste its answer here. Test it against the text: such answers can be wrong.', 'New to this? Read [[shape-idea]].'], see: ['shape-idea', 'repeats', 'shape'] },
+    tips: ['Not sure how to divide the chapter? [[outline-by-hand]] shows how, one step at a time.', 'Would you like a suggestion instead? **Copy AI prompt** copies a request about this chapter. Paste it into an AI assistant you use, then paste its answer here. Test it against the text: such answers can be wrong.', 'New to this? Read [[shape-idea]].'], see: ['outline-by-hand', 'shape-idea', 'repeats', 'shape'] },
 
   { id: 'shape', group: 'study', icon: '🪜', title: 'Shape', one: 'See the chapter as pairs, and read each pair side by side', k: 'shape ladder pairs chiasm outline picture compare', act: 'structure-shape', name: 'Shape',
     what: 'Shape draws your outline like steps going in and coming out again. Partners have the same indent.', where: 'Sidebar → **Shape**, or the **Shape** button above the chapter.',

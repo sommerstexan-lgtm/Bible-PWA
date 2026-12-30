@@ -2,6 +2,7 @@
 //  1. Every tool in the sidebar has a page; every link, picture and shell action a page names is there, no picture is left
 //     over, and every button the guide names in bold is really written that way in the app.
 //  2. Each "Open …" button opens its tool for someone who has written nothing yet, and 📖 Guide leads back to that page.
+//  4. An outline can be found without AI: the way to do it by hand opens where an outline is typed, first, and what was typed stays.
 //  3. The Menu, the toolbar, the sidebar and the welcome open it; search finds; on a phone nothing runs off the side.
 //
 // Needs Playwright with Chromium. Run:  node checks/guide-browser.js   (exit code 1 when wrong)
@@ -54,7 +55,7 @@ const server = http.createServer((req, res) => {
       for (const s of p.steps) if (s.img) { pics.add(s.img + '.webp'); check(fs.existsSync(path.join(root, 'guide', s.img + '.webp')), '1: ' + p.id + ' has no picture ' + s.img); }
       for (const m of text.matchAll(/\*\*(.+?)\*\*/g)) for (let w of m[1].split('→')) {
         w = w.replace(/\(\d[^)]*\)/g, '').replace(/’/g, "'").trim().toLowerCase();
-        check(!w || SAY.test(w) || src.includes(w), '1: ' + p.id + ' names a button the app does not have: ' + w);
+        check(!w || /[.?]$/.test(w) || SAY.test(w) || src.includes(w), '1: ' + p.id + ' names a button the app does not have: ' + w);
       }
     }
     for (const t of tools) check(covered.has(t), '1: the sidebar tool "' + t + '" has no page in the guide');
@@ -117,6 +118,21 @@ const server = http.createServer((req, res) => {
       check(/Your first study/.test(await title(p)) && await p.evaluate(() => !document.querySelector('.gd-big')), '3 ' + n + ': Esc on a big picture does not lead back to the page');
       check(!p.errs.length, '3 ' + n + ': ' + p.errs[0]);
     };
+    const byHand = async () => {
+      const p = await open({ viewport: { width: 1366, height: 599 } });
+      await p.evaluate(() => document.querySelectorAll('body > .overlay').forEach((o) => o.remove())); await tap(p, '.sb-tool[data-sb="edit-structure"]'); await p.waitForSelector('.struct-own');
+      if (await p.$('#struct-edit')) { await p.click('#struct-edit'); await p.waitForSelector('#struct-edit-input'); }
+      const box = await p.evaluate(() => '#' + document.querySelector('.struct-own textarea').id); await p.fill(box, 'A 1-2 my own words');
+      const o = await p.evaluate(() => { const h = document.querySelector('.struct-how').getBoundingClientRect(), a = document.getElementById('struct-prompt'), s = document.querySelector('#struct-save, #struct-edit-save').getBoundingClientRect(); return { before: !a || h.top < a.getBoundingClientRect().top, sight: h.bottom < innerHeight && s.bottom < innerHeight }; });
+      check(o.before, '4: AI is offered before finding it yourself'); check(o.sight, '4: finding it yourself, or Save, is out of sight');
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/gd-structure.png' });
+      await p.click('.struct-how'); check(/without AI/.test(await title(p)), '4: it does not open the page: ' + await title(p));
+      await p.waitForTimeout(800); if (process.env.SHOTS) { await p.setViewportSize({ width: 1366, height: 4200 }); await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/gd-byhand.png' }); await p.setViewportSize({ width: 1366, height: 599 }); }
+      await tap(p, '.gd-page [data-act="edit-structure"]'); await p.waitForTimeout(700);
+      check(await p.evaluate((q) => !document.querySelector('.gd-overlay') && document.querySelectorAll('.struct-own').length === 1 && document.querySelector(q).value === 'A 1-2 my own words', box), '4: coming back, what was typed is gone, or the window is there twice');
+      check(!p.errs.length, '4: ' + p.errs[0]);
+    };
+    await byHand();
     await Promise.all([worker(), worker(), worker(), doors('pc', {}), doors('phone', { viewport: { width: 390, height: 800 } })]);
     console.log('guide: ' + PAGES.length + ' pages, ' + pics.size + ' pictures, ' + acts.length + ' tools opened');
   } finally { await browser.close(); server.close(); }

@@ -66,7 +66,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.73.0';
+const APP_VERSION = '8.74.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -6844,10 +6844,10 @@ async function openChapterStructure(book, chapterNum) {
         '<button type="button" id="struct-book" class="quiet" style="flex:1;min-height:48px">Book structure</button>' +
       '</div>';
   } else {
-    body = '<p class="theme-note">No structure note for this chapter yet.</p>' +
+    body = '<div class="struct-first"><p>No outline yet.</p>' + STRUCT_HOW + '</div>' +
       (hasDraft ? '<p class="theme-note" style="margin:0 0 0.4rem;color:var(--warn,#f2c94c)"><b>This outline is not saved yet.</b> Tap Save outline below so Chapter study and the letter buttons can use it.</p>' : '') +
       '<textarea id="struct-input" style="width:100%;min-height:160px;margin:0.5rem 0;font-family:inherit;font-size:1rem;padding:0.4rem" placeholder="Paste or type an outline here…\n\nA  1:1-4  note\nB  1:5-8  note\nX  1:9-12  center\nB′ 1:13-16 note\nA′ 1:17-18 note">' + escapeHtml(hasDraft ? draft : '') + '</textarea>' +
-      '<div style="display:flex;gap:0.4rem;flex-wrap:wrap">' +
+      '<div class="struct-row" style="display:flex;gap:0.4rem;flex-wrap:wrap">' +
         '<button type="button" id="struct-save" style="flex:1;min-height:48px">Save outline</button>' +
         '<button type="button" id="struct-prompt" class="quiet" style="flex:1;min-height:48px">Copy AI prompt</button>' +
       '</div>' +
@@ -6862,6 +6862,7 @@ async function openChapterStructure(book, chapterNum) {
       '<div class="search-body" style="padding:0.6rem 0.8rem">' + body + '</div></div>'
   );
   $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  structHowWire(overlay);
 
   const copyOutline = async (text) => {
     try {
@@ -12455,6 +12456,13 @@ function structHasCenter(sx) {
 const pairNamesFor = (sx) => structHasCenter(sx) ? PAIR_NAMES : PAIR_NAMES.map((n, i) => i === 2 ? PAIR_NAME_WHOLE : n);
 const pairPromptsFor = (sx) => structHasCenter(sx) ? COMBINED_PROMPTS : COMBINED_PROMPTS.map((q, i) => i === 2 ? PAIR_PROMPT_WHOLE : q);
 
+// v8.74.0: how to find an outline without AI (the guide's page, over this window: what is typed here stays).
+const STRUCT_HOW = '<button type="button" class="struct-how">✏️ Find it yourself, step by step</button>';
+function structHowWire(overlay) {
+  const b = $('.struct-how', overlay);
+  overlay.classList.add('struct-own');
+  if (b) b.onclick = () => openHelp('outline-by-hand');
+}
 function openChapterStructureEditor(book, chapterNum, initialText) {
   const bookName = book.name;
   const userKey = book.id + '.' + chapterNum;
@@ -12464,13 +12472,14 @@ function openChapterStructureEditor(book, chapterNum, initialText) {
       '<button type="button" class="close search-close" aria-label="Close">×</button></div></div>' +
       '<div class="search-body" style="padding:0.6rem 0.8rem">' +
         '<textarea id="struct-edit-input" style="width:100%;min-height:200px;margin:0.5rem 0;font-family:inherit;font-size:1rem;padding:0.4rem">' + escapeHtml(initialText) + '</textarea>' +
-        '<div style="display:flex;gap:0.4rem">' +
+        '<div class="struct-row" style="display:flex;gap:0.4rem">' +
           '<button type="button" id="struct-edit-save" style="flex:1;min-height:48px">Save</button>' +
           '<button type="button" id="struct-edit-cancel" class="quiet" style="flex:1;min-height:48px">Cancel</button>' +
-        '</div>' +
+        '</div>' + STRUCT_HOW +
       '</div></div>'
   );
   $('.search-close', overlay).onclick = () => closeOverlay(overlay);
+  structHowWire(overlay);
   $('#struct-edit-cancel', overlay).onclick = () => closeOverlay(overlay);
   const editInput = $('#struct-edit-input', overlay);
   wireStructDraftAutosave(editInput, userKey, overlay);
@@ -40890,7 +40899,9 @@ async function openResearch() {
 
 // v8.48.0: Help is the guide (guide.js, guide-pages.js): a page for every tool, with pictures.
 function openHelp(page) {
-  return openGuide({ showOverlay, run: runShellAction, version: APP_VERSION }, typeof page === 'string' ? page : '');
+  // Structure is open under the guide already: closing the guide is enough, with what was typed in it.
+  const run = (a) => { if (a !== 'edit-structure' || !document.querySelector('.struct-own')) return runShellAction(a); };
+  return openGuide({ showOverlay, run, version: APP_VERSION }, typeof page === 'string' ? page : '');
 }
 
 // v8.47.0: what a stranger needs to know before trusting it with their writing: what stays here, what goes out, whose
