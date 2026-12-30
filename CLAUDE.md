@@ -346,3 +346,8 @@ with a word open its "long way" would be out of reach), and only its way back op
 The box's buttons (💬 🔎 ✓) and the spelling suggestions both hang under a writing box: the buttons lay over the spellings he needed to read. The spellings go on the row below the buttons, or, where that row
 has words in it, the buttons wait until the word is finished (`clear` in `installSpellHelper`). A new writing screen leaves room under its box for the buttons, also with the narrator bar at 1366 × 599, and is added to
 checks/box-buttons-browser.js, which looks at what they cover.
+
+## All verses (all-verses-view.js)
+Every verse with its note beside it on one page, `openAllVerses` in app.js: at the 21st of 32 verses the owner said one at a time "is a pain". The way he chose last is how Verses opens (`vpFace`). It writes the same notes as `openNote`
+(own or shared, halves joined, pictures and range kept), only where he changed something, each save on the note as it is then. Tab leads to the next box, after his words. A new thing about `#note-text` belongs to `.av-text` too.
+Guarded by checks/all-verses-browser.js.

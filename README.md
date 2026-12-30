@@ -1,3 +1,7 @@
+## New in 8.76.0
+
+- **☰ All verses**: every verse of the chapter with your note beside it, on one page. Scroll and write in any of them; Tab goes to the next verse, and a tap on a number at the top goes to any verse (green: written). It is beside Done in a verse's note, and Verses then opens this way until you choose One verse at a time.
+
 ## New in 8.75.0
 
 - **Each step opens where you left it**, also after you close the app: Verses at the verse you were writing, never at one you left blank; Sections and Chapter study the same.

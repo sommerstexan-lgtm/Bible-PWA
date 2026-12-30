@@ -42,6 +42,7 @@ run node checks/heard.mjs
 run node checks/heard-browser.js
 run node checks/step-place-browser.js
 run node checks/box-buttons-browser.js
+run node checks/all-verses-browser.js
 run node checks/restore-browser.js
 run node checks/wrap-browser.js
 run node checks/check-writing-browser.js

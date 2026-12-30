@@ -79,7 +79,7 @@ const server = http.createServer((req, res) => {
       await p.keyboard.press('Control+End'); await p.keyboard.type(' The sons of Zerubb'); await p.waitForTimeout(400); check(await p.evaluate(() => !document.getElementById('spell-strip').hidden), n + ': no spellings, nothing was tried'); await look(n + ' typing' + (narr ? ', narrator' : '')); if (!narr) await shot('strip-' + n.replace(/\W+/g, '-'));
       await p.keyboard.type('abel xqzt "wrote they an accusation". '); await p.waitForTimeout(2500); await look(n + ' with mistakes' + (narr ? ', narrator' : ''));
     } };
-    await step('verses', '.vn-panel'); await tryBox('verse note', '#note-text');
+    await step('verses', '.vn-panel'); await tryBox('verse note', '#note-text'); await p.click('.vn-all'); await p.waitForSelector('.av-panel'); await p.waitForTimeout(600); await tryBox('all verses', '.av-row[data-stop="5"] textarea'); await tryBox('all verses, the last', '.av-row:last-child textarea');
     await step('sections', '.ss-text'); await tryBox('section', '.ss-text'); await p.evaluate(() => document.querySelector('.ss-stops [data-stop^="g"]').click()); await p.waitForTimeout(600); await tryBox('pair', '.ss-text');
     await step('words', '.kw-panel'); await p.click('.kw-word[data-id="k1"]'); await p.waitForSelector('.kw-text'); await tryBox('key word', '.kw-text');
     await step('teaching', '.tf-panel'); await tryBox('teaching 1', '.tf-learn'); await tryBox('teaching 2', '.tf-text:not(.tf-learn)');
