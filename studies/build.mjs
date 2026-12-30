@@ -30,7 +30,7 @@ function parse(text) {
     if (cur) cur.lines.push(l);
   }
   // No 📌 Point (it is optional): the first sentence of the teaching point says what the chapter teaches.
-  if (!out.point) { const tp = out.sections.find((s) => /^The teaching point/.test(s.title)); if (tp) out.point = (tp.lines.join(' ').trim().match(/^.*?[.!?](?=\s|$)/) || [''])[0]; }
+  if (!out.point) { const tp = out.sections.find((s) => /^The teaching point/.test(s.title)); if (tp) { const t = tp.lines.join(' ').trim(), one = (t.match(/^.*?[.!?](?=\s|$)/) || [''])[0]; out.point = one.length < 60 ? (t.match(/^.*?[.!?]\s.*?[.!?](?=\s|$)/) || [one])[0] : one; } } // a very short first sentence says too little by itself: the next goes with it
   const glance = out.sections.find((s) => /^The chapter at a glance/.test(s.title));
   if (glance) {
     glance.lines.filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l) && !/^\|\s*Verses/.test(l)).forEach((l) => {
