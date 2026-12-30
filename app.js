@@ -70,7 +70,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.77.0';
+const APP_VERSION = '8.78.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22939,12 +22939,13 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   ask.title = 'Get help with this box: copies its question, its verses and what you wrote, and opens Claude to paste it into';
   ask.setAttribute('aria-label', 'Ask Claude about this box');
   ask.hidden = true;
+  const slim = () => !!ta && ta.matches('.ss-text') && ta.getBoundingClientRect().width < 480; // the middle of three columns (Sections): short names, all three on one row
   const fvPlace = () => {
     fv.hidden = btn.hidden || btn.style.display === 'none';
     if (fv.hidden) { ask.hidden = true; return; }
     if (ask._ta !== ta) { ask._ta = ta; ask._ok = !!ta && canAskClaude(ta); } // looked at once for each box you go into, not on every scroll
     // 💬 Ask Claude keeps its name longest: where there is not room for both, 🔎 is the icon (a phone).
-    const mini = btn.classList.contains('wc-mini'), phone = window.innerWidth < 600, left = parseFloat(btn.style.left) || 0;
+    const mini = btn.classList.contains('wc-mini'), phone = window.innerWidth < 600 || slim(), left = parseFloat(btn.style.left) || 0;
     const free = left - (ta ? Math.max(4, ta.getBoundingClientRect().left - 8) : 4), wide = phone ? 118 : 160;
     const fvMini = mini || (ask._ok && phone && free < wide * 2 + 12), label = fvMini ? '🔎' : phone ? '🔎 Verses' : '🔎 Find verses'; // a phone has no room for more
     fv.classList.toggle('wc-mini', fvMini);
@@ -23039,7 +23040,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     // corner, not above it over the heading; v8.24.2: there it is only a small ✓, so it covers little.
     const mini = !under && !over;
     btn.classList.toggle('wc-mini', mini);
-    const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : window.innerWidth < 600 ? '✓ Check' : '✓ Check writing'; // a phone: room for 💬 Claude and 🔎 beside it
+    const label = count ? (mini ? '⚠ ' + count : '⚠ ' + count + ' to look at') : mini ? '✓' : window.innerWidth < 600 || slim() ? '✓ Check' : '✓ Check writing'; // a phone: room for 💬 Claude and 🔎 beside it
     btn.classList.toggle('wc-some', count > 0);
     if (btn.textContent !== label) btn.textContent = label;
     const bw2 = btn.offsetWidth || (mini ? 32 : bw), bh2 = mini ? (btn.offsetHeight || 30) : bh;

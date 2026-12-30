@@ -353,7 +353,7 @@ Every verse with its note beside it on one page, `openAllVerses` in app.js: at t
 Guarded by checks/all-verses-browser.js.
 
 ## Repeated names and phrases beside the box (found-repeats.js, found-repeats-view.js)
-He had to find them "from memory or by leaving the screen". Under a section's box in Sections: found in both sides of the pair (by itself), inside the section, elsewhere in the chapter with a search. "The app should find them. I decide what they
+He had to find them "from memory or by leaving the screen". In a third column beside a section's box in Sections (under the box, a tip left it two lines: v8.78.0): found in both sides of the pair (by itself), inside the section, elsewhere in the chapter with a search. "The app should find them. I decide what they
 mean": never say two people are the same, never explain or label a match (echo, contrast …), never write it into his commentary, never ask for it. His own list for Nehemiah 1-3 and Ezra 10 is in checks/found-repeats.mjs, line for line: a new
-rule must keep every line. A person is his name with "the son of …"; a verse divided between two sections keeps to its half, and one that cannot be divided is never a match with itself. While something is open the list takes the room of the question,
-the box stays in sight with its cursor, and all closed it is as it was. The two buttons under the list never scroll away. Guarded by checks/found-repeats-browser.js (his screen with the narrator, a phone, offline).
+rule must keep every line. A person is his name with "the son of …"; a verse divided between two sections keeps to its half, and one that cannot be divided is never a match with itself. From 1080 wide: scripture | his writing | what repeats, each with its shade (`--col-3`)
+and its own scroll; nothing that comes under the box may take room from the list. The box keeps its cursor. The two buttons under the list never scroll away. Its check runs with a tip showing, with the narrator, and with both. Guarded by checks/found-repeats-browser.js (his screen with the narrator, a phone, offline).

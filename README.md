@@ -1,3 +1,8 @@
+## New in 8.78.0
+
+- **Sections has three columns**: scripture and your notes on the left, your writing in the middle, and the repeated names and phrases on the right with the whole height of the window. Before, a tip under the writing box left the list two lines.
+- The window is wider, and the three buttons under the box have short names there: Claude, Verses, Check. On a phone or in a narrow window the parts stand under one another as before.
+
 ## New in 8.77.0
 
 - **Repeated names and phrases beside the box you write in** (Sections): "Found in both B and B′" is there by itself for every section with a partner. "Repeated inside B" and "Found elsewhere in this chapter" open with one tap, and the second has a search of the chapter.
