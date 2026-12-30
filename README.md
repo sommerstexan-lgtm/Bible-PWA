@@ -1,3 +1,10 @@
+## New in 8.75.0
+
+- **Each step opens where you left it**, also after you close the app: Verses at the verse you were writing, never at one you left blank; Sections and Chapter study the same.
+- **Closing a step leaves a way back**: "← Back to Nehemiah 3:26" stays on the screen, with ✕ to remove it. The same for Sections, Key words and Teaching point.
+- The sidebar shows the verse and section you are at.
+- **Ask Claude, Find verses and Check writing no longer cover anything**: the spelling suggestions stand clear of them on every writing box, and with the narrator bar open they no longer lie over the instructions in Key words or the line at the bottom of Teaching point.
+
 ## New in 8.74.0
 
 - The guide has a new page, **Find the outline yourself, without AI**: ten steps from the chapter's own words, with Psalm 1 worked out and marked.

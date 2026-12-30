@@ -44,6 +44,8 @@ export function stand(n) {
   };
   const left = fin ? null : STEPS.find((s) => !st[s.id].done && !st[s.id].optional);
   st.next = left ? left.id : '';
+  // Where he is in a step (step-place.js): "Verses 3:26".
+  if (!fin) Object.entries(n.places || {}).forEach(([id, p]) => { if (p && p.label) st[id].at = p.label; });
   return st;
 }
 
@@ -58,10 +60,10 @@ export function planHtml(title, st, esc) {
     whyHtml(esc) +
     '<div class="sp-next" role="status">' + (nx ? '<span>' + (st.outline.done || st.listen.done ? 'Next' : 'Begin here') + ': <b>' + esc(nx.name) + '</b>. ' + esc(st[nx.id].say) + '.</span><button type="button" class="sp-go" data-sp="' + nx.id + '">' + esc(nx.go) + ' ›</button>'
       : '<span><b>✓ ' + esc(title) + ' is finished.</b> Nothing is left to do.</span>') + '</div>' +
-    '<ol class="sp-steps">' + STEPS.map((s, i) => '<li class="' + (st[s.id].done ? 'is-done' : '') + (s.id === st.next ? ' is-next' : '') + '"><button type="button" class="sp-step" data-sp="' + s.id + '"><span class="sp-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span><span><b>' + esc(s.name) + '</b><span class="sp-say">' + esc(st[s.id].say) + '</span></span></button>' +
+    '<ol class="sp-steps">' + STEPS.map((s, i) => '<li class="' + (st[s.id].done ? 'is-done' : '') + (s.id === st.next ? ' is-next' : '') + '"><button type="button" class="sp-step" data-sp="' + s.id + '"><span class="sp-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span><span><b>' + esc(s.name) + (st[s.id].at ? '<small> at ' + esc(st[s.id].at) + '</small>' : '') + '</b><span class="sp-say">' + esc(st[s.id].say) + '</span></span></button>' +
       (s.id === 'listen' && !st.listen.done ? '<button type="button" class="sp-read" data-sp="read">I have read it</button>' : '') + '</li>').join('') + '</ol></div>';
 }
 
 /** The steps in the sidebar, always in sight: their names, what is done, and the next one in gold. */
 export const sideHtml = (title, st, esc) => '<button type="button" class="sb-steps-h" data-step="all" title="Where you are, and why study this way">📋 ' + esc(title) + '</button>' +
-  STEPS.map((s, i) => '<button type="button" class="sb-step' + (st[s.id].done ? ' is-done' : '') + (s.id === st.next ? ' is-next' : '') + '" data-step="' + s.id + '" title="' + esc(st[s.id].say) + '"' + (s.id === st.next ? ' aria-label="' + esc(s.name) + ', next"' : '') + '><span class="sb-step-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span>' + esc(s.name) + '</button>').join('');
+  STEPS.map((s, i) => '<button type="button" class="sb-step' + (st[s.id].done ? ' is-done' : '') + (s.id === st.next ? ' is-next' : '') + '" data-step="' + s.id + '" title="' + esc(st[s.id].say) + '"' + (s.id === st.next ? ' aria-label="' + esc(s.name) + ', next"' : '') + '><span class="sb-step-n" aria-hidden="true">' + (st[s.id].done ? '✓' : i + 1) + '</span>' + esc(s.name) + (st[s.id].at ? '<small>' + esc(st[s.id].at) + '</small>' : '') + '</button>').join('');

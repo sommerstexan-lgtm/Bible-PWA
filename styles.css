@@ -8021,3 +8021,13 @@ body.narr-on .study-sidebar { bottom: var(--narr-h, 0px); } .sb-searching .sb-st
 .struct-row { margin-top: 34px; } /* room for Find verses and Check writing, which hang under the box */
 .struct-own > .panel { max-width: 720px !important; }
 @media (max-height: 640px) { .struct-own textarea { min-height: 118px !important; } .struct-own .search-title { padding: 0; } }
+
+/* v8.75.0: where he is in a step (step-place.js) */
+.sb-step small { margin-left: auto; padding-left: 0.3rem; font-size: 0.8rem; font-weight: 400; white-space: nowrap; } .sp-step b small { font-weight: 400; }
+body:has(> .step-back) .app-status-toast { bottom: calc(var(--narr-h, 0px) + 5.4rem); }
+/* v8.75.0: no room for both: the box's buttons wait until the word is finished */
+body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { visibility: hidden; }
+@media (min-width: 761px) and (max-height: 640px) { /* with the narrator bar: room under the box for its buttons */
+  body.narr-on .kw-panel .ss-right > .kw-verses { min-height: 2.6rem; } body.narr-on .panel textarea.kw-text { min-height: 3.8rem; }
+  body.narr-on .panel textarea.tf-text { min-height: 2.5rem; padding: 0.25rem 0.8rem; line-height: 1.3; }
+}

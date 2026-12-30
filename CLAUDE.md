@@ -335,3 +335,14 @@ In the Verses step each half is its own stop (`vnStops`, `openNote(key, place, p
 half by half (`labelled`, `joinHalves`); a note from before is parted by what its sentences speak of (`halvesOf`) and is not changed until he types. An empty half always says what stands in the other (`.vn-other`), and the verse opens where his words are: he saw an empty 11a and asked what happened to his notes. Anything that reads a verse's note for a section or a check takes the half.
 A split verse has one key point, kept with the whole verse. Sections and Chapter study show each sentence of it only with the half it speaks of (`pointFor`), or in both when the words cannot tell: the owner stopped
 studying when B′ (11a) showed his key point about 11b. Any new screen that shows key points by section must use it. Guarded by checks/verse-halves-browser.js, with the sidebar's end above the narrator bar.
+
+## A step opens where he left it (step-place.js)
+He closed his note on Nehemiah 3:26 and Verses opened at verse 12, one he had left blank on purpose. Verses, Sections and Chapter study keep their place by chapter on the device (`setPlace`, also after a restart) and opens there: never
+at the first blank verse, never treat a blank verse as something to do. A step's window closed with × (or a tap outside a note) leaves "← Back to …" to that very place (`stepAside`), taken away when a step opens or
+the chapter changes. Key words opens at its list (his words in gold;
+with a word open its "long way" would be out of reach), and only its way back opens the word. A new step screen needs both, and the sidebar says the place ("Verses 3:26"). Guarded by checks/step-place-browser.js.
+
+## Nothing covers his words
+The box's buttons (💬 🔎 ✓) and the spelling suggestions both hang under a writing box: the buttons lay over the spellings he needed to read. The spellings go on the row below the buttons, or, where that row
+has words in it, the buttons wait until the word is finished (`clear` in `installSpellHelper`). A new writing screen leaves room under its box for the buttons, also with the narrator bar at 1366 × 599, and is added to
+checks/box-buttons-browser.js, which looks at what they cover.

@@ -46,6 +46,7 @@ import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import { openFindVerses } from './find-verses-view.js';
 import { openHeard } from './heard-view.js';
+import { placeOf, setPlace, verseToOpen } from './step-place.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { hasWhy, whyHtml } from './corr-why.js';
@@ -66,7 +67,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.74.0';
+const APP_VERSION = '8.75.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -12596,6 +12597,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
     chapterSearchState = { term: carried ? carried.query : '', matches: [], lastMatch: 0 };
     chapterSearchScrollTop = null;
   }
+  if (currentBookId !== bookId || Number(currentChapter) !== Number(chapterNum)) stepPillOff();
   currentBookId = bookId;
   currentChapter = chapterNum;
   navRememberChapter(bookId, chapterNum);
@@ -15204,6 +15206,10 @@ async function findRangeConflict(bookId, chapter, span, exclude) {
 
 // ---------- Step by step (v8.61.0, study-plan.js) ----------
 let planOn = ''; // the chapter being studied from Step by step
+// v8.75.0: a step's window closed with ×: a button back to that very place, until he goes to a step again, or takes the button away.
+const stepPillOff = () => document.querySelectorAll('.step-back').forEach((x) => x.remove());
+function stepAside(label, go) { stepPillOff(); backPill({ label: '← Back to ' + label, cls: 'gdc-read-back step-back', go: () => { stepPillOff(); go(); } }); }
+const vnPlace = (bookId, chapter, v, half) => setPlace(bookId + '.' + Number(chapter), 'verses', v + (half || ''), chapter + ':' + v + (half || ''));
 /** What is written for a chapter, as its own screens count it. Read from what is saved, or from Chapter study while it is open on it. */
 async function planNumbers(bookId, chapter, quiet) {
   const key = bookId + '.' + Number(chapter);
@@ -15227,7 +15233,7 @@ async function planNumbers(bookId, chapter, quiet) {
   return {
     sections: units.length ? s.elements.length : 0, mains: units.length ? s.elements.filter((e) => has((e.answers || [])[0])).length : 0,
     pairs: pairs.length, pairsDone: pairs.filter((u) => has((((s.groups || [])[u.groupIdx] || {}).answers || [])[3])).length,
-    verses: verses.length, noted: verses.filter((v) => noted.has(v)).length, firstEmpty: verses.find((v) => !noted.has(v)) || verses[0] || 1,
+    verses: verses.length, noted: verses.filter((v) => noted.has(v)).length, openAt: verseToOpen(verses, noted), places: { verses: placeOf(key, 'verses'), sections: placeOf(key, 'sections') },
     versesEnd: !!g.versesEnd, heard: Number(g.heard) || 0, read: !!g.read,
     words: (await storage.getKeyWords(key).catch(() => [])).filter(kwMine).length,
     check: mark, changed: !!(mark && rec && rec.savedAt && Date.parse(rec.savedAt) > mark.at + 2000),
@@ -15279,10 +15285,11 @@ async function planGo(id, bookId, chapter) {
   if (!book) return;
   planOn = bookId + '.' + Number(chapter);
   planChip(bookId, chapter);
+  stepPillOff();
   const csWas = chapterStudyOverlayEl(), csShown = !!(csWas && csWas.getClientRects().length);
   planPutAway();
   // Sections set aside, or under this: the same section again.
-  const ssWas = id === 'sections' && [...document.querySelectorAll('.ss-overlay')].find((o) => o._ssStop && o._key === planOn), ssAt = ssWas ? ssWas._ssStop() : '';
+  const ssWas = id === 'sections' && [...document.querySelectorAll('.ss-overlay')].find((o) => o._ssStop && o._key === planOn), kept = (step) => (placeOf(planOn, step) || {}).at || '', ssAt = ssWas ? ssWas._ssStop() : kept('sections');
   // One step on the screen at a time: the window of the step before is closed (it saves itself), or the box would open under it.
   closeStudyWindowsOf(planOn);
   if (id === 'verses' || id === 'listen') { const cs = chapterStudyOverlayEl(); if (cs && cs.style.display !== 'none') { try { await flushStructureAnalysis(cs); } catch (_) {} minimizeChapterStudy(cs); } }
@@ -15294,7 +15301,12 @@ async function planGo(id, bookId, chapter) {
       return;
     }
     const n = await planNumbers(bookId, chapter);
-    if (id === 'verses') { await openNote(bible.verseKey(bookId, Number(chapter), n.firstEmpty)); return; }
+    if (id === 'verses') { // where he was, never back at a verse he left blank
+      const m = /^(\d+)([ab]?)$/.exec(kept('verses')), v = m && chapterVerses(book, chapter).some((x) => Number(x.number) === Number(m[1])) ? m : [0, n.openAt, ''];
+      vnPlace(bookId, chapter, v[1], v[2]);
+      await openNote(bible.verseKey(bookId, Number(chapter), Number(v[1])), null, v[2]);
+      return;
+    }
     if (!n.sections && id !== 'words') {
       showAppStatus('This step is built on the outline: make that first.', 'todo');
       await planOutline(book, chapter);
@@ -15332,7 +15344,8 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
   const name = book.name + ' ' + chapter, ov = showOverlay('');
   ov.classList.add('ss-overlay', 'cv-overlay');
   ov._key = ov.dataset.glKey = key;
-  let at = stopId || '', tops = {};
+  stepPillOff();
+  let at = stopId || (placeOf(key, 'page') || {}).at || '', tops = {};
   ov._cvStop = () => at;
   ov._ssClose = (quiet) => { ov.remove(); const c = csNow(); if (!quiet && !under && c) minimizeChapterStudy(c); };
   const paint = async () => {
@@ -15342,6 +15355,7 @@ async function openChapterView(bookId, chapter, stopId, opts = {}) {
     const ofVerse = /^v\d+$/.test(at) ? Number(at.slice(1)) : 0; // opened from a verse: its section
     const cur = (ofVerse ? stops.find((x) => sectionVersesExact(book, chapter, s.elements[x.ei].range, s).some((v) => Number(v.number) === ofVerse)) : stops.find((x) => x.id === at)) || stops[0];
     at = cur ? cur.id : '';
+    setPlace(key, 'page', at, cur ? cur.name : '');
     const el = cur && s.elements[cur.ei], vs = el ? sectionVersesExact(book, chapter, el.range, s) : chapterVerses(book, chapter);
     const half = (v) => (v.keep ? (v.keep[0] ? '… ' : '') + v.text.trim() + (v.keep[1] < v.fullText.length ? ' …' : '') : v.text);
     const points = vs.map((v) => ({ key: key + '.' + v.number, half: v.keep ? (v.keep[0] ? 'b' : 'a') : '', ref: name + ':' + v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: pointFor(notes.get(Number(v.number)), v) })).filter((p) => p.text.trim());
@@ -15401,6 +15415,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
   if (!cs || !book) return null;
   if (!(await planDraft(cs, bookId, chapter))) { showAppStatus('The outline of this chapter could not be read. Open it once, then try again.', 'fail'); return null; }
   document.querySelectorAll('.ss-overlay').forEach((o) => { if (o._ssStop) o._ssClose(true); });
+  stepPillOff();
   const key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
   const S = () => studyEnsureDraft(cs);
   const indexOf = (l) => S().elements.indexOf(findElByLabel(S(), l));
@@ -15440,6 +15455,7 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
   const write = (go) => { keep(); const id = at.id; ov._ssClose(true); gdcGo(cs, { go, back: () => openSections(bookId, chapter, id, opts), backLabel: '← Back to Sections' }); };
   const paint = async (focus) => {
     const s = S(), el = at.kind === 'el' ? s.elements[at.ei] : null, my = at.id;
+    setPlace(key, 'sections', at.id, at.name);
     const nums = await planNumbers(bookId, chapter);
     let left, points = [];
     if (el) {
@@ -15466,10 +15482,10 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     ta.addEventListener('input', keep);
     ta.addEventListener('blur', () => { keep(); if (t) saveNow(); });
     attachChapterStudyKeyboardFix(ta);
-    $('.close', ov).onclick = () => ov._ssClose();
+    $('.close', ov).onclick = () => { const id = at.id; ov._ssClose(); stepAside(el ? 'Section ' + el.label : at.name.replace(/ \/ /g, ' and '), () => openSections(bookId, chapter, id, opts)); };
     const goTo = (x) => { keep(); at = x; paint(true); };
     $('.ss-prev', ov).onclick = async () => { if (opts.back) { keep(); await saveNow(); ov._ssClose(true); opts.back(); } else if (prev) goTo(prev); };
-    $('.ss-next', ov).onclick = async () => { if (next) { goTo(next); return; } keep(); await saveNow(); ov._ssClose(); openStudyPlan(bookId, chapter); };
+    $('.ss-next', ov).onclick = async () => { if (next) { goTo(next); return; } keep(); await saveNow(); ov._ssClose(); setPlace(key, 'sections', ''); openStudyPlan(bookId, chapter); };
     $$('[data-stop]', ov).forEach((b) => { b.onclick = () => goTo(stops.find((x) => x.id === b.dataset.stop)); });
     $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { keep(); await saveNow(); if (['all', 'sections'].includes(b.dataset.sp)) openStudyPlan(bookId, chapter); else { ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); } }; });
     const j = $('.ss-join', ov);
@@ -15505,6 +15521,7 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
   const book = books.find((b) => b.id === bookId), key = bookId + '.' + chapter;
   if (!book) return null;
   document.querySelectorAll('.kw-overlay').forEach((o) => o._ssClose(true));
+  stepPillOff();
   const name = book.name + ' ' + chapter, verses = chapterVerses(book, chapter);
   const ov = showOverlay('');
   ov.classList.add('ss-overlay', 'kw-overlay');
@@ -15573,7 +15590,7 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
     const kp = $('.kw-keep', ov), no = $('.kw-no', ov); if (kp) kp.onclick = () => { kp.disabled = true; add(look); }; if (no) no.onclick = () => { look = typed = ''; paint(); };
     const f = $('.kw-add', ov); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = $('.kw-in', f).value.trim(); typed = x; if (x) lookUp(x); else $('.kw-in', f).focus(); };
     const u = $('.kw-undo', ov); if (u) u.onclick = async () => { const g = gone; gone = null; await change((l) => (l.some((x) => x.id === g.id) ? null : l.concat(g))); cur = g.id; look = typed = ''; paint(true); };
-    $('.close', ov).onclick = () => ov._ssClose();
+    $('.close', ov).onclick = () => { ov._ssClose(); stepAside('Key words', () => openKeyWords(bookId, chapter, cur, opts)); };
     const leave = async (fn) => { await saveNow(); ov._ssClose(); fn(); };
     const full = (id) => leave(async () => { const cs = await ensureChapterStudyFor(bookId, chapter); if (cs) openWordStudyGuide(cs, { id, back: () => openKeyWords(bookId, chapter, id), backLabel: '← Back to Key words' }); });
     $$('.kw-full, .kw-all', ov).forEach((b) => { b.onclick = () => full(b.matches('.kw-full') ? cur : ''); });
@@ -15592,6 +15609,7 @@ async function openTeachingBoxes(cs, opts = {}) {
   const bookId = book.id, chapter = Number(chapterStudy.chapter), key = bookId + '.' + chapter, name = book.name + ' ' + chapter;
   if (!(await planDraft(cs, bookId, chapter))) { showAppStatus('The teaching point is built on your outline. Make the outline for ' + name + ' first.', 'todo'); return null; }
   document.querySelectorAll('.tf-overlay').forEach((o) => o._ssClose(true));
+  stepPillOff();
   tpHideReturn();
   if (tpOv && tpOv.isConnected) { const x = tpOv.querySelector('.gdc-close'); if (x) x.click(); } // the long view of the same words
   const shown = opts.shown !== false && cs.getClientRects().length > 0;
@@ -15645,7 +15663,7 @@ async function openTeachingBoxes(cs, opts = {}) {
   // Each box shows all of its words, up to about nine lines.
   const grow = (ta) => { ta.style.height = ''; if (ta.scrollHeight > ta.clientHeight + 2) ta.style.height = Math.min(ta.scrollHeight + 4, 300) + 'px'; };
   $$('.tf-text', ov).forEach((ta) => { grow(ta); ta.addEventListener('input', () => { keep(); grow(ta); }); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
-  $('.close', ov).onclick = () => ov._ssClose();
+  $('.close', ov).onclick = () => { ov._ssClose(); stepAside('Teaching point', () => planGo('teaching', bookId, chapter)); };
   const leave = async (fn) => { keep(); await saveNow(); ov._ssClose(true); fn(); };
   $('.ss-prev', ov).onclick = () => leave(opts.back || (() => planGo('check', bookId, chapter)));
   $('.ss-next', ov).onclick = () => leave(() => planGo('wrap', bookId, chapter));
@@ -15724,6 +15742,7 @@ function verseSplit(book, chapter, n, s) {
 async function openNote(key, place, part) {
   const { bookId, chapter, verse } = bible.parseKey(key);
 
+  stepPillOff();
   // Prefer shared note that includes this verse; else private per-verse note
   let shared = await storage.findSharedNoteForVerse(key);
   let privateRec = await storage.getNoteRecord(key);
@@ -15821,8 +15840,12 @@ async function openNote(key, place, part) {
   document.addEventListener('visibilitychange', onHide);
   window.addEventListener('pagehide', autoSave);
   const stopAuto = () => { clearTimeout(autoTimer); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', autoSave); };
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) { autoSave().finally(stopAuto); } }, true); // before the tap outside closes it
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) { autoSave().finally(stopAuto); aside(); } }, true); // before the tap outside closes it
   const close = () => { autoSave().finally(stopAuto); closeOverlay(overlay); };
+  // × and a tap outside: the way back to this very verse stays on the screen (from Sections or Chapter study, that window is the way back).
+  const over = [...document.querySelectorAll('body > .ss-overlay')].some((o) => o.getClientRects().length);
+  const aside = () => { if (vnPlan && !over) stepAside(formatNoteRefLabel(key) + half, () => openNote(key, null, half)); };
+  if (vnPlan && !over && noteBox) noteBox.addEventListener('input', () => vnPlace(bookId, chapter, verse, half));
   const chapterTitle = chapterTitleFromKey(key);
   const noteMapBtn = $('#note-show-map', overlay);
   if (noteMapBtn) noteMapBtn.onclick = () => restoreActiveMap();
@@ -15899,7 +15922,7 @@ async function openNote(key, place, part) {
   }
   $('#note-print-chapter', overlay).onclick = () => runPrint(pageChapterNotes());
   $('#note-copy-chapter', overlay).onclick = () => runCopy(pageChapterNotes());
-  $('.close', overlay).onclick = close;
+  $('.close', overlay).onclick = () => { close(); aside(); };
   // v8.59.0: the verse before or after. What is written is saved first; if it cannot be, the note stays open.
   let leaving = false;
   $$('[data-vn-go]', overlay).forEach((b) => {
@@ -15912,6 +15935,7 @@ async function openNote(key, place, part) {
       } catch (_) { leaving = false; alert('Could not save the note.'); return; }
       stopAuto();
       closeOverlay(overlay);
+      if (vnPlan && !over) vnPlace(bookId, chapter, n, go[2]);
       await openNote(bible.verseKey(bookId, chapter, n), null, go[2]);
     };
   });
@@ -22915,7 +22939,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     ask.style.top = btn.style.top;
     ask.style.left = Math.max(4, parseFloat(fv.style.left) - (ask.offsetWidth || 110) - 6) + 'px';
   };
-  new MutationObserver(fvPlace).observe(btn, { attributes: true, childList: true });
+  new MutationObserver(() => { fvPlace(); spellPlace(); }).observe(btn, { attributes: true, childList: true });
   fv.addEventListener('pointerdown', (e) => e.preventDefault()); // the box keeps its cursor
   fv.addEventListener('click', () => { if (ta) findVersesFor(ta); });
   ask.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -25308,6 +25332,7 @@ async function openCommentary(bookId, chapter, opts = {}) {
 function spellHelpOn() {
   try { return localStorage.getItem('kjv-spell-help') !== 'off'; } catch (_) { return true; }
 }
+let spellPlace = () => {}; // the box's buttons moved: the spellings keep clear of them
 function installSpellHelper() {
   if (installSpellHelper.done) return;
   installSpellHelper.done = true;
@@ -25319,7 +25344,7 @@ function installSpellHelper() {
   let target = null, range = null, skipNext = false;
   // Keep the text box focused when a suggestion is tapped.
   strip.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  const hide = () => { strip.hidden = true; range = null; };
+  const hide = () => { strip.hidden = true; range = null; document.body.classList.remove('spell-on'); };
   // Text areas, plus one-line boxes where you type words: note titles and every box marked data-spell
   // (Search, Places, Find in this note). Not reference or range boxes.
   const SPELL_INPUT_IDS = new Set(['gn-title', 'sn-title']);
@@ -25336,7 +25361,28 @@ function installSpellHelper() {
     strip.style.top = Math.max(4, top - document.body.getBoundingClientRect().top) + 'px'; // the app starts under the time bar
     strip.style.left = Math.max(4, r.left) + 'px';
     strip.style.maxWidth = Math.max(240, Math.min(r.width, window.innerWidth - 8)) + 'px';
+    clear(top);
   }
+  // v8.75.0: never under the box's own buttons (💬 🔎 ✓): the owner could not read the spellings. They go on the row below the buttons where that is
+  // empty; where it is not, the buttons step aside until the word is finished.
+  function clear(top) {
+    document.body.classList.remove('spell-on');
+    const fl = [...document.querySelectorAll('.wc-float, .fv-float, .ask-float')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect());
+    const s = strip.getBoundingClientRect(), hit = (x) => x.left < s.right && x.right > s.left && x.top < s.bottom && x.bottom > s.top;
+    if (!fl.some(hit)) return;
+    const down = Math.max(...fl.map((x) => x.bottom)) + 4 - s.top, by = { left: s.left, right: s.right, top: s.top + down, bottom: s.bottom + down };
+    const box = target.closest('.panel') || document.body, end = Math.min(taVisibleBottom(target, window.innerHeight), box.getBoundingClientRect().bottom);
+    const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), g = document.createRange();
+    let free = by.bottom <= end;
+    for (let n; free && (n = text.nextNode());) {
+      if (!n.data.trim() || !n.parentElement.getClientRects().length || n.parentElement.closest('.ss-say, .note-autosave')) continue; // "Saving…" may wait
+      g.selectNodeContents(n);
+      free = ![...g.getClientRects()].some((x) => x.width && x.left < by.right && x.right > by.left && x.top < by.bottom && x.bottom > by.top);
+    }
+    if (free) strip.style.top = (parseFloat(strip.style.top) + down) + 'px';
+    else document.body.classList.add('spell-on');
+  }
+  spellPlace = () => { if (!strip.hidden && target && target.isConnected) place(); };
   function show(label, words, start, end) {
     range = { start, end };
     strip.innerHTML = '<span class="spell-label">' + escapeHtml(label) + '</span>' +
