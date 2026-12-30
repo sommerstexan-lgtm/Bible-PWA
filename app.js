@@ -65,7 +65,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.71.0';
+const APP_VERSION = '8.72.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15490,7 +15490,7 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
   ov.classList.add('ss-overlay', 'kw-overlay');
   ov._key = ov.dataset.glKey = key;
   ov._kwOpen = true;
-  let cur = wordId || '', gone = null, t = 0, line = Promise.resolve(), tips = [], kept = [];
+  let cur = wordId || '', look = '', typed = '', gone = null, t = 0, line = Promise.resolve(), tips = [], kept = [];
   const load = async () => (await storage.getKeyWords(key).catch(() => [])).filter((k) => k && k.kind === 'ws');
   // One change after another, each on the list as it is now: Word study may have written in it.
   const change = (fn) => { line = line.then(async () => { const l = await load(), out = fn(l); if (out) await wsSave(bookId, chapter, out); }).catch((err) => { console.error('Key words:', err); showAppStatus('Could not save the key word.', 'fail'); }); return line; };
@@ -15500,15 +15500,23 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
   ov._kwWord = () => cur;
   ov._ssClose = () => { saveNow(); ov.remove(); };
   ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true);
-  const hits = (e) => { const m = e.strong && !e.ck ? Object.assign({}, e, { ck: key }) : (!e.strong && !e.stem && !e.phrase && e.text) ? Object.assign({}, e, wsMatchOf(String(e.text).split(/[\/(]/)[0])) : e; return verses.filter((v) => wsHitsIn(m, v).length).map((v) => Number(v.number)); };
+  const hits = (e) => { const m = matchOf(e); return verses.filter((v) => wsHitsIn(m, v).length).map((v) => Number(v.number)); };
+  const matchOf = (e) => (e.strong && !e.ck ? Object.assign({}, e, { ck: key }) : (!e.strong && !e.stem && !e.phrase && e.text) ? Object.assign({}, e, wsMatchOf(String(e.text).split(/[\/(]/)[0])) : e);
   const add = async (text) => {
     await saveNow();
     const m = Object.assign({ ck: key }, wsMatchOf(text));
     if (!hits(m).length) { showAppStatus('“' + text + '” is not in ' + name + '. Type it as the verse has it.', 'todo'); return; }
     // One word, one entry: kept already, it is opened; only counted before, it becomes a key word.
     await change((l) => { const r = kwKeepIn(l, m, text); cur = r.id; return r.list; });
-    gone = null;
+    gone = null; look = typed = '';
     await paint(true);
+  };
+  // Looked up: its verses and sections are shown, and nothing is kept until he says so. One kept already is opened.
+  const lookUp = async (text) => {
+    await saveNow();
+    const m = Object.assign({ ck: key }, wsMatchOf(text)), had = (await load()).find((x) => wsSameMatch(x, m) && kwMine(x));
+    if (had) { cur = had.id; look = typed = ''; await paint(true); return; }
+    cur = ''; look = text; await paint();
   };
   const paint = async (focus) => {
     const list = await load();
@@ -15516,14 +15524,20 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
     kept = list.filter(kwMine);
     const c = kept.find((x) => x.id === cur) || null;
     if (!c) cur = '';
-    const nums = await planNumbers(bookId, chapter), pts = [...(await loadVersePoints(bookId, chapter)).values()];
+    const nums = await planNumbers(bookId, chapter), notes = await loadVersePoints(bookId, chapter), pts = [...notes.values()];
+    // Where a word stands: its verses with the word marked, the sections that have it, and the verses whose notes have it.
+    const stands = (e) => {
+      const m = matchOf(e), rows = verses.map((v) => ({ key: key + '.' + v.number, n: String(v.number), text: String(v.text || ''), hits: wsHitsIn(m, v) })).filter((v) => v.hits.length);
+      const labels = ((nums.s && nums.s.elements) || []).filter((el) => sectionVersesExact(book, chapter, el.range, nums.s).some((v) => wsHitsIn(m, v).length)).map((el) => el.label);
+      return { rows, labels: [...new Set(labels)], mine: [...notes].filter(([, x]) => !m.strong && wsHitsIn(m, { text: x }).length).map(([n]) => Number(n)).sort((a, b) => a - b) };
+    };
     const wrote = pts.concat(((nums.s && nums.s.elements) || []).map((e) => ss.mainOf(e))).filter((x) => x.trim());
     tips = kept.length < kwv.MOST ? kwv.suggest(verses.map((v) => ({ n: v.number, text: v.text })), wrote, list.map((k) => k.text), kwv.MOST - kept.length) : [];
     if (!ov.isConnected) return;
-    ov.innerHTML = kwv.keyWordsHtml({ title: 'Key words, ' + name, ref: name + ':', row: plan.rowHtml(plan.stand(nums), 'words', escapeHtml), wrote: wrote.length > 0, undo: gone ? gone.text : '', tips,
-      kept: kept.map((k) => ({ id: k.id, text: k.text, verses: hits(k), on: k.id === cur, rows: k.id === cur ? hits(k).map((n) => ({ key: key + '.' + n, n: String(n), text: (verses.find((v) => Number(v.number) === n) || {}).text || '' })) : null })),
-      cur: c && { text: c.text, why: String(c.why || ''), others: Object.entries(c.whyBy || {}).filter(([, x]) => String(x || '').trim()).map(([l, x]) => ({ l: 'In ' + l + ':', t: String(x).trim() })) } }, escapeHtml);
-    const on = $('.kw-word.is-on', ov); if (on) on.scrollIntoView({ block: 'nearest' });
+    ov.innerHTML = kwv.keyWordsHtml({ title: 'Key words, ' + name, ref: name + ':', row: plan.rowHtml(plan.stand(nums), 'words', escapeHtml), wrote: wrote.length > 0, undo: gone ? gone.text : '', tips, typed,
+      kept: kept.map((k) => ({ id: k.id, text: k.text, verses: hits(k), on: k.id === cur })), look: !c && look ? Object.assign({ text: look }, stands({ ck: key, text: look, ...wsMatchOf(look) })) : null,
+      cur: c && { ...stands(c), text: c.text, why: String(c.why || ''), others: Object.entries(c.whyBy || {}).filter(([, x]) => String(x || '').trim()).map(([l, x]) => ({ l: 'In ' + l + ':', t: String(x).trim() })) } }, escapeHtml);
+    if ((c || look) && innerWidth <= 760) $('.ss-right', ov).scrollIntoView({ block: 'start' }); // a phone: the answer is under the list
     const ta = $('.kw-text', ov);
     if (ta) {
       ta.dataset.ck = key; ta.dataset.vs = hits(c).join(','); ta.dataset.word = c.text; ta.dataset.id = c.id;
@@ -15534,10 +15548,11 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
       $('.kw-heb', ov).onclick = () => { const v = hits(c)[0]; openInterlinear(book, chapter, { verse: v, target: { el: ta, start: ta.selectionStart, end: ta.selectionEnd } }); };
       $('.kw-del', ov).onclick = async () => { await saveNow(); const l = await load(); gone = l.find((x) => x.id === c.id) || null; await change((x) => x.filter((y) => y.id !== c.id)); cur = ''; paint(); };
     }
-    $$('.kw-word[data-id]', ov).forEach((b) => { b.onclick = async () => { await saveNow(); cur = b.dataset.id; paint(true); }; });
-    $$('.kw-tip', ov).forEach((b) => { b.onclick = () => add(tips[Number(b.dataset.tip)].text); });
-    const f = $('.kw-add', ov); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = $('.kw-in', f).value.trim(); if (x) add(x); };
-    const u = $('.kw-undo', ov); if (u) u.onclick = async () => { const g = gone; gone = null; await change((l) => (l.some((x) => x.id === g.id) ? null : l.concat(g))); cur = g.id; paint(true); };
+    $$('.kw-word[data-id]', ov).forEach((b) => { b.onclick = async () => { await saveNow(); cur = b.dataset.id; look = typed = ''; paint(true); }; });
+    $$('.kw-tip', ov).forEach((b) => { b.onclick = () => { typed = ''; lookUp(tips[Number(b.dataset.tip)].text); }; });
+    const kp = $('.kw-keep', ov), no = $('.kw-no', ov); if (kp) kp.onclick = () => { kp.disabled = true; add(look); }; if (no) no.onclick = () => { look = typed = ''; paint(); };
+    const f = $('.kw-add', ov); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = $('.kw-in', f).value.trim(); typed = x; if (x) lookUp(x); else $('.kw-in', f).focus(); };
+    const u = $('.kw-undo', ov); if (u) u.onclick = async () => { const g = gone; gone = null; await change((l) => (l.some((x) => x.id === g.id) ? null : l.concat(g))); cur = g.id; look = typed = ''; paint(true); };
     $('.close', ov).onclick = () => ov._ssClose();
     const leave = async (fn) => { await saveNow(); ov._ssClose(); fn(); };
     const full = (id) => leave(async () => { const cs = await ensureChapterStudyFor(bookId, chapter); if (cs) openWordStudyGuide(cs, { id, back: () => openKeyWords(bookId, chapter, id), backLabel: '← Back to Key words' }); });

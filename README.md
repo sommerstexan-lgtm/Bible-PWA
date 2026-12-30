@@ -1,3 +1,10 @@
+## New in 8.72.0
+
+- **Key words** is in two clear columns, all in sight without scrolling. On the left: **Look up** any word or phrase, the words you kept (gold), and
+  the few you might keep (blue). On the right: its verses with the word marked, and the sections that have it, before you decide. Then **Keep it** or **Not this one**.
+- Every screen with two columns now has the same two shades, the left lighter and the right darker: Sections, Key words, Teaching point, Chapter study,
+  Check and the word card.
+
 ## New in 8.71.0
 
 - **Teaching point**: the verses stand with everything you found, section by section, so you can write what scripture says from scripture itself.

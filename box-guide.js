@@ -9,6 +9,6 @@ export const guide = {
   pair: (o) => ({ title: 'Your commentary for ' + o.a + ' beside ' + o.b, say: 'Tell what changes from ' + o.a + ' to ' + o.b + ', or what ' + o.b + ' adds. One or two sentences. If you see no clear link, leave it empty and go on.' }),
   says: () => ({ title: '1. What does scripture say?', say: 'Tell what happened, with the verse after each point: 2 to 4 sentences.' }),
   learn: () => ({ title: '2. What do we learn from it?', say: 'Tell what it teaches about God, and what to do: 1 or 2 sentences.' }),
-  word: (o) => ({ title: 'Your note on “' + o.word + '”', say: 'Tell what this word helps a reader see in the chapter. One or two sentences.' })
+  word: (o) => ({ title: 'Your note on “' + o.word + '”', say: 'Tell what it helps a reader see in the chapter. One or two sentences.' })
 };
 export const guideHtml = (g, id, esc) => '<label class="bg-t" for="' + id + '">' + esc(g.title) + '</label><p class="bg-s">' + esc(g.say) + '</p>';

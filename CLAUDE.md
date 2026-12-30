@@ -291,6 +291,11 @@ teaching point. `openTeachingPoint` leads here; the long view opens only with `{
 `suggest` offers what returns in the chapter and in what he wrote, five at most (`MOST`), phrases first, no names. Old Word study opened Nehemiah 1 with 15 words to decide on: never
 offer more, never put key words on a list of things to do (Still to write, Wrap up, Next), never say one is missing. `openKeyWords` writes `why` in the same records as Word study,
 one change after another on the list as it is then; words from before stay as they are. Guarded by checks/key-words-browser.js.
+v8.72.0: a tap on a suggestion, or Look up, only shows where the word stands (verses, sections, his notes that have it); it is kept by Keep it alone. Facts that can be counted, never a score and never "important".
+Look up, all five words and the box are in sight at 1366 × 599 with the narrator bar: he did not know the suggestions were there, cut off under the list.
+
+## Two columns, two shades
+`--col-l` (left, lighter) and `--col-r` (right, darker, where he writes) in styles.css color every two-column screen: he could not tell the columns apart. A new one uses `.ss-body` with `.ss-left` and `.ss-right`, and gets them.
 
 ## Check (step 6)
 `rcAllBoxes` = `rcStudyBoxes` + the key points of the verses (`note: true`, `go: { kind: 'note' }`): checked for mistakes only, never sent apart for meaning, never compared for copies. Only mistakes
