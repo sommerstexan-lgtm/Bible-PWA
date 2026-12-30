@@ -1,0 +1,36 @@
+{
+ "key": "neh.1",
+ "label": "Nehemiah 1",
+ "fixes": [
+  {
+   "find": "He learns that they have done evil and disgraced themselves by breaking God's commandments given to Moses so he sat down, wept, fasted, mourned and prayed for them and how the wall of Jerusalem was broken.",
+   "text": "He learns that they are \"in great affliction and reproach\" (Nehemiah 1:3), and that the wall of Jerusalem is broken down and its gates are burned, so he sat down, wept, mourned, fasted and prayed for them.",
+   "why": "What he was told is their trouble: “in great affliction and reproach” (Nehemiah 1:3). Their sin comes later, when he confesses it in his prayer (Nehemiah 1:6–7)."
+  },
+  {
+   "find": "Nehemiah is given the facts about those who were in captivity and how they have done evil shaming God by breaking his commandment that was given to Moses so he seeks God and brings the problem to him.",
+   "text": "Nehemiah is given the facts about those who were in captivity and how they are \"in great affliction and reproach\" (Nehemiah 1:3), so he seeks God and brings the problem to him.",
+   "why": "The same in the pair: he was told of their affliction and reproach (Nehemiah 1:3), not of their sin."
+  },
+  {
+   "find": "and asks for mercy from the Lord and allow him, Nehemiah to see it.",
+   "text": "and asks the Lord to \"grant him mercy in the sight of this man\" (Nehemiah 1:11), the king.",
+   "why": "He does not ask to see the mercy. He asks for mercy “in the sight of this man” (Nehemiah 1:11): that the king would be merciful to him."
+  },
+  {
+   "find": "We don't learn in this chapter what or even if mercy will granted, or what mercy will look like since Nehemiah asked to see it.",
+   "text": "We don't learn in this chapter if mercy will be granted, or what that mercy will look like, since Nehemiah is still asking for it \"in the sight of this man\" (Nehemiah 1:11), the king.",
+   "why": "“In the sight of this man” means the king (Nehemiah 1:11). Chapter 2 answers the prayer: “the king granted me” (Nehemiah 2:8). “Be” was also missing."
+  },
+  {
+   "find": "about God'd commandment",
+   "text": "about God's commandment",
+   "why": "A slip of the key."
+  },
+  {
+   "find": "(I find it intriguing about",
+   "text": "I find it intriguing about",
+   "why": "The parenthesis was opened and never closed."
+  }
+ ]
+}
