@@ -42,7 +42,7 @@ export function suggest(verses, writing, kept = [], most = MOST) {
   return out.map((f) => ({ text: f.n === 1 ? f.text.toLowerCase() : f.text, verses: [...f.verses].sort((a, b) => a - b) }));
 }
 
-const held = (v, esc) => { let at = 0, h = ''; (v.hits || []).forEach(([a, b]) => { h += esc(v.text.slice(at, a)) + '<b class="kw-hit">' + esc(v.text.slice(a, b)) + '</b>'; at = b; }); return h + esc(v.text.slice(at)); };
+const held = (v, esc) => { let at = 0, h = ''; (v.hits || []).forEach(([a, b]) => { h += esc(v.text.slice(at, a)) + '<b class="kw-hit hl-skip">' + esc(v.text.slice(a, b)) + '</b>'; at = b; }); return h + esc(v.text.slice(at)); };
 /** Where a word stands, counted and never judged: "4 verses, in sections A, A′ and B′". */
 export const whereSays = (n, labels) => n + (n === 1 ? ' verse' : ' verses') + (labels.length ? ', in section' + (labels.length > 1 ? 's ' : ' ') + labels.join(', ').replace(/, ([^,]*)$/, ' and $1') : '');
 

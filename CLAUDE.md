@@ -294,6 +294,13 @@ one change after another on the list as it is then; words from before stay as th
 v8.72.0: a tap on a suggestion, or Look up, only shows where the word stands (verses, sections, his notes that have it); it is kept by Keep it alone. Facts that can be counted, never a score and never "important".
 Look up, all five words and the box are in sight at 1366 × 599 with the narrator bar: he did not know the suggestions were there, cut off under the list.
 
+## Is it so? (heard.js, heard-view.js)
+The reason he studies: "when he hears or sees a verse quoted he can verify what scripture actually says" (Acts 17:11). heard.js finds the verse and compares word by word; the window puts what he heard (left)
+beside what is written (right). It never judges a speaker or a meaning: no "wrong", no score. "Word for word" is said only when nothing of the clause is missing: "money is the root of all evil" has every
+word right and lacks "the love of" (`cut`). Finding a verse for a saying that is not in the KJV is the worst fault: every change goes through checks/heard.mjs (278 verses heard five ways, and sayings that must
+find nothing). A saying is added to `SAYINGS` with where it comes from, only when that is sure. It only reads, and closing it leaves every screen, box and cursor as it was; what stands below in the right column
+(Your notes, Elsewhere) is named in the row above it. The clock row must hold it with everything on (`timeBarFit`). Guarded by checks/heard-browser.js.
+
 ## Two columns, two shades
 `--col-l` (left, lighter) and `--col-r` (right, darker, where he writes) in styles.css color every two-column screen: he could not tell the columns apart. A new one uses `.ss-body` with `.ss-left` and `.ss-right`, and gets them.
 

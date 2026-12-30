@@ -38,6 +38,8 @@ run node checks/verse-halves-browser.js
 run node checks/collect-browser.js
 run node checks/find-verses.mjs
 run node checks/find-verses-browser.js
+run node checks/heard.mjs
+run node checks/heard-browser.js
 run node checks/restore-browser.js
 run node checks/wrap-browser.js
 run node checks/check-writing-browser.js

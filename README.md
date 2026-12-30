@@ -1,3 +1,11 @@
+## New in 8.73.0
+
+- **Is it so?** is a new button beside ☀ Daily, in sight on every screen. Type something you heard or read, as you remember it. On the left the app
+  says whether it is word for word, the same in newer words, close but not the same, missing something, or not in the KJV. On the right is the verse
+  itself, with the verses around it, what you wrote about it, and where else scripture speaks of it. You can also name a verse, a chapter or a book, or
+  ask about a subject. It compares words; what a verse means is for you to read.
+- The clock row says less when a timer and an alarm are both on, so nothing runs off its end.
+
 ## New in 8.72.0
 
 - **Key words** is in two clear columns, all in sight without scrolling. On the left: **Look up** any word or phrase, the words you kept (gold), and

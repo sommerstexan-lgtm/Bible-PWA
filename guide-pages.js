@@ -112,6 +112,16 @@ export const PAGES = [
     ],
     tips: ['Has a chapter in your list an outline? **Order** reads it section by section (**Structure**: A, then A′, the center last) or straight through (**Text**). The words on the screen follow the order you choose.', 'Reading a verse you want each day? Tap **Tools** under it, then **☀ + Daily**.', 'Your place in your study does not move.', 'You can close the window and it goes on reading. Tap **☀ Daily** to see the words again.', 'Your list goes along in every backup.'], see: ['listen', 'verse-tools', 'backups'] },
 
+  { id: 'is-it-so', group: 'read', icon: '⚖', title: 'Is it so? Check something you heard', one: 'What you heard, beside what is written', k: 'is it so verify check quote heard sermon preacher someone said misquote does the bible say true acts 17:11 fact', act: 'is-it-so', name: 'Is it so?',
+    what: 'You heard a verse quoted, or read something, and want to see what scripture says. Type it as you remember it, and the app puts the verse beside it. In Berea they “searched the scriptures daily, whether those things were so” (Acts 17:11).', when: 'when something sounds off, or you want to be sure.', where: '**Is it so?** in the clock row at the top, on every screen.',
+    steps: [
+      { t: 'Tap **Is it so?**. Type what you heard **(1)**. It need not be exact. If you were told the verse, type that too, like John 8:32. Then tap **Look it up**.', act: 'is-it-so', go: 'Open Is it so?' },
+      { t: 'On the left you see how it compares: word for word, the same in newer words, close but not the same, something left out, or not in the KJV. On the right is the verse itself **(2)**, with what is left out or different marked.', img: 'is-it-so' },
+      { t: 'Read the verses before and after it. A verse can be quoted word for word and still be about something else.' },
+      { t: 'If you wrote about that chapter, tap **Your notes ↓**. **Elsewhere ↓** opens the cross-references. **Chapter ›** goes to the chapter, and a button brings you back.' }
+    ],
+    tips: ['You can type only a place: a verse, a chapter like Nehemiah 1, or a book. A chapter shows what you wrote about it first.', 'You can ask about a subject, like “kindness to strangers”. You get a few verses to read.', 'If two verses were joined together, each is shown by itself.', 'It compares words with the KJV. Another translation may word it another way, so “not in the KJV” does not mean that the person was careless.', 'Close it, and you are where you were.'], see: ['find-verses', 'search', 'crossrefs'] },
+
   { id: 'verse-tools', group: 'read', icon: '🛠', title: 'The buttons on a verse', one: 'Tools, + Collect, and what tapping a word or a number does', k: 'tools verse collect tap number buttons analyze then-now',
     what: 'Each verse has two buttons under it. **Tools** opens everything you can do with that verse. **+ Collect** picks the verse up, to put into a note.',
     steps: [

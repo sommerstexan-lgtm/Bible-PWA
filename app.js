@@ -45,6 +45,7 @@ import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
 import { openFindVerses } from './find-verses-view.js';
+import { openHeard } from './heard-view.js';
 import * as proof from './verse-proof.js';
 import * as corr from './corrections.js';
 import { hasWhy, whyHtml } from './corr-why.js';
@@ -65,7 +66,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.72.0';
+const APP_VERSION = '8.73.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1551,6 +1552,7 @@ const SHELL_ACTIONS = {
   'listen': () => narrListenHere(),
   'listen-to': () => openListenTo(),
   'daily': () => openDailyListening(),
+  'is-it-so': () => openIsItSo(),
   'listen-book': () => { if (currentBookId) narrListenBook(currentBookId); else showAppStatus('Open a chapter first.', 'fail'); },
   'steps': () => openStudyPlan(),
   'key-points': () => planStep('verses'),
@@ -1919,6 +1921,7 @@ const SB_GROUPS = [
   ] },
   { id: 'find', label: 'Find', tools: [
     { a: 'search', l: 'Search the Bible', t: 'Find words or a reference in the KJV', k: 'search find look up word phrase verse text kjv concordance where does it say' },
+    { a: 'is-it-so', l: 'Is it so?', t: 'Something you heard or read, beside what is written', k: 'is it so verify check quote quoted heard sermon preacher someone said does the bible say misquote true acts 17:11 what i heard' },
     { a: 'find-verses', l: 'Find verses', t: 'Scripture on a subject, a question, or for your own words', k: 'find verses subject topic question about commentary theme what does the bible say scripture on support' },
     { a: 'focused', l: 'Focused search', t: 'Search within chosen books or passages', k: 'search narrow limit scope range books passage filter' },
     { a: 'study-index', l: 'Search my study (Study Index)', t: 'One search through your notes, summaries and structures', k: 'study index my notes what did i write search notes find my work everything' },
@@ -2041,7 +2044,7 @@ function paintSidebarTop() {
 let sbNow = null; // { a, el }: the tool just opened and the window it opened
 const sbHops = []; // [{ a, at }]: look-up tools opened, to see moving around without writing
 let sbLastTyped = 0;
-const SB_LOOKUP = new Set(['search', 'find-verses', 'focused', 'study-index', 'cs-search', 'interlinear', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
+const SB_LOOKUP = new Set(['search', 'is-it-so', 'find-verses', 'focused', 'study-index', 'cs-search', 'interlinear', 'dict', 'word-list', 'subjects', 'research', 'context', 'crossrefs', 'commentary', 'repeats', 'places', 'measures', 'book-structure', 'chapter-points']);
 function sbNoteUse(name) {
   if (!SB_TOOLS.has(name) || SB_NO_RECENT.has(name)) return;
   sbRememberUse(name);
@@ -2642,7 +2645,7 @@ function installTimeBar() {
   const act = (k, cls) => '<button type="button" class="tb-act ' + (cls || '') + '" data-tb="' + k + '"><span class="tb-sym" aria-hidden="true"></span><span class="tb-txt"></span></button>';
   // v8.37.1: the sidebar icon beside the clock: set stacked windows aside / bring them back.
   bar.innerHTML = '<span class="tb-left"><span class="tb-now" id="tb-now"><span class="tb-hm"></span><span class="tb-ap"></span></span>' +
-    '<button type="button" class="tb-sb" id="tb-sb" hidden aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="5" width="6" height="14" rx="1" fill="currentColor" opacity="0.85"/></svg><span class="tb-sb-txt"></span></button><button type="button" class="tb-daily" data-tb="daily" title="Daily listening: the chapters and verses you hear each day" aria-label="Daily listening">☀<span class="tb-daily-t"> Daily</span></button></span>' +
+    '<button type="button" class="tb-sb" id="tb-sb" hidden aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="5" width="6" height="14" rx="1" fill="currentColor" opacity="0.85"/></svg><span class="tb-sb-txt"></span></button><button type="button" class="tb-daily" data-tb="daily" title="Daily listening: the chapters and verses you hear each day" aria-label="Daily listening">☀<span class="tb-daily-t"> Daily</span></button><button type="button" class="tb-daily tb-so" data-tb="is-it-so" title="Is it so? Something you heard or read, beside what is written">Is it so?</button></span>' +
     group('study', 'Study', act('study-go', 'tb-go') + act('study-stop', 'tb-stop')) +
     group('timer', 'Timer', act('timer-go', 'tb-go') + act('timer-stop', 'tb-stop')) +
     group('alarm', 'Alarm', '') +
@@ -2699,7 +2702,7 @@ function timeBarPaintFs() {
 }
 async function timeBarDo(what, btn) {
   if (what === 'close') return timeBarClose();
-  if (what === 'daily') { timeBarClose(); runShellAction('daily'); return; }
+  if (what === 'daily' || what === 'is-it-so') { timeBarClose(); runShellAction(what); return; }
   if (what === 'fullscreen') { timeBarClose(); await toggleFullscreen(); timeBarPaintFs(); return; }
   if (what === 'study-go') { timeBarClose(); await sbStudyToggle(); }
   else if (what === 'study-stop') { timeBarClose(); await sbStudyEnd(); }
@@ -2763,7 +2766,15 @@ function timeBarPlace() {
   const r = timeBar.el.querySelector('[data-g="' + timeBar.open + '"]').getBoundingClientRect();
   timeBar.pop.style.left = Math.max(6, Math.min(r.left, window.innerWidth - timeBar.pop.offsetWidth - 6)) + 'px';
 }
-function timeBarPaint() { timeBarPaint0(); ctlKindPaint(); }
+function timeBarPaint() { timeBarPaint0(); ctlKindPaint(); timeBarFit(); }
+// v8.73.0: with everything on it (Steps, the study clock, a timer and an alarm), the row says less so that nothing runs off its end.
+function timeBarFit() {
+  const bar = timeBar.el;
+  if (!bar) return;
+  bar.classList.remove('tb-tight', 'tb-tighter');
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('tb-tight');
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('tb-tighter');
+}
 function timeBarPaint0() {
   const bar = timeBar.el;
   if (!bar) return;
@@ -22716,8 +22727,9 @@ async function gnFixInStudy(bookId, chapter, pairs) {
 }
 // v8.50.0: 🔎 Find verses (find-verses-view.js) for the box you are writing in; v8.51.0: with no box, from the sidebar.
 let fvTopics = null;
-function findVersesFor(ta) {
-  return openFindVerses(ta, {
+const findVersesFor = (ta) => openFindVerses(ta, findVersesDeps());
+function findVersesDeps() {
+  return {
     showOverlay, closeOverlay, esc: attrEsc, status: showAppStatus, copyText, ref: phRef, runs: verseRuns, label: runLabel, textOf: verseTextAny, allVerses: rcAllVerses,
     readRefs: async (t) => (await refsToVerseKeys(t)).keys,
     open: (key) => {
@@ -22742,7 +22754,47 @@ function findVersesFor(ta) {
       const c = rcCtxFor(box), book = c.bookId && c.chapter ? books.find((b) => b.id === c.bookId) : null, vs = book && !bible.isOtherText(book) ? chapterVerses(book, c.chapter) : [];
       return vs.length ? { name: c.bookName + ' ' + c.chapter, keys: vs.map((v) => c.bookId + '.' + c.chapter + '.' + v.number), text: vs.map((v) => v.number + ' ' + v.text).join('\n') } : null;
     }
-  });
+  };
+}
+// v8.73.0: “Is it so?” (heard-view.js): something he heard, beside what is written. It only reads; closing it leaves every screen as it was.
+function openIsItSo(start) {
+  const f = findVersesDeps(), names = bible.CANONICAL_BOOKS.map((b) => b.name);
+  const away = () => { document.querySelectorAll('.hd-return').forEach((x) => x.remove()); backPill({ label: '← Back to Is it so?', cls: 'gdc-read-back hd-return', go: (b) => { b.remove(); openIsItSo(); } }); };
+  document.querySelectorAll('.hd-return').forEach((x) => x.remove());
+  return openHeard({
+    esc: attrEsc, showOverlay, closeOverlay, ref: phRef, runs: verseRuns, allVerses: rcAllVerses, tiedTo: f.tiedTo, topics: f.topics, bookNames: names, bookName: gnBookName,
+    label: (keys) => verseRuns(keys).map(runLabel).join('; '),
+    listen: (keys) => { const p = bible.parseKey(keys[0]); return books.some((b) => b.id === p.bookId) ? glBtnHtml(p.bookId, p.chapter, [p.verse + '-' + bible.parseKey(keys[keys.length - 1]).verse], phRef(keys[0])) : ''; },
+    isRefs: (t) => { const parts = t.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean); return parts.length > 0 && parts.every((x) => subj.parseRefs(x).length && !/\d\D*[a-z]{3}/i.test(x.replace(/^[1-3]\s*/, ''))); },
+    ranges: (t) => subj.parseRefs(t).map((r) => {
+      const keys = [...kjvBundledText.keys()].filter((k) => { const p = k.split('.'), c = Number(p[1]), v = Number(p[2]); return p[0] === r.book && (c > r.c1 || (c === r.c1 && v >= r.v1)) && (c < r.c2 || (c === r.c2 && v <= r.v2)); });
+      const kind = r.c2 === 999 ? 'book' : r.v2 === 999 ? 'chapter' : 'verse', name = gnBookName(r.book);
+      return { kind, book: r.book, c: r.c1, keys, label: kind === 'book' ? name : kind === 'chapter' ? name + ' ' + r.c1 : keys.length ? verseRuns(keys).map(runLabel).join('; ') : t };
+    }),
+    open: (key) => { away(); return f.open(key); },
+    study: async (key, stop) => { const p = bible.parseKey(key); away(); if (stop === 'note') { const n = await wrapExistingNote(books.find((b) => b.id === p.bookId), p.chapter); if (n) { openGeneralNoteEditor(n); return; } } await openChapterView(p.bookId, p.chapter, 'v' + p.verse); },
+    wrote: (key) => { const p = bible.parseKey(key); return isoWrote(p.bookId, p.chapter, p.verse); },
+    wroteChapter: (bookId, c) => isoWrote(bookId, c, 0),
+    wroteBook: async (bookId) => (await cpAll()).filter((x) => x.bookId === bookId && (x.point || x.teaching)).map((x) => ({ chapter: x.chapter, text: x.point || tf.splitTeaching(x.teaching).learn || x.teaching }))
+  }, start);
+}
+/** What he wrote about a verse (its note, its section, the pair, the lesson), or about a whole chapter (verse 0): [{ name, text, stop }]. */
+async function isoWrote(bookId, chapter, verse) {
+  const book = books.find((b) => b.id === bookId);
+  if (!book || !chapter) return [];
+  const out = [], add = (name, text, stop) => { if (String(text || '').trim()) out.push({ name, text: String(text).trim(), stop: stop || '' }); };
+  try {
+    const { s, sections } = await planNumbers(bookId, chapter, true), notes = await loadVersePoints(bookId, chapter), key = bookId + '.' + chapter;
+    if (verse) add('Your note on ' + phRef(key + '.' + verse), notes.get(Number(verse)));
+    if (s && sections) {
+      if (!verse) add('Teaching point', tpData(s).text || tpData(s).point);
+      const mine = s.elements.filter((el) => !verse || sectionVersesExact(book, chapter, el.range, s).some((v) => Number(v.number) === Number(verse)));
+      mine.forEach((el) => add('Section ' + el.label + ', ' + fullRangeLabel(bookId, chapter, el.range), ss.mainOf(el)));
+      if (verse) { (s.groups || []).filter((g) => (g.labels || []).length > 1 && mine.some((el) => g.labels.includes(el.label))).forEach((g) => add(g.labels.join(' beside '), (g.answers || [])[3])); add('Teaching point', tpData(s).text || tpData(s).point); }
+    }
+    if (!out.length) { const n = await wrapExistingNote(book, chapter), t = n && String(n.text || '').trim(); if (t) add('Your General note, ' + n.title, t.length > 600 ? t.slice(0, 600).replace(/\s\S*$/, '') + ' …' : t, 'note'); }
+  } catch (err) { console.error('What you wrote:', err); }
+  return out;
 }
 document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.find-verses-btn, .ask-claude-btn')) e.preventDefault(); }, true);
 document.addEventListener('click', (e) => {
@@ -34846,7 +34898,7 @@ let glLastBox = null;
 document.addEventListener('focusin', (e) => {
   const t = e.target;
   // v8.21.1: every box you can write in, on the main page too.
-  if (t && t.tagName === 'TEXTAREA' && !t.readOnly && !t.disabled && !t.closest('.gl-heb-pop, .ph-pop')) glLastBox = { ta: t, at: t.selectionStart };
+  if (t && t.tagName === 'TEXTAREA' && !t.readOnly && !t.disabled && !t.matches('.hd-in, .fv-in') && !t.closest('.gl-heb-pop, .ph-pop')) glLastBox = { ta: t, at: t.selectionStart };
 });
 document.addEventListener('selectionchange', () => {
   const t = document.activeElement;
@@ -35342,6 +35394,7 @@ function phBox() {
 // writing in if it is with these verses; else the note right under them (Word study: the note for
 // that section), the cursor at its end; else the box you were last in on this screen.
 function phBoxFor(el) {
+  if (el && el.closest('.hd-overlay')) { glLastBox = null; return null; } // Is it so? is to read: a word tapped there goes into no box
   const last = phBox();
   const open = (t) => t && !t.readOnly && !t.disabled && t.offsetParent;
   const after = (root) => {
