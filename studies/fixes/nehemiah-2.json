@@ -1,0 +1,36 @@
+{
+ "key": "neh.2",
+ "label": "Nehemiah 2",
+ "fixes": [
+  {
+   "find": "were afraid when they heard that a man came",
+   "text": "were grieved \"exceedingly\" (Nehemiah 2:10) when they heard that a man came",
+   "why": "The verse does not say they were afraid. It says “it grieved them exceedingly” (Nehemiah 2:10)."
+  },
+  {
+   "find": "At first men are afraid when they learn",
+   "text": "At first men are grieved when they learn",
+   "why": "The same in the pair: “it grieved them exceedingly” (Nehemiah 2:10)."
+  },
+  {
+   "find": "But that fear turns to laughter and scorn",
+   "text": "But that grief turns to laughter and scorn",
+   "why": "It goes with the words before it: grieved (Nehemiah 2:10), then “they laughed us to scorn” (Nehemiah 2:19)."
+  },
+  {
+   "find": "he trembled. But when they he heard",
+   "text": "he was grieved. But when he heard",
+   "why": "The verse does not say that Tobiah trembled. It says “it grieved them exceedingly” (Nehemiah 2:10). “They” was one word too many."
+  },
+  {
+   "find": "God will help us \"and by the good hand of God\" succeed in the building of new ones.",
+   "text": "God will help us succeed in the building of new ones \"according to the good hand of my God upon me\" (Nehemiah 2:8).",
+   "why": "The words in quotation marks were not the KJV’s. Nehemiah 2:8 says “according to the good hand of my God upon me”."
+  },
+  {
+   "find": "he goes out one night alone to inspect",
+   "text": "he goes out one night with \"some few men\" (Nehemiah 2:12) to inspect",
+   "why": "He was not alone: “I and some few men with me” (Nehemiah 2:12). Your section X says so too."
+  }
+ ]
+}
