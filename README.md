@@ -1,6 +1,6 @@
 ## New in 8.82.0
 
-- **A verse's note: "Also in this chapter".** One line under your note names words of this verse that come up again, with their verses: in Nehemiah 5:1, "cry" 5:6 and "brethren" 5:5, 7, 8, 10, 14. Tap one to read those verses there, the word marked; tap again and they close. Your note and your cursor stay where they are.
+- **A verse's note: "Also in this chapter".** One line under your note names words of this verse that come up again, with their verses: in Nehemiah 5:1, "cry" 5:6 and "brethren" 5:5, 7, 8, 10, 14. Tap one to read those verses there, the word marked there and in your own verse; tap again and they close. Your note and your cursor stay where they are.
 - It only shows where the words are. Everyday words are left out, and when nothing comes up again there is no line.
 
 ## New in 8.81.0

@@ -269,7 +269,7 @@ verse-meaning.js: the word beside "In X" (`.vm-chip`) opens a card for that sect
 verse-note-view.js: the owner writes one key point per verse here (or none) and asked for a screen that keeps him focused. The verse, the question, the
 box, and the verse before and after stay in sight on his Chromebook with the narrator bar open; anything new goes under "More for this note". Its Next
 saves first and stays if it cannot. v8.82.0: "Also in this chapter" (verse-repeats.js) is one line under the note, by his choice never a column: here he says what one verse says, comparing is Sections. It never
-explains, links or writes, and everything above stays in sight with it. Not in All verses, where the whole chapter is on the page. `POINT_Q` is the one wording of the question, also in Chapter study's verse notes. Guarded by checks/verse-note-browser.js.
+explains, links or writes, and everything above stays in sight with it. The word tapped is marked in his own verse too (`::highlight`, so his colors and the verse are not touched), and that verse stays in sight. Not in All verses, where the whole chapter is on the page. `POINT_Q` is the one wording of the question, also in Chapter study's verse notes. Guarded by checks/verse-note-browser.js.
 
 ## 📋 Step by step
 study-plan.js has the steps, the scriptures for studying this way (`WHY`, word for word) and what each number means (`stand`); app.js counts (`planNumbers`) and opens
