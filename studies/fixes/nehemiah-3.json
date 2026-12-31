@@ -1,0 +1,36 @@
+{
+ "key": "neh.3",
+ "label": "Nehemiah 3",
+ "fixes": [
+  {
+   "find": "sanctified it, set up the doors as far as the tower of Meah and further to the tower of Hananeel.",
+   "text": "sanctified it, and set up the doors. They sanctified it \"even unto the tower of Meah\" and \"unto the tower of Hananeel\" (Nehemiah 3:1).",
+   "why": "It is the sanctifying that reaches the towers, not the doors: “even unto the tower of Meah they sanctified it, unto the tower of Hananeel” (Nehemiah 3:1)."
+  },
+  {
+   "find": "The high priest Eliashib and the other priests with him only sanctified the sheep gate and nothing else.",
+   "text": "In A Eliashib and the priests built the sheep gate, the only gate the chapter says was sanctified (Nehemiah 3:1). In A′ the goldsmiths and the merchants repaired \"unto the sheep gate\" (Nehemiah 3:32).",
+   "why": "They did more than sanctify it: they “builded the sheep gate” and set up its doors (Nehemiah 3:1), and other priests repaired too (Nehemiah 3:22, 28). A′ (Nehemiah 3:32) was not in the sentence."
+  },
+  {
+   "find": "These two neighboring gates, which Nehemiah had viewed by night, were each",
+   "text": "The valley gate and the dung gate, two neighboring gates which Nehemiah had viewed by night (Nehemiah 2:13), were each",
+   "why": "X has three gates (Nehemiah 3:13–15), so a reader could not tell which two were meant."
+  },
+  {
+   "find": "In contrast to this the gate of the fountain is built but covered.",
+   "text": "The gate of the fountain has its doors, locks and bars too, but it alone is said to be covered: \"he built it, and covered it\" (Nehemiah 3:15).",
+   "why": "It does not differ in everything: verse 15 gives it doors, locks and bars like the others. Only “covered it” is said of no other gate."
+  },
+  {
+   "find": "as phrases as variations are repeated",
+   "text": "as phrases and variations are repeated",
+   "why": "A typing slip."
+  },
+  {
+   "find": "unto the wall\" (2 Samuel 18:24).",
+   "text": "unto the wall\" (2 Samuel 18:24)).",
+   "why": "The parenthesis opened before the quotation was not closed."
+  }
+ ]
+}
