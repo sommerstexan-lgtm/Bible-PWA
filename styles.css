@@ -8044,6 +8044,22 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
 .vn-nav.has-all { grid-template-columns: 1fr 1fr 1fr 1fr; } .panel .vn-nav .vn-all { border: 1px solid #f4c430; }
 @media (max-width: 760px) { .av-row { grid-template-columns: 1fr; } .vn-nav.has-all { grid-template-columns: 1fr 1fr; } .av-tip { display: none; } }
 
+/* on one line: growing back from its small ✓, its words wrapped, it was measured too tall for the room under the box and jumped over what stands above */
+.wc-float, .fv-float, .ask-float { white-space: nowrap; }
+/* Teaching point (v8.81.0): the window has the whole height, each side scrolls by itself, and both boxes are in sight */
+.tf-tabs { display: flex; gap: 0.3rem; flex: 1 1 auto; } .panel .ss-lh .tf-tab { border: 1px solid var(--col-line); background: transparent; color: var(--text); font-size: 0.98rem; } .panel .ss-lh .tf-tab[aria-selected="true"] { background: #f4c430; color: #111; font-weight: 700; }
+.panel .cq h4 { margin: 0.4rem 0 0.2rem; padding: 0; border: 0; font-size: 1rem; font-weight: 700; color: #f4c430; } .panel .cq h5 { margin: 0.6rem 0 0.1rem; padding: 0; border: 0; font-size: 0.95rem; font-weight: 700; color: #9ad7f5; } .cq-hint { margin: 0 0 0.3rem; font-size: 0.92rem; color: var(--text-dim); }
+.cq-v { padding: 0.15rem 0 0.4rem; } .cq .vn-verse { margin: 0; font-size: 1rem; line-height: 1.45; } .cq-top .cq-v { background: rgba(127,127,127,0.16); border-radius: 8px; padding: 0.2rem 0.3rem 0.4rem; margin-bottom: 0.35rem; }
+.cq-b { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding-left: 0.3rem; } .panel .cq button { width: auto; height: auto; min-height: 36px; margin: 0; padding: 0.1rem 0.8rem; font-size: 0.9rem; } .cq-in { font-size: 0.88rem; color: #8fe0a8; }
+.tf-also { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 0.3rem; } .panel .tf-also button { width: auto; min-height: 40px; margin: 0; padding: 0.1rem 0.8rem; font-size: 0.9rem; font-weight: 400; } .tf-panel .tf-status { font-size: 1rem; }
+@media (max-width: 760px) { .tf-also { order: -1; flex: 1 1 100%; } }
+.panel .cq .cq-more-bible { display: block; margin: 0.6rem 0; min-height: 44px; }
+@media (min-width: 761px) {
+  .panel.ss-panel.tf-panel, body.narr-on .panel.ss-panel.tf-panel { display: flex; flex-direction: column; max-width: 1500px; height: calc(var(--app-h) - var(--narr-h, 0px) - 0.8rem); overflow: hidden; padding-left: 0.8rem; padding-right: 0.8rem; } .ss-panel.tf-panel > * { flex: 0 0 auto; }
+  .ss-panel.tf-panel > .ss-body { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); } .tf-panel .ss-left { display: flex; flex-direction: column; min-height: 0; } .tf-panel .ss-left > .tf-list { flex: 1 1 0; min-height: 0; max-height: none; }
+  .tf-panel .ss-right > .tf-gap:last-child { min-height: 42px; }   .tf-panel .ss-right { min-height: 0; overflow-y: auto; } .panel.tf-panel textarea.tf-text, body.narr-on .panel.tf-panel textarea.tf-text { min-height: 0; resize: none; display: block; }
+}
+
 /* Beside a section's box: what the KJV repeats (found-repeats-view.js), a column of its own with its own shade; its list alone scrolls */
 .ss-body > .fr { min-width: 0; background: var(--col-3); border: 1px solid var(--col-line); border-radius: 10px; padding: 0.4rem 0.6rem; outline: none; }
 .panel .fr h4 { line-height: 1.25; margin: 0 0 0.1rem; padding: 0; border: 0; font-size: 1rem; font-weight: 700; color: #f4c430; }

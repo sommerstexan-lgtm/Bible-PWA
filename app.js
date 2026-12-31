@@ -39,6 +39,7 @@ import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import { allVersesHtml } from './all-verses-view.js';
 import { namesOf, fold as foldWord } from './found-repeats.js';
 import { mountFound } from './found-repeats-view.js';
+import { mountVerses } from './chapter-verses.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
 import * as tf from './teaching-view.js';
@@ -47,7 +48,7 @@ import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
 import { replaceSafe } from './replace-safe.js';
 import { quoteSlips, unsupported, bibleFinder } from './quote-check.js';
 import * as checkMark from './check-mark.js';
-import { openFindVerses } from './find-verses-view.js';
+import { openFindVerses, putAt as fvPutAt } from './find-verses-view.js';
 import { openHeard } from './heard-view.js';
 import { placeOf, setPlace, verseToOpen } from './step-place.js';
 import * as proof from './verse-proof.js';
@@ -70,7 +71,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.80.0';
+const APP_VERSION = '8.81.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15620,6 +15621,7 @@ async function openKeyWords(bookId, chapter, wordId, opts = {}) {
   await paint(!!cur);
   return ov;
 }
+let tfTab = 'found'; // the side he chose last, while the app is open
 /** The Teaching point step (teaching-view.js): what he found, and two boxes kept as the one teaching point. opts: { back, backLabel, edit } */
 async function openTeachingBoxes(cs, opts = {}) {
   const book = chapterStudyBook();
@@ -15634,7 +15636,7 @@ async function openTeachingBoxes(cs, opts = {}) {
   const ov = showOverlay('');
   ov.classList.add('ss-overlay', 'tf-overlay');
   ov._key = ov.dataset.glKey = key;
-  let t = 0, all = false;
+  let t = 0, all = false, cv = null, last = 'says'; // last: the box he was in
   const S = () => studyEnsureDraft(cs), box = (f) => $('.tf-' + f, ov);
   const saveNow = () => { clearTimeout(t); t = 0; return flushStructureAnalysis(cs).then(() => { const e = $('.ss-say', ov); if (e && chapterStudy && !chapterStudy.structDirty) e.textContent = 'Saved ✓'; }).catch(() => {}); };
   const keep = () => {
@@ -15654,12 +15656,33 @@ async function openTeachingBoxes(cs, opts = {}) {
   const found = () => {
     const s = S(), at = (l) => s.elements.indexOf(findElByLabel(s, l)), stops = ss.stopsOf(s, at);
     const scripture = (e) => ({ ref: e.label + ', ' + fullRangeLabel(bookId, chapter, e.range), rows: sectionRows(book, chapter, e.range, s) });
-    return { all, pairs: stops.filter((x) => x.kind === 'group').map((x) => ({ id: x.id, name: x.name.replace(' / ', ' to ') + '.', text: ss.pairOf(s.groups[x.gi]), scripture: x.eis.map((i) => scripture(s.elements[i])) })),
+    return { all, tab: tfTab, pairs: stops.filter((x) => x.kind === 'group').map((x) => ({ id: x.id, name: x.name.replace(' / ', ' to ') + '.', text: ss.pairOf(s.groups[x.gi]), scripture: x.eis.map((i) => scripture(s.elements[i])) })),
       sections: s.elements.map((e, i) => ({ id: 'e' + i, name: e.label + (structIsCenter(s, e) ? ', the center.' : '.'), text: ss.mainOf(e), center: structIsCenter(s, e), scripture: [scripture(e)] })) };
   };
   const toSections = (id) => { keep(); ov._ssClose(true); openSections(bookId, chapter, id); };
+  // Every verse of the chapter once, a split one by halves, each under its section.
+  const chapterRows = () => {
+    const s = S(), seen = new Set(), n = (r) => parseInt(r.n, 10);
+    const rows = s.elements.flatMap((e) => sectionVersesExact(book, chapter, e.range, s).map((v) => { seen.add(Number(v.number)); return { n: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), text: v.text.trim(), at: e.label + ', ' + fullRangeLabel(bookId, chapter, e.range) }; }));
+    chapterVerses(book, chapter).forEach((v) => { if (!seen.has(Number(v.number))) rows.push({ n: String(v.number), text: String(v.text).trim(), at: 'In no section' }); });
+    return rows.sort((a, b) => n(a) - n(b) || (a.n < b.n ? -1 : 1)).map((r) => Object.assign(r, { v: n(r), key: key + '.' + n(r), ref: phRef(key + '.' + n(r)) }));
+  };
+  const drawLeft = () => { $('.ss-left', ov).innerHTML = tf.foundHtml(found(), escapeHtml); wireFound(); };
   const wireFound = () => {
-    const sw = $('.tf-swap', ov); if (sw) sw.onclick = () => { all = !all; $('.ss-left', ov).innerHTML = tf.foundHtml(found(), escapeHtml); wireFound(); };
+    $$('.tf-tab', ov).forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { if (tfTab === b.dataset.tab) return; tfTab = b.dataset.tab; drawLeft(); }; });
+    const cq = $('.cq', ov);
+    cv = cq ? mountVerses(cq, { rows: chapterRows(), chapter, esc: attrEsc, putAt: fvPutAt, box: () => box(last), find: (ta) => findVersesFor(ta),
+      put: (ta, value, at) => {
+        // Only what is new is typed in, so Ctrl+Z takes it back.
+        const old = ta.value; let a = 0, z = 0;
+        while (a < old.length && old[a] === value[a]) a++;
+        while (z < old.length - a && old[old.length - 1 - z] === value[value.length - 1 - z]) z++;
+        ta.focus({ preventScroll: true }); ta.setSelectionRange(a, old.length - z);
+        let ok = false; try { ok = document.execCommand('insertText', false, value.slice(a, value.length - z)); } catch (_) {}
+        if (!ok || ta.value !== value) { ta.value = value; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+        ta.setSelectionRange(at, at); if (at === value.length) ta.scrollTop = ta.scrollHeight;
+      } }) : null;
+    const sw = $('.tf-swap', ov); if (sw) sw.onclick = () => { all = !all; drawLeft(); };
     const g = $('.tf-go', ov); if (g) g.onclick = () => toSections();
     $$('.tf-change', ov).forEach((b) => { b.onclick = () => toSections(b.dataset.id); });
     $$('.tf-use', ov).forEach((b) => {
@@ -15677,10 +15700,27 @@ async function openTeachingBoxes(cs, opts = {}) {
   ov.innerHTML = tf.teachingHtml({ title: 'Teaching point, ' + name, row: plan.rowHtml(plan.stand(nums), 'teaching', escapeHtml), found: tf.foundHtml(found(), escapeHtml), says: b0.says, learn: b0.learn,
     say: tf.sayTeaching(b0), prev: opts.back ? '‹ ' + String(opts.backLabel || 'Back').replace(/^←\s*/, '') : '‹ Check', point: !!tp.point.trim() }, escapeHtml);
   ov.classList.toggle('tf-half', tf.halfTeaching(tp.text));
+  // Each box shows all of its words, as far as both boxes stay in sight (v8.81.0): the first one, grown, had pushed the lesson's box under the edge. On a phone, about nine lines.
+  const right = $('.ss-right', ov), tas = $$('.tf-text', ov);
+  const fit = () => {
+    if (!ov.isConnected) return;
+    const y = tas.map((ta) => ta.scrollTop), need = tas.map((ta) => { ta.style.height = '0px'; const h = Math.max(ta.scrollHeight + 4, 60); return h; });
+    let h = need.map((n) => Math.max(76, Math.min(n, 300)));
+    if (innerWidth > 760) {
+      const cs = getComputedStyle(right), used = [...right.children].filter((e) => !tas.includes(e) && !e.hidden).reduce((n, e) => { const m = getComputedStyle(e); return n + e.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom); }, 0) + tas.reduce((n, ta) => n + parseFloat(getComputedStyle(ta).marginTop), 0) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2;
+      const room = Math.max(120, right.clientHeight - used), me = last === 'says' ? 0 : 1;
+      // room for all: shared evenly, or as each needs it; not for all: the box he is in has the most, the other two lines or so
+      const other = Math.max(56, Math.min(need[1 - me], room * 0.36));
+      const a = need[0] + need[1] <= room ? Math.max(need[0], Math.min(room * 0.5, room - need[1])) : me ? other : room - other;
+      h = [a, room - a].map(Math.floor);
+    }
+    tas.forEach((ta, i) => { ta.style.height = h[i] + 'px'; ta.scrollTop = y[i]; });
+    right.dispatchEvent(new Event('scroll')); // the buttons and spellings under a box go with it, also when it only moved
+  };
   wireFound();
-  // Each box shows all of its words, up to about nine lines.
-  const grow = (ta) => { ta.style.height = ''; if (ta.scrollHeight > ta.clientHeight + 2) ta.style.height = Math.min(ta.scrollHeight + 4, 300) + 'px'; };
-  $$('.tf-text', ov).forEach((ta) => { grow(ta); ta.addEventListener('input', () => { keep(); grow(ta); }); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
+  const again0 = () => requestAnimationFrame(fit), sizes = new ResizeObserver(again0), watch = () => { [...right.children].forEach((e) => { if (!tas.includes(e)) sizes.observe(e); }); again0(); };
+  sizes.observe(right); new MutationObserver(watch).observe(right, { childList: true }); watch(); fit();
+  tas.forEach((ta) => { ta.addEventListener('focus', () => { last = ta.dataset.f; fit(); if (cv) cv.look(); }); ta.addEventListener('input', () => { keep(); fit(); if (cv) cv.look(); }); ta.addEventListener('blur', () => { keep(); if (t) saveNow(); }); attachChapterStudyKeyboardFix(ta); });
   $('.close', ov).onclick = () => { ov._ssClose(); stepAside('Teaching point', () => planGo('teaching', bookId, chapter)); };
   const leave = async (fn) => { keep(); await saveNow(); ov._ssClose(true); fn(); };
   $('.ss-prev', ov).onclick = () => leave(opts.back || (() => planGo('check', bookId, chapter)));

@@ -303,6 +303,7 @@ export const PAGES = [
     what: 'This is what the whole study leads to. Many lessons can be drawn from a chapter, but look for the one its writer was making.', where: '**Teaching point** in the steps at the top of the sidebar.',
     steps: [
       { t: 'First say what scripture says **(1)**, with the verses. What you found in Sections stands on the left: **＋ Use it** puts one in the box.', img: 'teaching-point' },
+      { t: 'Tap **Verses** on the left for the verses of the chapter. First are those with your words, or words like them; then all of them. **Quote it** puts one in your box with its reference, where your cursor is. **Reference only** puts in just the reference. Select a few words first to quote only those. Whether a verse supports your point is yours to say.', img: 'teaching-verses' },
       { t: 'Then say what we learn from it **(2)**: the lesson, in your own words. Say only what those verses support.' },
       { t: 'If you like, tap **Everything you wrote, with the verses**. **📌 The chapter’s point, in 2 sentences** is there too: what the writer is showing, and where the chapter shows it.' },
       { t: '**Chapter points**, in the sidebar, gathers them from every chapter you have done. Read them in a row and you hear the story of the book.', img: 'chapter-points' }

@@ -16,12 +16,15 @@ export const joinTeaching = ({ says, learn }) => (has(says) ? (has(learn) ? lear
 export const halfTeaching = (text) => { const b = splitTeaching(text); return has(b.says) && !has(b.learn); };
 export const sayTeaching = (b) => (has(b.learn) ? (has(b.says) ? 'Both are written.' : /\d+:\d+/.test(b.learn) ? 'The teaching point is written.' : 'The lesson is written. The verses that show it go in the first box.') : has(b.says) ? 'You have what scripture says. Now write what we learn from it.' : 'Start with what scripture says. The lesson comes from it.');
 
-/** What he found: { pairs: [{ id, name, text }], sections: [{ id, name, text }], all: show every section }. id: the stop in Sections. */
+/** The left column, two tabs: Verses (chapter-verses.js fills .cq), and what he found: { tab, pairs: [{ id, name, text }], sections: [{ id, name, text }], all: show every section }. id: the stop in Sections. */
 export function foundHtml(f, esc) {
   const item = (x) => '<div class="tf-item' + (x.center ? ' tf-center' : '') + '"><p><b>' + esc(x.name) + '</b> ' + esc(x.text) + '</p><button type="button" class="tf-use" data-id="' + x.id + '">＋ Use it</button><button type="button" class="tf-change" data-id="' + x.id + '">Change it</button><div class="tf-verses">' + (x.scripture || []).map((p) => '<h4>What ' + esc(p.ref) + ' says</h4>' + versesHtml(p.rows, esc)).join('') + '</div></div>';
   const list = f.all ? f.sections : f.pairs.concat(f.sections.filter((x) => x.center));
   const shown = list.filter((x) => has(x.text)), n = f.sections.filter((x) => has(x.text)).length;
-  return '<div class="ss-lh"><h3>What you found</h3>' + (n ? '<button type="button" class="tf-swap">' + (f.all ? 'Show the pairs' : 'Show every section') + '</button>' : '') + '</div><div class="tf-list">' +
+  const tab = (id, name) => '<button type="button" role="tab" class="tf-tab" data-tab="' + id + '" aria-selected="' + ((f.tab || 'found') === id) + '">' + name + '</button>';
+  const head = '<div class="ss-lh"><div class="tf-tabs" role="tablist">' + tab('found', 'What you found') + tab('verses', 'Verses') + '</div>';
+  if (f.tab === 'verses') return head + '</div><div class="tf-list cq"></div>';
+  return head + (n ? '<button type="button" class="tf-swap">' + (f.all ? 'Show the pairs' : 'Show every section') + '</button>' : '') + '</div><div class="tf-list">' +
     (shown.length ? shown.map(item).join('') : n ? '<p class="tf-none">No pair is written yet.</p>' : '<p class="tf-none">Nothing is written in Sections yet.</p><button type="button" class="tf-go">Go to Sections ›</button>') + '</div>';
 }
 /** o: { title, row, found, says, learn, say, prev, point } */
@@ -29,5 +32,4 @@ export const teachingHtml = (o, esc) => '<div class="panel ss-panel tf-panel" ro
   '<div class="ss-body"><div class="ss-left">' + o.found + '</div><div class="ss-right">' +
   '<div class="ss-q">' + guideHtml(guide.says(), 'tf-says', esc) + '</div><textarea class="tf-text tf-says" id="tf-says" data-f="says" spellcheck="true" placeholder="Write here">' + esc(o.says) + '</textarea><div class="tf-gap"></div>' +
   '<div class="ss-q">' + guideHtml(guide.learn(), 'tf-learn', esc) + '</div><textarea class="tf-text tf-learn" id="tf-learn" data-f="learn" spellcheck="true" placeholder="Write here">' + esc(o.learn) + '</textarea><div class="tf-gap"><span class="ss-say" role="status">Saves by itself</span></div></div></div>' +
-  '<p class="ss-also">' + (o.point ? '<button type="button" class="tf-point">The chapter’s point in 2 sentences ›</button>' : '') + '<button type="button" class="tf-full">Everything you wrote, with the verses ›</button></p>' +
-  '<div class="ss-nav"><button type="button" class="ss-prev">' + esc(o.prev) + '</button><p class="tf-status" role="status">' + esc(o.say) + '</p><button type="button" class="ss-next">Wrap up ›</button></div></div>';
+  '<div class="ss-nav"><button type="button" class="ss-prev">' + esc(o.prev) + '</button><div class="tf-also">' + (o.point ? '<button type="button" class="tf-point">The chapter’s point in 2 sentences ›</button>' : '') + '<button type="button" class="tf-full">Everything you wrote, with the verses ›</button></div><p class="tf-status" role="status">' + esc(o.say) + '</p><button type="button" class="ss-next">Wrap up ›</button></div></div>';

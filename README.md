@@ -1,3 +1,10 @@
+## New in 8.81.0
+
+- **Teaching point: put the chapter's verses in what you write.** On the left, beside What you found, is **Verses**: every verse of the chapter by section. **Quote it** puts the verse in with its reference, **Reference only** just the reference, where your cursor is, in the box you are in. Select words in a verse to quote only those. Ctrl+Z takes it back.
+- First come the **verses with your words, or words like them**, marked, as you write. It compares words: whether a verse supports your point is yours to say. A verse you have already says "In your box".
+- Only this chapter. **Look in the rest of the Bible** opens Find verses.
+- **Both boxes stay in sight**, however long the first is: the one you are in has the most room.
+
 ## New in 8.80.0
 
 - **A pair (B/B′) has the three columns too** (Sections): what you wrote for both sides on the left, with the verses of each below; your writing in the middle; and on the right the names, phrases and words the two share. Before, your commentary had a strip of three lines over the box, and the matches were not on this screen.

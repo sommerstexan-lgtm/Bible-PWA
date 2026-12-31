@@ -31,7 +31,7 @@ const ALIKE = [
   'hebrews hebrew jews israel israelites', 'gentiles gentile nations heathen', 'angry anger wrath fury', 'fear afraid feared', 'rich riches wealth', 'poor needy',
   'build built rebuild rebuilt building builded', 'temple sanctuary house', 'rejoice joy rejoiced glad gladness', 'obey obeyed obedience hearken hearkened', 'command commanded commandment commandments',
   'holy holiness sanctified sanctify', 'humble humbled humility lowly', 'silent silence dumb opened mouth', 'innocent guiltless blameless guile', 'buried burial grave tomb sepulchre',
-  'servant servants', 'lamb sheep flock', 'shepherd pastor', 'king kings', 'priest priests', 'peace', 'punish punished punishment chastisement', 'grief griefs sorrow sorrows'
+  'servant servants', 'lamb sheep flock', 'shepherd pastor', 'king kings', 'priest priests', 'peace', 'enemy enemies adversary adversaries foe foes', 'punish punished punishment chastisement', 'grief griefs sorrow sorrows'
 ];
 // Thoughts the KJV has in other words altogether: when yours are there, verses with these are looked for (v8.51.0).
 const WORDINGS = [
@@ -47,9 +47,9 @@ const root = (w) => {
   else if (x.length === 4) x = x.replace(/s$/, '');
   return x.length > 3 ? x.replace(/e$/, '').replace(/([^aeiouls])\1$/, '$1') : x;
 };
-const small = (w) => SMALL.has(w.toLowerCase()) || /^(?:do|does|did|ca|wo|is|are|was|were|has|have|had|could|would|should)n['’]?t$/i.test(w);
-const words = (t) => [...String(t || '').matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)*/g)].map((m) => ({ raw: m[0], a: m.index, b: m.index + m[0].length, r: root(m[0]) }));
-const alikeOf = new Map();
+export const small = (w) => SMALL.has(w.toLowerCase()) || /^(?:do|does|did|ca|wo|is|are|was|were|has|have|had|could|would|should)n['’]?t$/i.test(w);
+export const words = (t) => [...String(t || '').matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)*/g)].map((m) => ({ raw: m[0], a: m.index, b: m.index + m[0].length, r: root(m[0]) }));
+export const alikeOf = new Map();
 ALIKE.forEach((line) => { const g = [...new Set(line.split(' ').map(root))]; g.forEach((r) => { const s = alikeOf.get(r) || new Set(); g.forEach((x) => { if (x !== r) s.add(x); }); alikeOf.set(r, s); }); });
 const MARK = /\s*[([][^)\]]*\d+:\d+[^)\]]*[)\]]/g; // "(Isaiah 53:5)" in your writing is not one of its words
 

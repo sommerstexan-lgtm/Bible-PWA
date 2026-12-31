@@ -289,6 +289,8 @@ Guarded by checks/sections-browser.js.
 Two boxes, one text: `s.teaching.text` is the only copy, the lesson first, then "What scripture says: …" (`splitTeaching`, `joinTeaching`). A text without that mark is from before: all of it
 is the lesson, never cut or moved, and opening the screen must not change a letter. `halfTeaching` (no lesson yet) is never "written" in any count: he once took the support for the
 teaching point. `openTeachingPoint` leads here; the long view opens only with `{ full: true }` or for the 2-sentence point. Guarded by checks/teaching-browser.js.
+v8.81.0: he wanted verses for his points and the left column only let him read them. Its Verses tab (chapter-verses.js) puts them in at the cursor of the box he was in last, so Ctrl+Z takes them back. This chapter only (his choice), the rest is Find verses.
+It compares words: never say a verse supports or proves a point. `fit` keeps both boxes in sight on his screen; anything new in the right column must leave them so. Guarded also by checks/chapter-verses.mjs.
 
 ## Key words (key-words-view.js)
 `suggest` offers what returns in the chapter and in what he wrote, five at most (`MOST`), phrases first, no names. Old Word study opened Nehemiah 1 with 15 words to decide on: never
