@@ -40,6 +40,7 @@ import { allVersesHtml } from './all-verses-view.js';
 import { namesOf, fold as foldWord } from './found-repeats.js';
 import { mountFound } from './found-repeats-view.js';
 import { mountVerses } from './chapter-verses.js';
+import { mountRepeats } from './verse-repeats.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
 import * as tf from './teaching-view.js';
@@ -71,7 +72,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.81.0';
+const APP_VERSION = '8.82.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15415,12 +15416,16 @@ function sectionRows(book, chapter, range, s) {
 }
 /** Under a section's box (v8.77.0, found-repeats-view.js): the names and phrases it shares with its partner, repeats, or shares with the chapter. */
 let foldCounts = null; // how often a word stands in the KJV, its plural and possessive with it: { n, of }
-function sectionFound(root, book, chapter, s, el, pair) { // pair: ['B', 'B′'], beside a pair's box
-  const voc = kjvVocabulary(), key = book.id + '.' + chapter, all = chapterVerses(book, chapter), seen = new Set();
+function foundWith(verses) { // what found-repeats.js asks: which words are names, how usual a word is
+  const voc = kjvVocabulary();
   if (!foldCounts || foldCounts.n !== voc.n) { const of = new Map(); voc.freq.forEach((c, w) => { const k = foldWord(w); of.set(k, (of.get(k) || 0) + c); }); foldCounts = { n: voc.n, of }; }
+  return { isName: namesOf(verses, voc.lower), rare: (k) => foldCounts.of.get(k) || 0 };
+}
+function sectionFound(root, book, chapter, s, el, pair) { // pair: ['B', 'B′'], beside a pair's box
+  const key = book.id + '.' + chapter, all = chapterVerses(book, chapter), seen = new Set(), { isName, rare } = foundWith(all);
   const verses = s.elements.flatMap((e) => sectionVersesExact(book, chapter, e.range, s).map((v) => { seen.add(Number(v.number)); return { number: Number(v.number), text: v.text, fullText: v.fullText, keep: v.keep, stop: v.number + (v.keep ? (v.keep[0] ? 'b' : 'a') : ''), at: e.label }; }))
     .concat(all.filter((v) => !seen.has(Number(v.number))).map((v) => ({ number: Number(v.number), text: v.text, stop: String(v.number), at: '' }))).sort((a, b) => a.number - b.number);
-  mountFound(root, { pair: !!pair, label: pair ? pair[0] : el.label, name: book.name + ' ' + chapter, key, partners: pair ? pair.slice(1) : csWsSectionPartners(s, el.label).map((p) => p.label), verses, chapter: all, isName: namesOf(all, voc.lower), rare: (k) => foldCounts.of.get(k) || 0, esc: escapeHtml });
+  mountFound(root, { pair: !!pair, label: pair ? pair[0] : el.label, name: book.name + ' ' + chapter, key, partners: pair ? pair.slice(1) : csWsSectionPartners(s, el.label).map((p) => p.label), verses, chapter: all, isName, rare, esc: escapeHtml });
 }
 /** The Sections step (section-view.js): one section, or a pair side by side. It writes in Chapter study's own Main point and In one
  *  sentence, through its one copy in memory, so nothing is kept twice. stopId: 'e3' (a section) or 'g1' (a pair). */
@@ -15856,6 +15861,11 @@ async function openNote(key, place, part) {
     open: workingImageIds.length > 0
   }, escapeHtml));
 
+  // v8.82.0: one line, the words of this verse that come up again in the chapter. After the note is open: it never holds up his writing.
+  if (vnText && !bible.isOtherText(vnBook)) setTimeout(() => {
+    const at = $('.vn-rep', overlay); if (!at || !overlay.isConnected) return;
+    try { mountRepeats(at, Object.assign({ verses: vnAll, n: Number(verse), half: half && vnHalf.at ? half : '', cut: half ? vnHalf.at : 0, key: bookId + '.' + chapter, chapter, esc: escapeHtml }, foundWith(vnAll))); } catch (err) { console.error('Also in this chapter:', err); }
+  }, 60);
   const noteImgs = mountNoteImages(overlay, workingImageIds);
   const noteBox = $('#note-text', overlay);
   if (noteBox) { noteBox.dataset.vk = key; noteBox.dataset.half = half; noteBox.dataset.shown = vnShown.trim(); }

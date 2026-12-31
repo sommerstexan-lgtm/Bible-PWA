@@ -1,5 +1,6 @@
 // Check: the names and phrases a section shares with its partner, repeats, or shares with the chapter (v8.77.0, found-repeats.js).
 //  The owner's own list for Nehemiah 1-3 and Ezra 10, line for line, then what must never be listed. Run: node checks/found-repeats.mjs
+import { repeatsOf, whereSay } from '../verse-repeats.js';
 import fs from 'fs';
 import { findRepeats, sharedWords, whereOf, searchVerses, namesOf, fold, DIFFERENT, NOT_BOTH } from '../found-repeats.js';
 const R = new URL('../', import.meta.url), bad = [], check = (ok, m) => { if (!ok) bad.push(m); };
@@ -55,5 +56,11 @@ const t0 = Date.now(); let slow = 0;
   l.forEach((y) => { if (y.kind === 'person' && new Set(y.hits.map((q) => fold(q.r.text.slice(q.s, q.e).match(/(\w+)$/)[1]))).size > 1) bad.push(id + ' ' + c.number + ': two fathers in one line: ' + line(y, 'A')); if (y.hits.some((q) => !q.r.text.slice(q.s, q.e).trim())) bad.push(id + ' ' + c.number + ': an empty match'); });
 }));
 check(slow < 1500, 'slow: ' + slow + ' ms for one chapter');
+// v8.82.0: the line under a verse's note (verse-repeats.js): Nehemiah 5
+const line5 = (n, half = '', cut = 0, vs = books.find((b) => b.id === 'neh').chapters[4].verses) => repeatsOf({ verses: vs, n, half, cut, isName: namesOf(vs, small), rare }).map((x) => x.text + ' ' + whereSay(x.hits, 5));
+const l1 = line5(1); ['cry 5:6', 'brethren 5:5, 7, 8, 10, 14'].forEach((w) => check(l1.includes(w), 'under Nehemiah 5:1: not there: ' + w + ' (' + l1.join('; ') + ')')); check(!l1.some((x) => /^(great|people) /.test(x)), 'under Nehemiah 5:1: an everyday word: ' + l1.join('; '));
+check(line5(9).includes('fear 5:15') && line5(14)[0] === 'the bread of the governor 5:18' && line5(18).includes('bondage 5:5') && !line5(5).some((x) => /^daughters /.test(x)), 'under Nehemiah 5:5, 9, 14, 18: ' + [5, 9, 14, 18].map((n) => line5(n).join('; ')).join(' | '));
+const t5 = books.find((b) => b.id === 'neh').chapters[4].verses[8].text, cut5 = t5.indexOf('ought'); check(!line5(9, 'a', cut5).some((x) => /fear/.test(x)) && line5(9, 'b', cut5).includes('fear 5:15') && !line5(9, 'b', cut5).some((x) => /^good/.test(x)), 'half of a verse has the other half’s words');
+const h5 = repeatsOf({ verses: books.find((b) => b.id === 'neh').chapters[4].verses, n: 1, half: '', cut: 0, isName: () => false, rare }); check(h5.every((x) => x.hits.every((h) => h.n !== 1 && h.spans.every(([a, b]) => /^[A-Za-z]/.test(books.find((q) => q.id === 'neh').chapters[4].verses[h.n - 1].text.slice(a, b))))), 'a verse is listed under itself, or a place is wrong');
 if (bad.length) { console.log('Found repeats:'); bad.forEach((b) => console.log('  ' + b)); process.exit(1); }
 console.log('ok: every line the owner listed is found with its verses, weak phrases are not, and no two fathers are one');

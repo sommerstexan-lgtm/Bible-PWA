@@ -375,7 +375,7 @@ export const PAGES = [
     what: 'A note stays with its verse, and the verse shows a **Note** label from then on.', where: '**Tools → Note** on a verse.',
     steps: [
       { t: 'Tap **Tools** on the verse, then **Note**.', img: 'verse-tools' },
-      { t: 'The verse is at the top. Write one key point in the box **(1)**: what happened, who, where and why, as far as the verse says. It saves by itself. Tap a word in the verse for its meaning, or select words to color them. Go on to the next verse with the button below, or tap **Done**.', img: 'verse-note' },
+      { t: 'The verse is at the top. Write one key point in the box **(1)**: what happened, who, where and why, as far as the verse says. It saves by itself. Tap a word in the verse for its meaning, or select words to color them. **Also in this chapter**, under the box, names words of the verse that come up again: tap one to read those verses there. Go on to the next verse with the button below, or tap **Done**.', img: 'verse-note' },
       { t: 'To see all your verse notes for a chapter, open **Verse notes** in the sidebar. You can read, print or copy them there.' }
     ], tips: ['Pictures, linked verses, the range and printing are under **More for this note**.', 'One note can belong to several verses. Under **Linked verses**, type the others.', '**Add image** puts a picture in the note.'], see: ['collect', 'general-notes', 'chapter-study'] },
 
