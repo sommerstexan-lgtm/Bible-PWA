@@ -29,11 +29,11 @@ export const joinPoints = (points) => points.map((p) => {
 
 /** o: { title, sub, row, stop, stops: [{ id, name, done, here }], q, value, left, also, prev, next, last, say, back } — left is made by sideHtml or pairHtml */
 export function sectionsHtml(o, esc) {
-  return '<div class="panel ss-panel ss-' + o.stop.kind + '" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row +
+  return '<div class="panel ss-panel ss-three ss-' + o.stop.kind + '" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row +
     '<button type="button" class="close" aria-label="Close">×</button></div>' + (o.sub ? '<p class="ss-sub">' + esc(o.sub) + '</p>' : '') +
     '<div class="ss-body"><div class="ss-left">' + o.left + '</div><div class="ss-right"><div class="ss-q">' + guideHtml(o.guide, 'ss-text', esc) + '</div>' +
     '<textarea class="ss-text" id="ss-text" spellcheck="true" placeholder="Write here">' + esc(o.value) + '</textarea>' +
-    '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div>' + (o.stop.kind === 'el' ? '<div class="fr" role="region" tabindex="-1" aria-label="Repeated names and phrases"></div>' : '') + '</div>' +
+    '<div class="ss-under"><span class="ss-say" role="status">' + esc(o.say) + '</span></div></div>' + '<div class="fr" role="region" tabindex="-1" aria-label="Repeated names and phrases"></div></div>' +
     (o.also.length ? '<p class="ss-also">You also wrote here: ' + o.also.map((a) => '<button type="button" data-pi="' + a.pi + '">' + esc(a.name) + ' ›</button>').join(' ') + '</p>' : '') +
     '<div class="ss-nav"><button type="button" class="ss-prev"' + (o.prev ? '' : ' disabled') + '>‹ ' + esc(o.prev || 'First') + '</button><div class="ss-stops" role="group" aria-label="Sections and pairs">' +
     o.stops.map((x) => '<button type="button" data-stop="' + x.id + '" class="' + (x.done ? 'is-done' : '') + '"' + (x.here ? ' aria-current="step"' : '') + ' aria-label="' + esc(x.name) + (x.done ? ', written' : ', not written') + '">' + esc(x.name.replace(/ \/ /g, '/')) + '</button>').join('') +
@@ -47,7 +47,9 @@ export function sideHtml(o, esc) {
     o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
     o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
 }
-/** Over a pair's box: each side in your own words. sides: [{ id, title, text }] */
-export const pairHtml = (sides, esc) => sides.map((x) => '<div class="ss-sidebox"><button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span>' + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</button>' + versesHtml(x.rows, esc) + '</div>').join('');
+/** Beside a pair's box (v8.80.0): what he wrote for each side, both first, then the verses of each. Over the box they had a strip of three lines, and he did not
+ *  see that his commentary was there. sides: [{ id, title, text, rows }] */
+export const pairHtml = (sides, esc) => '<div class="ss-list">' + sides.map((x) => '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span></button>').join('') +
+  '<div class="ss-pv">' + sides.map((x) => '<div class="ss-pvs"><h4>Scripture, ' + esc(x.title) + '</h4>' + versesHtml(x.rows, esc) + '</div>').join('') + '</div></div>';
 /** The scripture that goes with what he wrote (v8.71.0): "without access to the verses matching the commentary I can't write a commentary". rows: [{ key, n, text }] */
 export const versesHtml = (rows, esc) => (rows || []).map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('');

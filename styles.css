@@ -7828,20 +7828,17 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .panel .ss-head .close { float: none; min-width: 48px; min-height: 44px; margin: 0; font-size: 1.5rem; }
 .ss-sub { margin: 0.1rem 0 0.4rem; font-size: 0.95rem; line-height: 1.35; color: var(--text-dim); }
 .ss-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0.4rem 1.2rem; align-items: start; margin-top: 0.3rem; }
-.ss-group .ss-body { grid-template-columns: 1fr; }
 .ss-lh, .ss-qrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; min-height: 48px; }
 .panel .ss-lh h3 { flex: 1 1 auto; margin: 0; border: 0; padding: 0; font-size: 1.05rem; color: inherit; }
 .ss-q { flex: 1 1 auto; font-weight: 700; font-size: 1.1rem; line-height: 1.3; }
 .panel .ss-lh button, .panel .ss-qrow button { width: auto; margin: 0; min-height: 44px; padding: 0.2rem 0.7rem; font-size: 0.9rem; }
-.ss-el .ss-list { max-height: calc(var(--app-h) - var(--narr-h, 0px) - 13rem); min-height: 5rem; overflow-y: auto; }
+.ss-three .ss-list { max-height: calc(var(--app-h) - var(--narr-h, 0px) - 13rem); min-height: 5rem; overflow-y: auto; }
 .panel .ss-point, .panel .ss-side { width: 100%; height: auto; min-height: 48px; margin: 0 0 0.4rem; padding: 0.45rem 0.8rem; display: flex; gap: 0.7rem; text-align: left; font-weight: 400; font-size: 1rem; line-height: 1.4; border: 0; border-radius: 8px; background: rgba(127,127,127,0.16); color: inherit; white-space: pre-line; }
 .ss-point b { flex: 0 0 auto; min-width: 1.4rem; }
 .ss-v { margin: 0 0 0.3rem; border-left: 0; border-radius: 8px; background: none; padding: 0.1rem 0.3rem; line-height: 1.5; }
-.ss-group .ss-left { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 0.6rem; }
-.panel .ss-side { flex-direction: column; gap: 0.2rem; margin: 0; justify-content: flex-start; } .ss-sidebox { max-height: max(6rem, calc(var(--app-h) - var(--narr-h, 0px) - 18.5rem)); overflow-y: auto; }
-.ss-side b { color: #f4c430; } .ss-side i { font-style: normal; font-size: 0.85rem; color: var(--text-dim); } .ss-none { color: #f4c430; }
+.panel .ss-side { flex-direction: column; gap: 0.2rem; margin: 0 0 0.5rem; justify-content: flex-start; }
+.ss-side b { color: #f4c430; } .ss-side b { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 0.6rem; } .ss-side i { font-style: normal; font-weight: 400; font-size: 0.85rem; color: var(--text-dim); } .ss-none { color: #f4c430; }
 .panel textarea.ss-text { width: 100%; box-sizing: border-box; min-height: clamp(6rem, calc(var(--app-h) - var(--narr-h, 0px) - 20.5rem), 15rem); padding: 0.6rem 0.8rem; font-family: inherit; font-size: 1.05rem; line-height: 1.45; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); resize: vertical; }
-.ss-group textarea.ss-text { min-height: 5rem; }
 .panel .ss-join { width: auto; min-height: 44px; margin: 0.1rem 0 0; padding: 0.2rem 0.9rem; font-size: 0.95rem; } .panel .ss-join[hidden] { display: none; }
 .ss-under { min-height: 36px; font-size: 0.85rem; color: var(--text-dim); }
 .ss-also { margin: 0.2rem 0; font-size: 0.95rem; } .panel .ss-also button { width: auto; min-height: 44px; margin: 0 0.3rem 0 0; padding: 0.1rem 0.7rem; font-size: 0.9rem; }
@@ -7852,7 +7849,7 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .panel .ss-stops button { width: auto; min-width: 44px; min-height: 44px; margin: 0; padding: 0 0.5rem; font-size: 0.95rem; border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 8px; }
 .panel .ss-stops .is-done { background: #1f6b3a; color: #fff; } .panel .ss-stops [aria-current] { outline: 3px solid #f4c430; outline-offset: 1px; }
 @media (max-width: 760px) {
-  .ss-body { grid-template-columns: 1fr; } .ss-el .ss-list { max-height: none; min-height: 0; } .panel .ss-head h2 { font-size: 1.05rem; white-space: normal; flex: 1 1 auto; } .ss-head .sp-row { flex: 0 0 6.2rem; }
+  .ss-body { grid-template-columns: 1fr; } .ss-three .ss-list { max-height: none; min-height: 0; } .panel .ss-head h2 { font-size: 1.05rem; white-space: normal; flex: 1 1 auto; } .ss-head .sp-row { flex: 0 0 6.2rem; }
   .ss-nav { position: static; flex-wrap: wrap; } .ss-stops { order: -1; flex: 1 1 100%; } .panel .ss-nav > button { flex: 1 1 0; min-width: 0; }
 }
 
@@ -7947,7 +7944,7 @@ body.narr-on .study-sidebar { bottom: var(--narr-h, 0px); } .sb-searching .sb-st
 @media (max-width: 699px) { .vn-gap { flex-wrap: wrap; } .panel .vn-gap .vn-other { white-space: normal; margin-top: 2.4rem; flex: 1 1 100%; min-height: 44px; } }
 
 /* v8.71.0: the scripture that goes with what he wrote: Teaching point, a pair, a key word */
-.tf-verses { flex: 1 1 100%; } .panel .tf-verses h4 { margin: 0.5rem 0 0.1rem; padding: 0; border: 0; font-size: 0.95rem; font-weight: 700; color: #9ad7f5; } .tf-item .vn-verse, .kw-verses .vn-verse, .ss-sidebox .vn-verse { font-size: 1rem; line-height: 1.45; }
+.tf-verses { flex: 1 1 100%; } .panel .tf-verses h4 { margin: 0.5rem 0 0.1rem; padding: 0; border: 0; font-size: 0.95rem; font-weight: 700; color: #9ad7f5; } .tf-item .vn-verse, .kw-verses .vn-verse, .ss-pv .vn-verse { font-size: 1rem; line-height: 1.45; }
 
 
 /* v8.72.0: two columns, two shades, the same on every screen that has them: the left lighter, the right (where he writes) darker */
@@ -7961,7 +7958,6 @@ body.narr-on .study-sidebar { bottom: var(--narr-h, 0px); } .sb-searching .sb-st
 @media (min-width: 761px) and (max-height: 640px) { /* his Chromebook, with the narrator bar: the boxes and their buttons stay whole */
   .tf-list { max-height: calc(var(--app-h) - var(--narr-h, 0px) - 11rem); }
   .tf-panel .tf-gap { min-height: 30px; } .panel textarea.tf-text { margin-top: 0.15rem; min-height: 3.1rem; } .tf-panel .ss-right { padding-top: 0.1rem; padding-bottom: 0; }
-  .ss-group .ss-body { gap: 0.35rem; } .ss-group .ss-sidebox { max-height: max(5rem, calc(var(--app-h) - var(--narr-h, 0px) - 20.6rem)); } .panel.ss-group textarea.ss-text { min-height: 4rem; } .ss-group .ss-right .ss-q { margin-bottom: 0.15rem; }
 }
 
 /* Key words (key-words-view.js): both columns whole and in sight; gold: kept, blue: he might keep */
@@ -8061,21 +8057,24 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
 .fr-open { margin: 0 0 0.3rem 0.5rem; padding-left: 0.4rem; border-left: 3px solid #f4c430; } .fr-v { display: flex; gap: 0.5rem; align-items: baseline; } .fr-at { flex: 0 0 1.7rem; font-weight: 700; color: #f4c430; } .panel .fr-v .vn-verse { flex: 1 1 0; min-width: 0; margin: 0 0 0.3rem; font-size: 1rem; line-height: 1.45; }
 .fr-find { display: block; margin: 0.5rem 0 0.2rem; font-size: 0.95rem; } .panel .fr-find input { display: block; width: 100%; box-sizing: border-box; min-height: 42px; margin: 0.2rem 0 0; padding: 0.3rem 0.7rem; font-size: 1rem; border: 1px solid var(--col-line); border-radius: 8px; background: var(--box-bg); color: var(--text); }
 @media (max-width: 760px) { .fr { display: flex; flex-direction: column; } .fr-scroll { display: contents; } .fr-top { order: 0; } .fr-both { order: 1; } .fr-row { order: 2; } .fr-in { order: 3; } }
+.panel .ss-pv h4 { margin: 0.5rem 0 0.1rem; padding: 0; border: 0; font-size: 0.95rem; font-weight: 700; color: #9ad7f5; } .ss-group .ss-left { padding: 0.4rem 0.4rem 0; } .panel.ss-group .ss-side { padding: 0.3rem 0.6rem; margin-bottom: 0.35rem; line-height: 1.35; gap: 0.1rem; }
+@media (max-width: 760px) { /* a pair on a phone: both his commentaries, his box, what they share, then the verses */
+  .ss-group .ss-left, .ss-group .ss-left > .ss-list { display: contents; } .ss-group .ss-right { order: 1; } .ss-group .ss-body > .fr { order: 2; } .ss-group .ss-pv { order: 3; } .panel.ss-group .ss-side { margin: 0; } }
 @media (min-width: 761px) { /* the window uses the whole height; each column scrolls by itself: scripture and notes | his writing | what repeats */
-  .panel.ss-panel.ss-el, body.narr-on .panel.ss-panel.ss-el { display: flex; flex-direction: column; max-width: 1500px; height: calc(var(--app-h) - var(--narr-h, 0px) - 0.8rem); overflow: hidden; padding-left: 0.8rem; padding-right: 0.8rem; } .ss-panel.ss-el > * { flex: 0 0 auto; }
-  .ss-panel.ss-el > .ss-body { flex: 1 1 0; min-height: 0; grid-template: minmax(0, 3fr) minmax(8rem, 2fr) / minmax(0, 1fr) minmax(0, 1fr); } .ss-el .ss-body > .fr { grid-column: 1 / -1; }
-  .ss-el .ss-body > * { display: flex; flex-direction: column; min-height: 0; } .ss-el .ss-left > .ss-list { flex: 1 1 0; min-height: 0; max-height: none; }
-  .ss-el .ss-body > .ss-right { overflow-y: auto; } .ss-el .ss-right > * { flex: 0 0 auto; }
-  .panel.ss-el textarea.ss-text { min-height: clamp(5.2rem, calc((var(--app-h) - var(--narr-h, 0px)) * 0.22), 15rem); } .ss-el .rc-strip:not([hidden]):not(:empty) ~ .ss-under { min-height: 1.4rem; }
+  .panel.ss-panel.ss-three, body.narr-on .panel.ss-panel.ss-three { display: flex; flex-direction: column; max-width: 1500px; height: calc(var(--app-h) - var(--narr-h, 0px) - 0.8rem); overflow: hidden; padding-left: 0.8rem; padding-right: 0.8rem; } .ss-panel.ss-three > * { flex: 0 0 auto; }
+  .ss-panel.ss-three > .ss-body { flex: 1 1 0; min-height: 0; grid-template: minmax(0, 3fr) minmax(8rem, 2fr) / minmax(0, 1fr) minmax(0, 1fr); } .ss-three .ss-body > .fr { grid-column: 1 / -1; }
+  .ss-three .ss-body > * { display: flex; flex-direction: column; min-height: 0; } .ss-three .ss-left > .ss-list { flex: 1 1 0; min-height: 0; max-height: none; }
+  .ss-three .ss-body > .ss-right { overflow-y: auto; } .ss-three .ss-right > * { flex: 0 0 auto; }
+  .panel.ss-three textarea.ss-text { min-height: clamp(5.2rem, calc((var(--app-h) - var(--narr-h, 0px)) * 0.22), 15rem); } .ss-three .rc-strip:not([hidden]):not(:empty) ~ .ss-under { min-height: 1.4rem; }
   .fr-top { flex: 0 0 auto; } .fr-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; } .fr-in h4 { position: sticky; top: 0; z-index: 1; background: var(--col-3); padding: 0.1rem 0; }
   .fr-row { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.3rem 0 0; } .panel .fr-row .fr-fold { flex: 1 1 auto; width: auto; min-height: 36px; margin: 0; padding: 0.1rem 0.6rem; font-size: 0.92rem; }
 }
 @media (min-width: 1080px) {
-  .ss-panel.ss-el > .ss-body { grid-template: minmax(0, 1fr) / minmax(0, 10fr) minmax(0, 11fr) minmax(0, 11fr); } .ss-el .ss-body > .fr { grid-column: auto; }
-  .panel.ss-el .ss-q .bg-t { font-size: 0.94rem; } .panel.ss-el .ss-q .bg-s { font-size: 0.95rem; line-height: 1.3; } .panel.ss-el .ss-q { margin-bottom: 0.2rem; }
-  .ss-el .rc-strip { margin-top: 0.1rem; padding-top: 1.75rem; } .ss-el .rc-strip > * { margin-top: 0; line-height: 1.35; } .panel .fr .fr-line { font-size: 0.93rem; padding: 0.15rem 0.2rem 0.15rem 0.4rem; } .panel .fr-row .fr-fold { min-height: 34px; }
+  .ss-panel.ss-three > .ss-body { grid-template: minmax(0, 1fr) / minmax(0, 10fr) minmax(0, 11fr) minmax(0, 11fr); } .ss-three .ss-body > .fr { grid-column: auto; }
+  .panel.ss-three .ss-q .bg-t { font-size: 0.94rem; } .panel.ss-three .ss-q .bg-s { font-size: 0.95rem; line-height: 1.3; } .panel.ss-three .ss-q { margin-bottom: 0.2rem; }
+  .ss-three .rc-strip { margin-top: 0.1rem; padding-top: 1.75rem; } .ss-three .rc-strip > * { margin-top: 0; line-height: 1.35; } .panel .fr .fr-line { font-size: 0.93rem; padding: 0.15rem 0.2rem 0.15rem 0.4rem; } .panel .fr-row .fr-fold { min-height: 34px; }
 }
 @media (min-width: 1080px) and (max-height: 640px) { /* the tip under his box, and its buttons, whole beside the other columns */
-  .ss-el .ss-right { padding-top: 0.15rem; padding-bottom: 0.15rem; } .ss-el .rc-strip { padding: 1.7rem 0.3rem 0.1rem; font-size: 0.92rem; } .ss-el .rc-strip > * { line-height: 1.22; padding: 0.15rem 0.4rem; margin-bottom: 0; } .panel.ss-el .rc-strip .rc-fix, .panel.ss-el .rc-strip .rc-right { padding: 0.2rem 0.7rem; font-size: 0.92rem; }
+  .ss-three .ss-right { padding-top: 0.15rem; padding-bottom: 0.15rem; } .ss-three .rc-strip { padding: 1.7rem 0.3rem 0.1rem; font-size: 0.92rem; } .ss-three .rc-strip > * { line-height: 1.22; padding: 0.15rem 0.4rem; margin-bottom: 0; } .panel.ss-three .rc-strip .rc-fix, .panel.ss-three .rc-strip .rc-right { padding: 0.2rem 0.7rem; font-size: 0.92rem; }
 }
-@media (min-width: 1080px) { .ss-el .ss-under { padding-top: 36px; } .ss-el .rc-strip:not([hidden]):not(:empty) ~ .ss-under { padding-top: 0; } } /* "Saves by itself" on its own row, under the three buttons */
+@media (min-width: 1080px) { .ss-three .ss-under { padding-top: 36px; } .ss-three .rc-strip:not([hidden]):not(:empty) ~ .ss-under { padding-top: 0; } } /* "Saves by itself" on its own row, under the three buttons */

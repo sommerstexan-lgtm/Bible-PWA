@@ -1,3 +1,9 @@
+## New in 8.80.0
+
+- **A pair (B/B′) has the three columns too** (Sections): what you wrote for both sides on the left, with the verses of each below; your writing in the middle; and on the right the names, phrases and words the two share. Before, your commentary had a strip of three lines over the box, and the matches were not on this screen.
+- Tap a match to see its verses from both sides without leaving your sentence. **Search this chapter** is under the list.
+- On a phone: both commentaries, your box, what they share, then the verses.
+
 ## New in 8.79.0
 
 - **Words both sections share** (Sections, on the right): under the names and phrases there is now "Words in both B and B′". Before, a word used often in the KJV was left out, so Nehemiah 4 said nothing repeats in B and B′ though both have "fight" (4:8, 4:20). Everyday words, such as "said" and "day", are still not counted.

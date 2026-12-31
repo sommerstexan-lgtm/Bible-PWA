@@ -3,7 +3,7 @@
 import { findRepeats, sharedWords, whereOf, searchVerses } from './found-repeats.js';
 const FIRST = 8;
 
-/** root: the empty .fr; o: { label: 'B', name: 'Nehemiah 3', key: 'neh.3', partners: ['B′'], verses: [{ number, text, keep, stop, at }], chapter, isName, rare, esc } */
+/** root: the empty .fr; o: { pair: beside a pair's box (v8.80.0: only what the two share, and the search), label: 'B', name: 'Nehemiah 3', key: 'neh.3', partners: ['B′'], verses: [{ number, text, keep, stop, at }], chapter, isName, rare, esc } */
 export function mountFound(root, o) {
   const { esc, label } = o, mine = o.verses.filter((v) => v.at === label), base = { mine, isName: o.isName, rare: o.rare, chapter: o.chapter };
   const list = {}, all = {};
@@ -32,12 +32,12 @@ export function mountFound(root, o) {
       return '<div class="fr-v">' + (v.at ? '<span class="fr-at">' + esc(v.at) + '</span>' : '') + '<p class="vn-verse ss-v" data-vkey="' + esc(o.key + '.' + v.number) + '"><sup>' + esc(v.stop) + '</sup> ' + (from ? '… ' : '') + h.trim() + (v.keep && to < (v.fullText || '').length ? ' …' : '') + '</p></div>';
     }).join('');
   };
-  const title = (id) => (id === 'inside' ? 'Repeated inside ' + label : 'Found elsewhere in this chapter');
+  const title = (id) => ({ inside: 'Repeated inside ' + label, else: 'Found elsewhere in this chapter', find: 'Search this chapter' }[id]);
   const fold = (id, title) => '<button type="button" class="fr-fold" data-fold="' + id + '" aria-expanded="false">' + esc(title) + '</button>', inside = (id) => '<div class="fr-in" data-in="' + id + '" hidden></div>';
   // The two buttons stand under the list, never scrolled out of sight: he does not look for what he cannot see.
   // What the pair has is said above the list and stays there: the lists he opens pushed it out of sight, and they looked like the pair's (v8.79.0).
   root.innerHTML = (both.length ? '<div class="fr-top">' + both.map((b) => '<h4><button type="button" class="fr-up" data-up="' + b.id + '">' + esc(b.title) + '<span>: ' + b.count + '</span></button></h4>').join('') + '</div>' : '') +
-    '<div class="fr-scroll">' + (both.length ? '<div class="fr-both">' + both.map((b) => '<div data-pair="' + b.id + '">' + (both.length > 1 ? '<h4>' + esc(b.title) + '</h4>' : '') + (b.items.length ? '<div data-lines="' + b.id + '">' + lines(b.id) + '</div>' : '<p class="fr-none">' + esc(b.none) + '</p>') + (b.words.length ? '<h4>' + esc(b.wtitle) + '</h4><div data-lines="' + b.wid + '">' + lines(b.wid) + '</div>' : '') + '</div>').join('') + '</div>' : '') + inside('inside') + inside('else') + '</div><div class="fr-row">' + fold('inside', title('inside')) + fold('else', title('else')) + '</div>';
+    '<div class="fr-scroll">' + (both.length ? '<div class="fr-both">' + both.map((b) => '<div data-pair="' + b.id + '">' + (both.length > 1 ? '<h4>' + esc(b.title) + '</h4>' : '') + (b.items.length ? '<div data-lines="' + b.id + '">' + lines(b.id) + '</div>' : '<p class="fr-none">' + esc(b.none) + '</p>') + (b.words.length ? '<h4>' + esc(b.wtitle) + '</h4><div data-lines="' + b.wid + '">' + lines(b.wid) + '</div>' : '') + '</div>').join('') + '</div>' : '') + (o.pair ? inside('find') : inside('inside') + inside('else')) + '</div><div class="fr-row">' + (o.pair ? fold('find', title('find')) : fold('inside', title('inside')) + fold('else', title('else'))) + '</div>';
   const view = root.querySelector('.fr-scroll');
 
   // The box he writes in keeps its cursor: a tap here never takes it away.
@@ -53,10 +53,10 @@ export function mountFound(root, o) {
     if (b.dataset.more) { all[b.dataset.more] = true; const h = b.parentElement, opened = [...h.querySelectorAll('.fr-line[aria-expanded="true"]')].map((x) => x.dataset.i); h.innerHTML = lines(b.dataset.more); opened.forEach((i) => h.querySelector('[data-i="' + i + '"]').click()); return; }
     if (b.dataset.fold) {
       const id = b.dataset.fold, inn = root.querySelector('[data-in="' + id + '"]'), open = inn.hidden;
-      if (open && !list[id]) {
-        list[id] = later[id]();
-        inn.innerHTML = '<h4>' + esc(title(id)) + '</h4>' + (list[id].length ? '<div data-lines="' + id + '">' + lines(id) + '</div>' : '<p class="fr-none">' + esc(none[id]) + '</p>') +
-          (id === 'else' ? '<label class="fr-find"><span>Search this chapter for a word or phrase</span><input type="text" class="fr-q" autocomplete="off" spellcheck="false" data-rc="off"></label><div class="fr-got" role="status"></div>' : '');
+      if (open && !inn.innerHTML) {
+        list[id] = later[id] ? later[id]() : [];
+        inn.innerHTML = '<h4>' + esc(title(id)) + '</h4>' + (id === 'find' ? '' : list[id].length ? '<div data-lines="' + id + '">' + lines(id) + '</div>' : '<p class="fr-none">' + esc(none[id]) + '</p>') +
+          (id !== 'inside' ? '<label class="fr-find"><span>' + (id === 'find' ? 'A word or phrase' : 'Search this chapter for a word or phrase') + '</span><input type="text" class="fr-q" autocomplete="off" spellcheck="false" data-rc="off"></label><div class="fr-got" role="status"></div>' : '');
         const q = inn.querySelector('.fr-q'), got = inn.querySelector('.fr-got');
         let t = 0;
         const find = () => { const w = q.value.trim(), hits = w.length > 1 ? searchVerses(o.verses, w) : [], n = new Set(hits.map((h) => h.v.number)).size; got.innerHTML = w.length < 2 ? '' : hits.length ? '<p class="fr-none">' + n + (n === 1 ? ' verse' : ' verses') + ' in ' + esc(o.name) + '</p>' + verses(hits) : '<p class="fr-none">“' + esc(w) + '” is not in ' + esc(o.name) + '.</p>'; const l = q.parentElement.getBoundingClientRect(), r = view.getBoundingClientRect(); if (w.length > 1 && getComputedStyle(view).overflowY === 'auto') view.scrollTop += l.top - r.top - under(q); };
@@ -64,6 +64,7 @@ export function mountFound(root, o) {
       }
       if (open) { b._at = view.scrollTop; }
       inn.hidden = !open; b.setAttribute('aria-expanded', String(open));
+      if (open && id === 'find') inn.querySelector('.fr-q').focus({ preventScroll: true });
       if (open) show(inn, inn); else if (b._at != null) view.scrollTop = b._at;
       return;
     }
