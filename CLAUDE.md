@@ -4,7 +4,7 @@ Before every commit, run all the checks and fix anything they flag:
 
     bash checks/run-all.sh
 
-Study time (v8.30.0) is guarded by checks/study-time-browser.js: it asks after a minute of studying, pauses after 5 minutes away at the last action, and never counts General notes or menus.
+Study time (v8.30.0) is guarded by checks/study-time-browser.js: it asks after a minute of studying, pauses after 5 minutes away at the last action, and never counts General notes or menus. Its card stands in the middle (he missed it elsewhere), but never on a writing box (`stPlaceCard`), goes when the clock is started any other way, and never counts time from before a pause.
 
 GitHub runs the same checks on every push (.github/workflows/checks.yml); a red X on a commit means something broke.
 

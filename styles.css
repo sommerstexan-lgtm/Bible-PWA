@@ -7279,14 +7279,16 @@ textarea.ta-put-flash { box-shadow: 0 0 0 3px #66bb6a !important; transition: bo
 body.color-tray-open .app-status-toast { top: 64px; bottom: auto; }
 /* v8.30.3: study time asks in the center of the screen, where it is seen. No backdrop and no lock:
    the rest of the screen stays usable. One soft pulse when it appears. */
-.st-nudge { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 260; width: min(460px, calc(100vw - 32px)); background: #16213e; color: #e8e8e8; border: 2px solid var(--ctl-start, #2ecc71); border-radius: 14px; padding: 1rem 1.1rem; box-shadow: 0 12px 40px rgba(0,0,0,0.6); font-size: 1.05rem; animation: st-nudge-in 0.25s ease-out, st-nudge-pulse 1.4s ease-in-out 0.25s 2; }
+.st-nudge { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 20016; width: min(460px, calc(100vw - 32px)); background: #16213e; color: #e8e8e8; border: 2px solid var(--ctl-start, #2ecc71); border-radius: 14px; padding: 1rem 1.1rem; box-shadow: 0 12px 40px rgba(0,0,0,0.6); font-size: 1.05rem; animation: st-nudge-in 0.25s ease-out, st-nudge-pulse 1.4s ease-in-out 0.25s 2; }
 .st-nudge p { margin: 0 0 0.8rem; line-height: 1.4; }
 .st-nudge-from { display: block; margin-top: 0.35rem; font-size: 0.88rem; color: var(--text-dim, #9aa4b8); }
 .st-nudge-btns { display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; }
 .st-nudge-btns button { min-height: 44px; padding: 0.3rem 1.1rem; border-radius: 10px; font-size: 1rem; }
 @keyframes st-nudge-in { from { opacity: 0; transform: translate(-50%, -46%); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes st-nudge-pulse { 0%, 100% { box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 0 0 rgba(46,204,113,0.55); } 50% { box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 0 14px rgba(46,204,113,0); } }
-@media (prefers-reduced-motion: reduce) { .st-nudge { animation: none; } }
+.st-nudge-btns button.st-nudge-off { background: transparent; border: 0; color: inherit; text-decoration: underline; padding: 0.3rem 0.4rem; font-size: 0.92rem; }
+.st-nudge.st-nudge-top { top: calc(env(safe-area-inset-top, 0px) + 6px); transform: translate(-50%, 0); animation: st-nudge-pulse 1.4s ease-in-out 2; width: min(1040px, calc(100vw - 16px)); display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; padding: 0.45rem 0.9rem; font-size: 1rem; } .st-nudge-top p { flex: 1 1 18rem; margin: 0; line-height: 1.3; font-size: 0.92rem; } .st-nudge-top .st-nudge-from { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .st-nudge, .st-nudge.st-nudge-top { animation: none; } }
 /* v8.30.0: one color for each control everywhere (top bar, its panels, sidebar, Chapter study, the card) */
 :root { --ctl-start: #2ecc71; --ctl-resume: #2ecc71; --ctl-pause: #ffb300; --ctl-stop: #ef5350; --ctl-alarm: #2ecc71; }
 :root [data-ctl="start"][data-ctl][data-ctl] { background: var(--ctl-start) !important; color: #000 !important; border-color: var(--ctl-start) !important; font-weight: 700; }

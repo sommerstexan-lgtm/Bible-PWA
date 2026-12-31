@@ -1,3 +1,10 @@
+## New in 8.82.1
+
+- **"Studying Nehemiah 5? Resume study time" no longer lies on the box you write in.** While you write it stands at the top, under the clock; while you read, in the middle as before. The box's buttons never cover its own.
+- It goes away when you start the clock at the top, with the same time counted as its own Resume would.
+- **Don't want to be asked?** Tap **Don't ask again** on it, or turn off **Ask to start study time when I study** in Settings, where it can be turned on again.
+- **After you paused the clock yourself, the card counted from before the pause**, so tapping its Resume counted those minutes twice. It counts from the pause now.
+
 ## New in 8.82.0
 
 - **A verse's note: "Also in this chapter".** One line under your note names words of this verse that come up again, with their verses: in Nehemiah 5:1, "cry" 5:6 and "brethren" 5:5, 7, 8, 10, 14. Tap one to read those verses there, the word marked there and in your own verse; tap again and they close. Your note and your cursor stay where they are.

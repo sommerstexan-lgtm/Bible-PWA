@@ -102,7 +102,7 @@ const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
     await study(90);
     const c2 = await card();
     check(/Resume study time: 3 min/.test(c2), 'back from a break, the card should offer Resume with the time so far (got: ' + c2 + ')');
-    if (c2) await p.locator('.st-nudge button:not(.primary)').click();
+    if (c2) await p.locator('.st-nudge button', { hasText: 'Not now' }).click();
     await study(90);
     check(!(await card()), 'Not now should stop asking for this sitting');
 
@@ -122,6 +122,23 @@ const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
     check(e1.run.key === 'ezr:5' && e1.t['ezr:4'] >= 50000 && e1.t['ezr:4'] <= 80000 && Math.abs(e1.run.start - t4 - e1.t['ezr:4']) < 1500, 'E: after a minute on Ezra 5 the time should run there from when you began: ' + JSON.stringify(e1) + ' (began ' + t4 + ')');
     await p.locator('.st-nudge button', { hasText: 'Keep it on Ezra 4' }).click({ timeout: 3000 }).catch(() => bad.push('E: no "Keep it on Ezra 4"'));
     check(await p.evaluate(() => JSON.parse(localStorage.getItem('kjv-study-run')).key) === 'ezr:4', 'E: Keep it on Ezra 4 did not put the time back there');
+    // G (v8.82.1): paused by hand: the card counts from the pause, never the same minutes twice
+    const st = () => p.evaluate(() => ({ run: JSON.parse(localStorage.getItem('kjv-study-run') || 'null'), t: (JSON.parse(localStorage.getItem('kjv-study-time') || '{}'))['ezr:5'] || 0, now: Date.now() })), all = async () => { const x = await st(); return (x.t + (x.run ? x.now - x.run.start : 0)) / 1000; };
+    const go = () => p.evaluate(() => document.querySelector('#time-bar [data-tb="study-go"]').click()), wait = async () => { for (let i = 0; i < 12 && !(await card()); i++) await study(10); };
+    await p.clock.runFor(6 * 60 * 1000); await p.evaluate(() => { document.querySelectorAll('.st-nudge button').forEach((b) => b.click()); localStorage.setItem('kjv-study-time', '{}'); localStorage.removeItem('kjv-study-run'); });
+    await study(10); await go(); const g0 = (await st()).now; await study(180); await go(); await wait(); check(/Resume study time: 3 min/.test(await card()), 'G: no card after a pause by hand: ' + await card());
+    await p.locator('.st-nudge button.primary').click(); const g1 = await all(), g2 = ((await st()).now - g0) / 1000; check(g1 <= g2 + 1 && g1 > 170, 'G: minutes counted twice after a pause: ' + Math.round(g1) + ' s in ' + Math.round(g2) + ' s');
+    // the clock started at the top while the card asks: the card goes, and the time is the same as its own
+    await go(); await wait(); check(!!(await card()), 'G: no card to answer at the top'); const g3 = await p.evaluate(() => JSON.parse(localStorage.getItem('kjv-study-time'))['ezr:5']); await go(); await p.waitForTimeout(300); const s4 = await st(); check(!(await card()) && s4.run && s4.now - s4.run.start >= 55000 && s4.t === g3, 'G: started at the top, the card stays or its minute is lost: ' + JSON.stringify(s4) + await card());
+    // while he writes: not on his box, and none of the box's buttons on it; while he reads: in the middle
+    await go(); await p.setViewportSize({ width: 1366, height: 599 }); await wait(); const where = () => p.evaluate(() => { const c = document.querySelector('.st-nudge'); if (!c) return null; const r = c.getBoundingClientRect(), t = document.querySelector('.vn-panel #note-text'), b = t && t.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), box: b ? Math.round(b.top) : 0, on: [...c.querySelectorAll('button')].every((x) => { const q = x.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((k) => [0.15, 0.85].every((m) => x.contains(document.elementFromPoint(q.left + q.width * k, q.top + q.height * m)))); }) }; });
+    let w = await where(); check(w && w.top > 150 && w.on, 'G: reading, the card is not in the middle: ' + JSON.stringify(w));
+    await p.evaluate(() => document.querySelector('.verse-actions [data-act="note"][data-key="ezr.5.3"]').click()); await p.clock.runFor(3000); await p.waitForSelector('.vn-panel #note-text'); await p.click('#note-text'); await p.keyboard.type('They asked who had commanded it.'); await p.clock.runFor(2000); await p.waitForTimeout(400); w = await where();
+    check(w && w.bottom < w.box && w.on, 'G: writing, the card is on his box, or something is on its buttons: ' + JSON.stringify(w)); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/card-write.png' });
+    // H (v8.82.1): turned off on the card itself; in Settings it can be seen, and turned on again
+    await p.locator('.st-nudge-off').click(); await study(150); check(!(await card()) && (await p.evaluate(() => JSON.parse(localStorage.getItem('kjv-study-ask')))) === 'off', 'H: Don’t ask again, and it asks');
+    await p.click('.vn-panel .close'); await p.clock.runFor(1000); await p.evaluate(() => { const m = [...document.querySelectorAll('button')].find((x) => /^\W*Menu\s*$/.test(x.textContent)); m.click(); }); await p.waitForSelector('#menu-settings'); await p.evaluate(() => document.querySelector('#menu-settings').click()); await p.waitForSelector('#st-ask-set', { timeout: 5000 }); const s0 = await p.isChecked('#st-ask-set'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/settings.png' }); await p.click('#st-ask-set'); await p.locator('.overlay .panel:has(#st-ask-set) .close').click();
+    check(!s0, 'H: Settings does not show that it is off'); await wait(); check(!!(await card()), 'H: turned on again in Settings, it does not ask');
     check(!errs.length, 'page errors: ' + errs.slice(0, 5).join(' / '));
   } catch (e) {
     bad.push('stopped early: ' + e.message.split('\n')[0]);

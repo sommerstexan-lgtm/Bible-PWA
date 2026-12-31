@@ -344,7 +344,7 @@ export const PAGES = [
       { t: '**Study time (1)** counts the time you spend on a chapter. Tap the green **▶** to start. If you forget, the app asks after a minute of studying. After five minutes with nothing happening, it pauses by itself.' , img: 'clock' },
       { t: '**Timer (2)** counts down the minutes you choose.' },
       { t: '**Alarm (3)** rings at a set time and shows what you typed, such as “Lunch with Mary”.' }
-    ], tips: ['The app must be open for the timer and the alarm to ring.', 'To stop the app asking about study time, turn off **Ask when I study** in the sidebar’s Study time panel.'], see: ['chapter-study'] },
+    ], tips: ['The app must be open for the timer and the alarm to ring.', 'To stop the app asking about study time, tap **Don’t ask again** when it asks, or turn off **Ask to start study time when I study** in Settings.'], see: ['chapter-study'] },
 
   // ---------- Helps ----------
   { id: 'research', group: 'helps', icon: '🎓', title: 'Commentaries and Bible helps', one: 'Adam Clarke, Jamieson-Fausset-Brown and Tyndale, for the chapter you are on', k: 'research commentary scholars clarke jfb jamieson tyndale people prophecy theme study helps', act: 'research', name: 'Research',

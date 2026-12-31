@@ -72,7 +72,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.82.0';
+const APP_VERSION = '8.82.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2974,6 +2974,7 @@ function sbStudyStop() {
   all[run.key] = Number(all[run.key] || 0) + Math.max(0, Date.now() - run.start);
   sbSet('kjv-study-time', all);
   try { localStorage.removeItem('kjv-study-run'); } catch (_) {}
+  if (stAuto.key === run.key) stAuto.first = Date.now(); // v8.82.1: counted up to here: the card counted from before the pause, and that time twice
 }
 // A pop-up above every window (Chapter study included) with a choice of buttons.
 // buttons: [{ label, value, primary }] → resolves with the value tapped (null for Cancel / outside).
@@ -2999,7 +3000,9 @@ function sbStudyAsk(title, msg, buttons) {
   });
 }
 function sbStudyStart(key) {
-  sbSet('kjv-study-run', { key, start: Date.now() });
+  // v8.82.1: started at the top (or anywhere) while the card asks: that answers it, with the same time, and the card goes.
+  sbSet('kjv-study-run', { key, start: stAuto.ask === key ? Math.min(Date.now(), stAuto.first || Date.now()) : Date.now() });
+  if (stAuto.ask) stCloseCard();
   sbSet('kjv-study-last', key);
   showAppStatus('Study time running for ' + sbStudyName(key) + ' (' + sbStudyFmt(sbStudyMs(key)) + ' so far).', 'done');
 }
@@ -3062,7 +3065,7 @@ function ctlKindPaint() {
 // Turn the asking off or on in the sidebar's Study time panel. kjv-study-active = last study action.
 const ST_IDLE_MS = 5 * 60 * 1000;
 const ST_ASK_AFTER_MS = 60 * 1000;
-const stAuto = { first: 0, last: Number(sbGet('kjv-study-active', 0)) || 0, key: '', snoozeKey: '', snoozeFirst: 0, card: null, saveT: 0 };
+const stAuto = { first: 0, last: Number(sbGet('kjv-study-active', 0)) || 0, key: '', snoozeKey: '', snoozeFirst: 0, card: null, ask: '', saveT: 0 }; // ask: the chapter the card asks about
 const stAskOn = () => sbGet('kjv-study-ask', 'on') !== 'off';
 const ST_NOT_STUDY_PANELS = '.gn-list-panel, .gn-work-panel:not(.word-list-panel), .gn-split-panel, .gn-grid-panel, .gn-why-panel, .books-panel, .search-help-panel';
 const ST_NOT_STUDY_TITLES = /^\s*(Menu|Settings|About\b|Check for update|Help\b|Export|Import)/;
@@ -3105,13 +3108,22 @@ function stActivity() {
 function stFromLine() {
   return '<span class="st-nudge-from">Counts from ' + escapeHtml(sbClockFmt(new Date(stAuto.first || Date.now()))) + ', when you started.</span>';
 }
-function stCloseCard() { if (stAuto.card) { stAuto.card.remove(); stAuto.card = null; } }
+function stCloseCard() { stAuto.ask = ''; if (stAuto.card) { stAuto.card.remove(); stAuto.card = null; } }
+// v8.82.1: in the middle, where he sees it; over a box he writes in, under the clock instead. It lay on his box, and the box's buttons on its own.
+function stPlaceCard() {
+  const c = stAuto.card;
+  if (!c) return;
+  c.classList.remove('st-nudge-top');
+  const w = c.offsetWidth, h = c.offsetHeight, x = (innerWidth - w) / 2, y = (innerHeight - h) / 2;
+  const over = [...document.querySelectorAll('textarea')].some((t) => { const r = t.getBoundingClientRect(); return r.width > 0 && r.left < x + w && r.right > x && r.top < y + h + 12 && r.bottom + 40 > y - 12; });
+  c.classList.toggle('st-nudge-top', over || !!(document.activeElement && document.activeElement.tagName === 'TEXTAREA'));
+}
 function stCard(html, buttons, onPick) {
   stCloseCard();
   const c = document.createElement('div');
   c.className = 'st-nudge';
   c.setAttribute('role', 'status');
-  c.innerHTML = '<p>' + html + '</p><div class="st-nudge-btns">' + buttons.map((b, i) => '<button type="button" data-i="' + i + '"' + (b.primary ? ' class="primary"' : '') + '>' + escapeHtml(b.label) + '</button>').join('') + '</div>';
+  c.innerHTML = '<p>' + html + '</p><div class="st-nudge-btns">' + buttons.map((b, i) => '<button type="button" data-i="' + i + '"' + (b.primary ? ' class="primary"' : b.link ? ' class="st-nudge-off"' : '') + '>' + escapeHtml(b.label) + '</button>').join('') + '</div>';
   c.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
     if (!b) return;
@@ -3121,6 +3133,7 @@ function stCard(html, buttons, onPick) {
   });
   document.body.appendChild(c);
   stAuto.card = c;
+  stPlaceCard();
   ctlKindPaint();
 }
 function stTick() {
@@ -3138,6 +3151,7 @@ function stTick() {
       return;
     }
   }
+  if (run && stAuto.ask) stCloseCard(); // started meanwhile, in another tab say
   if (!stAskOn() || stAuto.card || document.querySelector('.st-ask')) return;
   const studying = stAuto.key && now - stAuto.last < ST_IDLE_MS && now - stAuto.first >= ST_ASK_AFTER_MS;
   if (!studying || stStudyingKey() !== stAuto.key) return;
@@ -3150,13 +3164,16 @@ function stTick() {
     const ms = sbStudyMs(key);
     const has = ms >= 1000;
     stCard('Studying ' + b(key) + '? ' + (has ? 'Resume study time: ' + escapeHtml(sbStudyFmt(ms)) + ' so far.' : 'Start study time.') + stFromLine(),
-      [{ label: has ? '▶ Resume' : '▶ Start', value: 'go', primary: true }, { label: 'Not now', value: 'no' }],
+      [{ label: has ? '▶ Resume' : '▶ Start', value: 'go', primary: true }, { label: 'Not now', value: 'no' }, { label: 'Don’t ask again', value: 'never', link: true }],
       (v) => {
+        if (v === 'never') { stAskSet(false); return; }
         if (v !== 'go') { snooze(); return; }
+        if (sbStudyRun()) { sbStudyPaint(); return; } // it runs already: never started over
         sbStudyStart(key);
         sbSet('kjv-study-run', { key, start: Math.min(Date.now(), stAuto.first || Date.now()) }); // counts from when you began
         sbStudyPaint();
       });
+    stAuto.ask = key;
     return;
   }
   // 3. Studying another chapter for a minute while the timer runs for the first: the time goes with you,
@@ -3192,14 +3209,18 @@ function stAutoInit() {
   let scT = 0;
   document.addEventListener('scroll', () => { const n = Date.now(); if (n - scT > 2000) { scT = n; on(); } }, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stTick(); });
+  document.addEventListener('focusin', (e) => { if (stAuto.card && !stAuto.card.contains(e.target)) stPlaceCard(); });
+  window.addEventListener('resize', stPlaceCard);
   setInterval(stTick, 15000);
   setTimeout(stTick, 3000); // the timer left running when the app was closed: pause it at your last action
 }
-function stAskToggle() {
-  sbSet('kjv-study-ask', stAskOn() ? 'off' : 'on');
+const stAskToggle = () => stAskSet(!stAskOn());
+// On the card, in Settings and in the sidebar (v8.82.1: he looked for a way to turn it off, and it was only in the sidebar's Study time panel).
+function stAskSet(on) {
+  sbSet('kjv-study-ask', on ? 'on' : 'off');
   if (!stAskOn()) stCloseCard();
   stAskPaint();
-  showAppStatus(stAskOn() ? 'The app will ask to start study time when you study.' : 'The app will not ask; start study time yourself.', 'ok');
+  showAppStatus(stAskOn() ? 'The app will ask to start study time when you study.' : 'The app will not ask again. Start study time yourself, at the top. To be asked again: Settings.', 'ok');
 }
 function stAskPaint() {
   const b = document.getElementById('sb-st-auto');
@@ -37446,7 +37467,7 @@ function openMenu() {
       ${b('guide', '📖 Guide <small>what every tool does, with pictures</small>', 'menu-gold')}
       ${b('start', '🧭 Getting started <small>your first study, step by step</small>', 'menu-gold')}
       ${b('export', '💾 Backups <small>keep your study safe, or put it back</small>')}
-      ${b('settings', '⚙ Settings <small>letter size, line spacing, contrast</small>')}
+      ${b('settings', '⚙ Settings <small>letter size, line spacing, contrast, study time</small>')}
       ${b('check-update', '🔄 Check for update <small>this is version ' + APP_VERSION + '</small>')}
       ${b('about', 'ℹ About, privacy and terms')}
       <p class="menu-hint">The study tools are in the sidebar: tap ☰ and type in <b>Find a tool</b>.</p>
@@ -37798,6 +37819,10 @@ function openSettings() {
       <button class="close" type="button">×</button>
       <h2>Settings</h2>
       <div class="settings-row">
+        <label for="st-ask-set">Ask to start study time when I study</label>
+        <input type="checkbox" id="st-ask-set" ${stAskOn() ? 'checked' : ''} style="width:24px;height:24px">
+      </div>
+      <div class="settings-row">
         <label>Font size</label>
         <div class="font-controls">
           <button type="button" id="set-font-down">A−</button>
@@ -37835,6 +37860,7 @@ function openSettings() {
   $('#set-font-up', overlay).onclick = () => { settings.fontSize = Math.min(2.4, +(settings.fontSize + 0.1).toFixed(2)); update(); };
   $('#set-lh-down', overlay).onclick = () => { settings.lineHeight = Math.max(1.3, +(settings.lineHeight - 0.1).toFixed(2)); update(); };
   $('#set-lh-up', overlay).onclick = () => { settings.lineHeight = Math.min(2.6, +(settings.lineHeight + 0.1).toFixed(2)); update(); };
+  $('#st-ask-set', overlay).onchange = (e) => stAskSet(e.target.checked);
   $('#hc-toggle', overlay).onchange = (e) => { settings.highContrast = e.target.checked; update(); };
 }
 
