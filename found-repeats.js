@@ -19,6 +19,7 @@ export function fold(word) {
   return /[^su]s$/.test(w) ? w.slice(0, -1) : w;
 }
 const isJoin = (w) => !!(phraseTokens(w)[0] || {}).join;
+const OWN = /^(?:my|thy|his|her|our|your|their)$/i, GOD = /^(?:God|GOD|Lord|LORD)$/; // "our God" (v8.79.0): two everyday words, and a phrase all the same
 const plain = (w) => isJoin(w) || WEAK.has(w.toLowerCase()) || isCommonWord(w);
 const WORD = /[A-Za-z]+(?:[’'][A-Za-z]+)*/g;
 
@@ -90,6 +91,8 @@ export function findRepeats(o) {
   // 2. Phrases, and a single word that is rare in the KJV (goldsmith). They begin and end on a word of weight.
   const found = new Map();
   [[A, true], [B, false]].forEach(([rs, a]) => rs.forEach((r) => r.t.forEach((x, i) => {
+    const y = r.t[i + 1];
+    if (OWN.test(x.w) && y && y.i === x.i + 1 && y.part === x.part && GOD.test(y.w)) { const key = x.k + ' ' + y.k; if (!found.has(key)) found.set(key, { key, n: 2, g: [x, y], own: true, hits: [] }); found.get(key).hits.push(hit(r, a, x, y)); return; }
     if (isJoin(x.w) || x.line) return;
     for (let n = 1; n <= 24 && i + n <= r.t.length; n++) {
       const g = r.t.slice(i, i + n), z = g[n - 1];
@@ -105,6 +108,7 @@ export function findRepeats(o) {
   // Without a worn word at its edge it is still a phrase, or only a name: that one is the phrase.
   const lean = (g) => { let a = 0, b = g.length; while (a < b && (worn(g[a].k) || isJoin(g[a].w))) a++; while (b > a && (worn(g[b - 1].k) || isJoin(g[b - 1].w))) b--; return g.slice(a, b); };
   found.forEach((f) => {
+    if (f.own && both(f.hits)) { out.push({ key: f.key, kind: 'phrase', check: '', hits: f.hits, weight: f.n }); return; }
     if (!both(f.hits) || !good(f.g)) return;
     const l = lean(f.g);
     if (l.length && l.length < f.g.length && (good(l) || (l.length === 1 && l[0].name))) return;
@@ -126,6 +130,29 @@ export function findRepeats(o) {
   return kept.sort((a, b) => rank(a) - rank(b) || (b.weight || 0) - (a.weight || 0) || a.hits[0].v.number - b.hits[0].v.number || a.hits[0].s - b.hits[0].s);
 }
 const RARE = 25;
+
+/** The single words both sides have (v8.79.0): "fight" in Nehemiah 4:8 and 4:20 is too usual in the KJV for the list above, and he was told "none".
+ *  Everyday words (isCommonWord, WEAK) and names are left out, and a word that only stands inside what is listed already (shown: findRepeats' own list).
+ *  o as in findRepeats, with other. The rarest in the KJV first; one that stands in half of the chapter's verses last. */
+export function sharedWords(o, shown) {
+  const by = new Map(), seen = new Set(), all = o.chapter || o.mine.concat(o.other);
+  const inVerses = (k) => all.filter((v) => (String(v.text || '').match(WORD) || []).some((w) => fold(w) === k)).length;
+  [[o.mine, true], [o.other, false]].forEach(([vs, a]) => vs.map((v) => read(v, o.isName)).forEach((r) => r.t.forEach((t) => {
+    const spot = r.v.number + ':' + t.s; // a verse that stands in both sections is no match with itself
+    if (t.name || t.line || plain(t.w) || seen.has(spot)) return;
+    seen.add(spot);
+    if (!by.has(t.k)) by.set(t.k, []);
+    by.get(t.k).push({ r, v: r.v, a, from: t, to: t, s: t.s, e: t.e });
+  })));
+  const listed = (h) => shown.some((x) => x.hits.some((q) => q.v === h.v && q.s <= h.s && q.e >= h.e));
+  const out = [...by].filter(([, hits]) => hits.some((h) => h.a) && hits.some((h) => !h.a) && !hits.every(listed)).map(([key, hits]) => {
+    hits.sort((p, q) => p.v.number - q.v.number || p.s - q.s);
+    const x = { key, kind: 'word', check: '', hits, worn: inVerses(key) >= Math.max(5, all.length / 2) };
+    x.text = wording(x);
+    return x;
+  });
+  return out.sort((p, q) => p.worn - q.worn || o.rare(p.key) - o.rare(q.key) || p.hits[0].v.number - q.hits[0].v.number);
+}
 
 /** The words as the verses have them: this section's first, and another wording beside it ("the other piece / another piece"). */
 function wording(x) {

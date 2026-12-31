@@ -1,7 +1,7 @@
 // Check: the names and phrases a section shares with its partner, repeats, or shares with the chapter (v8.77.0, found-repeats.js).
 //  The owner's own list for Nehemiah 1-3 and Ezra 10, line for line, then what must never be listed. Run: node checks/found-repeats.mjs
 import fs from 'fs';
-import { findRepeats, whereOf, searchVerses, namesOf, fold, DIFFERENT, NOT_BOTH } from '../found-repeats.js';
+import { findRepeats, sharedWords, whereOf, searchVerses, namesOf, fold, DIFFERENT, NOT_BOTH } from '../found-repeats.js';
 const R = new URL('../', import.meta.url), bad = [], check = (ok, m) => { if (!ok) bad.push(m); };
 const books = ['kjv-ot.json', 'kjv-nt.json'].flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, R))).books), small = new Map(), count = new Map();
 books.forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => (v.text.match(/[A-Za-z][A-Za-z']*[A-Za-z]|[A-Za-z]/g) || []).forEach((w) => { const k = w.toLowerCase(), f = fold(w); if (!small.has(k) || w === k) small.set(k, w); count.set(f, (count.get(f) || 0) + 1); }))));
@@ -12,7 +12,8 @@ const chapter = (id, c, ranges) => {
   const verses = books.find((b) => b.id === id).chapters[c - 1].verses.map((v) => ({ number: +v.number, text: v.text, stop: String(v.number), at: (S.find((s) => +v.number >= s.a && +v.number <= s.b) || {}).l || '' }));
   const base = { isName: namesOf(verses, small), rare, chapter: verses }, of = (l) => verses.filter((v) => v.at === l);
   const both = (a, b) => findRepeats({ mine: of(a), other: of(b), ...base });
-  return { verses, both, inside: (l) => findRepeats({ mine: of(l), ...base }), elsewhere: (l, p) => findRepeats({ mine: of(l), other: verses.filter((v) => v.at !== l), skip: new Set(p ? both(l, p).map((x) => x.key) : []), ...base }) };
+  const words = (a, b) => sharedWords({ mine: of(a), other: of(b), ...base }, both(a, b));
+  return { verses, both, words, inside: (l) => findRepeats({ mine: of(l), ...base }), elsewhere: (l, p) => findRepeats({ mine: of(l), other: verses.filter((v) => v.at !== l), skip: new Set(p ? both(l, p).map((x) => x.key) : []), ...base }) };
 };
 const line = (x, l) => x.text + ' · ' + whereOf(x.hits, l).map((w) => w.at + ' ' + w.stops.map((s) => 'v' + s).join(', ')).join(' · ') + (x.check ? ' · ' + x.check : '');
 const has = (what, list, l, wanted) => wanted.forEach((w) => check(list.some((x) => line(x, l) === w), what + ': not there: ' + w + '\n      there: ' + list.map((x) => line(x, l)).join('\n             ')));
@@ -38,9 +39,14 @@ has('Nehemiah 1, X elsewhere', chapter('neh', 1, 'A 1-4, B 5-6, C 7, X 8-9, C′
 has('Nehemiah 2, X elsewhere', chapter('neh', 2, 'A 1-8, B 9-10, X 11-16, A′ 17-18, B′ 19-20').elsewhere('X'), 'X', ['consumed with fire · X v13 · A v3']);
 const wives = chapter('ezr', 10, 'A 1-4, B 5-8, C 9, X 10-12, C′ 13-14, B′ 15-17, A′ 18-44').elsewhere('X').find((x) => x.text === 'taken strange wives');
 check(wives && wives.hits.map((h) => h.v.number).join() === '2,10,14,17,18,44', 'Ezra 10, X elsewhere: “taken strange wives” ' + (wives ? wives.hits.map((h) => h.v.number) : 'is not there'));
+// v8.79.0: Nehemiah 4, B and B′ said "none", though both have "our God" and "fight". The single words are a list of their own, without everyday words, names, or what is listed already.
+const n4 = chapter('neh', 4, 'A 1-6, B 7-9, C 10-13, X 14, C′ 15-18, B′ 19-20, A′ 21-23');
+has('Nehemiah 4, B and B′', n4.both('B', 'B′'), 'B', ['our God · B v9 · B′ v20']);
+has('Nehemiah 4, words in B and B′', n4.words('B', 'B′'), 'B', ['fight · B v8 · B′ v20', 'walls / wall · B v7 · B′ v19']); has('Nehemiah 4, words in B′ and B', n4.words('B′', 'B'), 'B′', ['fight · B′ v20 · B v8']);
+const w3 = n3.words('B', 'B′').map((x) => x.key); ['said', 'day', 'son', 'next', 'goldsmith', 'zadok', 'tekoite', 'other', 'piece'].forEach((w) => check(!w3.includes(w), 'Nehemiah 3: listed among the words: ' + w)); check(w3[w3.length - 1] === 'repaired', 'Nehemiah 3: “repaired”, in most of its verses, is not last: ' + w3);
 // A verse whose halves could not be told apart stands in two sections: it is not found in both for that. Half verses keep to their half.
 const v6 = { number: 6, text: 'confess the sins of the children of Israel', stop: '6' }, o = { isName: namesOf([v6], small), rare, chapter: [v6] };
-check(!findRepeats({ mine: [{ ...v6, at: 'B' }], other: [{ ...v6, at: 'C' }], ...o }).length, 'one verse in two sections is counted as a repeat');
+check(!findRepeats({ mine: [{ ...v6, at: 'B' }], other: [{ ...v6, at: 'C' }], ...o }).length && !sharedWords({ mine: [{ ...v6, at: 'B' }], other: [{ ...v6, at: 'C' }], ...o }, []).length, 'one verse in two sections is counted as a repeat');
 // Every chapter of these books, any two halves: no error, no name with a father shown as sure when the fathers differ, and quick.
 const t0 = Date.now(); let slow = 0;
 ['neh', 'ezr', 'gen', 'mat', 'psa'].forEach((id) => books.find((b) => b.id === id).chapters.forEach((c) => {

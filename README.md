@@ -1,3 +1,10 @@
+## New in 8.79.0
+
+- **Words both sections share** (Sections, on the right): under the names and phrases there is now "Words in both B and B′". Before, a word used often in the KJV was left out, so Nehemiah 4 said nothing repeats in B and B′ though both have "fight" (4:8, 4:20). Everyday words, such as "said" and "day", are still not counted.
+- "Our God", "thy God", "my Lord" and the like now count as phrases.
+- **The answer for the pair stays in sight**: "Found in both B and B′: 3" (how many, or "none") stands above the list and never scrolls away. A tap on it goes back to the top of the list.
+- "Repeated inside B" and "Found elsewhere in this chapter" have their own heading when open, so they are not taken for the pair's list.
+
 ## New in 8.78.0
 
 - **Sections has three columns**: scripture and your notes on the left, your writing in the middle, and the repeated names and phrases on the right with the whole height of the window. Before, a tip under the writing box left the list two lines.
