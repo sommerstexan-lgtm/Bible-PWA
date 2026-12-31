@@ -345,6 +345,10 @@ at the first blank verse, never treat a blank verse as something to do. A step's
 the chapter changes. Key words opens at its list (his words in gold;
 with a word open its "long way" would be out of reach), and only its way back opens the word. A new step screen needs both, and the sidebar says the place ("Verses 3:26"). Guarded by checks/step-place-browser.js.
 
+## The pointer over words
+
+Words to read (Scripture, his notes) have `cursor: text`, even where a tap looks a word up: he selects and copies, and the finger hid where a selection began. The finger is for buttons and lists. A tap there must leave a selection alone (`verse-note-browser.js` 6b).
+
 ## Nothing covers his words
 The box's buttons (💬 🔎 ✓) and the spelling suggestions both hang under a writing box: the buttons lay over the spellings he needed to read. The spellings go on the row below the buttons, or, where that row
 has words in it, the buttons wait until the word is finished (`clear` in `installSpellHelper`). A new writing screen leaves room under its box for the buttons, also with the narrator bar at 1366 × 599, and is added to

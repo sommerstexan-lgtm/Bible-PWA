@@ -72,7 +72,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.82.1';
+const APP_VERSION = '8.82.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15792,7 +15792,7 @@ function vnColors(overlay, key, text, off = 0) {
   const look = () => {
     if (!overlay.isConnected) { document.removeEventListener('selectionchange', look); return; }
     const r = getSelectionOffsets(verse);
-    if (r && r.end > r.start) { sel = { start: Math.max(0, r.start + off), end: Math.min(text.length, r.end + off) }; tray.querySelector('b').textContent = text.slice(sel.start, sel.end); tray.hidden = false; }
+    if (r && r.end > r.start) { sel = { start: Math.max(0, r.start + off), end: Math.min(text.length, r.end + off) }; while (sel.start < sel.end && /\s/.test(text[sel.start])) sel.start++; while (sel.end > sel.start && /\s/.test(text[sel.end - 1])) sel.end--; if (sel.end === sel.start) { hide(); return; } /* v8.82.2: a space caught at the edge is not colored */ tray.querySelector('b').textContent = text.slice(sel.start, sel.end); tray.hidden = false; }
     else if (document.activeElement && document.activeElement.id === 'note-text') hide();
   };
   document.addEventListener('selectionchange', look);

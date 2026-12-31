@@ -1,3 +1,8 @@
+## New in 8.82.2
+
+- **Selecting words is easier.** Over Scripture and your own notes the pointer is now the thin text bar, not the pointing finger, so you see where a selection starts and ends. This is in the reader and in every window that shows verses. Tapping a word still looks it up; buttons and lists keep the finger.
+- Coloring words in a verse's note no longer colors a space caught at either end of what you selected.
+
 ## New in 8.82.1
 
 - **"Studying Nehemiah 5? Resume study time" no longer lies on the box you write in.** While you write it stands at the top, under the clock; while you read, in the middle as before. The box's buttons never cover its own.
