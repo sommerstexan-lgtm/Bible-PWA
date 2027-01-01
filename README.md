@@ -1,3 +1,8 @@
+## New in 8.84.1
+
+- **The verse check no longer goes round in a circle.** "Nehemiah 7:71 and 72" is read as both verses; the app had read only 7:71, so a quotation from verse 72 was called wrong.
+- When one sentence quotes two verses and names one, the fix adds the missing verse after its own quotation. It used to change the verse you had named, which made the other quotation wrong, and back again.
+
 ## New in 8.84.0
 
 - **Chapter points shows every chapter's lesson.** It looked only for the older, optional point in 2 sentences, so a chapter finished with the Teaching point step never appeared. Now it shows the lesson you wrote there, or that short point where you wrote one.

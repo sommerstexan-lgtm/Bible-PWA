@@ -57,6 +57,9 @@ const SHORT_RE = /(?<![\w:.–—-])(\d{1,3}):(\d{1,3})([a-d]?)(?:\s*[–—-]\s
 const V_RE = /(?<![A-Za-z])(?:vv?\.?\s*|verses?\s+)(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(\d{1,3})([a-d]?))?(?![\d:])/gi;
 // More verses after the first: ", 6" or ", 7–11" (same chapter), "; 2:3" or ", 2:3" (same book).
 const MORE_V = /^\s*,\s*(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:]|,\d{3}|\s*(?:Sam|Kings|Kgs|Kin|Chr|Cor|Thes|Tim|Pet|John|Jn|Macc|Esd)[a-z]*\.?\s+\d)/;
+// v8.84.1: "Nehemiah 7:71 and 72 to compare …": 72 is a verse too, unless a thing counted follows it ("Ezra 2:3 and 12 priests").
+export const AND_WORDS = '(?=\\s*(?:$|[^\\sA-Za-z\\d]|(?:to|is|are|was|were|both|as|we|the|he|she|they|it|in|with|that|which|where|when|shows?|tells?|says?|speaks?|gives?|names?|compares?|repeats?|describes?|uses?|also|then|because|for|from|by|but|and|or|together|you|I|has|have|how)\\b))';
+const AND_V = new RegExp('^\\s*,?\\s*(?:and|&)\\s*(\\d{1,3})[a-d]?(?:\\s*[–—-]\\s*(\\d{1,3})[a-d]?)?(?![\\d:]|,\\d{3})' + AND_WORDS);
 const MORE_CV = /^\s*[,;]\s*(\d{1,3}):(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:])/;
 // Books that are not in the KJV's 66: "1 Macc. 2:4", "Enoch 1:9" is not 1:9 of the book you are studying.
 const OTHER_BOOK = /(?:^|[^A-Za-z])(?:Macc(?:abees)?|Esd(?:ras|r)?|Enoch|Jubilees|Jub|Tobit|Tob|Judith|Sirach|Sir|Ecclus|Wisd(?:om)?|Baruch|Ant(?:iq)?|Wars)\.?\s+$/;
@@ -109,6 +112,7 @@ export function findRefs(text, ctx) {
       const lastC = r.parts[r.parts.length - 1].c2;
       if ((m = rest.match(MORE_CV))) { r.parts.push({ c1: +m[1], v1: +m[2], c2: +m[1], v2: m[3] ? +m[3] : +m[2] }); end += m[0].length; continue; }
       if ((m = rest.match(MORE_V))) { r.parts.push({ c1: lastC, v1: +m[1], c2: lastC, v2: m[2] ? +m[2] : +m[1] }); end += m[0].length; continue; }
+      if ((m = rest.match(AND_V)) && +m[1] > r.parts[r.parts.length - 1].v2) { r.parts.push({ c1: lastC, v1: +m[1], c2: lastC, v2: m[2] ? +m[2] : +m[1], and: true }); end += m[0].length; continue; }
       break;
     }
     r.end = end;
@@ -246,6 +250,7 @@ export async function checkText(text, ctx) {
     r.missing = '';
     for (const p of r.parts) {
       if (r.missing) break;
+      if (p.and && await ctx.getText(keyOf(r.bookId, p.c1, p.v2)) == null) continue; // "and 90": a number, not a verse of this chapter
       if (await ctx.getText(keyOf(r.bookId, p.c1, 1)) == null) {
         let n = p.c1 - 1;
         while (n > 0 && await ctx.getText(keyOf(r.bookId, n, 1)) == null) n--;
@@ -311,6 +316,8 @@ export async function checkText(text, ctx) {
     if (!here.length) continue;
     // "Quoted words"
     const qs = quotesIn(t, sn.start, sn.end), first = verseFirst(qs, here);
+    // v8.84.1: another quotation that is right because of this verse: changing it would make that one wrong, and its own fix would change it back, for ever.
+    const rests = (r, q) => qs.some((x) => { if (x.start === q.start || x.words < 2) return false; const { by } = beside(x.start, x.end, here, first); return (!by || by === r) && x.parts.every((p) => has([r], p)) && !x.parts.every((p) => has(by ? [] : here.filter((y) => y !== r), p)); });
     for (const q of qs) {
       if (inEaston(t, q.start) || /^\s.*\s$/.test(q.text)) continue; // words between two quotations, when a mark is missing before them
       // v8.43.2: a meaning written after a Strong's number (Strong's H1124), “to build”) is a meaning,
@@ -349,7 +356,7 @@ export async function checkText(text, ctx) {
       // too undid A's own fix. B gets its own verse, added after it.
       const own = besideAfter(t.slice(q.end, r.start)) && r.start >= q.end;
       const taken = !own && quotesIn(t, sn.start, sn.end).some((x) => x.start !== q.start && r.start >= x.end && besideAfter(t.slice(x.end, r.start)));
-      const add = taken || against.length > 1;
+      const add = taken || against.length > 1 || (!own && keys.length > 0 && rests(r, q));
       // `of`: what "It is right" was said of before v8.53.4: a warning settled then stays settled, however it is worded now.
       const was = '“' + short + '” is not in ' + against.map((x) => x.label).join(', ') + '.' + (keys.length ? ' It is in ' + listRefs(keys) + '.' : ' These words are not in the KJV as written: check the quote.');
       const off = keys.length ? null : wordOff(q.text, vs.filter((x) => against.some((y) => inRef(y, x.k))).map((x) => x.tx));

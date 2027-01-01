@@ -412,5 +412,26 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     }));
   }
 }
+// 11. v8.84.1: two verses of one sentence (Nehemiah 7:71 and 72), and no fix that undoes another: whatever is tapped, it comes to an end.
+{
+  const { quoteSlips } = await import(path.join(dir, 'quote-check.js'));
+  const seven = { ...ctx, bookId: 'neh', bookName: 'Nehemiah', chapter: 7 }, miss = (m) => { bad++; console.log('TWO VERSES: ' + m); };
+  const A = '"And some of the chief of the fathers gave to the treasure"', B = '"And that which the rest of the people gave"';
+  const vs = all.filter(([k]) => k.startsWith('neh.7.')).map(([k, text]) => ({ number: +k.split('.')[2], text }));
+  const asks = async (t) => (await rc.checkText(t, seven)).issues.filter((x) => x.kind === 'quote' || x.kind === 'missing');
+  for (const r of ['Nehemiah 7:71 and 72', 'Nehemiah 7:71 & 72', '7:71 and 72', 'verses 71 and 72', 'Nehemiah 7:70, 71, and 72']) {
+    const t = 'He uses ' + r + ' to compare ' + A + ' versus ' + B + '.';
+    if ((await asks(t)).length || (!/verses/.test(r) && quoteSlips(t, { verses: vs, ref: (n) => 'Nehemiah 7:' + n }).length)) miss('right writing is flagged: ' + t);
+  }
+  for (const [t, n] of [['Ezra 2:3 and 12 priests', 1], ['Nehemiah 7:1 and 2 Kings 3:4', 1], ['Nehemiah 7:71 and 1,254 men', 1], ['Nehemiah 7:71 and 72 show', 2]]) if (rc.findRefs(t, seven)[0].parts.length !== n) miss('read wrongly: ' + t);
+  if ((await asks('He names Nehemiah 7:71 and 90 in all.')).length) miss('a number after "and" is called a verse that is not there');
+  for (const t of ['He uses Nehemiah 7:71 to compare ' + A + ' versus ' + B, 'He uses Nehemiah 7:72 to compare ' + A + ' versus ' + B, A + ' and ' + B + ' (Nehemiah 7:71)', 'Nehemiah 7:72 — ' + A + ' versus ' + B, A + ' (Nehemiah 7:72) ' + B]) {
+    for (const last of [false, true]) {
+      let x = t, n = 0;
+      for (; n < 8; n++) { const q = (await asks(x)).filter((i) => i.fixes.length); if (!q.length) break; const i = last ? q[q.length - 1] : q[0]; x = rc.applyFix(x, i.fixes[0]); }
+      if (n > 4) miss('the fixes never end: ' + t + ' → ' + x);
+    }
+  }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');
