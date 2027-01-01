@@ -39,17 +39,21 @@ export function sectionsHtml(o, esc) {
     o.stops.map((x) => '<button type="button" data-stop="' + x.id + '" class="' + (x.done ? 'is-done' : '') + '"' + (x.here ? ' aria-current="step"' : '') + ' aria-label="' + esc(x.name) + (x.done ? ', written' : ', not written') + '">' + esc(x.name.replace(/ \/ /g, '/')) + '</button>').join('') +
     '</div><button type="button" class="ss-next">' + esc(o.next) + ' ›</button></div></div>';
 }
+/** v8.85.1: the top line of what he wrote opens it; the words under it are words, to select and copy. The whole was one button, and he could not
+ *  take a line of A into A / A′. */
+const editHtml = (name, at = '') => '<button type="button" class="ss-edit"' + at + '><b>' + name + '</b><i>Change it</i></button>';
 /** Beside a section's box (v8.69.2): each verse, and under it what he wrote about it (tap it to change it). Both at once: he asked for "the scriptures
  *  and my notes for each verse", and had to choose between them. */
 export function sideHtml(o, esc) {
-  const note = (p) => '<button type="button" class="ss-point" data-key="' + esc(p.key) + '" data-half="' + (p.half || '') + '" title="Tap to change it"><b>Your note</b><span>' + esc(p.text) + '</span></button>';
+  const note = (p) => '<div class="ss-point" data-key="' + esc(p.key) + '" data-half="' + (p.half || '') + '">' + editHtml('Your note') + '<span>' + esc(p.text) + '</span></div>';
   return '<div class="ss-lh"><h3>Scripture and notes</h3>' + (o.points.length ? '<button type="button" class="ss-join"' + (o.written ? ' hidden' : '') + '>Use my notes ›</button>' : '') + o.listen + '</div><div class="ss-list">' +
     o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
-    o.parts.map((p) => '<button type="button" class="ss-point ss-part" data-part="' + esc(p.label) + '" title="Tap to change it"><b>' + esc(p.label) + '</b><span>' + esc(p.text) + '</span></button>').join('') + '</div>';
+    o.parts.map((p) => '<div class="ss-point ss-part" data-part="' + esc(p.label) + '">' + editHtml(esc(p.label)) + '<span>' + esc(p.text) + '</span></div>').join('') + '</div>';
 }
 /** Beside a pair's box (v8.80.0): what he wrote for each side, both first, then the verses of each. Over the box they had a strip of three lines, and he did not
  *  see that his commentary was there. sides: [{ id, title, text, rows }] */
-export const pairHtml = (sides, esc) => '<div class="ss-list">' + sides.map((x) => '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + (has(x.text) ? '<i>Tap to change it</i>' : '') + '</b><span' + (has(x.text) ? '' : ' class="ss-none"') + '>' + (has(x.text) ? esc(x.text) : 'Not written yet. Write it ›') + '</span></button>').join('') +
+export const pairHtml = (sides, esc) => '<div class="ss-list">' + sides.map((x) => (has(x.text) ? '<div class="ss-side">' + editHtml(esc(x.title), ' data-stop="' + x.id + '"') + '<span>' + esc(x.text) + '</span></div>'
+  : '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span class="ss-none">Not written yet. Write it ›</span></button>')).join('') +
   '<div class="ss-pv">' + sides.map((x) => '<div class="ss-pvs"><h4>Scripture, ' + esc(x.title) + '</h4>' + versesHtml(x.rows, esc) + '</div>').join('') + '</div></div>';
 /** The scripture that goes with what he wrote (v8.71.0): "without access to the verses matching the commentary I can't write a commentary". rows: [{ key, n, text }] */
 export const versesHtml = (rows, esc) => (rows || []).map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('');

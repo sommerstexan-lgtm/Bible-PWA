@@ -99,12 +99,12 @@ const server = http.createServer((req, res) => {
     await p.evaluate(() => { const v = [...document.querySelectorAll('.shape-tray *')].find((x) => /^▸ v\. 1/.test(x.textContent) && x.children.length < 3); if (v) v.click(); }); await p.waitForTimeout(500);
     const tray = p.locator('.shape-tray textarea.ws-ed-why:visible').first(); await tray.click();
     await p.keyboard.type('"more are the children of the desolate" (Isaiah 54:1). (v2) forth (H5186 natah, ‘to stretch out’). Increase the size of your house "Enlarge the place of thy tent"');
-    await until(() => /1 to look at/.test(document.querySelector('.wc-float').textContent), 5000);
+    await until(() => /2 to look at/.test(document.querySelector('.wc-float').textContent), 6000); // the quotation, and "v2" (v8.85.1)
     const seen = await p.evaluate(async () => { const out = new Set(), end = Date.now() + 6000; while (Date.now() < end) { const b = document.querySelector('.wc-float'), r = b.getBoundingClientRect(); out.add((b.hidden ? 'hidden' : b.textContent) + ' ' + Math.round(r.left) + ',' + Math.round(r.top)); await new Promise((r2) => requestAnimationFrame(r2)); } return [...out]; });
-    check(seen.length === 1 && /1 to look at/.test(seen[0]), 'Shape: the fix does not stay still on the screen: ' + seen.join(' / '));
+    check(seen.length === 1 && /2 to look at/.test(seen[0]), 'Shape: the fix does not stay still on the screen: ' + seen.join(' / '));
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/tray.png' });
-    for (const part of [' and', ' make room', ' for them. ', 'So it is.']) { await p.keyboard.type(part); await p.waitForTimeout(1500); check(/1 to look at/.test(await p.evaluate(() => { const b = document.querySelector('.wc-float'); return b.hidden ? 'hidden' : b.textContent; })), 'Shape: the fix is gone after typing “' + part + '”'); }
-    await p.locator('.wc-float').click(); await p.waitForTimeout(400); await p.locator('.wc-pop .rc-fix').first().click();
+    for (const part of [' and', ' make room', ' for them. ', 'So it is.']) { await p.keyboard.type(part); await p.waitForTimeout(1500); check(/[12] to look at/.test(await p.evaluate(() => { const b = document.querySelector('.wc-float'); return b.hidden ? 'hidden' : b.textContent; })), 'Shape: the fix is gone after typing “' + part + '”'); }
+    await p.locator('.wc-float').click(); await p.waitForTimeout(800); await p.locator('.wc-pop .rc-fix', { hasText: 'Add Isaiah 54:2' }).click();
     check(/tent" \(Isaiah 54:2\) and make room/.test(await tray.inputValue()), 'Shape: the fix is not put in: ' + await tray.inputValue());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }

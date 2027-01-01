@@ -1,3 +1,9 @@
+## New in 8.85.1
+
+- **"v6 and v7" can no longer hide.** The app found them, but its line could stand under the row with **Done**, and the button went on saying "✓ Check writing". The button now counts everything found, verses too (**⚠ 2 to look at**), and its list has the same fixes: **Write Nehemiah 7:6**.
+- **Sections: your own words on the left can be selected and copied**, so a line from A can go into A / A′. Each was one big button, and touching it opened it. Now its top line (**Change it**) opens it, and the words are words.
+- **Ask Claude**, **Find verses** and **Check writing** never lie on **Done** or **Verse 6**. A note opened again moves up until all of it shows, where it fits.
+
 ## New in 8.85.0
 
 - **The study clock's reminder and its pause are set where the clock is.** Tap the chapter name in the top bar. **Remind me to start**: Off, 1, 5, 10 or 15 minutes of studying with the clock off. **Pause when I stop**: Off, 5, 10 or 15 minutes of doing nothing. Turned off, either one comes back with one tap on a number.

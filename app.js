@@ -73,7 +73,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.85.0';
+const APP_VERSION = '8.85.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -15560,12 +15560,12 @@ async function openSections(bookId, chapter, stopId, opts = {}) {
     $$('.sp-row [data-sp]', ov).forEach((b) => { b.onclick = async () => { keep(); await saveNow(); if (['all', 'sections'].includes(b.dataset.sp)) openStudyPlan(bookId, chapter); else { ov._ssClose(); planGo(b.dataset.sp, bookId, chapter); } }; });
     const j = $('.ss-join', ov);
     if (j) j.onclick = () => { if (ta.value.trim()) return; ta.value = ss.joinPoints(points); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); };
-    $$('.ss-point[data-key]', ov).forEach((b) => { b.onclick = async () => {
+    $$('.ss-point[data-key]', ov).forEach((b) => { $('.ss-edit', b).onclick = async () => {
       keep();
       await openNote(b.dataset.key, null, b.dataset.half);
       afterNote(() => { if (ov.isConnected) { keep(); paint(); } }); // drawn again with the point as it is now
     }; });
-    $$('.ss-part', ov).forEach((b) => { b.onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
+    $$('.ss-part', ov).forEach((b) => { $('.ss-edit', b).onclick = () => write({ kind: 'sub', label: b.dataset.part, pis: [0], any: true }); });
     $$('.ss-also [data-pi]', ov).forEach((b) => { b.onclick = () => write(el ? { kind: 'el', ei: at.ei, pis: [Number(b.dataset.pi)], any: true } : { kind: 'group', gi: at.gi, pis: [Number(b.dataset.pi)], any: true }); });
     if (focus && !(el && sidebarIsOverlay())) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // After the screen stands: the first time, the words of the whole KJV are counted.
@@ -22709,7 +22709,13 @@ function taVisibleBottom(el, vh) {
     const oy = getComputedStyle(p).overflowY;
     if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') b = Math.min(b, p.getBoundingClientRect().bottom);
   }
-  return b;
+  const nav = taStuckRow(el); // v8.85.1: the row with Done covers what is under it
+  return nav ? Math.min(b, nav.getBoundingClientRect().top) : b;
+}
+// The row of buttons that stays at the bottom of a box's window (Verse 4, All verses, Done).
+function taStuckRow(el) {
+  const o = el.closest('.overlay'), nav = o && [...o.querySelectorAll('.vn-nav, .ss-nav')].find((n) => n.getClientRects().length && getComputedStyle(n).position === 'sticky' && (el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING));
+  return nav && nav.getBoundingClientRect().top > el.getBoundingClientRect().top ? nav : null;
 }
 function taVisibleTop(el) {
   let t = 0;
@@ -22721,9 +22727,10 @@ function taVisibleTop(el) {
 }
 // The scrolling window whose bottom edge cuts off the space under a box.
 function taClipParent(el, visB) {
+  const nav = taStuckRow(el), edge = nav && Math.abs(nav.getBoundingClientRect().top - visB) < 2;
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     const oy = getComputedStyle(p).overflowY;
-    if ((oy === 'auto' || oy === 'scroll') && Math.abs(p.getBoundingClientRect().bottom - visB) < 2) return p;
+    if ((oy === 'auto' || oy === 'scroll') && ((edge && p.contains(nav)) || Math.abs(p.getBoundingClientRect().bottom - visB) < 2)) return p;
   }
   return null;
 }
@@ -23077,15 +23084,25 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   let ta = null;
   // v8.44.0: how many things there are to look at, on the button, once you pause: so a box can be put
   // right before you go on to the next. Nothing opens by itself.
-  let count = 0, countT = 0;
-  const recount = (wait) => {
-    clearTimeout(countT);
+  let count = 0, countT = 0, countT2 = 0;
+  // v8.85.1: everything the line under the box says too, the verses among it ("v6", a wrong verse). It counted only spelling and quotation
+  // marks, and said nothing while that line stood out of sight under the row with Done.
+  const lookAt = async (box, settled) => {
+    const text = String(box.value || ''), at = rcCtxFor(box), list = writingCheck(text, at);
+    if (box.matches(RC_SKIP)) return list;
+    const res = rc.liveIssues(await rcCheckAll(text, at), text, settled);
+    return list.concat(res.issues.filter((i) => !['writing', 'marks', 'section'].includes(i.kind)).map((i) => ({ start: i.at, end: i.at, from: '', to: null, word: '', guess: true, iss: i }))).sort((a, b) => a.start - b.start);
+  };
+  const recount = (wait, settled = true) => {
+    clearTimeout(countT); clearTimeout(countT2);
+    if (!settled) countT2 = setTimeout(() => recount(0), 2600); // the small things, once he has stopped
     countT = setTimeout(async () => {
       const box = ta;
       if (!box) return;
       await loadEnglishWords();
       if (box !== ta || !box.isConnected) return;
-      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !x.support).length; // v8.66.0: a point with no scripture quoted is only a tip
+      const was = box.value, n = (await lookAt(box, settled)).filter((x) => !x.support).length;
+      if (box !== ta || box.value !== was) return; // v8.66.0: a point with no scripture quoted is only a tip
       if (n !== count) { count = n; place(); }
     }, wait);
   };
@@ -23129,7 +23146,8 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     let under = r.bottom + bh + 4 <= visB;
     // v8.24.2: no room under the box because the window it is in ends there: scroll that window
     // up a little so there is, rather than lay the button over what you are writing.
-    if (roomy === true && !under && r.bottom <= visB + 2) {
+    // v8.85.1: also when its last lines are under the row with Done: the whole box comes into view, if it fits.
+    if (roomy === true && !under && (r.bottom <= visB + 2 || taStuckRow(ta))) {
       const sc = taClipParent(ta, visB);
       const need = r.bottom + bh + 8 - visB;
       if (sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop >= need && r.top - need > sc.getBoundingClientRect().top + 8) {
@@ -23159,10 +23177,11 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       else { const h = Math.min(panel.scrollHeight, r.top - 50); panel.style.top = (r.top - h - 4 - bodyTop) + 'px'; panel.style.maxHeight = h + 'px'; }
     }
   };
-  const paint = () => {
+  const paint = async () => {
     if (!ta) return;
-    const val = String(ta.value || '');
-    const list = writingCheck(val, rcCtxFor(ta));
+    const box = ta, val = String(box.value || '');
+    const list = await lookAt(box, true);
+    if (box !== ta || String(box.value || '') !== val) return;
     panel.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at in this box' : '✓ No slips found in this box') + '</b>' +
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
@@ -23190,7 +23209,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       return;
     }
     if (act === 'all') apply(list.filter(wcSure));
-    else if (x && b.matches('.rc-fix')) apply([Object.assign({}, x, { to: x.iss.fixes[Number(b.dataset.f)].with })]);
+    else if (x && b.matches('.rc-fix')) { const f = x.iss.fixes[Number(b.dataset.f)]; apply([Object.assign({}, x, { start: f.start, end: f.end, from: f.raw, to: f.with })]); }
     else if (x && b.matches('.rc-right')) { rcItIsRight(x.iss); ta.dispatchEvent(new Event('rc-look')); } // the line under the box lets go of it too
     else return;
     paint();
@@ -23215,7 +23234,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
     if (panel.hidden) btn.hidden = true;
   }, 150));
   ['scroll', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ta) place(); }, true));
-  document.addEventListener('input', (e) => { if (e.target === ta) { place(true); recount(900); } }, true);
+  document.addEventListener('input', (e) => { if (e.target === ta) { place(true); recount(900, false); } }, true);
   // The box gone (its screen closed): the button and the list go with it.
   // v8.34.2: and a window opened over the box (Shape over Chapter study) hides it; closed, it is back.
   let mo = 0;

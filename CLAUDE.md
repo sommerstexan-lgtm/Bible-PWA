@@ -357,6 +357,7 @@ with a word open its "long way" would be out of reach), and only its way back op
 
 ## Things to look at: one kind of row
 
+The button on a box (`lookAt`, app.js) counts and lists what the line under it says, verses too (v8.85.1): that line can be out of sight. `taVisibleBottom` ends at the row with Done (`taStuckRow`).
 Everything the app asks him to look at in his writing is drawn by `rcRowHtml` (app.js): the message on the left, its answers on the right, the same words and buttons in the line under a box, the list ✓ Check writing opens, General notes and Check. The wording comes from `slipIssue` (ref-check.js), `marksIssue` and `sectionIssue`. He had two kinds and found the row much easier: never a second look for the same thing. `rcItIsRight` settles it in all of them. Guarded by `checks/to-look-at-browser.js`.
 
 ## The pointer over words
