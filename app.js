@@ -37,6 +37,7 @@ import { openReadChapter, readLeft } from './read-chapter-view.js';
 import { sectionSlip } from './section-check.js';
 import { verseNoteHtml, POINT_Q } from './verse-note-view.js';
 import { allVersesHtml } from './all-verses-view.js';
+import * as cp from './chapter-points.js';
 import { namesOf, fold as foldWord } from './found-repeats.js';
 import { mountFound } from './found-repeats-view.js';
 import { mountVerses } from './chapter-verses.js';
@@ -72,7 +73,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.83.1';
+const APP_VERSION = '8.84.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1954,7 +1955,7 @@ const SB_GROUPS = [
   ] },
   { id: 'mine', label: 'My notes & marks', tools: [
     { a: 'general-notes', l: 'General notes', t: 'Your notes by category, with the Coverage grid', k: 'general notes my notes overview categories coverage grid write' },
-    { a: 'chapter-points', l: 'Chapter points', t: 'Each chapter’s point in two sentences, Old and New Testament', k: 'chapter points point teaching summary two sentences main idea' },
+    { a: 'chapter-points', l: 'Chapter points', t: 'What you learned from each chapter, in order', k: 'chapter points point teaching lesson learned summary two sentences main idea' },
     { a: 'book-summary', l: 'Book summary', t: 'Your summary of the whole book', k: 'book summary overview whole book' },
     { a: 'colors', l: 'Colors', t: 'Your color marks and what each color means', k: 'colors colours highlight marks legend' },
     { a: 'review', l: 'Review by color', t: 'Every verse marked with a color', k: 'review colors highlights marked verses list' },
@@ -23517,7 +23518,7 @@ async function openGeneralNotesList() {
       <div class="gn-actions">
         <button type="button" id="gn-new" class="gn-act-main">New note</button>
         <button type="button" id="gn-grid">Coverage grid</button>
-        <button type="button" id="gn-points" title="Each chapter's point in two sentences">📌 Chapter points</button>
+        <button type="button" id="gn-points" title="What you learned from each chapter, in order">📌 Chapter points</button>
         <button type="button" id="gn-print-list" title="Print or copy every note in the list, in this order">Print / copy list</button>
         <button type="button" id="gn-defs" title="What do these categories mean?">Definitions</button>
         <button type="button" id="gn-manage">Categories…</button>
@@ -28286,15 +28287,16 @@ async function cpSyncGeneralNote(bookId, chapter, point) {
     return await storage.saveGeneralNote({ title: gnBookName(bookId) + ' ' + chapter, category: 'Chapter overviews', text: line });
   } catch (err) { console.warn(err); return null; }
 }
-// Every chapter you have outlined, with its point (or none yet), in Bible order.
+// Every chapter you have outlined, with its point (or none yet), in Bible order. title: the name you gave its General Note.
 async function cpAll() {
-  const recs = await storage.getAllLiteraryStructures().catch(() => []) || [];
+  const recs = await storage.getAllLiteraryStructures().catch(() => []) || [], titles = new Map();
+  (await storage.getAllGeneralNotes().catch(() => []) || []).forEach((n) => { const m = /^(.+? \d+)\s*(?:[—–:]|\s-\s)\s*(\S.*)$/.exec(String((n && n.title) || '').trim()); if (m && !titles.has(m[1].toLowerCase())) titles.set(m[1].toLowerCase(), m[2]); });
   return recs.map((r) => {
     const m = /^([0-9a-z]+)\.(\d+)$/i.exec(String(r.key || ''));
     if (!m || !r.structure || !Array.isArray(r.structure.elements) || !r.structure.elements.length) return null;
     const bk = books.find((b) => b.id === m[1]);
-    return { bookId: m[1], chapter: Number(m[2]), name: (bk ? bk.name : gnBookName(m[1])) + ' ' + m[2], nt: bk ? bk.testament === 'NT' : false,
-      point: tpData(r.structure).point.trim(), teaching: tpData(r.structure).text.trim() };
+    const book = bk ? bk.name : gnBookName(m[1]), d = tpData(r.structure), own = { point: d.point.trim(), teaching: d.text.trim() };
+    return Object.assign({ bookId: m[1], chapter: Number(m[2]), book, name: book + ' ' + m[2], title: titles.get((book + ' ' + m[2]).toLowerCase()) || '' }, own, cp.pointOf(own));
   }).filter(Boolean).sort((a, b) => (gnCanonIndex(a.bookId) - gnCanonIndex(b.bookId)) || (a.chapter - b.chapter));
 }
 // ----- v7.92.0: Wrap up the chapter -----
@@ -29525,48 +29527,46 @@ async function openWrapUp(overlay) {
     }
   };
 }
-async function openChapterPoints() {
-  document.querySelectorAll('.cp-overlay').forEach((o) => o.remove());
-  const ov = document.createElement('div');
-  ov.className = 'overlay center cp-overlay';
-  ov.innerHTML = '<div class="panel gdc-panel cp-panel"><div class="gdc-head"><h2 class="gdc-title">📌 Chapter points</h2>' +
-    '<button type="button" class="close gdc-close" aria-label="Close">×</button></div>' +
-    '<div class="cp-tools"><span class="wsc-show cp-t" role="group" aria-label="Testament"><button type="button" data-t="all" aria-pressed="true">All</button><button type="button" data-t="ot" aria-pressed="false">Old Testament</button><button type="button" data-t="nt" aria-pressed="false">New Testament</button></span>' +
-    '<input type="search" class="cp-q" placeholder="Search the points…"><label class="cp-only"><input type="checkbox"> Only chapters with a point</label></div>' +
-    '<div class="gdc-body cp-body"></div></div>';
-  document.body.appendChild(ov);
-  const close = () => ov.remove();
-  $('.gdc-close', ov).onclick = close;
-  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
-  const list = await cpAll();
-  let t = 'all';
-  const body = $('.cp-body', ov);
-  const q = $('.cp-q', ov);
-  const only = $('.cp-only input', ov);
-  const paint = () => {
-    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = list.filter((x) => (t === 'all' || (t === 'nt') === x.nt) && (!only.checked || x.point) &&
-      words.every((w) => (x.name + ' ' + x.point).toLowerCase().includes(w)));
-    let lastBook = '';
-    body.innerHTML = (rows.length ? rows.map((x) => {
-      const h = x.bookId !== lastBook ? '<h3 class="cp-book">' + escapeHtml(x.name.replace(/\s+\d+$/, '')) + '</h3>' : '';
-      lastBook = x.bookId;
-      return h + '<div class="cp-row"><div class="cp-name"><b>' + escapeHtml(x.name) + '</b> <button type="button" class="cp-open" data-b="' + attrEsc(x.bookId) + '" data-c="' + x.chapter + '">' + (x.point ? 'Open' : 'Write it') + ' ›</button></div>' +
-        (x.point ? '<p class="cp-point">' + escapeHtml(x.point) + '</p>' : '<p class="cp-none">No point yet.' + (x.teaching ? ' Teaching point: ' + escapeHtml(x.teaching) : '') + '</p>') + '</div>';
-    }).join('') : '<p class="wsc-none">No chapters match.</p>') +
-      '<p class="cp-foot">' + list.filter((x) => x.point).length + ' of ' + list.length + ' outlined chapters have a point.</p>';
-    $$('.cp-open', body).forEach((b) => {
-      b.onclick = async () => {
-        close();
-        await openChapterStudyFromVerse(b.dataset.b + '.' + b.dataset.c + '.1', 'structure');
-        setTimeout(() => openTeachingPoint(chapterStudyOverlayEl(), { focus: 'point' }), 400);
-      };
-    });
+// v8.84.0: what you learned from each chapter, in order (chapter-points.js). It opens on the book in the reader. was: { book, q, top }, on the way back.
+async function openChapterPoints(was) {
+  document.querySelectorAll('.cpl-overlay').forEach((o) => o.remove());
+  try { const cs = chapterStudyOverlayEl(); if (cs && chapterStudy && chapterStudy.structDirty) await flushStructureAnalysis(cs); } catch (_) {} // what was typed just now too
+  const list = await cpAll(), bks = cp.booksOf(list), o = Object.assign({ book: bks.some((b) => b.id === currentBookId) ? currentBookId : '', q: '', top: 0 }, was);
+  if (o.book && !bks.some((b) => b.id === o.book)) o.book = '';
+  const ov = showOverlay(cp.pointsHtml(o, escapeHtml)), box = $('.cpl-list', ov), q = $('.cpl-q', ov);
+  ov.classList.add('cpl-overlay');
+  // To its box and back: the list as it was, and the reader at the chapter it was at.
+  const write = async (b, c, short) => {
+    const at = { book: currentBookId, chapter: Number(currentChapter) }, now = { book: o.book, q: o.q, top: box.scrollTop }, was = chapterStudyOverlayEl(), up = !!(was && was.getClientRects().length);
+    ov.remove();
+    const cs = await ensureChapterStudyFor(b, c);
+    if (!cs) { openChapterPoints(now); return; }
+    const opts = { backLabel: '← Back to Chapter points', back: async () => {
+      const x = chapterStudyOverlayEl();
+      if (x) { try { await flushStructureAnalysis(x); } catch (_) {} if (!up && x.getClientRects().length) minimizeChapterStudy(x, true); else if (up && !chapterStudyIsOn(at.book, at.chapter)) await applyChapterStudySwitch(x, at.book, at.chapter); }
+      if (at.book && (currentBookId !== at.book || Number(currentChapter) !== at.chapter)) await renderChapter(at.book, at.chapter);
+      await openChapterPoints(now);
+    } };
+    if (short) await openTeachingPoint(cs, Object.assign({ focus: 'point' }, opts)); else await openTeachingBoxes(cs, opts);
   };
-  $$('.cp-t button', ov).forEach((b) => { b.onclick = () => { t = b.dataset.t; $$('.cp-t button', ov).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint(); }; });
-  q.oninput = paint;
-  only.onchange = paint;
+  const paint = () => {
+    $('.cpl-books', ov).innerHTML = cp.booksHtml(bks, o.book, escapeHtml);
+    box.innerHTML = cp.listHtml(list, o, escapeHtml);
+    $$('.cpl-books button', ov).forEach((b) => { b.onclick = () => { o.book = b.dataset.book; paint(); box.scrollTop = 0; }; });
+    $$('.cpl-row', box).forEach((row) => {
+      const b = row.dataset.b, c = Number(row.dataset.c), x = list.find((y) => y.bookId === b && y.chapter === c), edit = () => write(b, c, x.kind === 'point');
+      $('.cpl-edit', row).onclick = edit;
+      $('.cpl-text', row).onclick = () => { if (!String(window.getSelection() || '').trim()) edit(); };
+      $('.cpl-study', row).onclick = () => openChapterView(b, c); // over this list: closed, the list is there again
+    });
+    $$('.cpl-write', box).forEach((b) => { b.onclick = () => write(b.dataset.b, Number(b.dataset.c)); });
+  };
+  $('.close', ov).onclick = () => ov.remove();
+  q.oninput = () => { o.q = q.value; paint(); box.scrollTop = 0; };
+  ['keydown', 'keyup'].forEach((k) => q.addEventListener(k, (e) => { if (e.key !== 'Escape') e.stopPropagation(); }));
   paint();
+  box.scrollTop = o.top;
+  return ov;
 }
 let tpOv = null;
 // v7.81.0: the way back. Shown while the Teaching point steps aside so you can write something.
@@ -33862,13 +33862,13 @@ function refreshOpenChapterStudyBar() {
     paintChapterStudyBody(overlay);
   }
 }
-function minimizeChapterStudy(overlay) {
+function minimizeChapterStudy(overlay, quiet) {
   if (!overlay) return;
   flushStructureAnalysis(overlay);
   minimizedChapterStudyOverlay = overlay;
   overlay.style.display = 'none';
   updateChapterStudyChip();
-  showAppStatus('Chapter study minimized.', 'ok');
+  if (quiet !== true) showAppStatus('Chapter study minimized.', 'ok');
 }
 
 // v7.12.1: Chapter study reads the chapter's colors once, when it opens. Colors painted in the

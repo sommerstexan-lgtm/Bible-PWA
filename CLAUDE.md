@@ -295,6 +295,10 @@ teaching point. `openTeachingPoint` leads here; the long view opens only with `{
 v8.81.0: he wanted verses for his points and the left column only let him read them. Its Verses tab (chapter-verses.js) puts them in at the cursor of the box he was in last, so Ctrl+Z takes them back. This chapter only (his choice), the rest is Find verses.
 It compares words: never say a verse supports or proves a point. `fit` keeps both boxes in sight on his screen; anything new in the right column must leave them so. Guarded also by checks/chapter-verses.mjs.
 
+## Chapter points (chapter-points.js)
+What he learned from each chapter, in order, opened on the book in the reader. It read only `teaching.point` (the optional point in 2 sentences), so none of Nehemiah 1-6 showed: `pointOf` takes the short point, else the lesson of the two boxes, and
+anything else that lists lessons must use it. A chapter with no lesson is named in one line at the end, never as work to do. Guarded by checks/chapter-points-browser.js.
+
 ## Key words (key-words-view.js)
 `suggest` offers what returns in the chapter and in what he wrote, five at most (`MOST`), phrases first, no names. Old Word study opened Nehemiah 1 with 15 words to decide on: never
 offer more, never put key words on a list of things to do (Still to write, Wrap up, Next), never say one is missing. `openKeyWords` writes `why` in the same records as Word study,

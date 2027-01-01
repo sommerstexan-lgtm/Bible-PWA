@@ -32,6 +32,7 @@ run node checks/verse-note-browser.js
 run node checks/study-plan-browser.js
 run node checks/sections-browser.js
 run node checks/teaching-browser.js
+run node checks/chapter-points-browser.js
 run node checks/key-words-browser.js
 run node checks/word-card-browser.js
 run node checks/chapter-view-browser.js

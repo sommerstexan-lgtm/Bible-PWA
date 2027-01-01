@@ -6346,15 +6346,6 @@ select.ws-ed-sense { margin-left: 0.4rem; font-size: 0.82rem; max-width: 14rem; 
 .tp-point-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
 .tp-point-n { font-size: 0.88em; opacity: 0.8; margin-right: auto; }
 .tp-point-n.tp-point-over { color: #f4c430; opacity: 1; }
-.cp-panel { max-width: 820px; }
-.cp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0.8rem; }
-.cp-q { flex: 1 1 12rem; }
-.cp-book { margin: 0.9rem 0 0.2rem; font-size: 1em; color: #f4c430; }
-.cp-row { padding: 0.4rem 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-.cp-name { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.cp-point { margin: 0.2rem 0 0; line-height: 1.45; }
-.cp-none { margin: 0.2rem 0 0; opacity: 0.65; font-style: italic; }
-.cp-foot { opacity: 0.7; font-size: 0.9em; margin-top: 0.8rem; }
 .cp-pop { flex-basis: 100%; margin-top: 0.4rem; padding: 0.5rem 0.7rem; border: 1px solid rgba(244, 196, 48, 0.45); border-radius: 8px; }
 .cp-pop p { margin: 0 0 0.4rem; }
 .cp-pop { white-space: normal; font-size: 0.95rem; }
@@ -8097,3 +8088,19 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
   .ss-three .ss-right { padding-top: 0.15rem; padding-bottom: 0.15rem; } .ss-three .rc-strip { padding: 1.7rem 0.3rem 0.1rem; font-size: 0.92rem; } .ss-three .rc-strip > * { line-height: 1.22; padding: 0.15rem 0.4rem; margin-bottom: 0; } .panel.ss-three .rc-strip .rc-fix, .panel.ss-three .rc-strip .rc-right { padding: 0.2rem 0.7rem; font-size: 0.92rem; }
 }
 @media (min-width: 1080px) { .ss-three .ss-under { padding-top: 36px; } .ss-three .rc-strip:not([hidden]):not(:empty) ~ .ss-under { padding-top: 0; } } /* "Saves by itself" on its own row, under the three buttons */
+/* v8.84.0: Chapter points (chapter-points.js): one page to read; the search and the books keep to two rows */
+.overlay.cpl-overlay { padding: 0.4rem; align-items: flex-start; }
+.panel.cpl-panel { display: flex; flex-direction: column; height: calc(var(--app-h) - var(--narr-h, 0px) - 0.8rem); max-width: 1000px; margin: 0 auto; overflow: hidden; } .cpl-panel > * { flex: 0 0 auto; }
+.panel .ss-head .cpl-q { flex: 0 1 20rem; width: auto; min-width: 0; min-height: 44px; margin: 0 0 0 auto; padding: 0.3rem 0.8rem; font: inherit; font-size: 1rem; border: 1px solid var(--col-line); border-radius: 8px; background: var(--box-bg); color: var(--text); }
+.cpl-books { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.3rem 0 0.4rem; max-height: 92px; overflow-y: auto; }
+.panel .cpl-books button { width: auto; min-height: 40px; margin: 0; padding: 0 0.9rem; font-size: 1rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); } .cpl-books small { opacity: 0.75; }
+.panel .cpl-books [aria-pressed="true"] { background: #f4c430; color: #111; font-weight: 700; }
+.panel .cpl-list { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0 -1.1rem; padding: 0 1.1rem 1rem; border-top: 1px solid var(--col-line); }
+.panel .cpl-list h3 { margin: 0.9rem 0 0; padding: 0; border: 0; font-size: 1.15rem; color: #f4c430; }
+.cpl-row { padding: 0.5rem 0 0.7rem; border-bottom: 1px solid var(--border); }
+.cpl-head { display: flex; align-items: center; gap: 0.5rem; } .panel .cpl-head h4 { flex: 1 1 auto; margin: 0; font-size: 1.1rem; color: #f4c430; } .cpl-head h4 span { margin-left: 0.3rem; font-weight: 400; color: var(--text-dim); }
+.panel .cpl-head button { flex: 0 0 auto; width: auto; min-height: 44px; margin: 0; padding: 0 0.9rem; font-size: 0.95rem; }
+.cpl-text, .cpl-more p { margin: 0.1rem 0 0; font-size: 1.15rem; line-height: 1.5; white-space: pre-line; cursor: text; } .cpl-more p { font-size: 1.02rem; padding-left: 0.8rem; border-left: 3px solid var(--col-line); }
+.cpl-more summary { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; color: var(--accent, #4fc3f7); font-size: 1rem; } .cpl-more summary::before { content: '▸'; margin-right: 0.4rem; } .cpl-more[open] summary::before { content: '▾'; }
+.cpl-none, .cpl-without { margin: 1rem 0 0; color: var(--text-dim); font-size: 1rem; } .panel .cpl-without button { width: auto; min-height: 44px; margin: 0 0 0 0.4rem; padding: 0 0.8rem; font-size: 0.95rem; }
+@media (max-width: 760px) { .cpl-panel .ss-head { flex-wrap: wrap; } .panel .ss-head .cpl-q { order: 3; flex: 1 1 100%; } .cpl-head { flex-wrap: wrap; } .panel .cpl-head h4 { flex: 1 1 100%; } }

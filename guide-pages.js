@@ -306,7 +306,7 @@ export const PAGES = [
       { t: 'Tap **Verses** on the left for the verses of the chapter. First are those with your words, or words like them; then all of them. **Quote it** puts one in your box with its reference, where your cursor is. **Reference only** puts in just the reference. Select a few words first to quote only those. Whether a verse supports your point is yours to say.', img: 'teaching-verses' },
       { t: 'Then say what we learn from it **(2)**: the lesson, in your own words. Say only what those verses support.' },
       { t: 'If you like, tap **Everything you wrote, with the verses**. **📌 The chapter’s point, in 2 sentences** is there too: what the writer is showing, and where the chapter shows it.' },
-      { t: '**Chapter points**, in the sidebar, gathers them from every chapter you have done. Read them in a row and you hear the story of the book.', img: 'chapter-points' }
+      { t: '**Chapter points**, in the sidebar, gathers what you learned from every chapter, in order. It opens on the book you are in: read them in a row before you begin the next chapter, and you hear the story of the book. **What scripture says** opens the verses you gave for it.', img: 'chapter-points' }
     ], tips: ['Does the center say the same? Does the first pair support it? If not, look again at the lesson.'], see: ['wrap-up', 'key-verse', 'book-study'] },
 
   { id: 'check', group: 'study', icon: '✅', title: 'Check your writing', one: 'Catches wrong verses, unfinished sentences and typing slips', k: 'check proofread spelling mistakes verses quotation wrong reference grammar', act: 'check-writing', name: 'Check your writing', covers: ['spell-help'],

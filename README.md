@@ -1,3 +1,10 @@
+## New in 8.84.0
+
+- **Chapter points shows every chapter's lesson.** It looked only for the older, optional point in 2 sentences, so a chapter finished with the Teaching point step never appeared. Now it shows the lesson you wrote there, or that short point where you wrote one.
+- It opens on the book you are in, chapter after chapter, so you can read the book so far before you begin the next chapter. The other books are one tap away, each with how many of your points it has.
+- **What scripture says** opens the verses you gave for the lesson. **Edit** goes to its box and back to the same place in the list; **Open the study** shows the whole chapter's study.
+- The search box and the words are a size you can read, and the page uses the whole screen.
+
 ## New in 8.83.1
 
 - **Looking at another verse no longer loses your own.** In **All verses**, scroll to another verse or tap its number to read or copy something, and the verse you are writing stays yours. A gold **← Back to verse 12** appears at the bottom; beside it, **Verse 12 by itself** opens that verse alone. Closing with × leads back to it as well. It changes when you write in another verse.
