@@ -57,14 +57,14 @@ const server = http.createServer((req, res) => {
     for (let i = 0; i < 4; i++) { await p.evaluate(async () => { const st = await import('/storage.js'); await st.saveLastPosition({ bookId: 'ezr', chapter: 7 }); }); await start(); if (await p.evaluate(() => /Ezra 7$/.test(document.getElementById('header-title').textContent.trim()))) break; }
     const boxes = async (n) => {
       const put = async (f, t) => { const b = p.locator('textarea.ws-ed-why[data-f="' + f + '"]:visible').first(); await b.click(); await b.fill(t); await until(() => /to look at|⚠/.test((document.querySelector('.wc-float') || {}).textContent || ''), 6000); };
-      const look = async () => { await p.evaluate(() => document.querySelector('.wc-float').click()); await p.waitForTimeout(500); return p.evaluate(() => [...document.querySelectorAll('.wc-pop button[data-gc="fix"]')].map((b) => b.textContent + (b.dataset.or ? '' : ' ' + ((b.closest('li').querySelector('.gn-check-to') || {}).textContent || '').replace(/^.*\(/, '(')))); };
+      const look = async () => { await p.evaluate(() => document.querySelector('.wc-float').click()); await p.waitForTimeout(500); return p.evaluate(() => [...document.querySelectorAll('.wc-pop .rc-fix')].map((b) => b.textContent)); };
       const val = (f) => p.locator('textarea.ws-ed-why[data-f="' + f + '"]:visible').first().inputValue();
       await put('B', '"Ezra the priest, the scribe" '); let got = await look();
-      check(got.length === 1 && got[0] === 'Fix (Ezra 7:11)', n + ', B: offered ' + JSON.stringify(got) + ', not Ezra 7:11');
+      check(got.length === 1 && got[0] === 'Add Ezra 7:11', n + ', B: offered ' + JSON.stringify(got) + ', not Ezra 7:11');
       if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/offer-' + n + '.png' });
-      await p.locator('.wc-pop button[data-gc="fix"]').first().click(); check((await val('B')).trim() === '"Ezra the priest, the scribe" (Ezra 7:11)', n + ', B: the box holds ' + await val('B'));
+      await p.locator('.wc-pop .rc-fix').first().click(); check((await val('B')).trim() === '"Ezra the priest, the scribe" (Ezra 7:11)', n + ', B: the box holds ' + await val('B'));
       await put('', '"Ezra the priest, the scribe" '); got = await look();
-      check(got.join() === 'Ezra 7:11' || got.join().startsWith('Fix (Ezra 7:11)') || got.join() === 'Ezra 7:11,Ezra 7:21', n + ', both: offered ' + JSON.stringify(got));
+      check(got.join() === 'Ezra 7:11' || got.join().startsWith('Add Ezra 7:11') || got.join() === 'Ezra 7:11,Ezra 7:21', n + ', both: offered ' + JSON.stringify(got));
     };
     await tap('word-study'); await until(() => !!document.querySelector('.wsg-word .wsg-head')); await p.waitForTimeout(500);
     await p.evaluate(() => document.querySelector('.wsg-word .wsg-head').click()); await until(() => !!document.querySelector('textarea.ws-ed-why'));
@@ -73,7 +73,7 @@ const server = http.createServer((req, res) => {
     await p.evaluate(() => { document.querySelectorAll('textarea.ws-ed-why').forEach((t) => { delete t.dataset.vs; }); });
     const last = p.locator('textarea.ws-ed-why[data-f=""]:visible').first(); await last.click(); await last.fill(''); await last.fill('"Ezra the priest, the scribe" '); await p.waitForTimeout(2200);
     await p.evaluate(() => document.querySelector('.wc-float').click()); await p.waitForTimeout(500);
-    const two = p.locator('.wc-pop button[data-or]'); check((await two.allTextContents()).join() === 'Ezra 7:11,Ezra 7:21', 'two verses: offered ' + await two.allTextContents());
+    const two = p.locator('.wc-pop .rc-fix'); check((await two.allTextContents()).join() === 'Ezra 7:11,Ezra 7:21', 'two verses: offered ' + await two.allTextContents());
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/offer-two.png' });
     if (await two.count() === 2) { await two.nth(1).click(); check((await last.inputValue()).trim() === '"Ezra the priest, the scribe" (Ezra 7:21)', 'two verses: the box holds ' + await last.inputValue()); }
     // v8.49.6: typed by hand, the thing to look at stays on the button until the quotation has its verse
@@ -104,7 +104,7 @@ const server = http.createServer((req, res) => {
     check(seen.length === 1 && /1 to look at/.test(seen[0]), 'Shape: the fix does not stay still on the screen: ' + seen.join(' / '));
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/tray.png' });
     for (const part of [' and', ' make room', ' for them. ', 'So it is.']) { await p.keyboard.type(part); await p.waitForTimeout(1500); check(/1 to look at/.test(await p.evaluate(() => { const b = document.querySelector('.wc-float'); return b.hidden ? 'hidden' : b.textContent; })), 'Shape: the fix is gone after typing “' + part + '”'); }
-    await p.locator('.wc-float').click(); await p.waitForTimeout(400); await p.locator('.wc-pop button[data-gc="fix"]').first().click();
+    await p.locator('.wc-float').click(); await p.waitForTimeout(400); await p.locator('.wc-pop .rc-fix').first().click();
     check(/tent" \(Isaiah 54:2\) and make room/.test(await tray.inputValue()), 'Shape: the fix is not put in: ' + await tray.inputValue());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }

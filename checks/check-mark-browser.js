@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
     const listed = await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t, .rc-overlay .rc-tip-t').length);
     check(listed >= 2, '2: only ' + listed + ' listed'); const wrong = await p.evaluate(() => document.querySelectorAll('.rc-overlay .rc-err-t').length);
     check(wrong >= 1 && await p.evaluate(() => !document.querySelector('.rc-tips').open && !document.querySelector('.rc-tips .rc-err-t') && !!document.querySelector('.rc-wrote')), '2: the optional things are not folded, a mistake is among them, or his words are not shown');
-    check(await p.evaluate(() => [...document.querySelectorAll('.rc-overlay .rc-tip-t')].every((x) => { let e = x.nextElementSibling; while (e && e.className !== 'rc-err-t' && e.className !== 'rc-tip-t') { if (e.querySelector('button')) return true; e = e.nextElementSibling; } return false; })), '2: something listed has no way to settle it');
+    check(await p.evaluate(() => [...document.querySelectorAll('.rc-overlay .rc-tip-t')].every((x) => !!x.closest('.rc-iss').querySelector('button'))), '2: something listed has no way to settle it');
     await says(new RegExp('^Check · ' + wrong + ' to fix'), '2: the count on the button');
     if (process.env.SHOTS) { await p.evaluate(() => document.querySelector('.rc-back').click()); await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/mark-todo.png' }); await p.evaluate(() => document.getElementById('cs-check-btn').click()); await ready(); }
     // 2b (v8.66.0): the mistakes settled, the optional things left as they are: that is enough

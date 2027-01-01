@@ -72,7 +72,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.82.2';
+const APP_VERSION = '8.83.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -22245,33 +22245,21 @@ function openGeneralNoteEditor(existing, opts = {}) {
 
   // v8.11.6: ✓ Check writing.
   const gnCheckEl = $('#gn-check', overlay);
-  const gnCheckSkip = new Set();
   function gnCheckPaint(fresh) {
     const ta = $('#gn-text', overlay);
     if (!gnCheckEl || !ta) return;
-    if (fresh) gnCheckSkip.clear();
     const val = String(ta.value || '');
-    const list = writingCheck(val, gnPassage($('#gn-title', overlay).value || '')).filter((x) => !gnCheckSkip.has(x.from + '|' + x.start));
+    const list = writingCheck(val, gnPassage($('#gn-title', overlay).value || ''));
     gnCheckEl.hidden = false;
-    const ctx = (x) => {
-      const ls = val.lastIndexOf('\n', x.start - 1) + 1;
-      let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
-      const a = Math.max(ls, x.start - 40), b = Math.min(le, x.end + 40);
-      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + wcShown(x.from) + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
-    };
     gnCheckEl.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at' : '✓ No slips found') + '</b>' +
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
-      (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        wcToHtml(x) + wcFixBtns(x, n) + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
-        '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
-        (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
+      (list.length ? wcListHtml(list, val, true)
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading the note aloud with ▶ Listen catches the rest.</p>');
     gnCheckEl._list = list;
-    // v8.11.7: the list is under the note: bring it into view, and say what was found.
+    // v8.11.7: the list is under the note: bring it into view. v8.83.0: its first line says what was found; the message that said it too lay over the list.
     if (fresh) {
       requestAnimationFrame(() => { try { gnCheckEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} });
-      showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the note.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
     }
   }
   function gnCheckApply(xs) { taPutFixes($('#gn-text', overlay), xs); }
@@ -22279,18 +22267,18 @@ function openGeneralNoteEditor(existing, opts = {}) {
     // the note keeps its cursor when a button in the list is tapped
     gnCheckEl.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
     gnCheckEl.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-gc]');
+      const b = e.target.closest('button');
       if (!b) return;
       const list = gnCheckEl._list || [];
-      const x = list[Number(b.dataset.n)];
+      const x = b.dataset.i ? list[Number(b.dataset.i)] : null;
       const ta = $('#gn-text', overlay);
       const act = b.dataset.gc;
       if (act === 'close') { gnCheckEl.hidden = true; gnCheckEl.innerHTML = ''; return; }
       if (act === 'all') gnCheckApply(list.filter(wcSure)); // spelling is a guess: each one is yours to tap
-      else if (act === 'fix' && x) gnCheckApply([wcPicked(x, b)]);
-      else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
-      else if (act === 'skip' && x) gnCheckSkip.add(x.from + '|' + x.start);
-      else if (act === 'ok' && x) wcAddOk(x.word);
+      else if (x && b.matches('.rc-fix')) gnCheckApply([Object.assign({}, x, { to: x.iss.fixes[Number(b.dataset.f)].with })]);
+      else if (x && b.matches('.rc-show-it')) { taSelectAt(ta, x.start, x.end); try { ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} return; }
+      else if (x && b.matches('.rc-right')) rcItIsRight(x.iss);
+      else return;
       gnCheckPaint(false);
     });
   }
@@ -22947,12 +22935,13 @@ function loadEnglishWords() {
 // v8.44.0: at: { bookId, chapter } the box is about: its quotation marks and references are looked at too (quote-check.js).
 function writingCheck(text, at) {
   loadEnglishWords();
-  const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() });
-  if (!at) return list;
-  const right = rcRight(); // v8.54.0: "It is right" under the box takes it off this count too
+  // v8.83.0: each carries `iss`, the message and answers the line under the box gives it, so it reads the same in every list.
+  const list = wcx.writingCheck(text, { vocab: kjvVocabulary(), ok: wcOkWords(), english: englishWordSet || new Set() }).map((x) => Object.assign(x, { iss: rc.slipIssue(text, x) }));
+  const right = rcRight(), open = (x) => !rcSettled(x.iss, right); // v8.54.0: "It is right" takes it off this count too
+  if (!at) return list.filter(open);
   const sec = at.scope && at.scope.main ? sectionSlip(text, at.scope.main) : null; // v8.57.0
-  if (sec && !right.has('section|' + sec.msg)) { const from = (text.slice(sec.at).match(/^\S+/) || [''])[0]; list.push({ start: sec.at, end: sec.at + from.length, from, to: null, why: sec.msg, word: '', guess: true }); }
-  return list.concat(quoteFind(text, at).filter((x) => !right.has('marks|' + marksOf(text, x)) && !right.has('marks|' + marksWas(text, x)))).sort((a, b) => a.start - b.start);
+  if (sec) { const from = (text.slice(sec.at).match(/^\S+/) || [''])[0]; list.push({ start: sec.at, end: sec.at + from.length, from, to: null, why: sec.msg, word: '', guess: true, iss: sectionIssue(sec) }); }
+  return list.concat(quoteFind(text, at).map((x) => Object.assign(x, { iss: marksIssue(text, x) }))).filter(open).sort((a, b) => a.start - b.start);
 }
 // What "It is right" was said of. v8.54.0: the quotation itself (for a point with no scripture, how its line begins), so it stays settled
 // while you write on in the same line; answers given before were for the whole line (marksWas) and still hold.
@@ -22978,18 +22967,35 @@ function quoteFind(text, { bookId, chapter, scope, near, lesson }) {
     return quoteSlips(text, o).concat(lesson || (scope && scope.pairLine) ? [] : unsupported(text, o));
   } catch (err) { console.error('Quotation marks:', err); return []; }
 }
-// "→ the fix" and its Fix button; a finding only you can settle has neither.
-// v8.49.3: words that stand in several verses: a button for each verse.
-const wcFixBtns = (x, n) => (x.to == null ? '' : x.or ? x.or.map((o, k) => '<button type="button" data-gc="fix" data-n="' + n + '" data-or="' + k + '">' + escapeHtml(o.label) + '</button>').join('')
-  : '<button type="button" data-gc="fix" data-n="' + n + '">' + (x.support ? 'Add verse' : x.label || 'Fix') + '</button>');
-const wcPicked = (x, b) => (x.or && b.dataset.or ? Object.assign({}, x, { to: x.or[Number(b.dataset.or)].to }) : x);
-const wcToHtml = (x) => (x.to == null || x.or ? '' : x.support ? ' <span class="gn-check-to wc-verse">+ ' + escapeHtml(x.to.slice(x.from.length).replace(/^\.?\s*/, '')) + '</span>' : ' <span class="gn-check-to">→ ' + escapeHtml(x.to.trim() || (x.to ? '(a space)' : '(nothing)')) + '</span>') + ' ';
-// Spaces that are the slip itself (two in a row, one at the end) are kept; the others let a long line wrap (v8.46.4).
-const wcShown = (t) => escapeHtml(t).replace(/^ | $| {2,}/g, (x) => '&nbsp;'.repeat(x.length));
+// v8.83.0: one row for everything the app asks you to look at, in every list: what it is on the left, its answers on the right, as the line
+// under a box always had them (he found those much easier than the numbered list with small Fix, Show, Skip run in among the words).
+// o: { near: html after the message, more: html under both, show: a Show button (a long note), fixes: which to offer, label: what a fix says, data: attributes }.
+function rcRowHtml(iss, i, o = {}) {
+  const at = ' data-i="' + i + '"' + (o.data || ''), err = iss.severity === 'error';
+  return '<div class="rc-issue ' + (err ? 'rc-err' : 'rc-small') + '"><p class="' + (err ? 'rc-err-t' : 'rc-tip-t') + '">' + (err ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + (o.near || '') + '</p>' + rcAnswers(iss, at, o) + (o.more || '') + '</div>';
+}
+function rcAnswers(iss, at, o = {}) {
+  const fixes = (iss.fixes || []).map((f, fi) => (f.ok || (o.fixes && !o.fixes(f)) ? '' : '<button type="button" class="' + (o.cls || 'rc-fix') + '"' + at + ' data-f="' + fi + '">' + escapeHtml(o.label ? o.label(f) : f.label) + '</button>')).join('');
+  const right = iss.kind === 'dup' ? '' : '<button type="button" class="rc-right"' + at + ' title="Keep it as you wrote it, and do not ask again">✓ It is right</button>';
+  const show = o.show ? '<button type="button" class="rc-show-it"' + at + ' title="Select these words in the text">Show</button>' : '';
+  return fixes || right || show ? '<div class="rc-fixes">' + fixes + right + show + '</div>' : '';
+}
+// The words a slip stands in, so you see which one.
+function rcNear(text, iss) {
+  const a = text.slice(0, iss.at).split(/\s+/).slice(-3).join(' '), b = text.slice(iss.at).split(/\s+/).slice(0, 4).join(' ');
+  return ' <span class="rc-near">…' + escapeHtml(a + (/\s$/.test(text.slice(0, iss.at)) && !/\s$/.test(a) ? ' ' : '') + b) + '…</span>';
+}
+// "It is right": a word spelled that way on purpose is known from now on; anything else is settled for those words.
+function rcItIsRight(iss) {
+  const w = (iss.fixes || []).find((f) => f.ok);
+  if (w) { wcAddOk(w.ok); showAppStatus('“' + w.ok + '” will not be asked about again.', 'ok'); } else rcSayRight(iss);
+}
+// The list ✓ Check writing opens, under a box or a General Note: x: what writingCheck found, text: what it read.
+const wcListHtml = (list, text, show) => '<div class="wc-rows">' + list.map((x, n) => rcRowHtml(x.iss, n, { show, near: x.iss.kind === 'writing' && (show || x.iss.severity !== 'error') ? rcNear(text, x.iss) : '' })).join('') + '</div>';
 const wcSure = (y) => !y.word && !y.guess && y.to != null;
 // v8.20.0: ✓ Check writing for every box you write in, the same check as the General Note editor's:
 // a button at the bottom right of the box you are in; it lists what it finds under the box, each with
-// Fix, Show, Skip (and Always OK for a word), and Fix all but spelling.
+// its fix and It is right (rcRowHtml), and Fix all but spelling.
 (() => {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -23041,7 +23047,6 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
   panel.className = 'wc-pop';
   panel.hidden = true;
   let ta = null;
-  const skip = new Set();
   // v8.44.0: how many things there are to look at, on the button, once you pause: so a box can be put
   // right before you go on to the next. Nothing opens by itself.
   let count = 0, countT = 0;
@@ -23052,7 +23057,7 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       if (!box) return;
       await loadEnglishWords();
       if (box !== ta || !box.isConnected) return;
-      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !x.support && !skip.has(x.from + '|' + x.start)).length; // v8.66.0: a point with no scripture quoted is only a tip
+      const n = writingCheck(box.value, rcCtxFor(box)).filter((x) => !x.support).length; // v8.66.0: a point with no scripture quoted is only a tip
       if (n !== count) { count = n; place(); }
     }, wait);
   };
@@ -23126,39 +23131,28 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       else { const h = Math.min(panel.scrollHeight, r.top - 50); panel.style.top = (r.top - h - 4 - bodyTop) + 'px'; panel.style.maxHeight = h + 'px'; }
     }
   };
-  const paint = (fresh) => {
+  const paint = () => {
     if (!ta) return;
-    if (fresh) skip.clear();
     const val = String(ta.value || '');
-    const list = writingCheck(val, rcCtxFor(ta)).filter((x) => !skip.has(x.from + '|' + x.start));
-    const ctx = (x) => {
-      const ls = val.lastIndexOf('\n', x.start - 1) + 1;
-      let le = val.indexOf('\n', x.end); if (le < 0) le = val.length;
-      const a = Math.max(ls, x.start - 40), b = Math.min(le, x.end + 40);
-      return (a > ls ? '…' : '') + escapeHtml(val.slice(a, x.start)) + '<mark>' + wcShown(x.from) + '</mark>' + escapeHtml(val.slice(x.end, b)) + (b < le ? '…' : '');
-    };
+    const list = writingCheck(val, rcCtxFor(ta));
     panel.innerHTML = '<div class="gn-check-head"><b>' + (list.length ? list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at in this box' : '✓ No slips found in this box') + '</b>' +
       (list.filter(wcSure).length > 1 ? '<button type="button" data-gc="all" title="Fixes capitals, spaces and the like. A spelling or a quotation is a guess, so tap Fix on each one you agree with">Fix all but spelling and quotes</button>' : '') +
       '<button type="button" data-gc="close">Close</button></div>' +
-      (list.length ? '<ol>' + list.map((x, n) => '<li><span class="gn-check-why">' + escapeHtml(x.why) + '</span> ' + ctx(x) +
-        wcToHtml(x) + wcFixBtns(x, n) + '<button type="button" data-gc="show" data-n="' + n + '">Show</button>' +
-        '<button type="button" data-gc="skip" data-n="' + n + '">Skip</button>' +
-        (x.word ? '<button type="button" data-gc="ok" data-n="' + n + '" title="This word is spelled right: never ask about it again">Always OK</button>' : '') + '</li>').join('') + '</ol>'
+      (list.length ? wcListHtml(list, val, false)
         : '<p class="gn-check-note">This looks for common slips (spelling, a word twice, capitals, spaces, a/an, quotation marks, a quote with no verse, a point with no scripture quoted), not every grammar rule. Reading it aloud catches the rest.</p>');
     if (worthAsking(val) && meaningOf(ta)) panel.insertAdjacentHTML('beforeend', '<p class="gn-check-note wc-mean">These checks read the words, not the meaning. <button type="button" data-gc="mean" title="Copies this box and its verses with a question, and opens Claude to paste it into">Does it say more than the verses do?</button></p>');
     panel._list = list;
     count = list.length;
     panel.hidden = false;
     place();
-    if (fresh) showAppStatus(list.length ? 'Check writing: ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' to look at, listed under the box.' : 'Check writing: no slips found.', list.length ? 'info' : 'ok');
   };
   const apply = (xs) => { taPutFixes(ta, xs); };
-  btn.addEventListener('click', async () => { if (!ta) return; await loadEnglishWords(); paint(true); });
+  btn.addEventListener('click', async () => { if (!ta) return; await loadEnglishWords(); paint(); });
   panel.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-gc]');
+    const b = e.target.closest('button');
     if (!b || !ta) return;
     const list = panel._list || [];
-    const x = list[Number(b.dataset.n)];
+    const x = b.dataset.i ? list[Number(b.dataset.i)] : null;
     const act = b.dataset.gc;
     if (act === 'close') { panel.hidden = true; panel.innerHTML = ''; return; }
     if (act === 'mean') {
@@ -23168,18 +23162,17 @@ const wcSure = (y) => !y.word && !y.guess && y.to != null;
       return;
     }
     if (act === 'all') apply(list.filter(wcSure));
-    else if (act === 'fix' && x) apply([wcPicked(x, b)]);
-    else if (act === 'show' && x) { taSelectAt(ta, x.start, x.end); return; }
-    else if (act === 'skip' && x) skip.add(x.from + '|' + x.start);
-    else if (act === 'ok' && x) wcAddOk(x.word);
-    paint(false);
+    else if (x && b.matches('.rc-fix')) apply([Object.assign({}, x, { to: x.iss.fixes[Number(b.dataset.f)].with })]);
+    else if (x && b.matches('.rc-right')) { rcItIsRight(x.iss); ta.dispatchEvent(new Event('rc-look')); } // the line under the box lets go of it too
+    else return;
+    paint();
   });
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (panel.contains(t) || t === btn || t === fv || t === ask) return;
     if (isBox(t)) {
       ready();
-      if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; count = 0; skip.clear(); }
+      if (t !== ta) { panel.hidden = true; panel.innerHTML = ''; count = 0; }
       ta = t;
       ask._ta = null;
       recount(400);
@@ -28631,14 +28624,11 @@ async function rcCheckAll(text, ctx) {
     const res = await rc.checkAll(text, Object.assign({}, ctx || rcCtx(), { vocab: kjvVocabulary(), ok: wcOkWords(), english }));
     const right = rcRight(); // v8.43.11: what you said is right is not brought up again
     const c = ctx || rcCtx();
-    quoteFind(text, c).forEach((x) => res.issues.push({ kind: 'marks', severity: x.bad ? 'error' : 'tip', refIdx: -1, at: x.start, support: x.support,
-      of: marksOf(text, x), was: marksWas(text, x),
-      msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
-      fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: x.label || (x.to.startsWith(x.from + ' (') ? 'Add ' + x.to.slice(x.from.length + 2, -1) : 'Fix'), start: x.start, end: x.end, raw: x.from, with: x.to }] }));
+    quoteFind(text, c).forEach((x) => res.issues.push(marksIssue(text, x)));
     // v8.57.0: a Main point that tells the section beside it (section-check.js).
     const sec = c.scope && c.scope.main ? sectionSlip(text, c.scope.main) : null;
-    if (sec) res.issues.push({ kind: 'section', severity: 'error', refIdx: -1, at: sec.at, msg: sec.msg, fixes: [] });
-    res.issues = res.issues.filter((x) => !right.has(rcRightKey(x)) && !(x.was && right.has(x.kind + '|' + x.was)));
+    if (sec) res.issues.push(sectionIssue(sec));
+    res.issues = res.issues.filter((x) => !rcSettled(x, right));
     return res;
   }
   catch (err) { console.error('Check writing:', err); return { refs: [], issues: [], failed: true }; }
@@ -28650,7 +28640,13 @@ const RC_RIGHT_KEY = 'kjv-rc-right';
 const rcRightKey = (iss) => iss.kind + '|' + (iss.of || iss.msg);
 function rcRight() { return new Set(sbGet(RC_RIGHT_KEY, [])); }
 function rcSayRight(iss) { const s = rcRight(); s.add(rcRightKey(iss)); sbSet(RC_RIGHT_KEY, [...s].slice(-500)); showAppStatus('Kept as you wrote it. This will not be asked again.', 'ok'); }
-const rcCanSayRight = (iss) => iss.kind !== 'dup' && !(iss.fixes || []).some((f) => f.ok);
+const rcSettled = (iss, right) => right.has(rcRightKey(iss)) || !!(iss.was && right.has(iss.kind + '|' + iss.was));
+// A quotation or a section as it is shown, everywhere (a typing slip: ref-check.js slipIssue).
+const marksIssue = (text, x) => ({ kind: 'marks', severity: x.bad ? 'error' : 'tip', refIdx: -1, at: x.start, support: x.support,
+      of: marksOf(text, x), was: marksWas(text, x),
+      msg: x.support ? x.why + (x.to == null ? '.' : ' ' + x.to.slice(x.from.length).replace(/^\.?\s*/, '')) : x.why + ': “' + (x.from.length > 90 ? x.from.slice(0, 88) + '…' : x.from).replace(/^["“]|["”]$/g, '') + '”',
+      fixes: x.to == null ? [] : x.or ? x.or.map((o) => ({ label: o.label, start: x.start, end: x.end, raw: x.from, with: o.to })) : [{ label: x.label || (x.to.startsWith(x.from + ' (') ? 'Add ' + x.to.slice(x.from.length + 2, -1) : 'Fix'), start: x.start, end: x.end, raw: x.from, with: x.to }] });
+const sectionIssue = (sec) => ({ kind: 'section', severity: 'error', refIdx: -1, at: sec.at, msg: sec.msg, fixes: [] });
 // v8.12.1: every box you write in checks its verses the same way, not only the one-box writer.
 // Which book "1:5" or "v3" means: a General Note's own title (Ezra 1 …), else the chapter study
 // that is open, else the chapter you are reading.
@@ -28777,6 +28773,7 @@ function rcAttach(ta) {
   };
   let t2 = 0;
   ta.addEventListener('input', () => { clearTimeout(t); clearTimeout(t2); t = setTimeout(run, 700); t2 = setTimeout(() => run(true), 2500); });
+  ta.addEventListener('rc-look', () => run(true)); // answered in the list ✓ Check writing opens
   run(true);
 }
 document.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') rcAttach(e.target); }, true);
@@ -28794,27 +28791,15 @@ async function rcPaintStrip(box, res, onFix, view = { all: false }) {
   box.hidden = false;
   // v8.20.1: tapping a fix does not take the cursor out of the box (see taPutFixes).
   box.onpointerdown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
-  // A capital or a space: the words it stands in, so you see which one.
-  const near = (iss) => {
-    if (iss.severity === 'error' || iss.kind !== 'writing' || !res.text) return '';
-    const a = res.text.slice(0, iss.at).split(/\s+/).slice(-3).join(' '), b = res.text.slice(iss.at).split(/\s+/).slice(0, 4).join(' ');
-    return ' <span class="rc-near">…' + escapeHtml(a + (/\s$/.test(res.text.slice(0, iss.at)) && !/\s$/.test(a) ? ' ' : '') + b) + '…</span>';
-  };
-  box.innerHTML = errs.map((iss, ii) => '<div class="rc-issue ' + (iss.severity === 'error' ? 'rc-err"><p>⚠ ' : 'rc-small"><p>💡 ') + escapeHtml(iss.msg) + near(iss) + '</p>' +
-      '<div class="rc-fixes">' + iss.fixes.map((f, fi) => '<button type="button" class="rc-fix" data-i="' + ii + '" data-f="' + fi + '">' + escapeHtml(f.label) + '</button>').join('') +
-      (rcCanSayRight(iss) ? '<button type="button" class="rc-right" data-i="' + ii + '" title="Keep it as you wrote it, and do not ask again">✓ It is right</button>' : '') + '</div>' +
-      (iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '') +
-      '</div>').join('') + (every.length > errs.length ? '<button type="button" class="rc-all">Show ' + (every.length - errs.length) + ' more</button>' : '');
+  const near = (iss) => (iss.severity === 'error' || iss.kind !== 'writing' || !res.text ? '' : rcNear(res.text, iss));
+  box.innerHTML = errs.map((iss, ii) => rcRowHtml(iss, ii, { near: near(iss),
+    more: iss.fixes[0] && iss.fixes[0].key && fixText[iss.fixes[0].key] ? '<p class="rc-sugg">' + escapeHtml(iss.fixes[0].label.replace(/^Use /, '')) + ' — ' + escapeHtml(fixText[iss.fixes[0].key]) + '</p>' : '' })).join('') +
+    (every.length > errs.length ? '<button type="button" class="rc-all">Show ' + (every.length - errs.length) + ' more</button>' : '');
   const more = $('.rc-all', box);
   if (more) more.onclick = () => { view.all = true; rcPaintStrip(box, res, onFix, view); };
-  $$('.rc-right', box).forEach((b) => { b.onclick = () => { rcSayRight(errs[Number(b.dataset.i)]); onFix(null); }; });
+  $$('.rc-right', box).forEach((b) => { b.onclick = () => { rcItIsRight(errs[Number(b.dataset.i)]); onFix(null); }; });
   $$('.rc-fix', box).forEach((b) => {
-    b.onclick = () => {
-      const f = errs[Number(b.dataset.i)].fixes[Number(b.dataset.f)];
-      // "It is right": a name or word spelled that way on purpose is not asked about again
-      if (f.ok) { wcAddOk(f.ok); showAppStatus('“' + f.ok + '” will not be asked about again.', 'ok'); onFix(null); return; }
-      onFix(f);
-    };
+    b.onclick = () => onFix(errs[Number(b.dataset.i)].fixes[Number(b.dataset.f)]);
   });
 }
 // Every box of the chapter study, with where it is and how Guided opens it.
@@ -29125,10 +29110,9 @@ async function rcOpenCheck(overlay, opts = {}) {
   const proofOf = (iss, bi, ii) => proof.proofHtml(iss, { text: (k) => vText.get(k), ref: phRef, esc: escapeHtml, attr: attrEsc, numberHits: bible.kjvNumberHits, button: (fi) => fixBtn(bi, ii, fi, iss.fixes[fi]) });
   const inProof = (iss, f) => !!f.key && proof.versesOf(iss).there.includes(f.key) && !!vText.get(f.key); // its button is beside its verse
   const boxHtml = (b, bi, tip) => '<div class="rc-box"><div class="rc-box-h"><b>' + escapeHtml(b.where) + '</b> <button type="button" class="rc-open" data-b="' + bi + '">Fix it in its box</button></div>' +
-    b.res.issues.map((iss, ii) => (iss.severity !== 'error') !== !!tip ? '' : '<div class="rc-iss"><p class="' + (iss.severity === 'error' ? 'rc-err-t' : 'rc-tip-t') + '">' + (iss.severity === 'error' ? '⚠ ' : '💡 ') + escapeHtml(iss.msg) + '</p>' + sides(b, iss, bi, ii) +
-      // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too).
-      ((iss.fixes || []).some((f) => f.with != null && !inProof(iss, f)) ? '<p class="rc-here">' + iss.fixes.map((f, fi) => f.with != null && !inProof(iss, f) ? fixBtn(bi, ii, fi, f) : '').join(' ') + '</p>' : '') +
-      ((iss.severity === 'error' || iss.kind === 'marks') && rcCanSayRight(iss) ? '<p class="rc-here"><button type="button" class="rc-right" data-b="' + bi + '" data-i="' + ii + '">✓ ' + (iss.kind === 'marks' ? 'Leave it as it is' : 'It is right') + '</button></p>' : '') +
+    b.res.issues.map((iss, ii) => (iss.severity !== 'error') !== !!tip ? '' : '<div class="rc-iss">' +
+      // v8.15.4: a fix the check is sure of is done here, in one tap, in any box (key-word notes too); one that names a verse shown below is beside that verse.
+      rcRowHtml(iss, ii, { data: ' data-b="' + bi + '"', cls: 'rc-fix-here', label: (f) => '✓ ' + (f.label === 'Fix' ? 'Fix it here' : f.label), fixes: (f) => f.with != null && !inProof(iss, f) }) + sides(b, iss, bi, ii) +
       dupHtml(b, iss) + '</div>').join('') + '</div>';
   const all = errs.concat(tips);
   // The small things with one sure fix: a short verse written out, spaces.
@@ -29195,7 +29179,7 @@ async function rcOpenCheck(overlay, opts = {}) {
     if (n) $('.gdc-body', ov).scrollTop = 0;
   };
   if (opts.back && $('.rc-back2', ov)) $('.rc-back2', ov).onclick = goBack;
-  $$('.rc-right', ov).forEach((btn) => { btn.onclick = () => { const b = all[Number(btn.dataset.b)]; rcSayRight(b.res.issues[Number(btn.dataset.i)]); again(b); }; });
+  $$('.rc-right', ov).forEach((btn) => { btn.onclick = () => { const b = all[Number(btn.dataset.b)]; rcItIsRight(b.res.issues[Number(btn.dataset.i)]); again(b); }; });
   const nRight = rcRight().size;
   if (nRight) {
     $('.gdc-body', ov).insertAdjacentHTML('beforeend', '<p class="rc-here"><button type="button" class="rc-right-undo">Bring back the ' + nRight + ' you marked “It is right”</button></p>');

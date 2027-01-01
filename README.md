@@ -1,3 +1,9 @@
+## New in 8.83.0
+
+- **Everything to look at in your writing now looks the same.** What it is on the left, its buttons on the right, as under a verse's note. The list **⚠ 2 to look at** and **✓ Check writing** open is no longer numbered lines with small buttons among the words, and it is the same in General notes and in the Check step.
+- **✓ It is right** takes the place of Skip and Always OK. It settles that thing everywhere and it is not asked again. At the end of Check you can bring back the ones you settled, except spellings. A spelling can be marked right in Check too.
+- A message that lay over the list when it opened is gone; the list's first line says the same.
+
 ## New in 8.82.2
 
 - **Selecting words is easier.** Over Scripture and your own notes the pointer is now the thin text bar, not the pointing finger, so you see where a selection starts and ends. This is in the reader and in every window that shows verses. Tapping a word still looks it up; buttons and lists keep the finger.

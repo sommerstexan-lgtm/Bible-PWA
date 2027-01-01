@@ -129,7 +129,7 @@ const server = http.createServer((req, res) => {
     await p.waitForTimeout(2500); check(await p.evaluate(() => !/to look at|⚠ \d/.test(document.querySelector('.wc-float').textContent)), '6: a point with no scripture quoted is only a tip (v8.66.0): the button must not count it');
     await shot('count');
     await p.locator('.wc-float').click(); await p.waitForTimeout(500); await shot('check');
-    await p.evaluate(() => { const li = [...document.querySelectorAll('.wc-pop li')].find((x) => /No scripture/.test(x.textContent)); if (li) li.querySelector('[data-gc="fix"]').click(); });
+    await p.evaluate(() => { const li = [...document.querySelectorAll('.wc-pop .rc-issue')].find((x) => /No scripture/.test(x.textContent)); if (li) li.querySelector('.rc-fix').click(); });
     check(/"[^"]+" \(Ezra 4:\d+\)/.test(await why.inputValue()), '6: no verse was added: ' + await why.inputValue());
     check(!errs.length, 'page errors: ' + errs.join(' | '));
   } finally { await browser.close(); server.close(); }

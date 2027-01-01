@@ -580,6 +580,20 @@ export function nameSlips(text, index, ok, bookNames, english) {
 // ---------- Check your writing: everything, as the app and checks/writing-check.mjs run it ----------
 // ctx: checkText's, and { vocab: { lower, freq } (KJV words, for typing slips), ok: Set (words you said are fine) }.
 const WC_ERRORS = /^(Spelling\?|Word twice)$/;
+/** A typing slip of writing-check.js as it is shown, everywhere: { kind, severity, at, msg, fixes } (v8.83.0). */
+export function slipIssue(t, x) {
+  const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : w ? 'a space' : 'take it out');
+  if (x.to == null) { return { kind: 'writing', severity: 'error', refIdx: -1, at: x.start, msg: x.why + ' “' + x.from.trim() + ' …”', fixes: [], span: [x.start, x.end] }; }
+  // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
+  const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
+  const spaces = !String(x.from).trim() && !String(x.to).trim();
+  const msg = spaces
+    ? (x.from.length > 1 && x.to.length === 1 ? x.from.length + ' spaces in a row' : x.why.replace(/\?$/, '')) + (prevW ? ' after “' + prevW.replace(/[.,;:!?"”’)]+$/, '') + '”' : '') + ': make it one space'
+    : x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to);
+  return { kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start, word: x.word || '',
+    msg,
+    fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) };
+}
 export async function checkAll(text, ctx) {
   const t = String(text || '');
   const res = await checkText(t, ctx);
@@ -608,17 +622,7 @@ export async function checkAll(text, ctx) {
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
     if (inLex(x.start)) return;
-    const shown = (w) => (w.trim() ? '“' + w.trim() + '”' : w ? 'a space' : 'take it out');
-    if (x.to == null) { add.push({ kind: 'writing', severity: 'error', refIdx: -1, at: x.start, msg: x.why + ' “' + x.from.trim() + ' …”', fixes: [], span: [x.start, x.end] }); return; }
-    // v8.15.4: spaces are named by the word before them ("two spaces after “items”"), not "a space → a space".
-    const prevW = (t.slice(0, x.start).match(/(\S+)\s*$/) || [])[1] || '';
-    const spaces = !String(x.from).trim() && !String(x.to).trim();
-    const msg = spaces
-      ? (x.from.length > 1 && x.to.length === 1 ? x.from.length + ' spaces in a row' : x.why.replace(/\?$/, '')) + (prevW ? ' after “' + prevW.replace(/[.,;:!?"”’)]+$/, '') + '”' : '') + ': make it one space'
-      : x.why.replace(/\?$/, '') + ': ' + shown(x.from) + ' → ' + shown(x.to);
-    add.push({ kind: 'writing', severity: WC_ERRORS.test(x.why) ? 'error' : 'tip', refIdx: -1, at: x.start, word: x.word || '',
-      msg,
-      fixes: [{ label: 'Fix', start: x.start, end: x.end, raw: x.from, with: x.to }].concat(x.word ? [{ label: 'It is right', ok: x.word }] : []) });
+    add.push(slipIssue(t, x));
   });
   // v8.43.2: "In Ezra 5 the KJV renders it … (v2, v3 …)" in a box about one section (B′) names
   // verses outside it: a reader takes it as what B′ says. Keep only the box's verses, written out.

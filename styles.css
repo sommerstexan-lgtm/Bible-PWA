@@ -6920,11 +6920,6 @@ body.narr-on .tp-return { bottom: max(150px, calc(var(--narr-h, 0px) + 0.6rem));
 .gn-check { margin: 8px 0; padding: 10px 12px; border: 1px solid rgba(255, 213, 79, 0.5); border-radius: 10px; background: rgba(255, 213, 79, 0.06); max-height: 38vh; overflow: auto; font-size: 0.95rem; line-height: 1.5; }
 .gn-check-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
 .gn-check-head b { flex: 1 1 auto; }
-.gn-check ol { margin: 0; padding-left: 1.4em; }
-.gn-check li { margin: 0 0 10px; }
-.gn-check mark { background: #ffd54f; color: #111; border-radius: 3px; padding: 0 2px; }
-.gn-check-why { font-weight: 600; color: #ffd54f; }
-.gn-check-to { font-weight: 600; white-space: nowrap; }
 .gn-check button { min-height: 34px; padding: 4px 10px; margin: 2px 4px 2px 0; font-size: 0.9rem; }
 .gn-check-note { margin: 0; opacity: 0.85; }
 /* v8.11.7: while the check list is open it keeps its room (it was squeezed out of sight on a laptop screen);
@@ -6962,11 +6957,12 @@ body.narr-on .tp-return { bottom: max(150px, calc(var(--narr-h, 0px) + 0.6rem));
 .rc-show { margin: 0.4rem 0 0.1rem; padding: 0.35rem 0.5rem; border-left: 3px solid #4fc3f7; }
 .rc-vh { margin: 0 0 0.2rem; font-weight: 700; }
 .rc-vt { margin: 0.15rem 0; line-height: 1.45; }
-.rc-issue { margin: 0.45rem 0 0.1rem; padding: 0.35rem 0.5rem; border-radius: 6px; }
-.rc-issue p { margin: 0 0 0.3rem; }
+/* v8.83.0: one row for everything to look at, in every list: what it is on the left, its answers on the right; under it where there is not room */
+.rc-issue { margin: 0.45rem 0 0.1rem; padding: 0.35rem 0.5rem; border-radius: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
+.rc-issue p { margin: 0; flex: 1 1 18rem; min-width: 0; } .rc-strip .rc-issue > p, .wc-rows .rc-issue > p { color: inherit; }
 .rc-err { border: 1px solid rgba(255,183,77,0.6); background: rgba(255,183,77,0.08); }
 .rc-tip { border: 1px dashed var(--border); color: var(--text-dim); }
-.rc-fixes { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.rc-fixes { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; justify-content: flex-end; max-width: 100%; }
 .rc-fix, .rc-right { padding: 0.25rem 0.6rem; font-size: 0.9rem; font-weight: 600; }
 .rc-sugg { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--text-dim); line-height: 1.4; }
 .rc-intro { color: var(--text-dim); margin: 0 0 0.6rem; }
@@ -6983,9 +6979,10 @@ body.narr-on .tp-return { bottom: max(150px, calc(var(--narr-h, 0px) + 0.6rem));
 .rc-more { padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.9rem; min-height: 0; color: #7bd88f; }
 .rc-strip { margin-top: 0.35rem; text-align: left; }
 .rc-strip { padding-top: 2.1rem; } /* room for the box's own buttons, which hang at its corner */
-.rc-small { border: 1px dashed var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
-.rc-small p { margin: 0; flex: 1 1 18rem; }
-.rc-small .rc-sugg { flex-basis: 100%; }
+.rc-small { border: 1px dashed var(--border); }
+.rc-issue .rc-sugg { flex-basis: 100%; }
+.wc-rows .rc-fixes button, .rc-iss .rc-issue .rc-fixes button { width: auto; min-width: 0; min-height: 44px; margin: 0; padding: 0.35rem 0.8rem; border-radius: 8px; font-size: 0.95rem; font-weight: 600; }
+.wc-pop .wc-rows .rc-fixes button { padding: 0.35rem 0.6rem; font-size: 0.92rem; } .wc-pop .rc-issue { padding: 0.35rem 0.4rem; } .wc-pop .gn-check-head { margin-bottom: 0; }
 .rc-strip .rc-fix, .rc-strip .rc-right { min-height: 0; padding: 0.35rem 0.7rem; }
 .rc-near { color: var(--text-dim); font-style: italic; }
 .rc-all { padding: 0.25rem 0.7rem; font-size: 0.9rem; margin-top: 0.3rem; }
@@ -7126,11 +7123,7 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
 .wc-pop { position: fixed; z-index: 20012; overflow: auto; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--accent, #4fc3f7); background: var(--bg-alt, #1c2333); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 0.92rem; }
 .wc-pop .gn-check-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.3rem; }
 .wc-pop .gn-check-head b { flex: 1 1 auto; }
-.wc-pop ol { margin: 0; padding-left: 1.2rem; }
-.wc-pop li { margin: 0 0 0.45rem; line-height: 1.5; }
-.wc-pop button { width: auto; min-width: 0; min-height: 30px; padding: 0 0.6rem; margin: 0.1rem 0.15rem; border-radius: 999px; font-size: 0.82rem; }
-.wc-pop mark { background: rgba(245, 197, 66, 0.4); color: inherit; border-radius: 3px; }
-.wc-pop .gn-check-why { font-weight: 600; }
+.wc-pop button { border: 1px solid var(--border); background: var(--btn); color: var(--text); cursor: pointer; width: auto; min-width: 0; min-height: 30px; padding: 0 0.6rem; margin: 0.1rem 0.15rem; border-radius: 999px; font-size: 0.82rem; }
 
 /* v8.21.0: 🔎 Find this phrase */
 /* v8.24.4: docked at the bottom center of the screen, off the text, with ✕ */
@@ -7606,7 +7599,6 @@ textarea.note-input.wd-text { flex: 1 1 auto; min-height: 8rem; height: auto; ma
 .wd-strip-draft { color: #f0b34a; }
 .wd-strip button { width: auto; min-height: 36px; padding: 0.3rem 0.8rem; border-radius: 8px; }
 .wd-strip button.wd-open { background: #f4c430; color: #111; font-weight: 700; }
-.gn-check-to.wc-verse { white-space: normal; overflow: visible; }
 .wc-float.wc-some { background: #f0b34a; color: #111; }
 @media (max-width: 600px) { .wd-tools { flex-wrap: nowrap; overflow-x: auto; flex: 0 0 auto; } .wd-tools button { flex: 0 0 auto; } .wd-foot { padding-right: 0; } }
 
@@ -7890,7 +7882,7 @@ body .daily-overlay .daily-body { flex: 1 1 auto; box-sizing: border-box; width:
 .panel .rc-cols h4 { margin: 0 0 0.2rem; border: 0; padding: 0; font-size: 1rem; color: #9ad7f5; } .panel .rc-wrote h4 { color: #ffc27a; }
 .rc-wrote .rc-snip { font-style: normal; color: inherit; margin: 0; }
 .rc-iss + .rc-iss { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--border); }
-.rc-iss > .rc-err-t { margin: 0.5rem 0; font-size: 1.05rem; }
+.rc-iss > .rc-issue { margin: 0 0 0.5rem; } .rc-iss > .rc-issue > .rc-err-t { font-size: 1.05rem; }
 .panel .rc-sec, .rc-allok { font-size: 1.3rem; } .rc-panel .rc-here button { min-height: 44px; }
 .rc-tips, .rc-how { margin-top: 0.8rem; } .rc-tips > summary, .rc-how > summary { min-height: 48px; display: list-item; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
 .rc-panel .rc-nav { bottom: -1px; }
