@@ -341,10 +341,11 @@ export const PAGES = [
   { id: 'study-time', group: 'study', icon: '⏱', title: 'Clock, study time, timer and alarm', one: 'The bar across the top of the screen', k: 'clock time timer alarm study time stopwatch reminder',
     what: 'The bar stays on top whatever you open, so you always see the time and how long you have studied.',
     steps: [
-      { t: '**Study time (1)** counts the time you spend on a chapter. Tap the green **▶** to start. If you forget, the app asks after a minute of studying. After five minutes with nothing happening, it pauses by itself.' , img: 'clock' },
+      { t: '**Study time (1)** counts the time you spend on a chapter. Tap the green **▶** to start. If you forget, the app reminds you. When you stop studying, it pauses by itself.' , img: 'clock' },
+      { t: 'To change either one, tap the **chapter name (1)**. **Remind me to start** and **Pause when I stop** each have **Off** and a choice of minutes. Tap a number to turn it on again. The same two are in Settings.' },
       { t: '**Timer (2)** counts down the minutes you choose.' },
       { t: '**Alarm (3)** rings at a set time and shows what you typed, such as “Lunch with Mary”.' }
-    ], tips: ['The app must be open for the timer and the alarm to ring.', 'To stop the app asking about study time, tap **Don’t ask again** when it asks, or turn off **Ask to start study time when I study** in Settings.'], see: ['chapter-study'] },
+    ], tips: ['The app must be open for the timer and the alarm to ring.', '**Don’t ask again** on the reminder turns it off. To turn it on again, tap the **chapter name** in the top bar and choose the minutes.'], see: ['chapter-study'] },
 
   // ---------- Helps ----------
   { id: 'research', group: 'helps', icon: '🎓', title: 'Commentaries and Bible helps', one: 'Adam Clarke, Jamieson-Fausset-Brown and Tyndale, for the chapter you are on', k: 'research commentary scholars clarke jfb jamieson tyndale people prophecy theme study helps', act: 'research', name: 'Research',

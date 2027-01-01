@@ -73,7 +73,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.84.2';
+const APP_VERSION = '8.85.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -2287,7 +2287,7 @@ function sbClockHtml() {
       '<div class="sb-st-state" id="sb-st-state"></div>' +
       '<div class="sb-clock-row"><button type="button" class="sb-clock-go sb-go-main" id="sb-st-go">▶ Start</button>' +
       '<button type="button" class="sb-clock-go" id="sb-st-save" title="Write the study time into this chapter’s General Note">Save to note</button></div>' +
-      '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button> <button type="button" class="sb-st-link" id="sb-st-auto" title="After a minute of studying with the timer off, ask to start it. Five minutes away pauses it either way.">Ask when I study: on</button></div>' +
+      '<div class="sb-st-more"><button type="button" class="sb-st-link" id="sb-st-reset">Reset</button> <button type="button" class="sb-st-link" id="sb-st-auto" title="Remind me to start study time when I study with the clock off">Ask when I study: on</button></div>' +
     '</div>';
 }
 
@@ -2745,7 +2745,8 @@ function timeBarOpen(k) {
   let h = '<div class="tb-pop-h">' + SB_ICON[k] + '<b>' + name + '</b><button type="button" class="tb-x" data-tb="close" aria-label="Close">×</button></div><div class="tb-pop-state" id="tb-pop-state"></div>';
   if (k === 'study') {
     h += '<div class="tb-row">' + btn('study-go', '', 'primary') + btn('study-stop', '■ Stop') + '</div>' +
-      '<div class="tb-row">' + btn('study-save', 'Save to note') + btn('study-reset', 'Reset to 0') + '</div>';
+      '<div class="tb-row">' + btn('study-save', 'Save to note') + btn('study-reset', 'Reset to 0') + '</div>' +
+      '<div class="st-set">' + stSetHtml() + '</div>';
   } else if (k === 'timer') {
     h += '<div class="tb-row" data-when="off">' + [5, 10, 15, 25, 30, 60].map((m) => btn('timer-set', m + ' min', 'tb-chip', m)).join('') + '</div>' +
       '<div class="tb-row" data-when="off"><input type="number" id="tb-timer-min" min="1" max="600" step="1" inputmode="numeric" placeholder="minutes" aria-label="Timer minutes">' + btn('timer-set', 'Start', 'primary') + '</div>' +
@@ -3063,11 +3064,14 @@ function ctlKindPaint() {
 //  - 5 minutes with no studying pauses the timer by itself, at your last action, so the idle time is
 //    not counted. That holds even if the app was closed or the laptop slept with the timer running.
 //  - Studying another chapter for a minute while the timer runs moves it there, from when you began.
-// Turn the asking off or on in the sidebar's Study time panel. kjv-study-active = last study action.
-const ST_IDLE_MS = 5 * 60 * 1000;
+// Both are set where the clock is: tap the chapter and its time in the top bar (and in Settings). kjv-study-active = last study action.
+const ST_IDLE_MS = 5 * 60 * 1000; // a new sitting begins after this long away
 const ST_ASK_AFTER_MS = 60 * 1000;
 const stAuto = { first: 0, last: Number(sbGet('kjv-study-active', 0)) || 0, key: '', snoozeKey: '', snoozeFirst: 0, card: null, ask: '', saveT: 0 }; // ask: the chapter the card asks about
-const stAskOn = () => sbGet('kjv-study-ask', 'on') !== 'off';
+// v8.85.0: minutes, 0 for off. Reminder: 1 unless chosen ('on' is from before); pause: 5 unless chosen.
+const stAskMin = () => { const v = sbGet('kjv-study-ask', 'on'); return v === 'off' ? 0 : Number(v) || 1; };
+const stPauseMin = () => { const v = sbGet('kjv-study-pause', 5); return v === 'off' ? 0 : Number(v) || 5; };
+const stAskOn = () => stAskMin() > 0;
 const ST_NOT_STUDY_PANELS = '.gn-list-panel, .gn-work-panel:not(.word-list-panel), .gn-split-panel, .gn-grid-panel, .gn-why-panel, .books-panel, .search-help-panel';
 const ST_NOT_STUDY_TITLES = /^\s*(Menu|Settings|About\b|Check for update|Help\b|Export|Import)/;
 function stTopOverlay() {
@@ -3141,20 +3145,21 @@ function stTick() {
   const now = Date.now();
   const run = sbStudyRun();
   const lastSaved = Math.max(stAuto.last, Number(sbGet('kjv-study-active', 0)) || 0);
-  // 1. Five minutes without studying: pause at the last study action.
-  if (run) {
+  // 1. So many minutes without studying (5 unless he chose another): pause at the last study action.
+  const away = stPauseMin();
+  if (run && away) {
     const lastAct = Math.max(lastSaved, run.start);
-    if (now - lastAct >= ST_IDLE_MS) {
+    if (now - lastAct >= away * 60000) {
       const ms = stPauseAt(lastAct);
       stCloseCard();
       sbStudyPaint();
-      showAppStatus('Study time paused for ' + sbStudyName(run.key) + ' after 5 minutes away' + (ms >= 60000 ? ' (' + sbStudyFmt(sbStudyMs(run.key)) + ' in all)' : '') + '. The time away is not counted.', 'ok');
+      showAppStatus('Study time paused for ' + sbStudyName(run.key) + ' after ' + away + ' minutes away' + (ms >= 60000 ? ' (' + sbStudyFmt(sbStudyMs(run.key)) + ' in all)' : '') + '. The time away is not counted.', 'ok');
       return;
     }
   }
   if (run && stAuto.ask) stCloseCard(); // started meanwhile, in another tab say
   if (!stAskOn() || stAuto.card || document.querySelector('.st-ask')) return;
-  const studying = stAuto.key && now - stAuto.last < ST_IDLE_MS && now - stAuto.first >= ST_ASK_AFTER_MS;
+  const studying = stAuto.key && now - stAuto.last < ST_IDLE_MS && now - stAuto.first >= (run ? ST_ASK_AFTER_MS : stAskMin() * 60000);
   if (!studying || stStudyingKey() !== stAuto.key) return;
   const key = stAuto.key;
   if (stAuto.snoozeKey === key && stAuto.snoozeFirst === stAuto.first) return;
@@ -3167,7 +3172,7 @@ function stTick() {
     stCard('Studying ' + b(key) + '? ' + (has ? 'Resume study time: ' + escapeHtml(sbStudyFmt(ms)) + ' so far.' : 'Start study time.') + stFromLine(),
       [{ label: has ? '▶ Resume' : '▶ Start', value: 'go', primary: true }, { label: 'Not now', value: 'no' }, { label: 'Don’t ask again', value: 'never', link: true }],
       (v) => {
-        if (v === 'never') { stAskSet(false); return; }
+        if (v === 'never') { stAskSet(0); return; }
         if (v !== 'go') { snooze(); return; }
         if (sbStudyRun()) { sbStudyPaint(); return; } // it runs already: never started over
         sbStudyStart(key);
@@ -3215,15 +3220,37 @@ function stAutoInit() {
   setInterval(stTick, 15000);
   setTimeout(stTick, 3000); // the timer left running when the app was closed: pause it at your last action
 }
-const stAskToggle = () => stAskSet(!stAskOn());
+const stAskToggle = () => stAskSet(stAskOn() ? 0 : 1);
 // On the card, in Settings and in the sidebar (v8.82.1: he looked for a way to turn it off, and it was only in the sidebar's Study time panel).
-function stAskSet(on) {
-  sbSet('kjv-study-ask', on ? 'on' : 'off');
+function stAskSet(min) {
+  sbSet('kjv-study-ask', min ? Number(min) : 'off');
   if (!stAskOn()) stCloseCard();
   stAskPaint();
-  showAppStatus(stAskOn() ? 'The app will ask to start study time when you study.' : 'The app will not ask again. Start study time yourself, at the top. To be asked again: Settings.', 'ok');
+  showAppStatus(min ? 'You will be reminded after ' + min + ' minute' + (min > 1 ? 's' : '') + ' of studying with the clock off.' : 'No more reminders. To turn them on again, tap the chapter name in the top bar.', 'ok');
 }
+function stPauseSet(min) {
+  sbSet('kjv-study-pause', min ? Number(min) : 'off');
+  stAskPaint();
+  showAppStatus(min ? 'Study time pauses by itself after ' + min + ' minutes away.' : 'Study time will not pause by itself. It runs until you tap Pause.', 'ok');
+}
+// v8.85.0: the two settings, in the top bar's Study time panel and in Settings alike: he could not find them, and the pause had none.
+function stSetHtml() {
+  const row = (k, name, say, list, at) => '<div class="st-set-row"><b>' + name + '</b><small>' + say + '</small><div class="st-set-chips" role="group" aria-label="' + name + '">' +
+    list.map((m) => '<button type="button" data-st-' + k + '="' + m + '" aria-pressed="' + (m === at) + '"' + (m ? ' aria-label="' + m + ' minutes"' : '') + '>' + (m || 'Off') + '</button>').join('') + '<span>min</span></div></div>';
+  const a = stAskMin(), w = stPauseMin();
+  return row('ask', 'Remind me to start', a ? 'After I study this long, clock off' : 'Off: I start the clock myself', [0, 1, 5, 10, 15], a) +
+    row('pause', 'Pause when I stop', w ? 'After I do nothing this long' : 'Off: it counts until I tap Pause', [0, 5, 10, 15], w);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.st-set button');
+  if (!b) return;
+  const ask = b.dataset.stAsk != null, v = Number(ask ? b.dataset.stAsk : b.dataset.stPause), box = b.closest('.st-set');
+  (ask ? stAskSet : stPauseSet)(v);
+  const again = box.querySelector('[data-st-' + (ask ? 'ask' : 'pause') + '="' + v + '"]');
+  if (again) again.focus();
+}, true); // true: the top bar's panel keeps its taps from the page
 function stAskPaint() {
+  document.querySelectorAll('.st-set').forEach((x) => { x.innerHTML = stSetHtml(); });
   const b = document.getElementById('sb-st-auto');
   if (b) b.textContent = stAskOn() ? 'Ask when I study: on' : 'Ask when I study: off';
 }
@@ -37811,10 +37838,8 @@ function openSettings() {
     <div class="panel">
       <button class="close" type="button">×</button>
       <h2>Settings</h2>
-      <div class="settings-row">
-        <label for="st-ask-set">Ask to start study time when I study</label>
-        <input type="checkbox" id="st-ask-set" ${stAskOn() ? 'checked' : ''} style="width:24px;height:24px">
-      </div>
+      <h3 class="st-set-h">Study time</h3>
+      <div class="st-set">${stSetHtml()}</div>
       <div class="settings-row">
         <label>Font size</label>
         <div class="font-controls">
@@ -37853,7 +37878,6 @@ function openSettings() {
   $('#set-font-up', overlay).onclick = () => { settings.fontSize = Math.min(2.4, +(settings.fontSize + 0.1).toFixed(2)); update(); };
   $('#set-lh-down', overlay).onclick = () => { settings.lineHeight = Math.max(1.3, +(settings.lineHeight - 0.1).toFixed(2)); update(); };
   $('#set-lh-up', overlay).onclick = () => { settings.lineHeight = Math.min(2.6, +(settings.lineHeight + 0.1).toFixed(2)); update(); };
-  $('#st-ask-set', overlay).onchange = (e) => stAskSet(e.target.checked);
   $('#hc-toggle', overlay).onchange = (e) => { settings.highContrast = e.target.checked; update(); };
 }
 

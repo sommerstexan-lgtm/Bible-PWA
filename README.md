@@ -1,3 +1,9 @@
+## New in 8.85.0
+
+- **The study clock's reminder and its pause are set where the clock is.** Tap the chapter name in the top bar. **Remind me to start**: Off, 1, 5, 10 or 15 minutes of studying with the clock off. **Pause when I stop**: Off, 5, 10 or 15 minutes of doing nothing. Turned off, either one comes back with one tap on a number.
+- The automatic pause had no setting before. Both start as they were: reminder after 1 minute, pause after 5.
+- The same two rows are in Settings.
+
 ## New in 8.84.2
 
 - **Name a verse the way you would say it.** "verse 62 and 63", "verses 62 to 64", "vs. 62", "Nehemiah 7 verse 62" and "Ezra 2 verse 5" are each read as the verses meant. "Ezra 2 verse 5" had been taken for verse 5 of the chapter being studied.
