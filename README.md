@@ -1,3 +1,9 @@
+## New in 8.83.1
+
+- **Looking at another verse no longer loses your own.** In **All verses**, scroll to another verse or tap its number to read or copy something, and the verse you are writing stays yours. A gold **← Back to verse 12** appears at the bottom; beside it, **Verse 12 by itself** opens that verse alone. Closing with × leads back to it as well. It changes when you write in another verse.
+- A verse's note opens with the cursor after your words, not in front of them.
+- **🔎 Find this phrase** no longer stays behind, over the green way back, when the window you selected words in is closed.
+
 ## New in 8.83.0
 
 - **Everything to look at in your writing now looks the same.** What it is on the left, its buttons on the right, as under a verse's note. The list **⚠ 2 to look at** and **✓ Check writing** open is no longer numbered lines with small buttons among the words, and it is the same in General notes and in the Check step.

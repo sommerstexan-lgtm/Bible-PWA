@@ -360,7 +360,7 @@ checks/box-buttons-browser.js, which looks at what they cover.
 
 ## All verses (all-verses-view.js)
 Every verse with its note beside it on one page, `openAllVerses` in app.js: at the 21st of 32 verses the owner said one at a time "is a pain". The way he chose last is how Verses opens (`vpFace`). It writes the same notes as `openNote`
-(own or shared, halves joined, pictures and range kept), only where he changed something, each save on the note as it is then. Tab leads to the next box, after his words. A new thing about `#note-text` belongs to `.av-text` too.
+(own or shared, halves joined, pictures and range kept), only where he changed something, each save on the note as it is then. Tab leads to the next box, after his words. v8.83.1: he scrolled from verse 12 to 10 to copy a name, and every way back led to 10. `mine` is the verse he is writing (`hold`: typing, Tab, or a tap in an empty box); `at` is only what he looks at, and no way back, kept place or button may use it. A new thing about `#note-text` belongs to `.av-text` too.
 Guarded by checks/all-verses-browser.js.
 
 ## Repeated names and phrases beside the box (found-repeats.js, found-repeats-view.js)

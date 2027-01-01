@@ -7134,7 +7134,7 @@ textarea.go-here { outline: 3px solid #f5c542; outline-offset: 2px; }
   color: var(--accent, #4fc3f7); font-size: 0.88rem; font-weight: 600; padding: 0.15rem 0.8rem; }
 .ph-float button.ph-float-x { padding: 0 0.6rem; opacity: 0.75; font-size: 0.95rem; }
 .ph-float button:hover { background: rgba(79,195,247,0.12); }
-.ph-float[hidden] { display: none; }
+.ph-float[hidden] { display: none; } body:has(> .back-pill) .ph-float { bottom: calc(var(--narr-h, 0px) + 5.2rem); } /* never over the way back */
 .ph-panel { max-width: 860px; }
 .ph-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
 .ph-head h2 { margin: 0; border: none; padding: 0; }
@@ -8034,9 +8034,10 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
 .panel .av-one { flex: 0 0 auto; width: auto; min-width: 2.7rem; min-height: 40px; margin: 0; padding: 0 0.3rem; font-weight: 700; color: #f4c430; background: transparent; border: 1px solid var(--col-line); border-radius: 8px; }
 .av-left .vn-verse { flex: 1 1 0; min-width: 0; margin: 0; padding: 0.2rem 0; border: 0; background: none; font-size: 1rem; line-height: 1.35; }
 .panel textarea.av-text { display: block; width: 100%; box-sizing: border-box; margin: 0; min-height: 46px; padding: 0.45rem 0.7rem; font-family: inherit; font-size: 1.05rem; line-height: 1.4; border: 1px solid var(--col-line); border-radius: 8px; background: var(--box-bg); color: var(--text); resize: none; overflow: hidden; }
+.panel .ss-nav .av-back { border: 2px solid #f4c430; background: transparent; color: #f4c430; font-weight: 700; white-space: nowrap; } .panel .ss-nav .av-back[hidden], .is-away .av-tip { display: none; }
 .av-gap { height: 36px; } .rc-strip:not([hidden]):not(:empty) ~ .av-gap { height: 0.4rem; } .av-panel .tf-status { flex: 1 1 0; margin: 0; text-align: center; font-size: 0.9rem; font-weight: 400; color: var(--text-dim); } .av-panel .ss-nav { padding: 0.35rem 0 0.45rem; }
 .vn-nav.has-all { grid-template-columns: 1fr 1fr 1fr 1fr; } .panel .vn-nav .vn-all { border: 1px solid #f4c430; }
-@media (max-width: 760px) { .av-row { grid-template-columns: 1fr; } .vn-nav.has-all { grid-template-columns: 1fr 1fr; } .av-tip { display: none; } }
+@media (max-width: 760px) { .av-row { grid-template-columns: 1fr; } .vn-nav.has-all { grid-template-columns: 1fr 1fr; } .av-tip { display: none; } .av-overlay.is-away .tf-status { display: none; } .panel .ss-nav .av-back { order: -1; flex: 1 1 100%; } }
 
 /* on one line: growing back from its small ✓, its words wrapped, it was measured too tall for the room under the box and jumped over what stands above */
 .wc-float, .fv-float, .ask-float { white-space: nowrap; }

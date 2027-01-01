@@ -72,7 +72,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.83.0';
+const APP_VERSION = '8.83.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3789,7 +3789,7 @@ function backStudyNow() {
   if (it.kind === 'shape') study.word = backWord(it.o);
   if (it.kind === 'sections') study.stop = it.o._ssStop();
   if (it.kind === 'page') study.stop = it.o._cvStop();
-  if (it.kind === 'allverses') study.stop = it.o._vpStop();
+  if (it.kind === 'allverses') { study.stop = it.o._vpStop(); study.mine = it.o._vpMine(); }
   if (it.kind === 'keywords') study.id = it.o._kwWord();
   study.box = bp.boxOf(it.o, glLastBox);
   return bp.studyStep(bookId, chapter, study);
@@ -3865,7 +3865,7 @@ async function backToStudy(step) {
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
   if (s.kind === 'page' || (s.kind === 'study' && !s.box && !csFull())) return !!(await openChapterView(step.bookId, ch, s.stop)); // v8.69.2: never the screen of boxes when he was not writing in one
-  if (s.kind === 'allverses') { await openAllVerses(step.bookId, ch, s.stop); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
+  if (s.kind === 'allverses') { await openAllVerses(step.bookId, ch, s.stop, s.mine); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
   if (s.kind === 'keywords') { await openKeyWords(step.bookId, ch, s.id); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
   if (s.kind === 'sections') await openSections(step.bookId, ch, s.stop);
   const cs = s.kind === 'sections' ? chapterStudyOverlayEl() : await ensureChapterStudyFor(step.bookId, ch);
@@ -16175,7 +16175,7 @@ async function openNote(key, place, part) {
     if (place && place.key === key) restoreVerseNotePlace(overlay, place);
     else {
       const box = $('#note-text', overlay);
-      if (box) box.focus();
+      if (box) { box.focus(); if (box.selectionEnd === 0) box.setSelectionRange(box.value.length, box.value.length); } // after his words, never in front of them
     }
   }
   setTimeout(landVerseNote, 60);
@@ -28915,7 +28915,8 @@ function rcSelectInBox(b, iss) {
 // v8.76.0: every verse with its note beside it, on one page (all-verses-view.js). The way he chose last is the way Verses opens.
 const vpFace = () => { try { return localStorage.getItem('kjv-verses-face') === 'all'; } catch (_) { return false; } };
 const vpSetFace = (all) => { try { localStorage.setItem('kjv-verses-face', all ? 'all' : 'one'); } catch (_) {} };
-async function openAllVerses(bookId, chapter, stop) {
+// v8.83.1: `mine` is the verse he is writing (the last he typed in); scrolling or tapping a number to look at another never changes it.
+async function openAllVerses(bookId, chapter, stop, mineStop) {
   const book = books.find((b) => b.id === bookId), key = bookId + '.' + chapter;
   if (!book) return null;
   document.querySelectorAll('.av-overlay').forEach((o) => o._ssClose(true));
@@ -28966,12 +28967,16 @@ async function openAllVerses(bookId, chapter, stop) {
   const saveAll = () => Promise.all(vs.filter(dirty).map(save)).then(() => true, () => false);
   const onHide = () => { if (document.visibilityState === 'hidden') saveAll(); };
   document.addEventListener('visibilitychange', onHide); window.addEventListener('pagehide', saveAll);
-  let at = '';
-  const here = (r) => { if (!r || r.stop === at) return; at = r.stop; vnPlace(bookId, chapter, r.n, r.half); rows.forEach((x) => { if (x === r) x.chip.setAttribute('aria-current', 'true'); else x.chip.removeAttribute('aria-current'); }); const c = r.chip.offsetTop - r.chip.parentElement.offsetTop, p = r.chip.parentElement; if (c < p.scrollTop || c + r.chip.offsetHeight > p.scrollTop + p.clientHeight) p.scrollTop = c - 4; };
-  const go = (s, focus = true) => { const r = rows.find((x) => x.stop === String(s)) || rows.find((x) => x.n === parseInt(s, 10)) || rows[0]; list.scrollTop += r.el.getBoundingClientRect().top - list.getBoundingClientRect().top - 4; here(r); if (focus && !sidebarIsOverlay()) { r.ta.focus({ preventScroll: true }); r.ta.setSelectionRange(r.ta.value.length, r.ta.value.length); } };
+  const rowOf = (s) => rows.find((x) => x.stop === String(s)) || rows.find((x) => x.n === parseInt(s, 10)) || rows[0];
+  let at = '', mine = rowOf(mineStop || stop), going = false;
+  const one = $('.ss-prev', ov), back = $('.av-back', ov);
+  const way = () => { const away = !!at && at !== mine.stop; ov.classList.toggle('is-away', away); back.hidden = !away; back.textContent = '← Back to verse ' + mine.stop; one.textContent = away ? 'Verse ' + mine.stop + ' by itself' : 'One verse at a time'; };
+  const hold = (r) => { mine = r; vnPlace(bookId, chapter, r.n, r.half); way(); };
+  const here = (r) => { if (!r || r.stop === at) return; at = r.stop; way(); rows.forEach((x) => { if (x === r) x.chip.setAttribute('aria-current', 'true'); else x.chip.removeAttribute('aria-current'); }); const c = r.chip.offsetTop - r.chip.parentElement.offsetTop, p = r.chip.parentElement; if (c < p.scrollTop || c + r.chip.offsetHeight > p.scrollTop + p.clientHeight) p.scrollTop = c - 4; };
+  const go = (s, focus = true, end = true) => { const r = rowOf(s); list.scrollTop += r.el.getBoundingClientRect().top - list.getBoundingClientRect().top - 4; here(r); if (focus && !sidebarIsOverlay()) { going = true; r.ta.focus({ preventScroll: true }); going = false; if (end) r.ta.setSelectionRange(r.ta.value.length, r.ta.value.length); } };
   // Its note opened by itself over this page, and closed: what was written there is shown here.
   const again = async () => { try { const k = await read(); vs.forEach((e) => { const x = k(e.k); e.id = x.id; if (!dirty(e) && x.text !== e.whole) put(e, x.text); }); } catch (_) {} };
-  ov._vpStop = () => at;
+  ov._vpStop = () => at; ov._vpMine = () => mine.stop;
   ov._vpGo = async (s) => { await again(); if (ov.isConnected) go(s); };
   ov._ssClose = () => { saveAll(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', saveAll); window.removeEventListener('resize', size); ov.remove(); };
   ov.addEventListener('click', (e) => { if (e.target === ov) e.stopImmediatePropagation(); }, true); // a tap beside the page does not close it
@@ -28980,25 +28985,27 @@ async function openAllVerses(bookId, chapter, stop) {
   rows.forEach((r) => {
     attachChapterStudyKeyboardFix(r.ta);
     ['keydown', 'keyup'].forEach((k) => r.ta.addEventListener(k, (e) => e.stopPropagation()));
-    r.ta.addEventListener('input', () => { grow(r); mark(r); say('Saving…'); clearTimeout(r.e.t); r.e.t = setTimeout(() => save(r.e).catch(() => {}), 1200); });
-    r.ta.addEventListener('blur', () => save(r.e).catch(() => {}));
+    r.ta.addEventListener('input', () => { grow(r); mark(r); hold(r); say('Saving…'); clearTimeout(r.e.t); r.e.t = setTimeout(() => save(r.e).catch(() => {}), 1200); });
+    r.ta.addEventListener('blur', () => { r.ta.dataset.been = '1'; save(r.e).catch(() => {}); });
     // The whole verse and its box in sight, also when Tab brought him here.
-    r.ta.addEventListener('focus', () => { if (r.ta.selectionEnd === 0 && tab) r.ta.setSelectionRange(r.ta.value.length, r.ta.value.length); here(r); const a = r.el.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.bottom > b.bottom) list.scrollTop += Math.min(a.bottom - b.bottom, a.top - b.top - 4); else if (a.top < b.top) list.scrollTop -= b.top - a.top + 4; });
+    r.ta.addEventListener('focus', () => { if (r.ta.selectionEnd === 0 && tab) r.ta.setSelectionRange(r.ta.value.length, r.ta.value.length); if (tab || (!going && !r.ta.value.trim())) hold(r); here(r); const a = r.el.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.bottom > b.bottom) list.scrollTop += Math.min(a.bottom - b.bottom, a.top - b.top - 4); else if (a.top < b.top) list.scrollTop -= b.top - a.top + 4; });
     r.chip.onclick = () => go(r.stop);
-    $('.av-one', r.el).onclick = async () => { if (!(await saveAll())) return; await openNote(r.key, null, r.half); afterNote(() => { if (ov.isConnected) again(); }); };
+    $('.av-one', r.el).onclick = async () => { if (!(await saveAll())) return; const was = r.ta.value; await openNote(r.key, null, r.half); afterNote(async () => { if (!ov.isConnected) return; await again(); if (r.ta.value !== was) hold(r); }); };
   });
-  // Scrolled on by hand: the place is the verse at the top, unless the one he writes in is still in sight.
+  // Scrolled on by hand: the place is the verse at the top, unless the box with the cursor, or the verse he is writing, is still in sight.
   let raf = 0;
-  list.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (!ov.isConnected) return; const b = list.getBoundingClientRect(), seen = (r) => { const a = r.el.getBoundingClientRect(); return a.bottom > b.top + 40 && a.top < b.bottom - 40; }; const mine = rows.find((r) => r.ta === document.activeElement); if (!mine || !seen(mine)) here(rows.find(seen)); }); });
+  list.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (!ov.isConnected) return; const b = list.getBoundingClientRect(), seen = (r) => { const a = r.el.getBoundingClientRect(); return a.bottom > b.top + 40 && a.top < b.bottom - 40; }; const inBox = rows.find((r) => r.ta === document.activeElement); if (!inBox || !seen(inBox)) here(seen(mine) ? mine : rows.find(seen)); }); });
   const size = () => rows.forEach(grow);
   window.addEventListener('resize', size);
   const leave = async (fn) => { if (!(await saveAll())) return; ov._ssClose(); fn(); };
-  $('.close', ov).onclick = () => { const s = at; leave(() => stepAside(name + ':' + s, () => openAllVerses(bookId, chapter, s))); };
-  $('.ss-prev', ov).onclick = () => { const r = rows.find((x) => x.stop === at) || rows[0]; vpSetFace(false); leave(() => openNote(r.key, null, r.half)); };
+  $('.close', ov).onclick = () => { const s = mine.stop; leave(() => stepAside(name + ':' + s, () => openAllVerses(bookId, chapter, s))); };
+  back.onclick = () => go(mine.stop, true, mine.ta.dataset.been !== '1'); // the cursor where he left it
+  one.onclick = () => { const r = mine; vpSetFace(false); leave(() => openNote(r.key, null, r.half)); };
   $('.ss-next', ov).onclick = () => { gdSetState(key, { versesEnd: true }); leave(() => openStudyPlan(bookId, chapter)); };
   $$('[data-sp]', ov).forEach((b) => { b.onclick = () => leave(() => (['all', 'verses'].includes(b.dataset.sp) ? openStudyPlan(bookId, chapter) : planGo(b.dataset.sp, bookId, chapter))); });
   size();
-  go(stop || at || rows[0].stop);
+  hold(mine);
+  go(stop || rows[0].stop);
   return ov;
 }
 /** Once the verse's note just opened (and any it leads to) is closed again. */
@@ -35794,6 +35801,8 @@ async function openFindPhrase(sel) {
     if (!btn.isConnected) document.body.appendChild(btn);
     btn.hidden = false;
   };
+  // v8.83.1: the window the words were selected in is closed: this goes too (it lay over the green way back).
+  new MutationObserver(() => { if (cur && cur.el && !cur.el.isConnected) hide(); }).observe(document.body, { childList: true });
   const checkBox = (ta) => {
     const words = phWords(ta.value.slice(ta.selectionStart, ta.selectionEnd));
     if (!words.length || words.length > 12 || words.join('').length < 3 || ta.closest('.ph-pop')) { hide(); return; }
