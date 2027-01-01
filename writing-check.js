@@ -22,6 +22,9 @@ export function wcTypingSlip(typed, word) {
   }
   return false;
 }
+// v8.84.2: a letter too many (peoople → people), in a word of 5 letters or more with no capital; an ending is none (callings). And the words of a study the KJV does not use.
+const wcExtraLetter = (typed, word) => typed.length === word.length + 1 && typed.length >= 5 && typed[0] === word[0] && !(typed.startsWith(word) && /[sdrny]$/.test(typed)) && [...typed].some((c, i) => typed.slice(0, i) + typed.slice(i + 1) === word);
+const WC_STUDY = ['verse', 'verses', 'chapter', 'chapters', 'section', 'sections', 'context', 'meaning', 'scripture', 'describes', 'repeated', 'because', 'writer', 'narrative'];
 const WC_COMMON = { untill: 'until', recieve: 'receive', recieved: 'received', beleive: 'believe', beleived: 'believed', seperate: 'separate', seperated: 'separated',
   occured: 'occurred', definately: 'definitely', thier: 'their', truely: 'truly', begining: 'beginning', publically: 'publicly', priviledge: 'privilege',
   accross: 'across', tommorow: 'tomorrow', wich: 'which', becuase: 'because', beleif: 'belief', diciple: 'disciple', diciples: 'disciples', prophecied: 'prophesied',
@@ -56,6 +59,9 @@ export function writingCheck(text, opts) {
       // v8.66.0: a long word needs not be so common (stramge → strange)
       if (f >= (k.length >= 7 ? 20 : 150) && f > bf && wcTypingSlip(k, l)) { best = kw; bf = f; }
     });
+    const low = /^[a-z]/.test(bare);
+    if (!best && low) v.lower.forEach((kw, l) => { const f = v.freq.get(l) || 0; if (f >= (k.length >= 7 ? 20 : 150) && f > bf && wcExtraLetter(k, l)) { best = kw; bf = f; } });
+    if (!best && k.length >= 4) best = WC_STUDY.find((l) => wcTypingSlip(k, l) || wcExtraLetter(k, l)) || null;
     // v8.13.0: an e kept before -ing (makeing → making, comeing → coming)
     if (!best && /eing$/.test(k) && v.lower.has(k.replace(/eing$/, 'ing'))) best = v.lower.get(k.replace(/eing$/, 'ing'));
     if (!best) continue;

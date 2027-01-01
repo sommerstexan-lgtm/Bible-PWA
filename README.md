@@ -1,3 +1,9 @@
+## New in 8.84.2
+
+- **Name a verse the way you would say it.** "verse 62 and 63", "verses 62 to 64", "vs. 62", "Nehemiah 7 verse 62" and "Ezra 2 verse 5" are each read as the verses meant. "Ezra 2 verse 5" had been taken for verse 5 of the chapter being studied.
+- A slip in the word itself ("verese 62 and 63") is pointed out while you write, and one tap writes **Nehemiah 7:62, 63**.
+- The spelling check also finds a letter too many ("peoople"), and slips in study words the KJV does not use, such as verse and chapter.
+
 ## New in 8.84.1
 
 - **The verse check no longer goes round in a circle.** "Nehemiah 7:71 and 72" is read as both verses; the app had read only 7:71, so a quotation from verse 72 was called wrong.

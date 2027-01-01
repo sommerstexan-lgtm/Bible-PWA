@@ -145,6 +145,8 @@ the fix's button beside its verse. A new warning that says a verse is wrong must
 quotation belongs to that one: a fix for another quotation adds its own (ref-check.js `taken`). Guarded by
 checks/writing-check.mjs (part 5) and checks/check-mark-browser.js (2).
 
+A verse in words (v8.84.2): `VERSE_WORD`, `verseSlip` and the `words` form in ref-check.js's findRefs; a new way of writing a verse goes there, and quote-check.js's `REFS`
+must know it too. writing-check.mjs part 12 lists every form.
 No fix may undo another (v8.84.1): a verse that another quotation rests on (`rests`) is never changed, the missing one is added after its own
 quotation. "7:71 and 72" is two verses (`AND_V`), unless a thing counted follows (`AND_WORDS`). writing-check.mjs part 11 taps every fix until it ends.
 With a verse on both sides of a quotation, `beside` (ref-check.js) takes the one after it, unless the sentence begins verse first. The owner writes

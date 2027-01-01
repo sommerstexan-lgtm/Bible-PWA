@@ -11,8 +11,8 @@
 import { AND_WORDS } from './ref-check.js';
 const tokens = (t) => [...String(t).matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), raw: m[0], a: m.index, b: m.index + m[0].length }));
 // A verse named: Ezra 7:7, 7:1–5, 7:71 and 72, v. 7, or (7) by itself.
-const REFS = new RegExp(/(?:\d+\s*:\s*|\bvv?\.?\s?|\((?=\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?)*\)))/.source + '(\\d+[a-d]?(?:\\s?[–,-]\\s?\\d+[a-d]?(?!\\s*:)|,?\\s*(?:and|&)\\s*\\d{1,3}[a-d]?(?![\\d:]|,\\d{3})' + AND_WORDS + ')*)', 'gi');
-const names = (list, n) => list.replace(/,?\s*(?:and|&)\s*/gi, ',').split(',').some((x) => { const [a, b] = x.split(/[–-]/).map((y) => parseInt(y, 10)); return b ? n >= a && n <= b : a === n; });
+const REFS = new RegExp(/(?:\d+\s*:\s*|\bvv?\.?\s?|\bvss?\.?\s?|\bver\.\s?|\bverses?\s+(?:numbers?\s+)?|\((?=\d+[a-d]?(?:\s?[–,-]\s?\d+[a-d]?)*\)))/.source + '(\\d+[a-d]?(?:\\s?[–,-]\\s?\\d+[a-d]?(?!\\s*:)|,?\\s*(?:and|or|&|to|through|thru)\\s*\\d{1,3}[a-d]?(?![\\d:]|,\\d{3})' + AND_WORDS + ')*)', 'gi');
+const names = (list, n) => list.replace(/\s*(?:to|through|thru)\s*/gi, '–').replace(/,?\s*(?:and|or|&)\s*/gi, ',').split(',').some((x) => { const [a, b] = x.split(/[–-]/).map((y) => parseInt(y, 10)); return b ? n >= a && n <= b : a === n; });
 
 /** Is a verse named for this quotation (pairs[i], whose words stand in the verses ns)? v8.49.6: each quotation needs its own.
  *  Yes: one right after it (three words at most between, "in Ezra 7:7"), or its own verse further on before the next quotation;

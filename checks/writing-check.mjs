@@ -433,5 +433,24 @@ for (const line of fs.readFileSync(path.join(dir, 'checks/fixtures/mistakes.txt'
     }
   }
 }
+// 12. v8.84.2: a verse named in words, however it is written, is the verse meant; a slip of the keys in "verse" is said, and one tap writes the verse out.
+{
+  const { quoteSlips } = await import(path.join(dir, 'quote-check.js'));
+  const seven = { ...ctx, bookId: 'neh', bookName: 'Nehemiah', chapter: 7 }, miss = (m) => { bad++; console.log('VERSE IN WORDS: ' + m); };
+  const N = 'Nehemiah 7:';
+  for (const [t, want] of [['verese 62 and 63 as', N + '62, 63'], ['vereses 62 show', N + '62'], ['vesre 62 shows', N + '62'], ['verses 62 to 64 show', N + '62–64'], ['verses 62 through 64', N + '62–64'], ['verses 62, 63, and 64', N + '62, 63, 64'],
+    ['vs. 62 shows', N + '62'], ['vs 62 and 63', N + '62, 63'], ['ver. 62 shows', N + '62'], ['verse number 62', N + '62'], ['verse 62 or 63', N + '62, 63'], ['Nehemiah 7 verse 62', N + '62'], ['Nehemiah chapter 7, verses 62 and 63', N + '62, 63'],
+    ['chapter 6 verses 2-4', 'Nehemiah 6:2–4'], ['Ezra 2 verse 5 shows', 'Ezra 2:5'], ['Hebrews, chapter 11, verse 17', 'Hebrews 11:17'], ['Nehemiah 7:62 through 64', N + '62–64'],
+    ['versus 62 men', ''], ['48 vs 62', ''], ['Ezra vs 62 men', ''], ['very 62', ''], ['verse 3 to 10 men', N + '3']]) {
+    const got = rc.findRefs('He writes ' + t, seven).map((r) => r.label).join('; ');
+    if (got !== want) miss(t + ' → ' + (got || 'nothing') + ', not ' + (want || 'nothing'));
+  }
+  const his = 'These are identified by name in verese 62 and 63 as being "among those that were reckoned by genealogy" (Nehemiah 7:64) but "it was not found" (Nehemiah 7:64).';
+  const r = rc.liveIssues(await rc.checkAll(his, seven), his, false).issues;
+  if (r.length !== 1 || !/verese/.test(r[0].msg)) miss('the slip is not said once, while writing: ' + r.map((x) => x.msg).join(' | '));
+  else { const t = rc.applyFix(his, r[0].fixes[0]); if (!/in Nehemiah 7:62, 63 as/.test(t) || (await rc.checkAll(t, seven)).issues.length) miss('one tap does not put it right: ' + t); }
+  for (const t of ['In verse 64 he says "it was not found".', 'In verses 62 to 64 he says "it was not found".']) if (quoteSlips(t, { verses: all.filter(([x]) => x.startsWith('neh.7.')).map(([x, text]) => ({ number: +x.split('.')[2], text })), ref: (n) => N + n }).length) miss('its verse is named: ' + t);
+  for (const [t, to] of [['The peoople came to the city.', 'people'], ['This chaptter is a list.', 'chapter'], ['We have various callings and plans.', '']]) { const x = (await rc.checkAll(t, seven)).issues.filter((i) => /Spelling/.test(i.msg)).map((i) => i.fixes[0].with).join(); if (x !== to) miss(t + ' → ' + x); }
+}
 if (bad) { console.log(bad + ' problem(s)'); process.exit(1); }
 console.log('ok: no false alarms on a whole study, every planted mistake found, and a word note in a section box speaks only of that section; shortened book names are read, and Easton\'s entries raise no alarms');

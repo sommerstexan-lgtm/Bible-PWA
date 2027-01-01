@@ -54,12 +54,25 @@ function bookRe(books) {
   return new RegExp('(?<![A-Za-z])(' + bookNames(books).alt + ')\\s+(\\d{1,3}):(\\d{1,3})([a-d]?)(?:\\s*[–—-]\\s*(?:(\\d{1,3}):)?(\\d{1,3})([a-d]?))?(?![\\d:])', 'g');
 }
 const SHORT_RE = /(?<![\w:.–—-])(\d{1,3}):(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(?:(\d{1,3}):)?(\d{1,3})([a-d]?))?(?![\w:]|\s*(?:am|pm|a\.m|p\.m)\b)/gi;
-const V_RE = /(?<![A-Za-z])(?:vv?\.?\s*|verses?\s+)(\d{1,3})([a-d]?)(?:\s*[–—-]\s*(\d{1,3})([a-d]?))?(?![\d:])/gi;
+// v8.84.2: every usual way of writing "verse": v62, vs. 62, ver. 62, verses 62, verse number 62, and a slip of the keys (verese 62, `verseSlip`).
+const VERSE_WORD = '(vv?\\.?\\s*|vss?\\.?\\s*|ver\\.\\s*|v[a-z]{3,7}\\s+(?:numbers?\\s+|no\\.\\s*)?)';
+const VERSE_NUMS = '(\\d{1,3})([a-d]?)(?:\\s*[–—-]\\s*(\\d{1,3})([a-d]?))?(?![\\d:])';
+const V_RE = new RegExp('(?<![A-Za-z])' + VERSE_WORD + VERSE_NUMS, 'gi');
+/** '' for verse or verses, the word for a slip of one (verese, vereses, vrese), null for another word (versus, very). */
+export function verseSlip(word) {
+  const w = String(word).toLowerCase();
+  if (/^(verses?|vv?|vss?|ver)$/.test(w)) return '';
+  if (/^(versus|verge|verve|verso|versa|versed)$/.test(w)) return null;
+  const near = (a, b) => editDistance(a, b, 1) <= 1 || (a.length === b.length && [...a].some((c, i) => a.slice(0, i) + (a[i + 1] || '') + c + a.slice(i + 2) === b));
+  return near(w, 'verse') || near(w, 'verses') ? w : null;
+}
 // More verses after the first: ", 6" or ", 7–11" (same chapter), "; 2:3" or ", 2:3" (same book).
 const MORE_V = /^\s*,\s*(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:]|,\d{3}|\s*(?:Sam|Kings|Kgs|Kin|Chr|Cor|Thes|Tim|Pet|John|Jn|Macc|Esd)[a-z]*\.?\s+\d)/;
 // v8.84.1: "Nehemiah 7:71 and 72 to compare …": 72 is a verse too, unless a thing counted follows it ("Ezra 2:3 and 12 priests").
 export const AND_WORDS = '(?=\\s*(?:$|[^\\sA-Za-z\\d]|(?:to|is|are|was|were|both|as|we|the|he|she|they|it|in|with|that|which|where|when|shows?|tells?|says?|speaks?|gives?|names?|compares?|repeats?|describes?|uses?|also|then|because|for|from|by|but|and|or|together|you|I|has|have|how)\\b))';
-const AND_V = new RegExp('^\\s*,?\\s*(?:and|&)\\s*(\\d{1,3})[a-d]?(?:\\s*[–—-]\\s*(\\d{1,3})[a-d]?)?(?![\\d:]|,\\d{3})' + AND_WORDS);
+const AND_V = new RegExp('^\\s*,?\\s*(?:and|or|&)\\s*(\\d{1,3})[a-d]?(?:\\s*[–—-]\\s*(\\d{1,3})[a-d]?)?(?![\\d:]|,\\d{3})' + AND_WORDS);
+// "verses 62 to 64", "7:62 through 64": all of them.
+const TO_V = new RegExp('^\\s+(?:to|through|thru)\\s+(\\d{1,3})[a-d]?(?![\\d:]|,\\d{3})' + AND_WORDS);
 const MORE_CV = /^\s*[,;]\s*(\d{1,3}):(\d{1,3})[a-d]?(?:\s*[–—-]\s*(\d{1,3})[a-d]?)?(?![\d:])/;
 // Books that are not in the KJV's 66: "1 Macc. 2:4", "Enoch 1:9" is not 1:9 of the book you are studying.
 const OTHER_BOOK = /(?:^|[^A-Za-z])(?:Macc(?:abees)?|Esd(?:ras|r)?|Enoch|Jubilees|Jub|Tobit|Tob|Judith|Sirach|Sir|Ecclus|Wisd(?:om)?|Baruch|Ant(?:iq)?|Wars)\.?\s+$/;
@@ -99,7 +112,7 @@ export function refLabel(bookName, parts) {
 export function findRefs(text, ctx) {
   const t = String(text || '');
   const books = ctx.books || [];
-  if (!BOOK_RE_CACHE || BOOK_RE_CACHE.books !== books) BOOK_RE_CACHE = { books, re: bookRe(books) };
+  if (!BOOK_RE_CACHE || BOOK_RE_CACHE.books !== books) BOOK_RE_CACHE = { books, re: bookRe(books), words: new RegExp('(?<![A-Za-z])(?:(' + bookNames(books).alt + '),?\\s+(?:chapter\\s+|ch\\.?\\s*)?|(?:chapter|ch\\.?)\\s*)(\\d{1,3})\\s*,?\\s*' + VERSE_WORD + VERSE_NUMS, 'gi') };
   const byName = (n) => bookNames(books).map.get(nameKey(n));
   const out = [];
   const taken = (s, e) => out.some((r) => s < r.end && e > r.start);
@@ -109,7 +122,8 @@ export function findRefs(text, ctx) {
     for (;;) {
       const rest = t.slice(end);
       let m;
-      const lastC = r.parts[r.parts.length - 1].c2;
+      const last = r.parts[r.parts.length - 1], lastC = last.c2;
+      if (last.c1 === last.c2 && last.v1 === last.v2 && (m = rest.match(TO_V)) && +m[1] > last.v2) { last.v2 = +m[1]; end += m[0].length; continue; }
       if ((m = rest.match(MORE_CV))) { r.parts.push({ c1: +m[1], v1: +m[2], c2: +m[1], v2: m[3] ? +m[3] : +m[2] }); end += m[0].length; continue; }
       if ((m = rest.match(MORE_V))) { r.parts.push({ c1: lastC, v1: +m[1], c2: lastC, v2: m[2] ? +m[2] : +m[1] }); end += m[0].length; continue; }
       if ((m = rest.match(AND_V)) && +m[1] > r.parts[r.parts.length - 1].v2) { r.parts.push({ c1: lastC, v1: +m[1], c2: lastC, v2: m[2] ? +m[2] : +m[1], and: true }); end += m[0].length; continue; }
@@ -119,6 +133,7 @@ export function findRefs(text, ctx) {
     r.raw = t.slice(r.start, end);
     if (!taken(r.start, r.end)) out.push(r);
   };
+  const notHere = (at) => OTHER_BOOK.test(t.slice(Math.max(0, at - 14), at)) || inEaston(t, at);
   let m;
   const re = BOOK_RE_CACHE.re;
   re.lastIndex = 0;
@@ -128,8 +143,16 @@ export function findRefs(text, ctx) {
     const c1 = +m[2], v1 = +m[3];
     push({ start: m.index, end: m.index + m[0].length, bookId: b.id, bookName: b.name, parts: [{ c1, v1, c2: m[5] ? +m[5] : c1, v2: m[6] ? +m[6] : v1 }], form: 'full' });
   }
+  // v8.84.2: "Ezra 2 verse 5", "Nehemiah chapter 7, verses 62 and 63", "chapter 6 verse 2" are of the chapter they name, not of the one you are studying.
+  const words = BOOK_RE_CACHE.words;
+  words.lastIndex = 0;
+  while ((m = words.exec(t))) {
+    const b = m[1] ? byName(m[1]) : ctx.bookId && !notHere(m.index) ? { id: ctx.bookId, name: ctx.bookName } : null;
+    const slip = verseSlip(m[3].match(/^[a-z]*/i)[0]);
+    if (!b || slip == null || taken(m.index, m.index + m[0].length)) continue;
+    push({ start: m.index, end: m.index + m[0].length, bookId: b.id, bookName: b.name, parts: [{ c1: +m[2], v1: +m[4], c2: +m[2], v2: m[6] ? +m[6] : +m[4] }], form: 'words', slip });
+  }
   // A bare "1:5" or "v3" is of the chapter you are studying, unless another book or Easton's says otherwise.
-  const notHere = (at) => OTHER_BOOK.test(t.slice(Math.max(0, at - 14), at)) || inEaston(t, at);
   if (ctx.bookId) {
     SHORT_RE.lastIndex = 0;
     while ((m = SHORT_RE.exec(t))) {
@@ -143,8 +166,11 @@ export function findRefs(text, ctx) {
       while ((m = V_RE.exec(t))) {
         if (taken(m.index, m.index + m[0].length)) continue;
         if (notHere(m.index)) continue;
-        const v1 = +m[1];
-        push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1: +ctx.chapter, v1, c2: +ctx.chapter, v2: m[3] ? +m[3] : v1 }], form: 'v' });
+        const v1 = +m[2], slip = verseSlip(m[1].match(/^[a-z]*/i)[0]);
+        if (slip == null) continue;
+        // "48 vs 62", "Ezra vs 62 men": against, not verse
+        if (/^vs/i.test(m[1]) && (/\d\s*$/.test(t.slice(0, m.index)) || !new RegExp('^' + AND_WORDS).test(t.slice(m.index + m[0].length)))) continue;
+        push({ start: m.index, end: m.index + m[0].length, bookId: ctx.bookId, bookName: ctx.bookName, parts: [{ c1: +ctx.chapter, v1, c2: +ctx.chapter, v2: m[4] ? +m[4] : v1 }], form: 'v', slip });
       }
     }
   }
@@ -426,6 +452,10 @@ export async function checkText(text, ctx) {
   }
   // "v3": a reader of the note has only the note.
   refs.forEach((r, i) => {
+    if (r.slip) {
+      issues.push({ kind: 'short', severity: 'error', refIdx: i, at: r.start, msg: '“' + r.slip + '” is a slip for “verse”. “' + r.raw.trim() + '” means ' + r.label + '.', fixes: r.missing ? [] : [{ label: 'Write ' + r.label, start: r.start, end: r.end, raw: r.raw, with: r.label }] });
+      return;
+    }
     if (r.form !== 'v' || r.missing || issues.some((x) => x.refIdx === i)) return;
     issues.push({ kind: 'short', severity: 'tip', refIdx: i, at: r.start, msg: '“' + r.raw.trim() + '” here means ' + r.label + ': write it out, so a reader of your note knows which chapter.',
       fixes: [{ label: 'Write ' + r.label, start: r.start, end: r.end, raw: r.raw, with: r.label }] });
@@ -629,6 +659,7 @@ export async function checkAll(text, ctx) {
   writingCheck(t, { vocab: ctx.vocab, ok, english }).forEach((x) => {
     if (names.some((n) => x.start < n.end && x.end > n.start)) return;
     if (inLex(x.start)) return;
+    if (/^Spelling/.test(x.why) && res.refs.some((r) => x.start >= r.start && x.end <= r.end)) return; // "ver. 62", "verese 62": read as a verse
     add.push(slipIssue(t, x));
   });
   // v8.43.2: "In Ezra 5 the KJV renders it … (v2, v3 …)" in a box about one section (B′) names
