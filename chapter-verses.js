@@ -2,6 +2,7 @@
 // could be read there, not put in. So: every verse of this chapter with Quote it and Reference only, and first those with his words, or words like them.
 // This chapter only (his choice); the rest of the Bible is 🔎 Find verses, one tap away. It compares words: it never says that a verse proves a point.
 // The first half has no page in it (checks/chapter-verses.mjs); teaching-view.js has the tabs, openTeachingBoxes in app.js the box.
+import { copyVerse } from './copy-button.js';
 import { words, small, alikeOf } from './find-verses.js';
 const has = (t) => !!String(t || '').trim(), plain = (t) => String(t || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
 const QUOTED = /"[^"]*"|“[^”]*”/g;
@@ -49,7 +50,7 @@ export function mountVerses(root, o) {
   const { esc, rows } = o, FIRST = 4;
   let shown = '', all = false, pick = null, t = 0;
   const mark = (x, spans) => { let h = '', a = 0; (spans || []).forEach(([s, e]) => { h += esc(x.slice(a, s)) + '<b class="kw-hit hl-skip">' + esc(x.slice(s, e)) + '</b>'; a = e; }); return h + esc(x.slice(a)); };
-  const item = (r, spans) => '<div class="cq-v" data-i="' + rows.indexOf(r) + '"><p class="vn-verse ss-v" data-vkey="' + esc(r.key) + '"><sup>' + esc(r.n) + '</sup> ' + mark(r.text, spans) + '</p><div class="cq-b"><button type="button" class="cq-q">Quote it</button><button type="button" class="cq-r">Reference only</button><span class="cq-in"></span></div></div>';
+  const item = (r, spans) => '<div class="cq-v" data-i="' + rows.indexOf(r) + '"><p class="vn-verse ss-v" data-vkey="' + esc(r.key) + '">' + copyVerse(esc(r.n)) + '<sup>' + esc(r.n) + '</sup> ' + mark(r.text, spans) + '</p><div class="cq-b"><button type="button" class="cq-q">Quote it</button><button type="button" class="cq-r">Reference only</button><span class="cq-in"></span></div></div>';
   let head = '';
   root.innerHTML = '<div class="cq-top"></div><h4>All of the chapter</h4><p class="cq-hint">Select words in a verse to quote only those.</p>' + rows.map((r) => { const h = r.at !== head ? '<h5>' + esc(head = r.at) + '</h5>' : ''; return h + item(r); }).join('') + '<button type="button" class="cq-more-bible">Look in the rest of the Bible ›</button>';
   const top = root.querySelector('.cq-top');

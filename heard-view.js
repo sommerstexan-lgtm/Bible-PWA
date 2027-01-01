@@ -1,6 +1,7 @@
 // The “Is it so?” window (v8.73.0): on the left what you heard, on the right what is written, with the verses around it and what you wrote about it.
 // heard.js compares the words. From the button beside ☀ Daily, over any screen: closing it leaves everything as it was.
 // It never says that a speaker is wrong, nor what a verse means. Guarded by checks/heard-browser.js.
+import { copyVerse, copyNote } from './copy-button.js';
 import { hearingSoon, refsOf } from './heard.js';
 import { thoughts, verseFinder, topicsFor } from './find-verses.js';
 
@@ -47,17 +48,17 @@ export async function openHeard(d, start) {
   const go = (label, keys, on, extra) => '<button type="button" class="hd-pick' + (on ? ' is-on' : '') + '" data-k="' + esc(keys) + '"' + (on ? ' aria-current="true"' : '') + '><b>' + esc(label) + '</b>' + (extra || '') + '</button>';
 
   // ---- the right side: what is written ----
-  const wroteHtml = (w, whole) => (w.length ? '<section class="hd-wrote"><div class="hd-wh"><h3>What you wrote</h3><button type="button" class="hd-study">Read or change it ›</button></div>' + w.map((x) => '<div class="hd-item" data-stop="' + esc(x.stop || '') + '"><b>' + esc(x.name) + '</b><p>' + esc(x.text) + '</p></div>').join('') + '</section>' : whole ? '<p class="hd-none">You have not written about this chapter yet.</p>' : '');
+  const wroteHtml = (w, whole) => (w.length ? '<section class="hd-wrote"><div class="hd-wh"><h3>What you wrote</h3><button type="button" class="hd-study">Read or change it ›</button></div>' + w.map((x) => '<div class="hd-item cp-in" data-stop="' + esc(x.stop || '') + '">' + copyNote(esc(x.name)) + '<b>' + esc(x.name) + '</b><p class="cp-t">' + esc(x.text) + '</p></div>').join('') + '</section>' : whole ? '<p class="hd-none">You have not written about this chapter yet.</p>' : '');
   const restHtml = '<details class="hd-more"><summary>Where else scripture speaks of it</summary><div class="hd-else"></div></details>';
   // The verse itself keeps only the marks of the comparison (hl-skip): his highlights over them hid what was left out. Around it they stay.
   /** v: { keys, marks: Map(key → marks) } one verse or a few together. */
   const show = async (v, back) => {
     const n = ++turn, keys = v.keys, k0 = keys[0], ch = k0.slice(0, k0.lastIndexOf('.')), one = keys.length === 1, label = d.label(keys);
-    const a = H.around(k0, one ? 2 : 1), z = H.around(keys[keys.length - 1], 2), near = (k) => '<p class="vn-verse hd-near" data-vkey="' + esc(k) + '"><sup>' + esc(k.split('.')[2]) + '</sup> ' + esc(textOf(k)) + '</p>';
+    const a = H.around(k0, one ? 2 : 1), z = H.around(keys[keys.length - 1], 2), near = (k) => '<p class="vn-verse hd-near" data-vkey="' + esc(k) + '">' + copyVerse(esc(k.split('.')[2])) + '<sup>' + esc(k.split('.')[2]) + '</sup> ' + esc(textOf(k)) + '</p>';
     top.innerHTML = '<h3>' + esc(label) + '</h3><span class="hd-btns">' + (back ? '<button type="button" class="hd-back">‹ ' + esc(back.label) + '</button>' : '') + d.listen(keys) + '<button type="button" class="hd-open">Chapter ›</button></span>';
     const wrote = await d.wrote(k0);
     if (n !== turn || !ov.isConnected) return;
-    read.innerHTML = a.before.map(near).join('') + '<div class="hd-it">' + keys.map((k) => '<p class="vn-verse" data-vkey="' + esc(k) + '"><sup>' + esc(k.split('.')[2]) + '</sup> <span class="hl-skip">' + paint(textOf(k), (v.marks && v.marks.get(k)) || [], esc, { hit: 'hd-hit', new: 'hd-hit', out: 'hd-out-w' }) + '</span></p>').join('') + '</div>' + z.after.map(near).join('') + wroteHtml(wrote) + restHtml;
+    read.innerHTML = a.before.map(near).join('') + '<div class="hd-it">' + keys.map((k) => '<p class="vn-verse" data-vkey="' + esc(k) + '">' + copyVerse(esc(k.split('.')[2])) + '<sup>' + esc(k.split('.')[2]) + '</sup> <span class="hl-skip">' + paint(textOf(k), (v.marks && v.marks.get(k)) || [], esc, { hit: 'hd-hit', new: 'hd-hit', out: 'hd-out-w' }) + '</span></p>').join('') + '</div>' + z.after.map(near).join('') + wroteHtml(wrote) + restHtml;
     const it = read.querySelector('.hd-it'), over = it.offsetTop + it.offsetHeight - read.clientHeight; // the verse itself is in sight, with what comes before it when there is room
     read.scrollTop = over > 0 ? Math.min(it.offsetTop - 4, over + 8) : 0;
     top.querySelector('.hd-open').onclick = () => { gone(); d.open(k0); };
@@ -87,7 +88,7 @@ export async function openHeard(d, start) {
     const n = ++turn, wrote = await d.wroteChapter(book, c);
     if (n !== turn || !ov.isConnected) return;
     top.innerHTML = '<h3>' + esc(d.bookName(book) + ' ' + c) + '</h3><span class="hd-btns">' + (vs.length ? d.listen(vs) : '') + '<button type="button" class="hd-open">Open the chapter ›</button></span>';
-    read.innerHTML = wroteHtml(wrote, true) + '<h3 class="hd-h">The chapter</h3>' + vs.map((k) => '<p class="vn-verse" data-vkey="' + esc(k) + '"><sup>' + esc(k.split('.')[2]) + '</sup> ' + esc(textOf(k)) + '</p>').join('');
+    read.innerHTML = wroteHtml(wrote, true) + '<h3 class="hd-h">The chapter</h3>' + vs.map((k) => '<p class="vn-verse" data-vkey="' + esc(k) + '">' + copyVerse(esc(k.split('.')[2])) + '<sup>' + esc(k.split('.')[2]) + '</sup> ' + esc(textOf(k)) + '</p>').join('');
     read.scrollTop = 0;
     top.querySelector('.hd-open').onclick = () => { gone(); d.open(vs[0]); };
     wireWrote(vs[0]);

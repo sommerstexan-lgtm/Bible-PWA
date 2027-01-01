@@ -1,5 +1,6 @@
 // Beside a section's writing box (v8.77.0; a column of its own since v8.78.0: under the box a tip left it two lines): what the KJV repeats in both sides of a pair, inside the section, and in the rest of the chapter.
 // It only shows verses: nothing here writes, asks for anything, or says what a match means. found-repeats.js finds them; openSections in app.js gives the verses.
+import { copyVerse } from './copy-button.js';
 import { findRepeats, sharedWords, whereOf, searchVerses } from './found-repeats.js';
 const FIRST = 8;
 
@@ -29,7 +30,7 @@ export function mountFound(root, o) {
       let at = from, h = '';
       hs.slice().sort((a, b) => a.s - b.s).forEach((x) => { if (x.s < at) return; h += esc(v.text.slice(at, x.s)) + '<b class="kw-hit hl-skip">' + esc(v.text.slice(x.s, x.e)) + '</b>'; at = x.e; });
       h += esc(v.text.slice(at, to));
-      return '<div class="fr-v">' + (v.at ? '<span class="fr-at">' + esc(v.at) + '</span>' : '') + '<p class="vn-verse ss-v" data-vkey="' + esc(o.key + '.' + v.number) + '"><sup>' + esc(v.stop) + '</sup> ' + (from ? '… ' : '') + h.trim() + (v.keep && to < (v.fullText || '').length ? ' …' : '') + '</p></div>';
+      return '<div class="fr-v">' + (v.at ? '<span class="fr-at">' + esc(v.at) + '</span>' : '') + '<p class="vn-verse ss-v" data-vkey="' + esc(o.key + '.' + v.number) + '">' + copyVerse(esc(v.stop)) + '<sup>' + esc(v.stop) + '</sup> ' + (from ? '… ' : '') + h.trim() + (v.keep && to < (v.fullText || '').length ? ' …' : '') + '</p></div>';
     }).join('');
   };
   const title = (id) => ({ inside: 'Repeated inside ' + label, else: 'Found elsewhere in this chapter', find: 'Search this chapter' }[id]);

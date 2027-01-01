@@ -2,6 +2,7 @@
 // the box without scrolling: "so I can stay focused". So: the verse, the question, the box, the verse before and after. All
 // else the note can do (range, pictures, linked verses, the chapter's summary, print, copy) is under "More for this note".
 // Only the markup is here; openNote in app.js saves and wires it, by the same ids as before.
+import { copyVerse, copyNote } from './copy-button.js';
 import { guide, guideHtml, POINT_SAY } from './box-guide.js';
 export const POINT_Q = POINT_SAY;
 
@@ -11,20 +12,20 @@ export function verseNoteHtml(o, esc) {
   const go = (v, side) => '<button type="button" class="vn-go" data-vn-go="' + (v || '') + '"' + (v ? '' : ' disabled') + '>' +
     (side === 'prev' ? '‹ ' : '') + (v ? 'Verse ' + v : side === 'prev' ? 'First verse' : 'Last verse') + (side === 'next' && v ? ' ›' : '') + '</button>';
   return `
-    <div class="panel vn-panel">
+    <div class="panel vn-panel cp-in">
       <div class="vn-head">
         <h2>${esc(o.ref)}</h2>
         ${o.steps || '<span class="vn-fill"></span>'}
         <button type="button" class="close" aria-label="Close">×</button>
       </div>
       <p id="note-mode" class="vn-mode"${o.shared ? '' : ' hidden'}>Shared note — edits apply to all linked verses.</p>
-      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 215 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + esc(o.verse) + '</p>' : ''}
+      ${o.verse ? '<p class="vn-verse' + (o.verse.length > 215 ? ' vn-long' : '') + '" data-vkey="' + esc(o.key) + '">' + copyVerse() + esc(o.verse) + '</p>' : ''}
       ${o.covers ? '<p class="vn-covers">This note covers ' + esc(o.covers) + '.</p>' : ''}
       <div class="vn-colors" hidden></div>
       <div class="vn-qrow"><div class="vn-q">${guideHtml(guide.verse({ ref: o.ref, label: o.label, half: o.half }), 'note-text', esc)}</div>
         ${o.listen || ''}${o.words ? '<button type="button" class="vn-il">🔤 Interlinear</button>' : ''}</div>
       <textarea class="note-input" id="note-text" placeholder="Write here, or leave it empty" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">${esc(o.text)}</textarea>
-      <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${o.other && o.other.text ? '<button type="button" class="vn-other" data-vn-go="' + esc(o.other.stop) + '" title="Go to verse ' + esc(o.other.stop) + '">You wrote in ' + esc(o.other.stop) + ': <b>' + esc(o.other.text.replace(/\s+/g, ' ')) + '</b> ›</button>' : o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
+      <div class="vn-gap"><span id="note-autosave" class="note-autosave" aria-live="polite">Saves by itself</span>${copyNote()}${o.other && o.other.text ? '<button type="button" class="vn-other" data-vn-go="' + esc(o.other.stop) + '" title="Go to verse ' + esc(o.other.stop) + '">You wrote in ' + esc(o.other.stop) + ': <b>' + esc(o.other.text.replace(/\s+/g, ' ')) + '</b> ›</button>' : o.words ? '<span class="vn-tip">Tap a word for its meaning. Select words to color.</span>' : ''}</div>
       <div class="vn-rep" hidden></div>
       <div class="vn-nav${o.all ? ' has-all' : ''}">
         ${go(o.prev, 'prev')}

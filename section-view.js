@@ -2,6 +2,7 @@
 // "several commentary boxes that confuse what they are trying to accomplish". So: one section on the screen, his key points beside one
 // box; and once both sides of a pair are written, the two side by side with one question: what changed? The boxes are Chapter study's
 // own Main point and In one sentence. Whatever he wrote in the other boxes is named, and one tap away. app.js opens and saves (openSections).
+import { copyVerse, copyNote } from './copy-button.js';
 import { guideHtml } from './box-guide.js';
 const has = (t) => !!String(t || '').trim();
 export const mainOf = (el) => String((el.answers || [])[0] || '');
@@ -42,18 +43,19 @@ export function sectionsHtml(o, esc) {
 /** v8.85.1: the top line of what he wrote opens it; the words under it are words, to select and copy. The whole was one button, and he could not
  *  take a line of A into A / A′. */
 const editHtml = (name, at = '') => '<button type="button" class="ss-edit"' + at + '><b>' + name + '</b><i>Change it</i></button>';
+const topHtml = (edit, name) => '<div class="ss-top">' + edit + copyNote(name) + '</div>';
 /** Beside a section's box (v8.69.2): each verse, and under it what he wrote about it (tap it to change it). Both at once: he asked for "the scriptures
  *  and my notes for each verse", and had to choose between them. */
 export function sideHtml(o, esc) {
-  const note = (p) => '<div class="ss-point" data-key="' + esc(p.key) + '" data-half="' + (p.half || '') + '">' + editHtml('Your note') + '<span>' + esc(p.text) + '</span></div>';
+  const note = (p) => '<div class="ss-point cp-in" data-key="' + esc(p.key) + '" data-half="' + (p.half || '') + '">' + topHtml(editHtml('Your note')) + '<span class="cp-t">' + esc(p.text) + '</span></div>';
   return '<div class="ss-lh"><h3>Scripture and notes</h3>' + (o.points.length ? '<button type="button" class="ss-join"' + (o.written ? ' hidden' : '') + '>Use my notes ›</button>' : '') + o.listen + '</div><div class="ss-list">' +
-    o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
-    o.parts.map((p) => '<div class="ss-point ss-part" data-part="' + esc(p.label) + '">' + editHtml(esc(p.label)) + '<span>' + esc(p.text) + '</span></div>').join('') + '</div>';
+    o.rows.map((v) => { const p = o.points.find((x) => x.key === v.key); return '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '">' + copyVerse(esc(v.n)) + '<sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>' + (p ? note(p) : ''); }).join('') +
+    o.parts.map((p) => '<div class="ss-point ss-part cp-in" data-part="' + esc(p.label) + '">' + topHtml(editHtml(esc(p.label)), esc(p.label)) + '<span class="cp-t">' + esc(p.text) + '</span></div>').join('') + '</div>';
 }
 /** Beside a pair's box (v8.80.0): what he wrote for each side, both first, then the verses of each. Over the box they had a strip of three lines, and he did not
  *  see that his commentary was there. sides: [{ id, title, text, rows }] */
-export const pairHtml = (sides, esc) => '<div class="ss-list">' + sides.map((x) => (has(x.text) ? '<div class="ss-side">' + editHtml(esc(x.title), ' data-stop="' + x.id + '"') + '<span>' + esc(x.text) + '</span></div>'
+export const pairHtml = (sides, esc) => '<div class="ss-list">' + sides.map((x) => (has(x.text) ? '<div class="ss-side cp-in">' + topHtml(editHtml(esc(x.title), ' data-stop="' + x.id + '"'), esc(x.title)) + '<span class="cp-t">' + esc(x.text) + '</span></div>'
   : '<button type="button" class="ss-side" data-stop="' + x.id + '"><b>' + esc(x.title) + '</b><span class="ss-none">Not written yet. Write it ›</span></button>')).join('') +
   '<div class="ss-pv">' + sides.map((x) => '<div class="ss-pvs"><h4>Scripture, ' + esc(x.title) + '</h4>' + versesHtml(x.rows, esc) + '</div>').join('') + '</div></div>';
 /** The scripture that goes with what he wrote (v8.71.0): "without access to the verses matching the commentary I can't write a commentary". rows: [{ key, n, text }] */
-export const versesHtml = (rows, esc) => (rows || []).map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('');
+export const versesHtml = (rows, esc) => (rows || []).map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '">' + copyVerse(esc(v.n)) + '<sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('');

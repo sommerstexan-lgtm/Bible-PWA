@@ -1,3 +1,8 @@
+## New in 8.86.0
+
+- **A Copy button beside every verse and every note.** One tap, then Ctrl+V where you are writing; your cursor stays in your box. A verse is copied as you quote it, with its reference: "So the wall was finished" (Nehemiah 6:15). A note is copied as you wrote it.
+- It is on the main page, in the verse window, All verses, Sections, Key words, Teaching point, Read and change, Is it so? and Word study.
+
 ## New in 8.85.1
 
 - **"v6 and v7" can no longer hide.** The app found them, but its line could stand under the row with **Done**, and the button went on saying "✓ Check writing". The button now counts everything found, verses too (**⚠ 2 to look at**), and its list has the same fixes: **Write Nehemiah 7:6**.

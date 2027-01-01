@@ -8121,3 +8121,12 @@ body.spell-on .wc-float, body.spell-on .fv-float, body.spell-on .ask-float { vis
 .panel .ss-edit { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; width: 100%; min-height: 36px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: 1rem; text-align: left; }
 .ss-edit i { font-style: normal; font-weight: 400; font-size: 0.85rem; color: var(--text-dim); text-decoration: underline; text-underline-offset: 3px; }
 div.ss-point > span, div.ss-side > span { cursor: text; -webkit-user-select: text; user-select: text; }
+/* v8.86.0: Copy, beside every verse and every note (copy-button.js). Its word is drawn here, so it is never part of the verse. */
+.cp, .panel .cp { float: right; flex: 0 0 auto; width: auto; min-width: 4.3rem; min-height: 32px; margin: 0 0 0 0.6rem; padding: 0 0.5rem; border: 1px solid rgba(154, 215, 245, 0.45); border-radius: 8px; background: transparent; color: #9ad7f5; font-family: inherit; font-size: 0.9rem; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.cp::before { content: "Copy"; } .cp.is-done::before { content: "✓ Copied"; } .cp.is-done, .panel .cp.is-done { padding: 0 0.1rem; background: #1e6b3a; color: #fff; }
+.cs-row-head .cp::before { content: "Copy verse"; } .cs-row-head .cp.is-done::before { content: "✓ Copied"; }
+.ss-top { display: flex; align-items: center; } .panel .ss-top .cp, .verse-status-row .cp, .panel .cv-ih .cp, .panel .cs-row-head .cp { float: none; } .verse-status-row .cp { margin: 0 0 0 auto; min-height: 34px; border-radius: 999px; } .verse-status-row .cp + .collect-verse, .verse-status-row .cp + .verse-tools-toggle { margin-left: 0; }
+.panel .ss-top .ss-edit { flex: 1 1 0; width: auto; min-width: 0; } .panel .cv-ih .cp { margin: 0 0 0 auto; min-height: 44px; } .panel .cv-ih .cv-edit { margin-left: 0; }
+.panel .av-gap .cp, .panel .vn-gap .cp { float: none; margin: 2px 0 0; } .av-text:placeholder-shown ~ .av-gap .cp, #note-text:placeholder-shown ~ .vn-gap .cp { display: none; }
+/* once a note is written, its Copy stands where the tip was: both do not fit beside the box's buttons */
+#note-text:not(:placeholder-shown) ~ .vn-gap .vn-tip { display: none; } @media (min-width: 700px) { .panel #note-text:not(:placeholder-shown) ~ .vn-gap .vn-other { max-width: 21rem; } }

@@ -1,6 +1,7 @@
 // "Also in this chapter", one line under a verse's note (v8.82.0): words of this verse that come up again, with their verses. A tap opens those verses under it.
 // He asked for it while writing on Nehemiah 5:1, and agreed to a line, not a column: here he tells what this one verse says, and comparing is the work of Sections.
 // It uses found-repeats.js. It never says why a word returns, links nothing, writes nothing in his note and asks for nothing; with nothing to show it is not there.
+import { copyVerse } from './copy-button.js';
 import { findRepeats, sharedWords } from './found-repeats.js';
 // Everyday words that Sections may still list in a pair; on this line they would crowd out the ones worth hearing.
 const USUAL = new Set('great people some moreover beside nothing according together likewise therefore time place'.split(' '));
@@ -54,7 +55,7 @@ export function mountRepeats(root, o) {
     const l = all ? list : list.slice(0, most), x = list[on];
     root.innerHTML = '<div class="vr-line"><span class="vr-h">Also in this chapter:</span>' + l.map((r, i) => '<button type="button" class="vr-w" data-i="' + i + '" aria-expanded="' + (i === on) + '"><b>' + esc(r.text) + '</b> ' + whereSay(r.hits, o.chapter) + '</button>').join('') +
       (list.length > l.length ? '<button type="button" class="vr-more">' + (list.length - l.length) + ' more</button>' : '') + '</div>' +
-      (x ? '<div class="vr-list">' + x.hits.map((h) => '<p class="vr-v" data-vkey="' + esc(o.key + '.' + h.n) + '"><sup>' + o.chapter + ':' + h.n + '</sup> ' + mark(o.verses.find((v) => Number(v.number) === h.n).text, h.spans) + '</p>').join('') + '</div>' : '');
+      (x ? '<div class="vr-list">' + x.hits.map((h) => '<p class="vr-v" data-vkey="' + esc(o.key + '.' + h.n) + '">' + copyVerse(h.n) + '<sup>' + o.chapter + ':' + h.n + '</sup> ' + mark(o.verses.find((v) => Number(v.number) === h.n).text, h.spans) + '</p>').join('') + '</div>' : '');
     here();
   };
   // One row, whatever the width: what does not fit is behind "more". On two rows it pushed the verse out of sight on his screen.

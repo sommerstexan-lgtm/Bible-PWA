@@ -1,6 +1,7 @@
 // The Key words step (v8.65.0). The old screen opened with fifteen words to decide on for Nehemiah 1, and more under every pair: "a rabbit hole in
 // word study with no end or feasible understanding coming from it". So: only words and phrases that return in the chapter AND in what he wrote,
 // five at most, one box for the one kept, and none is fine. Nothing here is ever asked for. app.js opens and saves (openKeyWords).
+import { copyVerse } from './copy-button.js';
 import { guide, guideHtml } from './box-guide.js';
 import { stem, isCommonWord } from './structure-shape.js';
 export const MOST = 5;
@@ -54,7 +55,7 @@ export function keyWordsHtml(o, esc) {
   const at = (vs) => (vs.length ? esc(o.ref.replace(/^.* /, '')) + vs.join(', ') : ''), n = o.kept.length, room = n < MOST, w = o.cur || o.look;
   const full = '<button type="button" class="kw-all">Every repeated word, the long way ›</button>';
   const stands = w ? '<div class="kw-verses" tabindex="0" role="region" aria-label="' + esc('The verses with “' + w.text + '”') + '">' + (o.cur && o.cur.others.length ? '<div class="kw-others">' + o.cur.others.map((x) => '<p><b>' + esc(x.l) + '</b> ' + esc(x.t) + '</p>').join('') + '<button type="button" class="kw-full">Change these in Word study ›</button></div>' : '') +
-    w.rows.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + held(v, esc) + '</p>').join('') + '</div>' : '';
+    w.rows.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '">' + copyVerse(esc(v.n)) + '<sup>' + esc(v.n) + '</sup> ' + held(v, esc) + '</p>').join('') + '</div>' : '';
   const head = w ? '<p class="kw-where"><b>' + esc(w.text) + '</b> <span>' + esc(w.rows.length ? whereSays(w.rows.length, w.labels) : 'Not in this chapter. Type it as the verse has it.') + '</span></p>' : '';
   return '<div class="panel ss-panel kw-panel" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row + '<button type="button" class="close" aria-label="Close">×</button></div>' +
     '<div class="ss-body"><div class="ss-left kw-list">' +

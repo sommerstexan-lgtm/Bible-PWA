@@ -1,12 +1,13 @@
 // Chapter study (v8.69.0): one section of scripture beside everything he wrote about it, to read over and change. The owner: "over
 // engineered, confusing and no longer practical"; and every note came out in a box of a different color. So: the steps are where he
 // writes; here he reads. Nothing is asked for and nothing empty is shown. The screen with all the boxes is one tap away.
+import { copyVerse, copyNote } from './copy-button.js';
 const has = (t) => !!String(t || '').trim();
 
 /** One thing he wrote, with Edit. it: { id, name, ref, text } */
-const item = (it, esc) => '<div class="cv-item"><div class="cv-ih"><b>' + esc(it.name) + '</b>' + (it.ref ? ' <span class="cv-ref">' + esc(it.ref) + '</span>' : '') +
-  '<button type="button" class="cv-edit" data-id="' + esc(it.id) + '" aria-label="Edit ' + esc(it.name + (it.ref ? ', ' + it.ref : '')) + '">Edit</button></div>' +
-  '<div class="cv-text" data-id="' + esc(it.id) + '" title="Tap to change it">' + esc(it.text.trim()) + '</div></div>';
+const item = (it, esc) => '<div class="cv-item cp-in"><div class="cv-ih"><b>' + esc(it.name) + '</b>' + (it.ref ? ' <span class="cv-ref">' + esc(it.ref) + '</span>' : '') +
+  copyNote(esc(it.name + (it.ref ? ', ' + it.ref : ''))) + '<button type="button" class="cv-edit" data-id="' + esc(it.id) + '" aria-label="Edit ' + esc(it.name + (it.ref ? ', ' + it.ref : '')) + '">Edit</button></div>' +
+  '<div class="cv-text cp-t" data-id="' + esc(it.id) + '" title="Tap to change it">' + esc(it.text.trim()) + '</div></div>';
 
 // Few key words are shown; many (he has 28 in Ezra 1) are one line until he opens it.
 const words = (l, esc) => (l.length > 5 ? '<details class="cv-words"><summary>What you wrote about ' + l.length + ' key words</summary>' : '') + l.map((x) => item(x, esc)).join('') + (l.length > 5 ? '</details>' : '');
@@ -16,7 +17,7 @@ export function chapterHtml(o, esc) {
   return '<div class="panel ss-panel cv-panel" role="dialog" aria-label="' + esc(o.title) + '"><div class="ss-head"><h2>' + esc(o.title) + '</h2>' + o.row + '<button type="button" class="close" aria-label="Close">×</button></div>' +
     (o.stops.length ? '<div class="cv-bar"><div class="ss-stops" role="group" aria-label="Sections">' + o.stops.map((x) => '<button type="button" data-stop="' + x.id + '"' + (x.done ? ' class="is-done"' : '') + (x.here ? ' aria-current="step"' : '') + ' aria-label="Section ' + esc(x.name) + (x.done ? ', written' : '') + '">' + esc(x.name) + '</button>').join('') + '</div>' + o.listen + '</div>'
       : '<p class="cv-none">There is no outline yet, so the chapter is shown whole. <button type="button" class="cv-outline">Add the outline ›</button></p>') +
-    '<div class="ss-body"><div class="cv-left"><h3>What scripture says, ' + esc(o.ref) + '</h3>' + o.verses.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '"><sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('') + '</div>' +
+    '<div class="ss-body"><div class="cv-left"><h3>What scripture says, ' + esc(o.ref) + '</h3>' + o.verses.map((v) => '<p class="vn-verse ss-v" data-vkey="' + esc(v.key) + '">' + copyVerse(esc(v.n)) + '<sup>' + esc(v.n) + '</sup> ' + esc(v.text) + '</p>').join('') + '</div>' +
     '<div class="cv-right"><h3>What you wrote</h3>' + (o.here.length ? o.here.map((x) => item(x, esc)).join('') : '<p class="cv-empty">Nothing ' + (o.stops.length ? 'about ' + esc(o.hereName) : 'here') + ' yet. <button type="button" class="cv-write">' + (o.stops.length ? 'Write it ›' : 'Write your notes ›') + '</button></p>') +
     (o.write && o.here.length ? '<p class="cv-empty"><button type="button" class="cv-write">Write your commentary for ' + esc(o.write) + ' ›</button></p>' : '') +
     (o.whole.length ? '<h3 class="cv-wh">For the whole chapter</h3>' + o.whole.filter((x) => !x.id.startsWith('k:')).map((x) => item(x, esc)).join('') + words(o.whole.filter((x) => x.id.startsWith('k:')), esc) : '') + '</div></div>' +

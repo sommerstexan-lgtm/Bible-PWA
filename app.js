@@ -44,6 +44,7 @@ import { mountVerses } from './chapter-verses.js';
 import { mountRepeats } from './verse-repeats.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
+import { copyVerse, listenCopy, tookOnPurpose } from './copy-button.js';
 import * as tf from './teaching-view.js';
 import * as kwv from './key-words-view.js';
 import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
@@ -73,7 +74,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.85.1';
+const APP_VERSION = '8.86.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4581,6 +4582,7 @@ function snapshotTrailNodes() {
   }));
 }
 
+listenCopy({ ref: (k) => formatNoteRefLabel(k), copy: (t) => copyText(t), fail: () => showAppStatus('Could not copy. Select the words and press Ctrl+C.', 'fail') });
 async function copyText(text) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -9569,7 +9571,7 @@ function wsMateVersesHtml(book, chapter, L, R) {
     try { vv = sectionVersesExact(book, chapter, u.range, liveStructDraft()); } catch (_) {}
     return '<div class="wsc-vcol"><div class="wsc-vhead"><b>' + escapeHtml(u.label) + '</b> <span class="wsc-sc">(' + escapeHtml(u.range || '') + ')</span> ' +
       glBtnHtml(book.id, chapter, [u.range], u.label) + '</div>' +
-      (vv.length ? vv.map((v) => '<p class="wsc-v" data-vkey="' + attrEsc(book.id + '.' + chapter + '.' + v.number) + '"><sup>' + escapeHtml(String(v.number)) + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('')
+      (vv.length ? vv.map((v) => '<p class="wsc-v" data-vkey="' + attrEsc(book.id + '.' + chapter + '.' + v.number) + '">' + copyVerse(v.number) + '<sup>' + escapeHtml(String(v.number)) + '</sup> ' + escapeHtml(v.text || '') + '</p>').join('')
         : '<p class="wsc-none">No verses for ' + escapeHtml(u.label) + '.</p>') + '</div>';
   };
   return '<details class="wsc-verses" open><summary>📜 The verses — ' + escapeHtml(L.label) + ' and ' + escapeHtml(R.label) + '</summary><div class="wsc-vgrid">' + side(L) + side(R) + '</div></details>';
@@ -12858,6 +12860,7 @@ async function renderChapter(bookId, chapterNum, opts = {}) {
       <div class="color-chips">${chips}</div>
       <div class="verse-status-row">
         <span class="verse-dots">${dots}</span>
+        ${copyVerse(v.number)}
         ${bible.isOtherText(currentBookId) ? '' : collectBtnHtml(key, { cls: 'collect-verse' })}
         <button type="button" class="verse-tools-toggle" data-act="tools" data-key="${key}">${toolsOpen ? 'Hide tools' : 'Tools'}</button>
       </div>
@@ -26477,8 +26480,8 @@ async function paintChapterStudyBody(overlay) {
           '<button type="button" class="cs-pick" data-verse="' + v.number + '">' + escapeHtml(chapterStudyLabel(v.number)) + '</button>' +
           '<button type="button" class="cs-sect-note" data-verse="' + v.number + '">Section</button>' +
           '<button type="button" class="cs-color" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Color</button>' +
-          '<button type="button" class="cs-copy-note" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Copy</button>' +
-          collectBtnHtml(key) +
+          '<button type="button" class="cs-copy-note" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Copy note</button>' +
+          collectBtnHtml(key) + copyVerse(v.number) +
         '</div>' +
         '<p class="cs-verse-text">' + chapterStudyColoredHtml(v.text || '', key) + '</p>' +
         shared +
@@ -27057,7 +27060,7 @@ async function paintChapterStudyBody(overlay) {
         '<div class="cs-row-head">' +
           '<button type="button" class="cs-pick" data-verse="' + v.number + '">' + escapeHtml(chapterStudyLabel(v.number)) + '</button>' +
           '<button type="button" class="cs-color" data-verse="' + v.number + '" data-key="' + escapeHtml(key) + '">Color</button>' +
-          collectBtnHtml(key) +
+          collectBtnHtml(key) + copyVerse(v.number) +
         '</div>' +
         '<p class="cs-verse-text">' + chapterStudyColoredHtml(v.text || '', key) + '</p>' +
         '</article>';
@@ -32792,7 +32795,7 @@ document.addEventListener('paste', (e) => {
   if (!overlay) return;
   const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
   const np = studyNorm(pasted);
-  if (np.split(' ').length < 8) return;
+  if (np.split(' ').length < 8 || studyNorm(tookOnPurpose()).includes(np)) return; // v8.86.0: taken with Copy, he means it
   const before = studyNorm(ta.value);
   if (before.includes(np)) return;
   rcStudyBoxes(overlay, { words: true }).then((boxes) => {
