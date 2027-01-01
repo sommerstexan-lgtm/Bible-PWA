@@ -159,6 +159,8 @@ The owner's backup and private notes never go in this repository, not even as a 
 
 ## Corrections sent for a chapter
 
+In chat, always the same way (the owner asked for consistency, Jan 1, 2027): the numbered steps (6 Check, 💬 Read it all for meaning, paste, ✓ Put it in, Done), then one copy block in the READ / BOX / WRONG / RIGHT / WHY / VERSES / CORRECTIONS form. Never as an attached file.
+
 Never send the owner a list of things to copy, paste or change by hand. Put corrections in studies/fixes/<name>.json
 ({ key, label, fixes: [{ find, text, note? }] }) and name it in studies/fixes/index.json: Chapter study offers them in one
 tap (corrections.js; `corrPutIn`), boxes and General Note together, with Undo. Check first that every `find` is in the
