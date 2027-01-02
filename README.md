@@ -1,3 +1,8 @@
+## New in 8.86.1
+
+- **Every verse on your device is compared with the KJV.** A device keeps its own copy of the Bible, and a file or a backup could put another translation there. At the start the app only counted the verses. Now it compares every word, puts right any verse that differs, and tells you which books they were. Your colors move with their words. Your notes are not changed.
+- The same is done after you import a file.
+
 ## New in 8.86.0
 
 - **A Copy button beside every verse and every note.** One tap, then Ctrl+V where you are writing; your cursor stays in your box. A verse is copied as you quote it, with its reference: "So the wall was finished" (Nehemiah 6:15). A note is copied as you wrote it.

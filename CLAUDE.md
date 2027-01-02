@@ -360,6 +360,10 @@ with a word open its "long way" would be out of reach), and only its way back op
 The button on a box (`lookAt`, app.js) counts and lists what the line under it says, verses too (v8.85.1): that line can be out of sight. `taVisibleBottom` ends at the row with Done (`taStuckRow`).
 Everything the app asks him to look at in his writing is drawn by `rcRowHtml` (app.js): the message on the left, its answers on the right, the same words and buttons in the line under a box, the list ✓ Check writing opens, General notes and Check. The wording comes from `slipIssue` (ref-check.js), `marksIssue` and `sectionIssue`. He had two kinds and found the row much easier: never a second look for the same thing. `rcItIsRight` settles it in all of them. Guarded by `checks/to-look-at-browser.js`.
 
+## The KJV on the device is the KJV (kjv-verify.js)
+
+The owner copied Exodus 28:30 from the app and it was the World English Bible: the device keeps its own copy of each book, imports and backups write there, and the start only counted verses. `kjvSure` (app.js) compares every verse with kjv-ot.json / kjv-nt.json and puts right what differs, moving colors and word marks (v8.86.1). Anything that writes books reads them back with `booksSure()`. Every check of his quotations trusts the loaded text, so this must stay. Guarded by checks/kjv-verify-browser.js.
+
 ## Copy, beside every verse and note (copy-button.js)
 
 One button, one way, everywhere (v8.86.0): a screen that shows a verse or something he wrote puts `copyVerse()` in the `[data-vkey]` line, or `copyNote()` inside a `.cp-in` with the words in `.cp-t` (or a textarea). A verse is copied as he quotes it. The button has no text of its own (the styles draw "Copy"), so colors and selections, which count characters, do not move. The box he writes in keeps its cursor. Guarded by checks/copy-button-browser.js.

@@ -43,6 +43,7 @@ run node checks/find-verses-browser.js
 run node checks/heard.mjs
 run node checks/heard-browser.js
 run node checks/copy-button-browser.js
+run node checks/kjv-verify-browser.js
 run node checks/step-place-browser.js
 run node checks/box-buttons-browser.js
 run node checks/all-verses-browser.js

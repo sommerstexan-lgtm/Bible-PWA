@@ -44,6 +44,7 @@ import { mountVerses } from './chapter-verses.js';
 import { mountRepeats } from './verse-repeats.js';
 import * as plan from './study-plan.js';
 import * as ss from './section-view.js';
+import { verifyKjv } from './kjv-verify.js';
 import { copyVerse, listenCopy, tookOnPurpose } from './copy-button.js';
 import * as tf from './teaching-view.js';
 import * as kwv from './key-words-view.js';
@@ -74,7 +75,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.86.0';
+const APP_VERSION = '8.86.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1483,10 +1484,11 @@ async function init() {
   }
   books = await bible.loadSampleIfEmpty();
   try { await applyKjvTextFixes(); } catch (e) { console.warn('KJV text fixes', e); }
+  const sure = await kjvSure();
   {
     const kjv = bible.kjvOnly(books).filter((b) => (b.chapters || []).length);
     const verses = kjv.reduce((a, b) => a + b.chapters.reduce((x, c) => x + (c.verses || []).length, 0), 0);
-    if (kjv.length === 66 && verses === 31102) bootDone('Bible text complete: 66 books, 31,102 verses');
+    if (kjv.length === 66 && verses === 31102) bootDone('Bible text complete: 66 books, 31,102 verses' + (sure.ok ? ', each as the KJV has it' : ''));
     else bootDone('Bible text: ' + n(kjv.length, 'book') + ' of 66, ' + n(verses, 'verse') + ' on this device', 'warn');
   }
   const last = await storage.getLastPosition();
@@ -1527,6 +1529,7 @@ async function init() {
   else bootDone('No backup yet: Save & share → Backups', 'warn');
 
   await bootFinish();
+  kjvSaySure(sure);
   noteLinks({
     list: () => { const p = document.querySelector('body > .overlay .gn-list-panel'); return p && p.closest('.overlay'); },
     reopen: (list) => { closeOverlay(list); openGeneralNotesList(); },
@@ -1534,6 +1537,32 @@ async function init() {
     get: (id) => storage.getGeneralNote(id),
     say: (t) => showAppStatus(t, 'ok')
   });
+}
+// v8.86.1: every verse on this device is the KJV's (kjv-verify.js), at the start and after a file or a backup puts books here. → { ok, verses, books }
+async function kjvSure() {
+  const KEY = 'kjv-text-sure';
+  try {
+    const mine = bible.kjvOnly(books).filter((b) => !bible.isIncompleteBook(b) && bible.CANONICAL_BOOKS.some((m) => m.id === b.id));
+    const r = await verifyKjv({ books: mine, seen: localStorage.getItem(KEY) || '', keep: (m) => { try { localStorage.setItem(KEY, m); } catch (_) {} },
+      load: async (t) => { const a = await fetch(bible.bundledTestamentUrl(t)); if (!a.ok) throw new Error('not read: ' + t); return bible.booksFromImportJson(await a.json()); },
+      put: (b) => storage.putBook(b), colors: (k) => storage.getHighlights(k), setColors: hlSet, marks: (k) => storage.getWordMarks(k), setMarks: (k, m) => storage.setWordMarks(k, m) });
+    if (r && r.verses) books = await storage.getAllBooks();
+    return Object.assign({ verses: 0, books: [] }, r, { ok: true });
+  } catch (err) { console.warn('The KJV text could not be compared:', err); return { ok: false, verses: 0, books: [] }; }
+}
+function kjvSaySure(r) {
+  if (!r.verses) return;
+  const ov = showOverlay('<div class="panel kjv-sure" role="alertdialog" aria-label="Your Bible text was corrected"><h2>Your Bible text was corrected</h2>' +
+    '<p>' + r.verses.toLocaleString('en-US') + (r.verses === 1 ? ' verse on this device was' : ' verses on this device were') + ' not as the King James Version has ' + (r.verses === 1 ? 'it. It is' : 'them. They are') + ' now.</p>' +
+    '<p>' + r.books.map((b) => '<b>' + escapeHtml(b.name) + '</b> (' + b.n + ')').join(', ') + '</p>' +
+    '<p>Your notes were not changed. If you copied a verse from ' + (r.books.length === 1 ? 'this book' : 'these books') + ' into a note before today, copy it again.</p><button type="button" class="kjv-sure-ok">OK</button></div>', { center: true });
+  $('.kjv-sure-ok', ov).onclick = () => closeOverlay(ov);
+}
+/** The books on this device, read again after a file or a backup put some there. */
+async function booksSure() {
+  books = await storage.getAllBooks();
+  kjvSaySure(await kjvSure());
+  return books;
 }
 async function appPublishedVersion() {
   try {
@@ -13734,7 +13763,7 @@ async function openBookNav(opts = {}) {
       const json = JSON.parse(await file.text());
       if (testament) {
         const imported = await bible.importTestamentJSON(json, testament);
-        books = await storage.getAllBooks();
+        books = await booksSure();
         const need = bible.expectedTestamentCount(testament);
         const have = countLoaded(testament);
         const label = testament === 'OT' ? 'Old Testament' : 'New Testament';
@@ -13744,7 +13773,7 @@ async function openBookNav(opts = {}) {
         return;
       }
       const imported = await bible.importBookJSON(json);
-      books = await storage.getAllBooks();
+      books = await booksSure();
       const expectId = single && single.id;
       const expectName = single && single.name;
       const match = imported.find(b => b.id === expectId) ||
@@ -13779,7 +13808,7 @@ async function openBookNav(opts = {}) {
     if (retryBtn) retryBtn.hidden = true;
     try {
       const result = await bible.loadBundledTestament(testament, books);
-      books = await storage.getAllBooks();
+      books = await booksSure();
       const still = bible.missingTestamentBooks(books, testament).length;
       const need = bible.expectedTestamentCount(testament);
       setImportStatus('ok', '✓ ' + label + ': added ' + result.imported.length + ' book(s). Now ' + (need - still) + ' of ' + need + ' on this device.');
@@ -13812,7 +13841,7 @@ async function openBookNav(opts = {}) {
     (async () => {
       const otOk = await startTestamentImport('OT', { reopen: false });
       const ntOk = await startTestamentImport('NT', { reopen: false });
-      books = await storage.getAllBooks();
+      books = await booksSure();
       if (otOk && ntOk) {
         showAppStatus('Bundled KJV books are on this device.', 'ok');
         closeOverlay(overlay);
@@ -13841,7 +13870,7 @@ async function openBookNav(opts = {}) {
       btn.textContent = 'Loading…';
       try {
         const book = await bible.loadOtherText(btn.dataset.book);
-        books = await storage.getAllBooks();
+        books = await booksSure();
         closeOverlay(overlay);
         await renderChapter(book.id, 1);
         await storage.saveLastPosition({ bookId: book.id, chapter: 1 });
@@ -37565,7 +37594,7 @@ function openMenu() {
   if (sample) $('#menu-clear-sample', overlay).onclick = async () => {
     if (confirm('Remove the public-domain sample Genesis book? Your highlights/notes for it will remain in storage but the text will be gone until re-imported.')) {
       await storage.deleteBook('gen');
-      books = await storage.getAllBooks();
+      books = await booksSure();
       closeOverlay(overlay);
       if (books.length) {
         currentBookId = (books.find((b) => b.id === 'gen') || bible.kjvOnly(books)[0] || books[0]).id;
@@ -37622,7 +37651,7 @@ function openImport() {
       const text = await file.text();
       const json = JSON.parse(text);
       const imported = await bible.importBookJSON(json);
-      books = await storage.getAllBooks();
+      books = await booksSure();
       closeOverlay(overlay);
       alert(`Imported ${imported.length} book(s) successfully.`);
       if (imported.length) {
