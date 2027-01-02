@@ -1,3 +1,7 @@
+## New in 8.86.2
+
+- A section may begin with the verse that leads into it. "Nehemiah 7:7 introduces the list" in the center (Nehemiah 7:8-60) is no longer taken for another section's writing.
+
 ## New in 8.86.1
 
 - **Every verse on your device is compared with the KJV.** A device keeps its own copy of the Bible, and a file or a backup could put another translation there. At the start the app only counted the verses. Now it compares every word, puts right any verse that differs, and tells you which books they were. Your colors move with their words. Your notes are not changed.

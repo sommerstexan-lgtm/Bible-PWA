@@ -26,6 +26,9 @@ export function sectionSlip(text, o) {
   const next = seen.filter((x) => !o.nums.has(x.n) && !(o.partner && o.partner.has(x.n)) && o.beside.some((b) => b.nums.has(x.n)));
   // One that begins with its own verse and looks on to the next is right ("… and what Ezra asks next rests on it (Ezra 9:14)").
   if (!next.length || next[0] !== seen[0]) return null;
+  // So is one that begins with the single verse that leads into it, and goes on to its own ("Nehemiah 7:7 introduces the list", 7:8–60; v8.86.2).
+  const first = seen.findIndex((x) => o.nums.has(x.n)), lead = Math.min(...o.nums) - 1;
+  if (first > 0 && seen.slice(0, first).every((x) => x.n === lead)) return null;
   const whose = o.beside.filter((b) => next.some((x) => b.nums.has(x.n))).map((b) => b.label);
   const told = [...new Set(next.map((x) => x.n))], missing = [...o.nums].filter((n) => !own.some((x) => x.n === n));
   const is = 'This box is ' + o.label + ', ' + ref([...o.nums]) + '. ';
