@@ -1,3 +1,7 @@
+## New in 8.88.0
+
+- **Search shows far more of what it found.** The window fills the screen, and what you type and the help line take little room at the top. When you open a book, the help line steps aside for its verses, and comes back with **← Back to books** or when you type. With the narrator bar open only a line and a half of the first verse could be seen.
+
 ## New in 8.87.2
 
 - **"not the KJV" opens its window at once.** You see it working, note by note, and it always ends with an answer. It is also more than ten times faster. The opening screen of this update checks everyone's notes once. Nothing more is shown unless a verse is found.

@@ -8133,3 +8133,28 @@ div.ss-point > span, div.ss-side > span { cursor: text; -webkit-user-select: tex
 /* v8.87.0: verses in his notes that are not the KJV */
 .kn-in { color: var(--text-dim); font-size: 0.95rem; } .kjv-sure p { font-size: 1.05rem; line-height: 1.45; margin: 0 0 0.7rem; }
 .kn-bar { display: block; width: 100%; height: 14px; accent-color: #2f8f4e; }
+/* v8.88.0: Search takes the whole screen, and nearly all of it is for what was found: with the narrator bar open the results had one line and a half */
+.overlay:has(> .find-panel) { padding: 0.4rem; align-items: flex-start; }
+.panel.search-panel.find-panel, body.narr-on .panel.search-panel.find-panel { max-width: 1240px; height: 100%; max-height: 100%; border-radius: var(--radius); }
+.find-panel .search-header { padding: 0.5rem 1rem 0.4rem; }
+.find-panel .search-header-top { flex-wrap: wrap; margin-bottom: 0; }
+.find-panel .search-box { order: 3; flex: 1 1 100%; min-width: 0; }
+.find-panel .search-explain { margin: 0.3rem 0 0; font-size: 0.85rem; line-height: 1.3; }
+.find-panel .search-explain .search-explain-help { min-height: 30px; padding: 0 0.6rem; font-size: 0.8rem; line-height: 1.2; vertical-align: middle; }
+/* with a book open its verses have the room; the help line and 1 Enoch are back with the books and while typing */
+.find-panel.is-list .search-explain, .find-panel.is-list .search-other-toggle { display: none; }
+.find-panel .search-other-toggle { margin-top: 0; }
+.find-panel .search-body { padding-top: 0.3rem; }
+.find-panel .search-back-row { display: flex; align-items: center; gap: 0.9rem; margin: 0; padding: 0.3rem 0; position: sticky; top: -0.3rem; z-index: 2; background: var(--bg-alt); }
+.find-panel .search-back-row .search-back-btn { flex: 0 0 auto; width: auto; margin: 0; min-height: 44px; }
+.find-panel .search-back-n { min-width: 0; font-size: 0.9em; line-height: 1.25; color: var(--text-dim); }
+.find-panel .search-result { padding: 0.5rem 0.8rem; display: flow-root; }
+.find-panel .search-result .collect-btn-row { float: right; margin: 0.1rem 0 0 0.6rem; }
+@media (min-width: 900px) {
+  .find-panel .search-header { display: grid; grid-template-columns: 1fr auto; column-gap: 1.2rem; align-items: center; }
+  .find-panel .search-header-top { grid-column: 1 / -1; flex-wrap: nowrap; gap: 0.8rem; }
+  .find-panel .search-title { flex: 0 0 auto; }
+  .find-panel .search-box { order: 0; flex: 1 1 auto; }
+  .find-panel .search-explain { grid-column: 1; }
+  .find-panel .search-other-toggle { grid-column: 2; }
+}

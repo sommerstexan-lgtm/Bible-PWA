@@ -76,7 +76,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.87.2';
+const APP_VERSION = '8.88.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -17009,13 +17009,13 @@ async function openSearch() {
   // v7.26.0: texts outside the KJV canon (1 Enoch) are never mixed into KJV results.
   const otherLoadedHere = books.filter((b) => bible.isOtherText(b));
   const overlay = showOverlay(`
-    <div class="panel search-panel">
+    <div class="panel search-panel find-panel">
       <div class="search-header">
         <div class="search-header-top">
           <h2 class="search-title">Search (loaded books + subjects)</h2>
+          <input type="search" class="search-box" id="search-input" placeholder="Word, subject, or John 3:16" autocomplete="off" enterkeyhint="search" data-spell>
           <button type="button" class="close search-close" aria-label="Close">×</button>
         </div>
-        <input type="search" class="search-box" id="search-input" placeholder="Word, subject, or John 3:16" autocomplete="off" enterkeyhint="search" data-spell>
         ${otherLoadedHere.length ? `<label class="search-other-toggle"><input type="checkbox" id="search-include-other"${searchSession.includeOther ? ' checked' : ''}> Also search ${escapeHtml(otherLoadedHere.map((b) => b.name).join(', '))} <span class="other-text-tag">not KJV</span></label>` : ''}
       </div>
       <div id="search-results" class="search-body"></div>
@@ -17319,6 +17319,7 @@ async function openSearch() {
 
   function renderBookList() {
     viewMode = 'books';
+    $('.find-panel', overlay).classList.toggle('is-list', false);
     selectedBookId = null;
     selectedSubjectId = null;
     const groups = groupByBook(lastResults);
@@ -17439,6 +17440,7 @@ async function openSearch() {
 
   function renderSubjectRefs() {
     viewMode = 'subject';
+    $('.find-panel', overlay).classList.toggle('is-list', true);
     const heading = lastSubjects.find(h => h.id === selectedSubjectId) || getSubjectHeading(selectedSubjectId);
     if (!heading) {
       renderBookList();
@@ -17462,8 +17464,8 @@ async function openSearch() {
     resultsEl.innerHTML = `
       <div class="search-back-row">
         <button type="button" class="search-back-btn" id="search-back">← Back to headings</button>
+        <span class="search-back-n">${escapeHtml(heading.name)} · ${heading.refs.length} verse${heading.refs.length === 1 ? '' : 's'}</span>
       </div>
-      <p style="font-size:0.9em;color:var(--text-dim);margin:0 0 0.5rem">${escapeHtml(heading.name)} · ${heading.refs.length} verse${heading.refs.length === 1 ? '' : 's'}</p>
       ${note}
       ${verseHtml}
     `;
@@ -17473,6 +17475,7 @@ async function openSearch() {
 
   function renderVerseList() {
     viewMode = 'verses';
+    $('.find-panel', overlay).classList.toggle('is-list', true);
     const groups = groupByBook(lastResults.concat(lastOther));
     const group = groups.find(g => g.bookId === selectedBookId);
     if (!group) {
@@ -17490,8 +17493,8 @@ async function openSearch() {
     resultsEl.innerHTML = `
       <div class="search-back-row">
         <button type="button" class="search-back-btn" id="search-back">← Back to books</button>
+        <span class="search-back-n">${escapeHtml(group.bookName)} · ${group.matches.length} match${group.matches.length === 1 ? '' : 'es'}${bible.isOtherText(group.bookId) ? ' · <span class="other-text-tag">not KJV</span> ' + escapeHtml((bible.otherTextMeta(group.bookId) || {}).label || '') : ''}</span>
       </div>
-      <p style="font-size:0.9em;color:var(--text-dim);margin:0 0 0.5rem">${escapeHtml(group.bookName)} · ${group.matches.length} match${group.matches.length === 1 ? '' : 'es'}${bible.isOtherText(group.bookId) ? ' · <span class="other-text-tag">not KJV</span> ' + escapeHtml((bible.otherTextMeta(group.bookId) || {}).label || '') : ''}</p>
       ${verseHtml}
     `;
     $('#search-back', resultsEl).onclick = () => renderBookList();

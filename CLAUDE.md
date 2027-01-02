@@ -391,3 +391,7 @@ rule must keep every line. A person is his name with "the son of …"; a verse d
 and its own scroll; nothing that comes under the box may take room from the list. The box keeps its cursor. The two buttons under the list never scroll away. v8.79.0: "none" in Nehemiah 4, where both have "fight" and "our God", and the opened lists looked like the pair's: the single words both have are their own list (`sharedWords`, everyday words out), "none" is said only when
 there is no word either, what the pair has stands above the list (`.fr-top`) and never scrolls away, and each opened list has its heading. Its check runs with a tip showing, with the narrator, and with both. v8.80.0: a pair's screen has the same three columns: what he wrote for both sides first, then the verses of each (his choice) | his box | what the two share, and the search, nothing about one side alone. On a phone: both commentaries, his box, what they share, the verses.
 Guarded by checks/found-repeats-browser.js (his screen with the narrator, a phone, offline).
+
+## Search (`.find-panel`)
+The window is for what was found: on his screen with the narrator bar the title, box and help line left the verses a line and a half. It fills the screen, and the top part stays small on a wide
+screen (title, box and × in one row, the help line and 1 Enoch in the next). With a book open (`is-list`) those two step aside until he types or goes back to the books. Anything new goes with the results, not above them. Guarded by checks/search-browser.js.

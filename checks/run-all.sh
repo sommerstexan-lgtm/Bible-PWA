@@ -38,6 +38,7 @@ run node checks/word-card-browser.js
 run node checks/chapter-view-browser.js
 run node checks/verse-halves-browser.js
 run node checks/collect-browser.js
+run node checks/search-browser.js
 run node checks/find-verses.mjs
 run node checks/find-verses-browser.js
 run node checks/heard.mjs
