@@ -8130,3 +8130,5 @@ div.ss-point > span, div.ss-side > span { cursor: text; -webkit-user-select: tex
 .panel .av-gap .cp, .panel .vn-gap .cp { float: none; margin: 2px 0 0; } .av-text:placeholder-shown ~ .av-gap .cp, #note-text:placeholder-shown ~ .vn-gap .cp { display: none; }
 /* once a note is written, its Copy stands where the tip was: both do not fit beside the box's buttons */
 #note-text:not(:placeholder-shown) ~ .vn-gap .vn-tip { display: none; } @media (min-width: 700px) { .panel #note-text:not(:placeholder-shown) ~ .vn-gap .vn-other { max-width: 21rem; } }
+/* v8.87.0: verses in his notes that are not the KJV */
+.kn-in { color: var(--text-dim); font-size: 0.95rem; } .kjv-sure p { font-size: 1.05rem; line-height: 1.45; margin: 0 0 0.7rem; }

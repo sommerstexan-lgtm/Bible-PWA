@@ -44,7 +44,7 @@ const server = http.createServer((req, res) => {
     await open(); await open(); check(!await told() && await p.evaluate(() => window.__lines.some((x) => /31,102 verses, each as the KJV has it/.test(x))), '2: a good device: ' + await told() + await p.evaluate(() => window.__lines.join(' | ')));
     const E = { exo: [28, 30, "You shall put in the breastplate of judgment the Urim and the Thummim; and they shall be on Aaron’s heart, when he goes in before Yahweh. Aaron shall bear the judgment of the children of Israel on his heart before Yahweh continually."], lev: [8, 8, 'He placed the breastplate on him. He put the Urim and Thummim in the breastplate.'] };
     await p.evaluate(async (E) => { const st = await import('/storage.js'); for (const [id, [c, v, t]] of Object.entries(E)) { const b = await st.getBook(id); b.chapters.find((x) => +x.number === c).verses.find((x) => +x.number === v).text = t; await st.putBook(b); }
-      const s = E.exo[2].indexOf('breastplate'); await st.setHighlights('exo.28.30', [{ color: 'lblue', start: s, end: s + 11 }]); await st.setNote('exo.28.30', 'My note: "when he goes in before Yahweh"'); await st.saveLastPosition({ bookId: 'exo', chapter: 28 }); }, E);
+      const s = E.exo[2].indexOf('breastplate'); await st.setHighlights('exo.28.30', [{ color: 'lblue', start: s, end: s + 11 }]); await st.setNote('exo.28.30', 'My note: "when he goes in before Yahweh" (Exodus 28:30).', ['img1']); await st.saveGeneralNote({ id: 'g1', title: 'Aaron', text: 'He says "when he goes in before Yahweh" (Exodus 28:30), and I wrote this. The KJV: "when he goeth in before the Lord".' }); await st.saveLiteraryStructure('neh.7', 'x', { elements: [{ label: 'A', range: '1-4', answers: ['See "' + E.lev[2] + '" Leviticus 8:8.'] }], groups: [] }); await st.saveLastPosition({ bookId: 'exo', chapter: 28 }); }, E);
     await open(); const say = await told();
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/kjv-sure.png' });
     const ex = await text('exo', 28, 30), lv = await text('lev', 8, 8);
@@ -52,8 +52,19 @@ const server = http.createServer((req, res) => {
     check(/2 verses/.test(say) && /Exodus/.test(say) && /Leviticus/.test(say), '3: he is told: ' + say);
     const k = await p.evaluate(async () => { const st = await import('/storage.js'); return [await st.getHighlights('exo.28.30'), (await st.getNoteRecord('exo.28.30')).text]; });
     check(k[0].length === 1 && ex.slice(k[0][0].start, k[0][0].end) === 'breastplate' && /before Yahweh/.test(k[1]), '3: his color or his note: ' + JSON.stringify(k));
-    await p.click('.kjv-sure-ok'); check(/And thou shalt put in the breastplate/.test(await p.evaluate(() => document.querySelector('#main .verse[data-key="exo.28.30"]').textContent)) && !await told(), '3: the page does not show it');
-    await open(); check(!await told(), '4: he is told again at the next start');
+    await p.click('.kjv-sure-ok');
+    // 6 (v8.87.0): what he had copied from those books is found in his notes, and changes only when he taps
+    check(await until(() => !!document.querySelector('.kn-panel .rm-card'), 20000), '6: his notes were not looked through');
+    const all = () => p.evaluate(async () => { const st = await import('/storage.js'), r = await st.getNoteRecord('exo.28.30'); return [r.text, (r.imageIds || []).join(), (await st.getGeneralNote('g1')).text, (await st.getLiteraryStructureUser('neh.7')).structure.elements[0].answers[0]]; });
+    const was = JSON.stringify(await all()), cards = () => p.evaluate(() => [...document.querySelectorAll('.kn-panel .rm-card')].map((x) => x.innerText)), c0 = await cards(); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/kjv-notes.png' });
+    const ex0 = c0.findIndex((x) => /^Exodus 28:30/.test(x)), lv0 = c0.findIndex((x) => /^Leviticus 8:8/.test(x)), row = (i) => '.kn-panel .rm-card[data-i="' + i + '"] ';
+    check(c0.length === 2 && ex0 >= 0 && lv0 >= 0 && /Your note on Exodus 28:30; General note: Aaron/.test(c0[ex0]) && /Chapter study: Nehemiah 7/.test(c0[lv0]), '6: it shows: ' + c0.join(' || '));
+    await p.click(row(ex0) + '.rm-yes'); await p.waitForTimeout(500); let a = await all();
+    check(a[0] === 'My note: "when he goeth in before the Lord" (Exodus 28:30).' && a[1] === 'img1' && a[2] === 'He says "when he goeth in before the Lord" (Exodus 28:30), and I wrote this. The KJV: "when he goeth in before the Lord".' && /^See "He placed/.test(a[3]), '6: put in: ' + JSON.stringify(a));
+    await p.click(row(ex0) + '.rm-undo'); await p.waitForTimeout(500); check(JSON.stringify(await all()) === was, '6: undo did not bring it back: ' + JSON.stringify(await all()));
+    await p.click(row(ex0) + '.rm-leave'); await p.waitForTimeout(300); await p.click(row(lv0) + '.rm-yes'); await p.waitForTimeout(500); a = await all(); check(/^My note: "when he goes in/.test(a[0]) && /^See "And he put the breastplate upon him: also he put in the breastplate the Urim and the Thummim\." Leviticus 8:8\.$/.test(a[3]), '6: one left, one put in: ' + JSON.stringify(a));
+    await p.click('.kn-panel .rm-done'); await p.waitForTimeout(800); check(/And thou shalt put in the breastplate/.test(await p.evaluate(() => document.querySelector('#main .verse[data-key="exo.28.30"]').textContent)) && !await told(), '3: the page does not show it');
+    await open(); check(!await told(), '4: he is told again at the next start'); await p.waitForTimeout(5000); check(!await p.evaluate(() => !!document.querySelector('.kn-panel')), '6: it comes again at the next start');
     // a backup with the other text, restored: at the next start it is the KJV again
     await p.evaluate(async (E) => { const st = await import('/storage.js'), b = await st.getBook('lev'); b.chapters.find((x) => +x.number === 8).verses.find((x) => +x.number === 8).text = E.lev[2]; await st.importAllData({ format: 'kjv-study-backup', books: [b] }); }, E);
     await open(); check(/1 verse on/.test(await told()) && /^And he put/.test(await text('lev', 8, 8)), '5: after a backup: ' + await told());

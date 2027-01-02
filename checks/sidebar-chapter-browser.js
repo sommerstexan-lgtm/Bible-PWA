@@ -18,7 +18,7 @@ const check = (cond, wrong) => { if (!cond) bad.push(wrong); };
 
 // Tools that show this chapter: each opened below. Others in the group are about the book or a verse.
 const TOOLS = ['steps', 'key-points', 'sections', 'key-words', 'teaching', 'wrap', 'word-study', 'structure-shape', 'chapter-study', 'all-boxes', 'notes', 'edit-structure', 'check-writing', 'repeats', 'commentary', 'context', 'research', 'interlinear', 'cs-narrator', 'print-copy'];
-const NOT_CHAPTER = ['verse-notes', 'book-structure', 'crossrefs'];
+const NOT_CHAPTER = ['not-kjv', 'verse-notes', 'book-structure', 'crossrefs'];
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const group = (app.match(/id: 'study', label: 'Study this chapter'[\s\S]*?\n  \] \}/) || [''])[0];
 const inGroup = [...group.matchAll(/\{ a: '([^']+)'/g)].map((m) => m[1]);
@@ -148,6 +148,16 @@ const server = http.createServer((req, res) => {
     await click('#cs-close'); await p.waitForTimeout(2000);
     const closed = await p.evaluate(async () => { const st = await import('/storage.js'); const n = (await st.getAllSummaryNotes()).find((x) => x.title === 'Ezra 5'); return n ? JSON.stringify(n.answers) : 'no note'; });
     check(/KEYVERSE FIVE/.test(closed) && !/SECTION FIVE/.test(closed), 'closing Chapter study on Literary structure saved as Ezra 5\'s Key verse answers: ' + closed);
+
+    // v8.87.0: "Verses that are not the KJV" looks by itself once: Chapter study set aside stays, and asked for from there it opens.
+    const card = () => until(() => !!document.querySelector('.kn-panel .rm-card'), 15000), look = 'localStorage.getItem("kjv-notes-looked")';
+    await p.evaluate(() => localStorage.removeItem('kjv-notes-looked')); await fresh(); await LEFT['minimized']();
+    if (!await until(look, 15000)) bad.push('not-kjv: it did not look by itself');
+    await p.waitForTimeout(500); if (!await p.evaluate(() => !!document.querySelector('.cs-panel'))) bad.push('not-kjv: looking by itself closed Chapter study');
+    await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', 'See "when he goes in before Yahweh" (Exodus 28:30).', []); });
+    await tap('not-kjv'); if (!await card()) bad.push('not-kjv: it did not open with Chapter study set aside');
+    await click('.kn-panel .close'); await p.waitForTimeout(500); await tap('chapter-study'); await cs(); await tap('not-kjv'); if (!await card()) bad.push('not-kjv: it did not open from Chapter study');
+    await click('.kn-panel .close'); await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', '', []); }); await fresh();
 
     // Closing a Chapter study left on Ezra 3 while you read Ezra 4 leaves you on Ezra 4, and the app
     // reopens there (v8.43.5). It used to take the reader back to Ezra 3 and keep that as your place.
