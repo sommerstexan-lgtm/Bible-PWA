@@ -1,3 +1,7 @@
+## New in 8.87.1
+
+- **Your own sentences are no longer taken for verses.** The search for verses that are not the KJV now goes by the exact words of the World English Bible, which was in those seven books. It looks once more by itself, and **✓ Put the KJV in all** does the whole list in one tap.
+
 ## New in 8.87.0
 
 - **Verses in your notes that are not the KJV.** Seven books on your device had been another translation. The app looks once through everything you wrote for verses copied from them, and shows each one with the KJV beside it: **✓ Put the KJV in** or **✕ Leave mine**. Nothing changes until you tap, and each can be undone. To look again, type "not the KJV" in **Find a tool**.

@@ -76,7 +76,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.87.0';
+const APP_VERSION = '8.87.1';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1530,9 +1530,9 @@ async function init() {
   else bootDone('No backup yet: Save & share → Backups', 'warn');
 
   await bootFinish();
-  if (sure.verses) { try { localStorage.removeItem('kjv-notes-looked'); } catch (_) {} } // the text was not the KJV until now: his notes may have it
+  if (sure.verses) { try { localStorage.removeItem('kjv-notes-looked-2'); } catch (_) {} } // the text was not the KJV until now: his notes may have it
   kjvSaySure(sure);
-  setTimeout(() => { try { if (!localStorage.getItem('kjv-notes-looked') && !knBusy()) openNotKjv(true); } catch (_) {} }, 2500);
+  setTimeout(() => { try { if (!localStorage.getItem('kjv-notes-looked-2') && !knBusy()) openNotKjv(true); } catch (_) {} }, 2500);
   noteLinks({
     list: () => { const p = document.querySelector('body > .overlay .gn-list-panel'); return p && p.closest('.overlay'); },
     reopen: (list) => { closeOverlay(list); openGeneralNotesList(); },
@@ -1582,7 +1582,7 @@ async function knFind() {
   // In the background (kjv-notes.js is its own worker): a long note takes a second, and the screen must not stop for it
   const w = new Worker(new URL('./kjv-notes.js', import.meta.url), { type: 'module' });
   try {
-    const rows = await new Promise((res, rej) => { w.onmessage = (e) => (e.data.rows ? res(e.data.rows) : rej(new Error(e.data.error))); w.onerror = (e) => rej(new Error(e.message || 'the search did not start')); w.postMessage({ urls: ['OT', 'NT'].map((t) => new URL(bible.bundledTestamentUrl(t), location.href).href), recs }); });
+    const rows = await new Promise((res, rej) => { w.onmessage = (e) => (e.data.rows ? res(e.data.rows) : rej(new Error(e.data.error))); w.onerror = (e) => rej(new Error(e.message || 'the search did not start')); w.postMessage({ urls: ['OT', 'NT'].map((t) => new URL(bible.bundledTestamentUrl(t), location.href).href), web: new URL('./not-kjv-7.json', location.href).href, recs }); });
     return rows.filter((x) => !left.includes(x.wrong));
   } finally { w.terminate(); }
 }
@@ -1613,16 +1613,16 @@ async function openNotKjv(quiet) {
   if (!quiet) await closeStudy();
   let rows;
   try { rows = await knFind(); } catch (err) { console.error('Verses that are not the KJV:', err); if (!quiet) showAppStatus('Your notes could not be looked through just now. Nothing was changed.', 'fail'); return; }
-  try { localStorage.setItem('kjv-notes-looked', '1'); } catch (_) {}
+  try { localStorage.setItem('kjv-notes-looked-2', '1'); } catch (_) {}
   if (!rows.length) { if (!quiet) showAppStatus('✓ No verse that is not the KJV was found in your notes.', 'ok'); return; }
-  if (quiet && knBusy()) { try { localStorage.removeItem('kjv-notes-looked'); } catch (_) {} return; } // he is busy: at the next start
+  if (quiet && knBusy()) { try { localStorage.removeItem('kjv-notes-looked-2'); } catch (_) {} return; } // he is busy: at the next start
   if (quiet) await closeStudy(); // by itself it touches nothing until there is something to show
   const ov = showOverlay('<div class="panel gdc-panel rm-panel kn-panel" role="dialog" aria-label="Verses that are not the KJV"><div class="gdc-head"><h2 class="gdc-title">Verses in your notes that are not the KJV</h2><button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body rm-body"></div></div>');
   ov.classList.add('gdc-overlay', 'rm-overlay');
   const body = $('.rm-body', ov), paint = () => {
     const open = rows.filter((x) => !x.is).length;
-    body.innerHTML = '<p class="rm-lead">' + (open ? '<b>' + open + '</b> to decide. These words stand in your notes, and the KJV has the verse in other words. Nothing changes until you tap.' : '✓ All ' + rows.length + ' decided.') + '</p><ol class="rm-list corr-why">' + rows.map((x, i) => '<li class="rm-card' + (x.is ? ' rm-is-' + (x.is === 'in' ? 'in' : 'left') : '') + '" data-i="' + i + '"><b>' + escapeHtml(x.ref) + '</b> <span class="kn-in">In ' + escapeHtml(x.where.slice(0, 4).join('; ')) + (x.where.length > 4 ? '; and ' + (x.where.length - 4) + ' more' : '') + '</span>' +
-      (x.is ? ' <span class="rm-is">' + (x.is === 'in' ? '✓ The KJV is in' : '✕ Left as you have it') + '</span><button type="button" class="rm-undo">↶ Undo</button><p class="rm-was">' + escapeHtml(x.is === 'in' ? x.right : x.wrong) + '</p>'
+    body.innerHTML = '<p class="rm-lead">' + (open ? '<b>' + open + '</b> to decide. These are in the words of the World English Bible, which was in seven of your books. Nothing changes until you tap.' : '✓ All ' + rows.length + ' decided.') + '</p>' + (open > 1 ? '<p class="rm-btns"><button type="button" class="rm-yes rm-all">✓ Put the KJV in all ' + open + '</button></p>' : '') + '<ol class="rm-list corr-why">' + rows.map((x, i) => '<li class="rm-card' + (x.is ? ' rm-is-' + (x.is === 'in' ? 'in' : 'left') : '') + '" data-i="' + i + '"><b>' + escapeHtml(x.ref) + '</b> <span class="kn-in">In ' + escapeHtml(x.where.slice(0, 4).join('; ')) + (x.where.length > 4 ? '; and ' + (x.where.length - 4) + ' more' : '') + '</span>' +
+      (x.is ? ' <span class="rm-is">' + (x.is === 'in' ? '✓ The KJV is in' : '✕ Left as you have it') + '</span><button type="button" class="rm-undo">↶ Undo</button><p class="rm-was">' + escapeHtml(x.is === 'in' ? x.right : x.wrong) + '</p>' + (x.is === 'in' ? '<p class="rm-was"><b>It was</b> ' + escapeHtml(x.wrong) + '</p>' : '')
         : '<p class="cw-was"><b>In your note</b> ' + escapeHtml(x.wrong) + '</p><p class="cw-now"><b>The KJV</b> ' + escapeHtml(x.right) + '</p><p class="rm-btns"><button type="button" class="rm-yes">✓ Put the KJV in</button><button type="button" class="rm-leave">✕ Leave mine</button></p>') + '</li>').join('') + '</ol><p class="rm-btns rm-end"><button type="button" class="rm-done' + (open ? '' : ' rm-main') + '">' + (open ? 'Finish later' : 'Done') + '</button></p>' + (open ? '<p class="rm-note">To come back: type “not the KJV” in Find a tool.</p>' : '');
   };
   let busy = false;
@@ -1633,7 +1633,11 @@ async function openNotKjv(quiet) {
     busy = true;
     try {
       const keep = (l) => localStorage.setItem(KN_LEFT, JSON.stringify(l));
-      if (b.matches('.rm-yes')) { x.ids = await knPut(x.wrong, x.right); if (!Object.keys(x.ids).length) { showAppStatus('Those words are not in your notes any more.', 'todo'); } x.is = 'in'; x.any = true; }
+      if (b.matches('.rm-all')) {
+        // The longest first: a short quotation may be part of a long one
+        const todo = rows.filter((y) => !y.is).sort((m, n) => n.wrong.length - m.wrong.length); let n = 0;
+        for (const y of todo) { b.textContent = 'Putting them in… ' + (++n) + ' of ' + todo.length; y.ids = await knPut(y.wrong, y.right); y.is = 'in'; y.any = true; }
+      } else if (b.matches('.rm-yes')) { x.ids = await knPut(x.wrong, x.right); if (!Object.keys(x.ids).length) { showAppStatus('Those words are not in your notes any more.', 'todo'); } x.is = 'in'; x.any = true; }
       else if (b.matches('.rm-leave')) { keep(knLeft().concat(x.wrong)); x.is = 'left'; }
       else if (b.matches('.rm-undo')) { if (x.is === 'in') await knPut(x.right, x.wrong, x.ids); else keep(knLeft().filter((t) => t !== x.wrong)); x.is = ''; }
     } catch (err) { console.error('Verses that are not the KJV:', err); showAppStatus('It could not be saved. Nothing was changed there; try again.', 'fail'); }

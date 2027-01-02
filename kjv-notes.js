@@ -1,19 +1,21 @@
 // Verses in his notes that are not the KJV (v8.87.0). Seven books on the owner's device had been another translation (kjv-verify.js), and he had copied
 // from them: "Build the search". It looks through everything he wrote for words of those books that stand nearly as a verse, and not as the KJV has it,
-// and gives the KJV's own words beside them. Nothing is changed until he taps. Pure: no screen, no storage. Guarded by checks/kjv-notes.mjs.
+// and gives the KJV's own words beside them. v8.87.1: likeness alone took his own sentence for a verse (1 Kings 12:23 in his words → Jeremiah 35:13), so
+// it goes by the exact words of what was in those books: the World English Bible (public domain), not-kjv-7.json. That file is only for this; never a Bible to read. Nothing is changed until he taps. Pure: no screen, no storage. Guarded by checks/kjv-notes.mjs.
 export const BOOKS7 = ['gen', 'exo', 'lev', 'num', '1sa', 'jer', 'hab'];
 const OLD = { thou: 'you', thee: 'you', ye: 'you', thy: 'your', thine: 'your', shalt: 'shall', wilt: 'will', hath: 'has', hast: 'have', doth: 'does', saith: 'says', spake: 'spoke', unto: 'to', upon: 'on', yahweh: 'lord', art: 'are', wast: 'were', whither: 'where', wherefore: 'therefore', bare: 'bore', begat: 'fathered', an: 'a' };
 const plain = (w) => { const x = w.toLowerCase().replace(/’/g, "'").replace(/'s?$/, ''); return OLD[x] || (/[a-z]{3}eth$/.test(x) ? x.replace(/eth$/, 's') : x); };
+const raw = (t) => (String(t).toLowerCase().replace(/’/g, "'").match(/[a-z][a-z']*/g) || []).map((w) => ({ w }));
 const toks = (t) => [...String(t).matchAll(/[A-Za-z][A-Za-z'’]*/g)].map((m) => ({ w: plain(m[0]), a: m.index, z: m.index + m[0].length }));
 const norm = (t) => ' ' + (String(t).toLowerCase().replace(/’/g, "'").match(/[a-z][a-z']*/g) || []).join(' ') + ' ';
 const REF = /\b(?:([1-3]) )?([A-Z][a-z]+)\.? (\d+):(\d+)/g;
 
-/** all: the whole KJV, [{ id, name, chapters }] → { look(text, own) }. own: 'exo.28.30', the verse a note is about. */
-export function notKjvFinder(all) {
+/** all: the whole KJV, [{ id, name, chapters }]; web: { gen: [[verse, …], …], … } → { look(text, own) }. own: 'exo.28.30', the verse a note is about. */
+export function notKjvFinder(all, web) {
   const kjv = all.flatMap((b) => b.chapters.map((c) => norm(c.verses.map((v) => v.text).join(' ')))).join('|');
   const rows = [], at = new Map(), by = new Map(), names = new Map();
   all.forEach((b) => { names.set(b.name.toLowerCase(), b.id); names.set(b.name.toLowerCase().replace(/^((?:\d )?[a-z]{3}).*/, '$1'), b.id); });
-  all.filter((b) => BOOKS7.includes(b.id)).forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => { const t = toks(v.text); at.set(b.id + '.' + c.number + '.' + v.number, rows.length); rows.push({ key: b.id + '.' + c.number + '.' + v.number, ref: b.name + ' ' + c.number + ':' + v.number, text: v.text, t }); new Set(t.map((x) => x.w)).forEach((w) => { if (!by.has(w)) by.set(w, []); by.get(w).push(rows.length - 1); }); })));
+  all.filter((b) => BOOKS7.includes(b.id)).forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => { const t = toks(v.text), other = raw(((web[b.id] || [])[c.number - 1] || [])[v.number - 1] || ''); at.set(b.id + '.' + c.number + '.' + v.number, rows.length); rows.push({ key: b.id + '.' + c.number + '.' + v.number, ref: b.name + ' ' + c.number + ':' + v.number, text: v.text, t, other }); new Set(other.map((x) => x.w)).forEach((w) => { if (!by.has(w)) by.set(w, []); by.get(w).push(rows.length - 1); }); })));
   // How much of his words stands in the verse, in its order and about as long there, and which of the verse's words they are
   const pair = (A, B) => {
     const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
@@ -27,19 +29,22 @@ export function notKjvFinder(all) {
     new Set(A.map((x) => x.w)).forEach((w) => { const l = by.get(w); if (!l || l.length > 1500) return; const s = Math.log(rows.length / l.length); l.forEach((i) => score.set(i, (score.get(i) || 0) + s)); });
     return [...score].sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]);
   };
-  // named: the verse named beside the words; sure: what it takes to say it is that verse, and to say it is any verse
-  const best = (words, named, atNamed, atAny) => {
-    const A = toks(words); let top = null;
-    const ways = (i) => [1, 2, 3].map((n) => rows.slice(i, i + n)).filter((l) => l.length && l.every((r) => r.key.replace(/\.\d+$/, '') === l[0].key.replace(/\.\d+$/, '')));
-    const tryAt = (i, need) => ways(i).forEach((l) => { let text = '', t = []; l.forEach((r) => { const by0 = text ? text.length + 1 : 0; t = t.concat(r.t.map((x) => ({ w: x.w, a: x.a + by0, z: x.z + by0 }))); text += (text ? ' ' : '') + r.text; }); const p = pair(A, t); if (p.like >= need && (!top || p.like > top.p.like + 0.08)) top = { l, text, t, p }; });
-    if (named !== undefined) tryAt(named, atNamed);
-    if (!top) nearest(A).forEach((i) => tryAt(i, atAny));
+  const ways = (i) => [1, 2, 3].map((n) => rows.slice(i, i + n)).filter((l) => l.length && l.every((r) => r.key.replace(/\.\d+$/, '') === l[0].key.replace(/\.\d+$/, '')));
+  const runs = (l, k) => l.reduce((o, r) => o.concat(r[k]), []);
+  /** The verse whose words in the other translation these are (nine in ten of them, in order), and the same stretch of it in the KJV. */
+  const best = (words, own) => {
+    const R = raw(words), from = nearest(R); let top = null;
+    if (own !== undefined) from.unshift(own, Math.max(0, own - 1));
+    from.forEach((i) => ways(i).forEach((l) => { const like = pair(R, runs(l, 'other')).like; if (like >= 0.9 && (!top || like > top.like + 0.001)) top = { l, like }; }));
     if (!top) return null;
-    const { p, t, text, l } = top; let a = Math.max(0, p.first - p.fi), z = Math.min(t.length - 1, p.last + (A.length - 1 - p.li));
-    if (a <= 2) a = 0;
-    if (z >= t.length - 3) z = t.length - 1;
-    const end = (/[.?!]\s*$/.exec(words) || [''])[0].trim(), right = text.slice(t[a].a, t[z].z) + (end || '');
-    return { right, ref: l[0].ref + (l.length > 1 ? '-' + l[l.length - 1].key.split('.')[2] : ''), like: p.like };
+    const { l } = top, A = toks(words); let text = '', t = [];
+    l.forEach((r) => { const by0 = text ? text.length + 1 : 0; t = t.concat(r.t.map((x) => ({ w: x.w, a: x.a + by0, z: x.z + by0 }))); text += (text ? ' ' : '') + r.text; });
+    const p = pair(A, t); if (p.first < 0) return null;
+    // Where his words begin and end in the verse: at its edges when they do in the other translation too
+    const o = pair(R, runs(l, 'other')), last = runs(l, 'other').length - 1;
+    const a = o.first === 0 ? 0 : Math.max(0, p.first - p.fi), z = o.last === last ? t.length - 1 : Math.min(t.length - 1, p.last + (A.length - 1 - p.li));
+    const end = (/[.?!]\s*$/.exec(words) || [''])[0].trim();
+    return { right: text.slice(t[a].a, t[z].z) + end, ref: l[0].ref + (l.length > 1 ? '-' + l[l.length - 1].key.split('.')[2] : '') };
   };
   const keyOf = (m) => { const id = names.get(((m[1] ? m[1] + ' ' : '') + m[2]).toLowerCase()) || names.get(((m[1] ? m[1] + ' ' : '') + m[2].slice(0, 3)).toLowerCase()); return id ? id + '.' + m[3] + '.' + m[4] : ''; };
   const look = (text, own) => {
@@ -49,10 +54,10 @@ export function notKjvFinder(all) {
       const refs = [...line.matchAll(REF)].map((m) => ({ key: keyOf(m), a: m.index, z: m.index + m[0].length })).filter((r) => r.key);
       const add = (words, a, quote) => {
         const w = words.trim(), n = toks(w).length;
-        if (n < (quote ? 4 : 8) || n > 160 || kjv.includes(norm(w))) return;
+        if (n < (quote ? 4 : 7) || n > 160 || kjv.includes(norm(w))) return;
         const z = a + words.length, next = refs.find((r) => r.a >= z && r.a - z < 12), prev = refs.filter((r) => r.z <= a && a - r.z < 12).pop(), r = next || prev;
         if (r && !at.has(r.key)) return; // it says it is from another book
-        const k = r ? r.key : own && at.has(own) ? own : '', got = !k && (n < 7 || /["“”]/.test(w)) ? null : best(w, k ? at.get(k) : undefined, quote ? 0.5 : 0.65, quote ? (n > 9 ? 0.6 : 0.72) : 0.86);
+        const k = r ? r.key : own && at.has(own) ? own : '', got = !k && n < 6 ? null : best(w, k ? at.get(k) : undefined);
         if (got && norm(got.right) !== norm(w)) out.push({ wrong: w, right: got.right, ref: got.ref });
       };
       let from = 0; const outside = [];
@@ -87,6 +92,7 @@ export function findAll(recs, finder) {
 if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlobalScope) globalThis.onmessage = async (e) => {
   try {
     const all = (await Promise.all(e.data.urls.map(async (u) => (await (await fetch(u)).json()).books))).flat();
-    postMessage({ rows: findAll(e.data.recs, notKjvFinder(all)) });
+    const web = await (await fetch(e.data.web)).json();
+    postMessage({ rows: findAll(e.data.recs, notKjvFinder(all, web)) });
   } catch (err) { postMessage({ error: String((err && err.message) || err) }); }
 };

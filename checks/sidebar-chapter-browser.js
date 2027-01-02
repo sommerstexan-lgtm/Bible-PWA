@@ -150,8 +150,8 @@ const server = http.createServer((req, res) => {
     check(/KEYVERSE FIVE/.test(closed) && !/SECTION FIVE/.test(closed), 'closing Chapter study on Literary structure saved as Ezra 5\'s Key verse answers: ' + closed);
 
     // v8.87.0: "Verses that are not the KJV" looks by itself once: Chapter study set aside stays, and asked for from there it opens.
-    const card = () => until(() => !!document.querySelector('.kn-panel .rm-card'), 15000), look = 'localStorage.getItem("kjv-notes-looked")';
-    await p.evaluate(() => localStorage.removeItem('kjv-notes-looked')); await fresh(); await LEFT['minimized']();
+    const card = () => until(() => !!document.querySelector('.kn-panel .rm-card'), 15000), look = 'localStorage.getItem("kjv-notes-looked-2")';
+    await p.evaluate(() => localStorage.removeItem('kjv-notes-looked-2')); await fresh(); await LEFT['minimized']();
     if (!await until(look, 15000)) bad.push('not-kjv: it did not look by itself');
     await p.waitForTimeout(500); if (!await p.evaluate(() => !!document.querySelector('.cs-panel'))) bad.push('not-kjv: looking by itself closed Chapter study');
     await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', 'See "when he goes in before Yahweh" (Exodus 28:30).', []); });
