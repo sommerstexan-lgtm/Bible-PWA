@@ -76,7 +76,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.88.0';
+const APP_VERSION = '8.89.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -3936,11 +3936,18 @@ let backReady = false; // nothing is written before what was kept has been read
 function backStudyNow() {
   const seen = [];
   document.querySelectorAll('body > .overlay').forEach((o) => {
-    const kind = o._cvStop ? 'page' : o._vpStop ? 'allverses' : o._kwOpen ? 'keywords' : o._tfOpen ? 'teaching' : o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
+    const kind = o._vnStop ? 'note' : o._cvStop ? 'page' : o._vpStop ? 'allverses' : o._kwOpen ? 'keywords' : o._tfOpen ? 'teaching' : o._ssStop ? 'sections' : o.classList.contains('wsg-overlay') ? 'words' : o.querySelector('.shape-panel') && o.dataset.glKey ? 'shape' : o.querySelector('.cs-panel') && chapterStudy ? 'study' : '';
     if (kind) seen.push({ o, kind, shown: o.getClientRects().length > 0 && !o.classList.contains('is-minimized') });
   });
   const it = seen.filter((x) => x.shown).pop() || seen.pop();
   if (!it) return null;
+  // v8.89.0: a verse's note, and the window it was opened from (All verses, Sections, Chapter study), which is under it.
+  if (it.kind === 'note') {
+    const at = it.o._vnStop(), p = bible.parseKey(at.key), low = seen.filter((x) => x.shown && x !== it && ['page', 'sections', 'allverses'].includes(x.kind)).pop();
+    const study = { kind: 'note', key: at.key, half: at.half, word: formatNoteRefLabel(at.key) + at.half, box: bp.boxOf(it.o, glLastBox) };
+    if (low) study.under = Object.assign({ kind: low.kind }, low.kind === 'page' ? { stop: low.o._cvStop() } : low.kind === 'sections' ? { stop: low.o._ssStop() } : { stop: low.o._vpStop(), mine: low.o._vpMine() });
+    return bp.studyStep(p.bookId, p.chapter, study);
+  }
   const [bookId, chapter] = it.kind === 'study' ? [chapterStudy.bookId, chapterStudy.chapter] : String(it.o._key || it.o.dataset.glKey).split('.');
   const study = { kind: it.kind };
   if (it.kind === 'study') study.view = chapterStudy.view || 'verses';
@@ -3970,9 +3977,9 @@ function backWord(ov) {
 /** The open window of a step, with the same word or view on it, or null. */
 function backWindow(step) {
   const s = step.study;
-  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'page' ? !!o._cvStop : s.kind === 'allverses' ? !!o._vpStop : s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : s.kind === 'teaching' ? !!o._tfOpen : s.kind === 'keywords' ? !!o._kwOpen : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
+  const ov = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length && (s.kind === 'note' ? !!o._vnStop : s.kind === 'page' ? !!o._cvStop : s.kind === 'allverses' ? !!o._vpStop : s.kind === 'words' ? o.classList.contains('wsg-overlay') : s.kind === 'sections' ? !!o._ssStop : s.kind === 'teaching' ? !!o._tfOpen : s.kind === 'keywords' ? !!o._kwOpen : o.querySelector(s.kind === 'shape' ? '.shape-panel' : '.cs-panel'))).pop();
   if (!ov) return null;
-  const same = () => (s.kind === 'page' ? ov._cvStop() === (s.stop || '') : s.kind === 'allverses' ? true : s.kind === 'keywords' ? ov._kwWord() === (s.id || '') : s.kind === 'teaching' ? true : s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
+  const same = () => (s.kind === 'note' ? ov._vnStop().key === s.key && ov._vnStop().half === (s.half || '') : s.kind === 'page' ? ov._cvStop() === (s.stop || '') : s.kind === 'allverses' ? true : s.kind === 'keywords' ? ov._kwWord() === (s.id || '') : s.kind === 'teaching' ? true : s.kind === 'sections' ? ov._ssStop() === s.stop : s.kind === 'shape' ? backWord(ov) === (s.word || '') : s.kind === 'words' ? !!(s.id && ov.querySelector('.wsg-word[data-id="' + CSS.escape(s.id) + '"] .wsg-ed-body')) : !!chapterStudy && (chapterStudy.view || 'verses') === s.view);
   return { ov, same };
 }
 // v8.49.4: the study screen you were on last, with its word and box: a tap outside closes it, and going to another chapter
@@ -3986,7 +3993,7 @@ function backNote() {
     if (s.box) { delete s.box.text; delete s.box.base; } // saved as you type: only the place is kept
     const here = was && was.bookId === now.bookId && Number(was.chapter) === Number(now.chapter), same = here && was.study.kind === s.kind;
     // The card or window you were writing in was closed just now, and you write nowhere else yet: that is still your place.
-    if (here && !s.box && !s.word && (was.study.box || was.study.word) && Date.now() - backStudied.typed < 5 * 60000) { backStudied.t = Date.now(); return; }
+    if (here && was.study.kind !== 'note' && !s.box && !s.word && (was.study.box || was.study.word) && Date.now() - backStudied.typed < 5 * 60000) { backStudied.t = Date.now(); return; }
     if (s.kind === 'shape') s.place = shapePlaces()[now.bookId + '.' + now.chapter] || (same && was.study.place) || null;
     if (!s.box && same && was.study.word === s.word) s.box = was.study.box;
     backStudied = { step: now, t: Date.now(), typed: Date.now() };
@@ -4004,7 +4011,7 @@ function backKeep() {
     const open = backStudyNow();
     // You are back on that screen by another way: the step to it is used up.
     // Set aside while you look at another chapter, it is not where you are: the step stays.
-    const here = open && (open.bookId + ':' + open.chapter === currentBookId + ':' + Number(currentChapter) || backWindow(open));
+    const here = open && (open.bookId + ':' + open.chapter === currentBookId + ':' + Number(currentChapter) || (open.study.kind !== 'note' && backWindow(open)));
     if (here && bp.atTop(navStack, open)) {
       const top = navStack.pop();
       const w = top.study.box && top.study.box.text != null && backWindow(top);
@@ -4032,6 +4039,17 @@ async function backToStudy(step) {
   const ch = Number(step.chapter);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) await renderChapter(step.bookId, ch);
   if (currentBookId !== step.bookId || Number(currentChapter) !== ch) return false; // not moved: the step is kept
+  if (s.kind === 'note') {
+    const low = s.under && Object.assign({}, step, { study: s.under });
+    if (low && !backWindow(low)) await backToStudy(low);
+    await openNote(s.key, null, s.half);
+    const w = backWindow(step);
+    if (!w || !w.same()) return false;
+    if (s.box) await bp.toBox(w.ov, s.box, w.same);
+    // The window under it shows the note as it is now, once the note is closed.
+    if (low) afterNote(() => { const u = backWindow(low), top = [...document.querySelectorAll('body > .overlay')].filter((o) => o.getClientRects().length).pop(); if (u && u.ov === top) backToStudy(low).catch(() => {}); });
+    return true;
+  }
   if (s.kind === 'page' || (s.kind === 'study' && !s.box && !csFull())) return !!(await openChapterView(step.bookId, ch, s.stop)); // v8.69.2: never the screen of boxes when he was not writing in one
   if (s.kind === 'allverses') { await openAllVerses(step.bookId, ch, s.stop, s.mine); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
   if (s.kind === 'keywords') { await openKeyWords(step.bookId, ch, s.id); const w = backWindow(step); if (w && s.box) await bp.toBox(w.ov, s.box, w.same); return !!w; }
@@ -15997,6 +16015,8 @@ async function openNote(key, place, part) {
   const { bookId, chapter, verse } = bible.parseKey(key);
 
   stepPillOff();
+  // One note at a time: one left open would be found under this one when it closes.
+  for (const o of document.querySelectorAll('body > .overlay')) if (o._vnStop && !(await o._leave())) return;
   // Prefer shared note that includes this verse; else private per-verse note
   let shared = await storage.findSharedNoteForVerse(key);
   let privateRec = await storage.getNoteRecord(key);
@@ -16057,6 +16077,7 @@ async function openNote(key, place, part) {
     const at = $('.vn-rep', overlay); if (!at || !overlay.isConnected) return;
     try { mountRepeats(at, Object.assign({ verses: vnAll, n: Number(verse), half: half && vnHalf.at ? half : '', cut: half ? vnHalf.at : 0, key: bookId + '.' + chapter, chapter, esc: escapeHtml }, foundWith(vnAll))); } catch (err) { console.error('Also in this chapter:', err); }
   }, 60);
+  overlay._vnStop = () => ({ key, half });
   const noteImgs = mountNoteImages(overlay, workingImageIds);
   const noteBox = $('#note-text', overlay);
   if (noteBox) { noteBox.dataset.vk = key; noteBox.dataset.half = half; noteBox.dataset.shown = vnShown.trim(); }
@@ -16965,6 +16986,16 @@ function simpleAbbrev(name) {
   return map[name.toLowerCase()] || name.toLowerCase().replace(/\s+/g, '').slice(0, 3);
 }
 
+/** The windows he studies in that stand over the reader: a verse's note and the steps. */
+const stepWindows = () => [...document.querySelectorAll('body > .overlay')].filter((o) => (o._vnStop || o._ssClose) && o.getClientRects().length);
+async function stepWindowsAway(list) {
+  for (const o of list.slice().reverse()) {
+    if (!o.isConnected) continue;
+    if (o._vnStop) { if (!(await o._leave())) return; } // could not be saved: it stays
+    else o._ssClose();
+  }
+}
+
 /**
  * Open a verse. opts.highlight (a search query) is carried into the reader and
  * marked there with the same rules as the search that found it. It stays until
@@ -16988,7 +17019,19 @@ async function jumpToRef(targetKey, opts) {
     updateNavBackButton();
     return;
   }
+  // v8.89.0: the verse looked up is seen: the note or step he was in is saved and put away, and Back opens it again.
+  const over = stepWindows(), here = currentBookId === bookId && Number(currentChapter) === Number(chapter);
+  if (over.length) backNote();
+  if (over.length && here) await stepWindowsAway(over); // first: with its window still open the step would count as used up
+  if (over.length && here && backStudied && !stepWindows().length) {
+    const top = navStack[navStack.length - 1], st = backStudied.step;
+    if (st.bookId === bookId && Number(st.chapter) === Number(chapter)) {
+      navStack = navStack.filter((x) => x !== (navPushed ? top : null) && !(x.study && x.bookId === bookId && Number(x.chapter) === Number(chapter)));
+      navStack.push(navLooking = Object.assign({}, st));
+    }
+  }
   await renderChapter(bookId, chapter, { scrollToKey: targetKey });
+  if (over.length && !here && currentBookId === bookId && Number(currentChapter) === Number(chapter)) await stepWindowsAway(over);
   updateNavBackButton();
   setTimeout(() => {
     const t = document.getElementById('v-' + targetKey.replace(/\./g, '-'));

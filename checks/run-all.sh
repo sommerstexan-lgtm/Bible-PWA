@@ -19,6 +19,7 @@ run node checks/boot-browser.js
 run node checks/verse-offer-browser.js
 run node checks/back-anywhere-browser.js
 run node checks/back-browser.js
+run node checks/back-note-browser.js
 run node checks/back-pill-browser.js
 run node checks/back-update-browser.js
 run node checks/warning-browser.js

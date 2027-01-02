@@ -1,3 +1,8 @@
+## New in 8.89.0
+
+- **Back returns to the note you were writing.** Writing on Nehemiah 8:16, you searched the Bible, and Back led to another verse's note. Back never knew the window of a single verse's note. Now it says **← Back · Your note · Nehemiah 8:16** and opens that note with the cursor where it was, also after a restart.
+- **The verse you look up is in sight.** The note stayed open over it. It is now saved and put away until you tap Back, and so are All verses, Sections, Key words, Teaching point and Chapter study. Only one verse's note is open at a time.
+
 ## New in 8.88.0
 
 - **Search shows far more of what it found.** The window fills the screen, and what you type and the help line take little room at the top. When you open a book, the help line steps aside for its verses, and comes back with **← Back to books** or when you type. With the narrator bar open only a line and a half of the first verse could be seen.
