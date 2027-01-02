@@ -1,3 +1,7 @@
+## New in 8.90.0
+
+- **Your questions are underlined in your notes.** Write a question and then the words of Scripture that answer it, and the question gets a gold line by itself, so each answer is easy to find. There is nothing to select. It shows while you write, in **All verses**, in **Sections** and in **Chapter study**. Scripture in quotation marks is never underlined. A question mark always works; without one, words such as "what did they do" are underlined when a quotation follows. Your words are not changed, and a copy of them has no line.
+
 ## New in 8.89.0
 
 - **Back returns to the note you were writing.** Writing on Nehemiah 8:16, you searched the Bible, and Back led to another verse's note. Back never knew the window of a single verse's note. Now it says **← Back · Your note · Nehemiah 8:16** and opens that note with the cursor where it was, also after a restart.

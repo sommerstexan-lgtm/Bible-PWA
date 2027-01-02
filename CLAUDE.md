@@ -398,3 +398,8 @@ Guarded by checks/found-repeats-browser.js (his screen with the narrator, a phon
 ## Search (`.find-panel`)
 The window is for what was found: on his screen with the narrator bar the title, box and help line left the verses a line and a half. It fills the screen, and the top part stays small on a wide
 screen (title, box and × in one row, the help line and 1 Enoch in the next). With a book open (`is-list`) those two step aside until he types or goes back to the books. Anything new goes with the results, not above them. Guarded by checks/search-browser.js.
+
+## His questions underlined (question-lines.js)
+He writes a note as questions answered by Scripture and asked for the questions to be underlined. `questionsOf` finds them; the line is only drawn: over a box (`BOXES`) by a layer in a shadow root with the same words unseen, in what is shown
+(`.cp-t`) by `::highlight(q-line)`. Never put marks in his text. A statement underlined is the fault to avoid: a new rule goes through checks/question-lines.mjs, which reads every whole study. A new writing box for notes is added to `BOXES`.
+Guarded by checks/question-lines-browser.js, which compares where each line lies with where the words are.

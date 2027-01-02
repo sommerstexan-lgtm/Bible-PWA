@@ -8158,3 +8158,6 @@ div.ss-point > span, div.ss-side > span { cursor: text; -webkit-user-select: tex
   .find-panel .search-explain { grid-column: 1; }
   .find-panel .search-other-toggle { grid-column: 2; }
 }
+/* v8.90.0: his questions underlined (question-lines.js): over a box by a layer that shows only its lines, and in what is shown by the highlight */
+.q-lines { position: absolute; overflow: hidden; pointer-events: none; user-select: none; margin: 0 !important; padding: 0 !important; }
+::highlight(q-line) { text-decoration: underline 2px #f4c430; text-underline-offset: 0.22em; }

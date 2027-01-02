@@ -47,6 +47,7 @@ import * as ss from './section-view.js';
 import { verifyKjv } from './kjv-verify.js';
 import { eachText } from './kjv-notes.js';
 import { copyVerse, listenCopy, tookOnPurpose } from './copy-button.js';
+import { watchQuestions } from './question-lines.js';
 import * as tf from './teaching-view.js';
 import * as kwv from './key-words-view.js';
 import { meaningLine, meaningPlace, meaningCard } from './verse-meaning.js';
@@ -76,7 +77,7 @@ import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSup
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.89.0';
+const APP_VERSION = '8.90.0';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -4739,6 +4740,7 @@ function snapshotTrailNodes() {
   }));
 }
 
+watchQuestions(); // his questions underlined in his notes (v8.90.0)
 listenCopy({ ref: (k) => formatNoteRefLabel(k), copy: (t) => copyText(t), fail: () => showAppStatus('Could not copy. Select the words and press Ctrl+C.', 'fail') });
 async function copyText(text) {
   try {
