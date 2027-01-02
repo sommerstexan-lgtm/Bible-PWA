@@ -13,9 +13,9 @@ const REF = /\b(?:([1-3]) )?([A-Z][a-z]+)\.? (\d+):(\d+)/g;
 /** all: the whole KJV, [{ id, name, chapters }]; web: { gen: [[verse, …], …], … } → { look(text, own) }. own: 'exo.28.30', the verse a note is about. */
 export function notKjvFinder(all, web) {
   const kjv = all.flatMap((b) => b.chapters.map((c) => norm(c.verses.map((v) => v.text).join(' ')))).join('|');
-  const rows = [], at = new Map(), by = new Map(), names = new Map();
+  const rows = [], at = new Map(), names = new Map();
   all.forEach((b) => { names.set(b.name.toLowerCase(), b.id); names.set(b.name.toLowerCase().replace(/^((?:\d )?[a-z]{3}).*/, '$1'), b.id); });
-  all.filter((b) => BOOKS7.includes(b.id)).forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => { const t = toks(v.text), other = raw(((web[b.id] || [])[c.number - 1] || [])[v.number - 1] || ''); at.set(b.id + '.' + c.number + '.' + v.number, rows.length); rows.push({ key: b.id + '.' + c.number + '.' + v.number, ref: b.name + ' ' + c.number + ':' + v.number, text: v.text, t, other }); new Set(other.map((x) => x.w)).forEach((w) => { if (!by.has(w)) by.set(w, []); by.get(w).push(rows.length - 1); }); })));
+  all.filter((b) => BOOKS7.includes(b.id)).forEach((b) => b.chapters.forEach((c) => c.verses.forEach((v) => { const t = toks(v.text), other = raw(((web[b.id] || [])[c.number - 1] || [])[v.number - 1] || ''); at.set(b.id + '.' + c.number + '.' + v.number, rows.length); rows.push({ key: b.id + '.' + c.number + '.' + v.number, ref: b.name + ' ' + c.number + ':' + v.number, text: v.text, t, other }); })));
   // How much of his words stands in the verse, in its order and about as long there, and which of the verse's words they are
   const pair = (A, B) => {
     const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
@@ -24,16 +24,22 @@ export function notKjvFinder(all, web) {
     for (let i = 0, j = 0; i < A.length && j < B.length;) { if (A[i].w === B[j].w) { if (first < 0) { first = j; fi = i; } last = j; li = i; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
     return { like: first < 0 ? 0 : 2 * L[0][0] / (A.length + Math.max(A.length, last - first + 1)), first, last, fi, li };
   };
+  // Four words together, as the other translation has them, and the verses they begin in. Words that are nine tenths of a verse have at least one such four;
+  // nearly all he wrote himself has none, and costs nothing (v8.87.2: it took minutes on his device).
+  const four = new Map();
+  rows.forEach((r, i) => { let w = r.other.map((x) => x.w); for (let j = i + 1; j < rows.length && j < i + 3 && rows[j].key.replace(/\.\d+$/, '') === r.key.replace(/\.\d+$/, ''); j++) w = w.concat(rows[j].other.slice(0, 3).map((x) => x.w)); for (let k = 0; k < r.other.length && k + 4 <= w.length; k++) { const g = w.slice(k, k + 4).join(' '); if (!four.has(g)) four.set(g, []); const l = four.get(g); if (l[l.length - 1] !== i) l.push(i); } });
   const nearest = (A) => {
     const score = new Map();
-    new Set(A.map((x) => x.w)).forEach((w) => { const l = by.get(w); if (!l || l.length > 1500) return; const s = Math.log(rows.length / l.length); l.forEach((i) => score.set(i, (score.get(i) || 0) + s)); });
-    return [...score].sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]);
+    for (let k = 0; k + 4 <= A.length; k++) { const l = four.get(A[k].w + ' ' + A[k + 1].w + ' ' + A[k + 2].w + ' ' + A[k + 3].w); if (l) l.forEach((i) => score.set(i, (score.get(i) || 0) + 1 / l.length)); }
+    const top = [...score].sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]);
+    return [...new Set(top.flatMap((i) => [i, i - 1, i - 2]))].filter((i) => i >= 0);
   };
   const ways = (i) => [1, 2, 3].map((n) => rows.slice(i, i + n)).filter((l) => l.length && l.every((r) => r.key.replace(/\.\d+$/, '') === l[0].key.replace(/\.\d+$/, '')));
   const runs = (l, k) => l.reduce((o, r) => o.concat(r[k]), []);
   /** The verse whose words in the other translation these are (nine in ten of them, in order), and the same stretch of it in the KJV. */
   const best = (words, own) => {
     const R = raw(words), from = nearest(R); let top = null;
+    if (!from.length) return null;
     if (own !== undefined) from.unshift(own, Math.max(0, own - 1));
     from.forEach((i) => ways(i).forEach((l) => { const like = pair(R, runs(l, 'other')).like; if (like >= 0.9 && (!top || like > top.like + 0.001)) top = { l, like }; }));
     if (!top) return null;
@@ -54,11 +60,11 @@ export function notKjvFinder(all, web) {
       const refs = [...line.matchAll(REF)].map((m) => ({ key: keyOf(m), a: m.index, z: m.index + m[0].length })).filter((r) => r.key);
       const add = (words, a, quote) => {
         const w = words.trim(), n = toks(w).length;
-        if (n < (quote ? 4 : 7) || n > 160 || kjv.includes(norm(w))) return;
+        if (n < (quote ? 4 : 7) || n > 160) return;
         const z = a + words.length, next = refs.find((r) => r.a >= z && r.a - z < 12), prev = refs.filter((r) => r.z <= a && a - r.z < 12).pop(), r = next || prev;
         if (r && !at.has(r.key)) return; // it says it is from another book
         const k = r ? r.key : own && at.has(own) ? own : '', got = !k && n < 6 ? null : best(w, k ? at.get(k) : undefined);
-        if (got && norm(got.right) !== norm(w)) out.push({ wrong: w, right: got.right, ref: got.ref });
+        if (got && norm(got.right) !== norm(w) && !kjv.includes(norm(w))) out.push({ wrong: w, right: got.right, ref: got.ref });
       };
       let from = 0; const outside = [];
       for (const m of line.matchAll(/["“]([^"“”]{12,1200})["”]/g)) { outside.push([from, m.index]); from = m.index + m[0].length; m[1].split(/\.\.\.|…/).forEach((x, i, l) => add(x, m.index + 1 + l.slice(0, i).join('...').length, true)); }
@@ -83,9 +89,10 @@ export function eachText(x, f) {
   return x;
 }
 /** The same words in several places are one row: [{ wrong, right, ref, where: [place] }]. recs: [{ rec, place, own }] */
-export function findAll(recs, finder) {
+export function findAll(recs, finder, tell) {
   const by = new Map();
-  for (const r of recs) eachText(r.rec, (t) => { finder.look(t, r.own).forEach((x) => { const k = x.wrong + '|' + x.right; if (!by.has(k)) by.set(k, Object.assign({ where: [] }, x)); const w = by.get(k).where; if (!w.includes(r.place)) w.push(r.place); }); return t; });
+  let n = 0;
+  for (const r of recs) { if (tell && n++ % 10 === 0) tell(n); eachText(r.rec, (t) => { finder.look(t, r.own).forEach((x) => { const k = x.wrong + '|' + x.right; if (!by.has(k)) by.set(k, Object.assign({ where: [] }, x)); const w = by.get(k).where; if (!w.includes(r.place)) w.push(r.place); }); return t; }); }
   return [...by.values()];
 }
 // Run as a worker (app.js, knFind): the Bible is read and the notes are looked through away from the screen.
@@ -93,6 +100,6 @@ if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlob
   try {
     const all = (await Promise.all(e.data.urls.map(async (u) => (await (await fetch(u)).json()).books))).flat();
     const web = await (await fetch(e.data.web)).json();
-    postMessage({ rows: findAll(e.data.recs, notKjvFinder(all, web)) });
+    postMessage({ rows: findAll(e.data.recs, notKjvFinder(all, web), (n) => postMessage({ n })) });
   } catch (err) { postMessage({ error: String((err && err.message) || err) }); }
 };

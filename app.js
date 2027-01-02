@@ -71,12 +71,12 @@ import * as wsx from './word-strip.js';
 import { kjvSuggestions } from './modern-kjv.js';
 import { createNarrator, narrGet, narrSet, narrOn, spokenChapter, spokenVerseRef, spokenLabel, speechText } from './narrator.js';
 import { findDamage as kvFindDamage, openKeyVerseCheck } from './keyverse-check.js';
-import { bootUp, bootCover, bootStep, bootDone, bootMayOpen, bootFinish, bootClose, within } from './boot-steps.js';
+import { bootUp, bootCover, bootStep, bootNow, bootDone, bootMayOpen, bootFinish, bootClose, within } from './boot-steps.js';
 import { NATURAL_VOICES, NATURAL_PREFIX, isNaturalName, naturalLabel, naturalSupported, naturalEnsure, naturalStatus, onNaturalStatus, naturalSpeak, naturalCancel, naturalSayName, naturalSetDevice, naturalDeviceSetting } from './natural-voice.js';
 import { pronounceList, setPronounce, resetPronounce, resetAllPronounce, pronounceOn, setPronounceOn, JOIN_STYLES, pronounceJoin, setPronounceJoin, spokenSpelling } from './pronounce.js';
 
 // ---------- App version (keep in lockstep with sw.js CACHE_NAME and version.json) ----------
-const APP_VERSION = '8.87.1';
+const APP_VERSION = '8.87.2';
 const THEO_API = 'https://bible.helloao.org/api/d/theographic';
 let theoPlacesIndex = null;
 let theoPlacesIndexPromise = null;
@@ -1529,10 +1529,20 @@ async function init() {
   if (bk && bk.at) bootDone('Last backup: ' + bkAgo(bk.at), bkDaysSince() < 7 ? '' : 'warn');
   else bootDone('No backup yet: Save & share → Backups', 'warn');
 
+  // v8.87.2: once on every device ("shouldn't it run for every user"): a device put right before this said nothing of its notes. And again when the books were just corrected.
+  let notKjv = [];
+  if (sure.verses || !knLooked()) {
+    bootStep('Checking your notes for verses that are not the KJV…');
+    const rows = await within(knFind((i, of) => bootNow('Checking your notes for verses that are not the KJV… ' + i + ' of ' + of)).catch((err) => { console.warn('Verses that are not the KJV:', err); return null; }), 60000, null);
+    if (rows) { notKjv = rows; if (!rows.length) knLooked(true); } // found ones come back at each start until he has decided them all
+    if (!rows) bootDone('Your notes: not checked against the KJV this time; it tries again at the next start', 'warn');
+    else if (rows.length) bootDone(n(rows.length, 'verse') + ' in your notes ' + (rows.length === 1 ? 'is' : 'are') + ' not the KJV: you see ' + (rows.length === 1 ? 'it' : 'them') + ' next', 'warn');
+    else bootDone('Your notes: no verse that is not the KJV');
+  }
+
   await bootFinish();
-  if (sure.verses) { try { localStorage.removeItem('kjv-notes-looked-2'); } catch (_) {} } // the text was not the KJV until now: his notes may have it
-  kjvSaySure(sure);
-  setTimeout(() => { try { if (!localStorage.getItem('kjv-notes-looked-2') && !knBusy()) openNotKjv(true); } catch (_) {} }, 2500);
+  kjvSaySure(sure, notKjv);
+  if (!sure.verses && notKjv.length) openNotKjv(notKjv);
   noteLinks({
     list: () => { const p = document.querySelector('body > .overlay .gn-list-panel'); return p && p.closest('.overlay'); },
     reopen: (list) => { closeOverlay(list); openGeneralNotesList(); },
@@ -1553,15 +1563,15 @@ async function kjvSure() {
     return Object.assign({ verses: 0, books: [] }, r, { ok: true });
   } catch (err) { console.warn('The KJV text could not be compared:', err); return { ok: false, verses: 0, books: [] }; }
 }
-function kjvSaySure(r) {
+function kjvSaySure(r, found) {
   if (!r.verses) return;
   const ov = showOverlay('<div class="panel kjv-sure" role="alertdialog" aria-label="Your Bible text was corrected"><h2>Your Bible text was corrected</h2>' +
     '<p>' + r.verses.toLocaleString('en-US') + (r.verses === 1 ? ' verse on this device was' : ' verses on this device were') + ' not as the King James Version has ' + (r.verses === 1 ? 'it. It is' : 'them. They are') + ' now.</p>' +
     '<p>' + r.books.map((b) => '<b>' + escapeHtml(b.name) + '</b> (' + b.n + ')').join(', ') + '</p>' +
-    '<p>Your notes were not changed. The app now looks through them for verses copied from ' + (r.books.length === 1 ? 'this book' : 'these books') + ', and shows you any it finds.</p><button type="button" class="kjv-sure-ok">OK</button></div>', { center: true });
-  $('.kjv-sure-ok', ov).onclick = () => { closeOverlay(ov); openNotKjv(true); };
+    '<p>Your notes were not changed. ' + (found && !found.length ? 'No verse in them was copied from ' + (r.books.length === 1 ? 'this book' : 'these books') + ' as it was.' : 'Verses you copied from ' + (r.books.length === 1 ? 'this book' : 'these books') + ' are shown next.') + '</p><button type="button" class="kjv-sure-ok">OK</button></div>', { center: true });
+  $('.kjv-sure-ok', ov).onclick = () => { closeOverlay(ov); if (!found) openNotKjv(); else if (found.length) openNotKjv(found); };
 }
-// v8.87.0: verses in his notes copied from a book that was not the KJV (kjv-notes.js). Once by itself at a start, when there are any; then under Find a tool.
+// v8.87.0: verses in his notes copied from a book that was not the KJV (kjv-notes.js). Once on every device, in the opening screen, and when books were just corrected; else under Find a tool.
 // Every kind of writing, with how it is read again and saved: only the words of one row change, in the record as it is at that moment.
 const KN_KINDS = [
   { all: () => storage.getAllNotes(), id: (r) => r.key, own: (r) => r.key, place: (r) => 'Your note on ' + formatNoteRefLabel(r.key), save: (r) => storage.setNote(r.key, r.text, r.imageIds || [], r.range || '') },
@@ -1574,15 +1584,16 @@ const KN_KINDS = [
     change: (r, f) => (r.items || []).forEach((k) => { if (k.why) k.why = f(k.why); if (k.whyBy) eachText(k.whyBy, f); }), save: (r) => storage.setKeyWords(r.key, r.items) }
 ];
 const knChapter = (key) => { const [b, c] = String(key).split('.'), m = bible.CANONICAL_BOOKS.find((x) => x.id === b); return (m ? m.name : b) + (/^\d+$/.test(c) ? ' ' + c : ''); };
+const knLooked = (yes) => { try { if (yes) localStorage.setItem('kjv-notes-looked-3', '1'); return !!localStorage.getItem('kjv-notes-looked-3'); } catch (_) { return true; } };
 const KN_LEFT = 'kjv-notes-left', knLeft = () => { try { return JSON.parse(localStorage.getItem(KN_LEFT) || '[]'); } catch (_) { return []; } };
-async function knFind() {
+async function knFind(tell) {
   const recs = [], left = knLeft();
   for (const k of KN_KINDS) for (const r of await k.all()) recs.push({ rec: k.part ? k.part(r) : r, place: k.place(r), own: k.own ? k.own(r) : '' });
   if (!recs.length) return [];
   // In the background (kjv-notes.js is its own worker): a long note takes a second, and the screen must not stop for it
   const w = new Worker(new URL('./kjv-notes.js', import.meta.url), { type: 'module' });
   try {
-    const rows = await new Promise((res, rej) => { w.onmessage = (e) => (e.data.rows ? res(e.data.rows) : rej(new Error(e.data.error))); w.onerror = (e) => rej(new Error(e.message || 'the search did not start')); w.postMessage({ urls: ['OT', 'NT'].map((t) => new URL(bible.bundledTestamentUrl(t), location.href).href), web: new URL('./not-kjv-7.json', location.href).href, recs }); });
+    const rows = await new Promise((res, rej) => { w.onmessage = (e) => (e.data.n ? tell(e.data.n, recs.length) : e.data.rows ? res(e.data.rows) : rej(new Error(e.data.error))); w.onerror = (e) => rej(new Error(e.message || 'the search did not start')); w.postMessage({ urls: ['OT', 'NT'].map((t) => new URL(bible.bundledTestamentUrl(t), location.href).href), web: new URL('./not-kjv-7.json', location.href).href, recs }); });
     return rows.filter((x) => !left.includes(x.wrong));
   } finally { w.terminate(); }
 }
@@ -1604,26 +1615,32 @@ async function knPut(from, to, only) {
   return done;
 }
 const knBusy = (study) => [...document.querySelectorAll('body > .overlay')].some((o) => o.getClientRects().length && !(study && o === chapterStudyOverlayEl())); // a window he can see; set aside does not count
-async function openNotKjv(quiet) {
-  if (!quiet) {
+/** found: the rows the opening screen found already; without them (Find a tool) it looks now. */
+async function openNotKjv(found) {
+  if (!found) {
     if (knBusy(true)) { showAppStatus('Close the window that is open first, then look again.', 'todo'); return; }
-    showAppStatus('Looking through everything you wrote…', 'ok');
   }
   const closeStudy = async () => { const cs = chapterStudyOverlayEl(); if (cs) await leaveChapterStudy(cs); }; // it would save its old copy over what is put in here
-  if (!quiet) await closeStudy();
-  let rows;
-  try { rows = await knFind(); } catch (err) { console.error('Verses that are not the KJV:', err); if (!quiet) showAppStatus('Your notes could not be looked through just now. Nothing was changed.', 'fail'); return; }
-  try { localStorage.setItem('kjv-notes-looked-2', '1'); } catch (_) {}
-  if (!rows.length) { if (!quiet) showAppStatus('✓ No verse that is not the KJV was found in your notes.', 'ok'); return; }
-  if (quiet && knBusy()) { try { localStorage.removeItem('kjv-notes-looked-2'); } catch (_) {} return; } // he is busy: at the next start
-  if (quiet) await closeStudy(); // by itself it touches nothing until there is something to show
-  const ov = showOverlay('<div class="panel gdc-panel rm-panel kn-panel" role="dialog" aria-label="Verses that are not the KJV"><div class="gdc-head"><h2 class="gdc-title">Verses in your notes that are not the KJV</h2><button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body rm-body"></div></div>');
-  ov.classList.add('gdc-overlay', 'rm-overlay');
+  const openWin = () => { const o = showOverlay('<div class="panel gdc-panel rm-panel kn-panel" role="dialog" aria-label="Verses that are not the KJV"><div class="gdc-head"><h2 class="gdc-title">Verses in your notes that are not the KJV</h2><button type="button" class="close gdc-close" aria-label="Close">×</button></div><div class="gdc-body rm-body"></div></div>'); o.classList.add('gdc-overlay', 'rm-overlay'); return o; };
+  let rows, ov = null;
+  await closeStudy();
+  if (!found) {
+    // v8.87.2: the window comes at once and always ends in an answer. It used to say so in a line that was gone long before the search was.
+    ov = openWin();
+    $('.rm-body', ov).innerHTML = '<p class="rm-lead kn-say" role="status">Looking through everything you wrote…</p><progress class="kn-bar" max="100" value="0"></progress>';
+    $('.close', ov).onclick = () => closeOverlay(ov);
+  }
+  const say = (t) => { $('.rm-body', ov).innerHTML = '<p class="rm-lead kn-say" role="status">' + t + '</p><p class="rm-btns"><button type="button" class="rm-done rm-main">Done</button></p>'; $('.rm-done', ov).onclick = () => closeOverlay(ov); };
+  const tell = (n, of) => { const b = ov && $('.kn-bar', ov); if (b) { b.value = 100 * n / of; $('.kn-say', ov).textContent = 'Looking through everything you wrote… ' + n + ' of ' + of + ' notes'; } };
+  try { rows = found || await knFind(tell); } catch (err) { console.error('Verses that are not the KJV:', err); if (ov) say('Your notes could not be looked through just now, and nothing was changed. Check that you are online, then try again.'); return; }
+  if (ov && !ov.isConnected) return; // he closed it
+  if (!rows.length) { knLooked(true); if (ov) say('✓ No verse that is not the KJV was found in your notes.'); return; }
+  if (!ov) ov = openWin();
   const body = $('.rm-body', ov), paint = () => {
-    const open = rows.filter((x) => !x.is).length;
-    body.innerHTML = '<p class="rm-lead">' + (open ? '<b>' + open + '</b> to decide. These are in the words of the World English Bible, which was in seven of your books. Nothing changes until you tap.' : '✓ All ' + rows.length + ' decided.') + '</p>' + (open > 1 ? '<p class="rm-btns"><button type="button" class="rm-yes rm-all">✓ Put the KJV in all ' + open + '</button></p>' : '') + '<ol class="rm-list corr-why">' + rows.map((x, i) => '<li class="rm-card' + (x.is ? ' rm-is-' + (x.is === 'in' ? 'in' : 'left') : '') + '" data-i="' + i + '"><b>' + escapeHtml(x.ref) + '</b> <span class="kn-in">In ' + escapeHtml(x.where.slice(0, 4).join('; ')) + (x.where.length > 4 ? '; and ' + (x.where.length - 4) + ' more' : '') + '</span>' +
+    const open = rows.filter((x) => !x.is).length; if (!open) knLooked(true);
+    body.innerHTML = '<p class="rm-lead">' + (open ? '<b>' + open + '</b> to decide. Some Bible books on this device used to hold another translation, the World English Bible. Verses you copied from them are here, with the KJV under each. Nothing changes until you tap.' : '✓ All ' + rows.length + ' decided.') + '</p>' + (open > 1 ? '<p class="rm-btns"><button type="button" class="rm-yes rm-all">✓ Put the KJV in all ' + open + '</button></p>' : '') + '<ol class="rm-list corr-why">' + rows.map((x, i) => '<li class="rm-card' + (x.is ? ' rm-is-' + (x.is === 'in' ? 'in' : 'left') : '') + '" data-i="' + i + '"><b>' + escapeHtml(x.ref) + '</b> <span class="kn-in">In ' + escapeHtml(x.where.slice(0, 4).join('; ')) + (x.where.length > 4 ? '; and ' + (x.where.length - 4) + ' more' : '') + '</span>' +
       (x.is ? ' <span class="rm-is">' + (x.is === 'in' ? '✓ The KJV is in' : '✕ Left as you have it') + '</span><button type="button" class="rm-undo">↶ Undo</button><p class="rm-was">' + escapeHtml(x.is === 'in' ? x.right : x.wrong) + '</p>' + (x.is === 'in' ? '<p class="rm-was"><b>It was</b> ' + escapeHtml(x.wrong) + '</p>' : '')
-        : '<p class="cw-was"><b>In your note</b> ' + escapeHtml(x.wrong) + '</p><p class="cw-now"><b>The KJV</b> ' + escapeHtml(x.right) + '</p><p class="rm-btns"><button type="button" class="rm-yes">✓ Put the KJV in</button><button type="button" class="rm-leave">✕ Leave mine</button></p>') + '</li>').join('') + '</ol><p class="rm-btns rm-end"><button type="button" class="rm-done' + (open ? '' : ' rm-main') + '">' + (open ? 'Finish later' : 'Done') + '</button></p>' + (open ? '<p class="rm-note">To come back: type “not the KJV” in Find a tool.</p>' : '');
+        : '<p class="cw-was"><b>In your note</b> ' + escapeHtml(x.wrong) + '</p><p class="cw-now"><b>The KJV</b> ' + escapeHtml(x.right) + '</p><p class="rm-btns"><button type="button" class="rm-yes">✓ Put the KJV in</button><button type="button" class="rm-leave">✕ Leave mine</button></p>') + '</li>').join('') + '</ol><p class="rm-btns rm-end"><button type="button" class="rm-done' + (open ? '' : ' rm-main') + '">' + (open ? 'Finish later' : 'Done') + '</button></p>' + (open ? '<p class="rm-note">The ones you have not decided come back the next time the app opens, or type “not the KJV” in Find a tool.</p>' : '');
   };
   let busy = false;
   body.addEventListener('click', async (e) => {

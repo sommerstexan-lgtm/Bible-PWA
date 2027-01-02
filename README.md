@@ -1,3 +1,7 @@
+## New in 8.87.2
+
+- **"not the KJV" opens its window at once.** You see it working, note by note, and it always ends with an answer. It is also more than ten times faster. The opening screen of this update checks everyone's notes once. Nothing more is shown unless a verse is found.
+
 ## New in 8.87.1
 
 - **Your own sentences are no longer taken for verses.** The search for verses that are not the KJV now goes by the exact words of the World English Bible, which was in those seven books. It looks once more by itself, and **✓ Put the KJV in all** does the whole list in one tap.

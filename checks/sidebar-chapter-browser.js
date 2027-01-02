@@ -149,15 +149,18 @@ const server = http.createServer((req, res) => {
     const closed = await p.evaluate(async () => { const st = await import('/storage.js'); const n = (await st.getAllSummaryNotes()).find((x) => x.title === 'Ezra 5'); return n ? JSON.stringify(n.answers) : 'no note'; });
     check(/KEYVERSE FIVE/.test(closed) && !/SECTION FIVE/.test(closed), 'closing Chapter study on Literary structure saved as Ezra 5\'s Key verse answers: ' + closed);
 
-    // v8.87.0: "Verses that are not the KJV" looks by itself once: Chapter study set aside stays, and asked for from there it opens.
-    const card = () => until(() => !!document.querySelector('.kn-panel .rm-card'), 15000), look = 'localStorage.getItem("kjv-notes-looked-2")';
-    await p.evaluate(() => localStorage.removeItem('kjv-notes-looked-2')); await fresh(); await LEFT['minimized']();
-    if (!await until(look, 15000)) bad.push('not-kjv: it did not look by itself');
-    await p.waitForTimeout(500); if (!await p.evaluate(() => !!document.querySelector('.cs-panel'))) bad.push('not-kjv: looking by itself closed Chapter study');
-    await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', 'See "when he goes in before Yahweh" (Exodus 28:30).', []); });
+    // v8.87.2: "Verses that are not the KJV" is a line of the opening screen, once: it shows what it found until each is decided, and is not there after that.
+    const card = (ms = 15000) => until(() => !!document.querySelector('.kn-panel .rm-card'), ms), line = () => p.evaluate(() => window.__boot || '');
+    await ctx.addInitScript(() => { setInterval(() => { const b = document.getElementById('boot-steps'); if (b && /your notes/i.test(b.textContent)) window.__boot = b.textContent; }, 30); });
+    await p.evaluate(async () => { const st = await import('/storage.js'); localStorage.removeItem('kjv-notes-looked-3'); await st.setNote('ezr.1.1', 'See "when he goes in before Yahweh" (Exodus 28:30).', []); });
+    await fresh(); if (!await card()) bad.push('not-kjv: the opening screen did not show what it found'); if (!/1 verse in your notes is not the KJV/.test(await line())) bad.push('not-kjv: the opening screen says: ' + await line());
+    await click('.kn-panel .rm-done'); await fresh(); if (!await card()) bad.push('not-kjv: what was not decided did not come back');
+    await click('.kn-panel .rm-yes'); await until(() => !!document.querySelector('.kn-panel .rm-undo'), 5000); await click('.kn-panel .rm-done'); await fresh(); if (await card(2500) || await line()) bad.push('not-kjv: it looks again when all is decided: ' + await line());
+    await LEFT['minimized'](); await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', 'See "when he goes in before Yahweh" (Exodus 28:30).', []); });
     await tap('not-kjv'); if (!await card()) bad.push('not-kjv: it did not open with Chapter study set aside');
     await click('.kn-panel .close'); await p.waitForTimeout(500); await tap('chapter-study'); await cs(); await tap('not-kjv'); if (!await card()) bad.push('not-kjv: it did not open from Chapter study');
-    await click('.kn-panel .close'); await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', '', []); }); await fresh();
+    await click('.kn-panel .close'); await p.evaluate(async () => { const st = await import('/storage.js'); await st.setNote('ezr.1.1', '', []); }); await p.waitForTimeout(500);
+    await tap('not-kjv'); if (!await until(() => !!document.querySelector('.kn-panel .kn-say'), 3000)) bad.push('not-kjv: no window at once'); if (!await until(() => /No verse that is not the KJV/.test((document.querySelector('.kn-panel .kn-say') || {}).textContent || ''), 15000)) bad.push('not-kjv: no answer when nothing is found'); await click('.kn-panel .rm-done'); await fresh();
 
     // Closing a Chapter study left on Ezra 3 while you read Ezra 4 leaves you on Ezra 4, and the app
     // reopens there (v8.43.5). It used to take the reader back to Ezra 3 and keep that as your place.

@@ -112,7 +112,8 @@ const server = http.createServer((req, res) => {
       // the box: give it up to 10 seconds (several checks run at once), then it must be on screen and stay there.
       const inView = () => { const r = document.activeElement.getBoundingClientRect(); return r.height > 20 && r.top >= 0 && r.top < innerHeight - 30; };
       const t0 = Date.now();
-      await until(inView, 10000); await p.waitForTimeout(600);
+      // On screen, and still there 0.6 seconds later: a page that was still filling in moved it away for a moment (two full runs of v8.87).
+      do { await until(inView, 10000); await p.waitForTimeout(600); } while (Date.now() - t0 < 10000 && !await p.evaluate(inView).catch(() => false));
       if (process.env.SHOTS) console.log(from, 'settled', Date.now() - t0, await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.height, innerHeight]; }));
       return p.evaluate((from) => {
         const a = document.activeElement;

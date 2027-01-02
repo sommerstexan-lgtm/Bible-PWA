@@ -36,6 +36,8 @@ export function bootStep(text) {
   if (msg) msg.textContent = text; // read out by a screen reader
 }
 
+/** How far it is. */
+export function bootNow(text) { if (current) current.querySelector('.boot-t').textContent = text; }
 /** Finish it with what was found. kind: '' ✓, 'warn' ! (worth knowing; the app still opens). */
 export function bootDone(text, kind) {
   if (!current) return;
